@@ -1,0 +1,38 @@
+# OpenCode's official GitHub agent (https://opencode.ai/docs/github), set up for Micah's private repository.
+# Start it by opening an issue, or commenting on one, with "/oc" followed by the task.
+# It uses the OPENCODE secret (OpenCode's own key) and a free OpenCode Zen model.
+name: opencode
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+jobs:
+  opencode:
+    if: |
+      (github.event_name == 'issues' && contains(github.event.issue.body, '/oc')) ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/oc'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Run OpenCode
+        uses: anomalyco/opencode/github@latest
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # Free OpenCode Zen model. Other free ones: opencode/big-pickle, opencode/qwen3.6-plus-free
+          model: opencode/deepseek-v4-flash-free
+          use_github_token: true
