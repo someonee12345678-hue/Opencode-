@@ -9,7 +9,8 @@ on:
 
 jobs:
   opencode:
-    if: contains(github.event.comment.body, '/oc')
+    # Only Micah's own account can start OpenCode, so nobody else can spend his key if this repository is public.
+    if: contains(github.event.comment.body, '/oc') && github.event.comment.user.login == 'someonee12345678-hue'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
