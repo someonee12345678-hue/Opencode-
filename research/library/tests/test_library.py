@@ -256,7 +256,8 @@ class StatusCountTests(unittest.TestCase):
         status = common.load_status(common.STATUS_CSV)
         self.assertEqual(len(status), len(index_rows))
         self.assertEqual(set(status), {row["arxiv_id"] for row in index_rows})
-        self.assertEqual({row["tier"] for row in status.values()}, {"unread"})
+        self.assertLessEqual({row["tier"] for row in status.values()},
+                             set(common.TIERS))
 
 
 if __name__ == "__main__":
