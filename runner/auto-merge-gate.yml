@@ -1,0 +1,51 @@
+name: Auto-merge gate
+
+on:
+  issue_comment:
+    types: [created]
+  check_suite:
+    types: [completed]
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only report what would be merged (yes or no)"
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  checks: read
+  statuses: read
+
+concurrency:
+  group: auto-merge-gate
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Auto-merge gate
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request != null &&
+       contains(github.event.comment.body, 'Ready to merge.'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the gate from the default branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Merge every pull request that passes the rules
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'no' }}
+        run: python3 -I runner/auto_merge_gate.py
