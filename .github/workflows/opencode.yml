@@ -22,7 +22,8 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 1
-          persist-credentials: false
+          # Keep the token in git so OpenCode can push its branch (private repository).
+          persist-credentials: true
       - name: Set the commit author for OpenCode's changes
         run: |
           git config --global user.name "github-actions[bot]"
