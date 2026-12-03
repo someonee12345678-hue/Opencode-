@@ -12,7 +12,7 @@ index 6dd1b94..dfef026 100644
      compileOptions {
          sourceCompatibility JavaVersion.VERSION_17
 diff --git a/phone-agent/app/src/main/java/local/deepseek/agent/MainActivity.java b/phone-agent/app/src/main/java/local/deepseek/agent/MainActivity.java
-index 1129f7f..ee8134c 100644
+index 1129f7f..aa8e815 100644
 --- a/phone-agent/app/src/main/java/local/deepseek/agent/MainActivity.java
 +++ b/phone-agent/app/src/main/java/local/deepseek/agent/MainActivity.java
 @@ -8,7 +8,6 @@ import android.database.Cursor;
@@ -52,19 +52,26 @@ index 1129f7f..ee8134c 100644
          if (!getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                  .putString("state_" + job.hash, "processing").commit()) {
              busy = false;
-@@ -313,60 +316,92 @@ public class MainActivity extends Activity {
+@@ -313,60 +316,93 @@ public class MainActivity extends Activity {
              "const p=" + JSONObject.quote(job.prompt) + ";" +
              "if(e.isContentEditable){e.focus();e.textContent=p;}else{const s=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value')?.set;s?s.call(e,p):e.value=p;}" +
              "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));" +
+-            "const usable=x=>visible(x)&&!x.disabled&&x.getAttribute('aria-disabled')!=='true';" +
+-            "const all=[...document.querySelectorAll('button,[role=button],[tabindex=\"0\"]')].filter(usable);" +
+-            "let send=all.find(x=>/send|submit|发送/i.test((x.getAttribute('aria-label')||'')+' '+(x.title||'')+' '+(x.innerText||'')+' '+(x.getAttribute('data-testid')||'')));" +
+-            "if(!send){let n=e;for(let i=0;i<10&&n;i++,n=n.parentElement){const er=e.getBoundingClientRect();const inside=[...n.querySelectorAll('button,[role=button],[tabindex=\"0\"]')].filter(usable);if(inside.length>=2){const row=inside.filter(x=>x.getBoundingClientRect().top>=er.top-4);const picks=row.length?row:inside;picks.sort((x,y)=>y.getBoundingClientRect().right-x.getBoundingClientRect().right);send=picks[0];break;}}}" +
+-            "if(!send)return 'NO_SEND_BUTTON';send.focus();send.click();return 'CLICKED_SEND';})()";
 +            "const userSel='[data-message-role=user],[data-message-author-role=user],[data-role=user],[data-testid=user-message],[class*=user-message]';" +
 +            "const count=[...document.querySelectorAll(userSel)].filter(visible).length;" +
 +            "return 'FILLED:'+count;})()";
-+        web.evaluateJavascript(script, value -> {
-+            if (active != job || !busy) return;
+         web.evaluateJavascript(script, value -> {
+             if (active != job || !busy) return;
+-            if (value != null && value.contains("NO_COMPOSER")) {
 +            String result = parseString(value);
 +            if (result.contains("NO_COMPOSER")) {
-+                mark(job.hash, "uncertain"); busy = false; active = null;
-+                showStatus("Couldn't identify " + selectedProvider + "'s prompt box. This request was held, not discarded.");
+                 mark(job.hash, "uncertain"); busy = false; active = null;
+                 showStatus("Couldn't identify " + selectedProvider + "'s prompt box. This request was held, not discarded.");
+-            } else if (value != null && value.contains("NO_SEND_BUTTON")) {
 +            } else {
 +                userMessagesBeforeSend = parseUserCount(result);
 +                waitForSendButton(job, System.currentTimeMillis() + SEND_BUTTON_TIMEOUT_MS);
@@ -76,28 +83,23 @@ index 1129f7f..ee8134c 100644
 +        if (active != job || !busy) return;
 +        String script = "(() => {" +
 +            "const visible=e=>!!(e&&e.getClientRects().length);" +
-             "const usable=x=>visible(x)&&!x.disabled&&x.getAttribute('aria-disabled')!=='true';" +
--            "const all=[...document.querySelectorAll('button,[role=button],[tabindex=\"0\"]')].filter(usable);" +
--            "let send=all.find(x=>/send|submit|发送/i.test((x.getAttribute('aria-label')||'')+' '+(x.title||'')+' '+(x.innerText||'')+' '+(x.getAttribute('data-testid')||'')));" +
--            "if(!send){let n=e;for(let i=0;i<10&&n;i++,n=n.parentElement){const er=e.getBoundingClientRect();const inside=[...n.querySelectorAll('button,[role=button],[tabindex=\"0\"]')].filter(usable);if(inside.length>=2){const row=inside.filter(x=>x.getBoundingClientRect().top>=er.top-4);const picks=row.length?row:inside;picks.sort((x,y)=>y.getBoundingClientRect().right-x.getBoundingClientRect().right);send=picks[0];break;}}}" +
--            "if(!send)return 'NO_SEND_BUTTON';send.focus();send.click();return 'CLICKED_SEND';})()";
 +            "const els=[...document.querySelectorAll('textarea,[contenteditable=true]')].filter(visible);" +
 +            "const e=els[els.length-1]; if(!e) return 'NO_COMPOSER';" +
 +            "const composer=e.getBoundingClientRect();" +
 +            "const skip=x=>{const t=((x.getAttribute('aria-label')||'')+' '+(x.title||'')+' '+(x.innerText||'')+' '+(x.getAttribute('data-testid')||'')).toLowerCase();return /attach|upload|file|paperclip|mic|voice|audio|record|deepthink|deep think|search|think|plus/.test(t)||!!x.querySelector('input[type=file]');};" +
-+            "const all=[...document.querySelectorAll('button,[role=button],[tabindex=\"0\"]')].filter(x=>usable(x)&&!skip(x));" +
++            "const all=[...document.querySelectorAll('button,[role=button],[tabindex=\"0\"]')].filter(x=>visible(x)&&!skip(x));" +
 +            "const pool=all.filter(x=>x.getBoundingClientRect().top>=composer.top-4); if(!pool.length) return 'NO_SEND_BUTTON';" +
 +            "pool.sort((a,b)=>{const ra=a.getBoundingClientRect(),rb=b.getBoundingClientRect();return (rb.right-ra.right)||(rb.bottom-ra.bottom);});" +
-+            "const send=pool[0];const desc=(send.getAttribute('aria-label')||send.title||send.innerText||send.getAttribute('data-testid')||'button').replace(/\\s+/g,' ').trim().slice(0,40);" +
++            "const send=pool[0];" +
++            "if(send.disabled||send.getAttribute('aria-disabled')==='true') return 'SEND_DISABLED';" +
++            "const desc=(send.getAttribute('aria-label')||send.title||send.innerText||send.getAttribute('data-testid')||'button').replace(/\\s+/g,' ').trim().slice(0,40);" +
 +            "send.focus();send.click();return 'CLICKED_SEND:'+desc;})()";
-         web.evaluateJavascript(script, value -> {
-             if (active != job || !busy) return;
--            if (value != null && value.contains("NO_COMPOSER")) {
++        web.evaluateJavascript(script, value -> {
++            if (active != job || !busy) return;
 +            String result = parseString(value);
 +            if (result.contains("NO_COMPOSER")) {
-                 mark(job.hash, "uncertain"); busy = false; active = null;
-                 showStatus("Couldn't identify " + selectedProvider + "'s prompt box. This request was held, not discarded.");
--            } else if (value != null && value.contains("NO_SEND_BUTTON")) {
++                mark(job.hash, "uncertain"); busy = false; active = null;
++                showStatus("Couldn't identify " + selectedProvider + "'s prompt box. This request was held, not discarded.");
 +            } else if (result.contains("CLICKED_SEND")) {
 +                String desc = result.contains(":") ? result.substring(result.indexOf(':') + 1) : "send control";
 +                showStatus("Clicked " + desc + "; checking that " + selectedProvider + " accepted it…");
