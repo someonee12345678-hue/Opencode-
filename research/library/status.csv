@@ -10,7 +10,7 @@ arxiv_id,tier,reason,updated
 2612.02402,unread,,2026-12-02
 2612.02376,unread,,2026-12-02
 2612.02373,unread,,2026-12-02
-2612.02354,unread,,2026-12-02
+2612.02354,abstract,abstract card written,2026-12-03
 2612.02348,unread,,2026-12-02
 2612.02335,unread,,2026-12-02
 2612.02327,unread,,2026-12-02
@@ -43,7 +43,7 @@ arxiv_id,tier,reason,updated
 2612.02014,abstract,abstract card written,2026-12-03
 2612.01987,unread,,2026-12-02
 2612.01982,abstract,abstract card written,2026-12-03
-2612.01979,unread,,2026-12-02
+2612.01979,abstract,abstract card written,2026-12-03
 2612.01976,unread,,2026-12-02
 2612.01969,unread,,2026-12-02
 2612.01942,unread,,2026-12-02
@@ -425,7 +425,7 @@ arxiv_id,tier,reason,updated
 2611.40010,unread,,2026-12-02
 2611.40007,unread,,2026-12-02
 2611.39994,abstract,abstract card written,2026-12-03
-2611.39979,unread,,2026-12-02
+2611.39979,abstract,abstract card written,2026-12-03
 2611.39970,unread,,2026-12-02
 2611.39967,unread,,2026-12-02
 2611.39949,unread,,2026-12-02
@@ -492,7 +492,7 @@ arxiv_id,tier,reason,updated
 2611.39313,unread,,2026-12-02
 2611.39246,unread,,2026-12-02
 2611.39242,abstract,abstract card written,2026-12-03
-2611.39217,unread,,2026-12-02
+2611.39217,abstract,abstract card written,2026-12-03
 2611.39147,abstract,abstract card written,2026-12-03
 2611.39144,abstract,abstract card written,2026-12-02
 2611.39096,abstract,abstract card written,2026-12-03
@@ -535,15 +535,15 @@ arxiv_id,tier,reason,updated
 2611.36908,unread,,2026-12-02
 2611.36894,unread,,2026-12-02
 2611.36893,abstract,abstract card written,2026-12-03
-2611.36849,unread,,2026-12-02
-2611.36831,unread,,2026-12-02
+2611.36849,abstract,abstract card written,2026-12-03
+2611.36831,abstract,abstract card written,2026-12-03
 2611.36706,abstract,abstract card written,2026-12-03
 2611.36629,unread,,2026-12-02
 2611.36559,unread,,2026-12-02
 2611.36517,unread,,2026-12-02
 2611.36378,unread,,2026-12-02
 2611.36353,abstract,abstract card written,2026-12-03
-2611.36351,unread,,2026-12-02
+2611.36351,abstract,abstract card written,2026-12-03
 2611.36339,abstract,abstract card written,2026-12-03
 2611.36330,unread,,2026-12-02
 2611.36217,abstract,abstract card written,2026-12-03
@@ -553,7 +553,7 @@ arxiv_id,tier,reason,updated
 2611.36061,abstract,abstract card written,2026-12-03
 2611.36007,unread,,2026-12-02
 2611.35803,unread,,2026-12-02
-2611.35707,unread,,2026-12-02
+2611.35707,abstract,abstract card written,2026-12-03
 2611.35671,abstract,abstract card written,2026-12-03
 2611.35302,abstract,abstract card written,2026-12-03
 2611.35282,abstract,abstract card written,2026-12-03
@@ -613,10 +613,10 @@ arxiv_id,tier,reason,updated
 2611.25461,abstract,abstract card written,2026-12-03
 2611.25235,abstract,abstract card written,2026-12-03
 2611.25151,abstract,abstract card written,2026-12-03
-2611.25123,unread,,2026-12-02
+2611.25123,abstract,abstract card written,2026-12-03
 2611.24422,abstract,abstract card written,2026-12-03
 2611.24301,abstract,abstract card written,2026-12-02
-2611.24165,unread,,2026-12-02
+2611.24165,abstract,abstract card written,2026-12-03
 2611.24071,abstract,abstract card written,2026-12-02
 2611.23910,abstract,abstract card written,2026-12-03
 2611.23588,unread,,2026-12-02
@@ -667,7 +667,7 @@ arxiv_id,tier,reason,updated
 2611.16414,abstract,abstract card written,2026-12-03
 2611.16409,abstract,abstract card written,2026-12-03
 2611.16384,abstract,abstract card written,2026-12-02
-2611.16223,unread,,2026-12-02
+2611.16223,abstract,abstract card written,2026-12-03
 2611.24960,abstract,abstract card written,2026-12-03
 2611.15729,abstract,abstract card written,2026-12-03
 2611.15600,abstract,abstract card written,2026-12-03
@@ -769,7 +769,7 @@ arxiv_id,tier,reason,updated
 2610.40305,abstract,abstract card written,2026-12-03
 2610.40031,unread,,2026-12-02
 2610.39660,unread,,2026-12-02
-2610.39276,unread,,2026-12-02
+2610.39276,abstract,abstract card written,2026-12-03
 2610.38796,unread,,2026-12-02
 2610.38336,abstract,abstract card written,2026-12-03
 2610.38332,abstract,abstract card written,2026-12-03
@@ -802,9 +802,9 @@ arxiv_id,tier,reason,updated
 2610.32443,unread,,2026-12-02
 2610.32073,unread,,2026-12-02
 2610.31972,abstract,abstract card written,2026-12-03
-2610.31743,unread,,2026-12-02
+2610.31743,abstract,abstract card written,2026-12-03
 2610.31062,unread,,2026-12-02
-2610.29961,unread,,2026-12-02
+2610.29961,abstract,abstract card written,2026-12-03
 2610.28799,abstract,abstract card written,2026-12-03
 2610.24661,abstract,abstract card written,2026-12-03
 2610.23141,unread,,2026-12-02
@@ -816,7 +816,7 @@ arxiv_id,tier,reason,updated
 2610.08138,unread,,2026-12-02
 2610.06439,abstract,abstract card written,2026-12-03
 2609.39189,abstract,abstract card written,2026-12-03
-2609.39071,unread,,2026-12-02
+2609.39071,abstract,abstract card written,2026-12-03
 2609.35370,unread,,2026-12-02
 2609.27376,abstract,abstract card written,2026-12-03
 2609.27009,abstract,abstract card written,2026-12-03
@@ -827,14 +827,14 @@ arxiv_id,tier,reason,updated
 2609.13523,unread,,2026-12-02
 2609.10293,unread,,2026-12-02
 2610.00087,abstract,abstract card written,2026-12-03
-2609.06769,unread,,2026-12-02
+2609.06769,abstract,abstract card written,2026-12-03
 2609.22230,unread,,2026-12-02
 2609.02954,abstract,abstract card written,2026-12-03
-2609.02158,unread,,2026-12-02
+2609.02158,abstract,abstract card written,2026-12-03
 2608.30327,abstract,abstract card written,2026-12-03
 2608.29616,unread,,2026-12-02
 2608.29327,unread,,2026-12-02
-2608.29284,unread,,2026-12-02
+2608.29284,abstract,abstract card written,2026-12-03
 2608.24412,unread,,2026-12-02
 2608.24258,unread,,2026-12-02
 2609.22127,unread,,2026-12-02
@@ -851,7 +851,7 @@ arxiv_id,tier,reason,updated
 2608.09393,abstract,abstract card written,2026-12-03
 2608.09106,abstract,abstract card written,2026-12-03
 2608.08830,abstract,abstract card written,2026-12-03
-2608.06828,unread,,2026-12-02
+2608.06828,abstract,abstract card written,2026-12-03
 2608.06123,unread,,2026-12-02
 2608.05602,unread,,2026-12-02
 2608.03898,unread,,2026-12-02
@@ -878,14 +878,14 @@ arxiv_id,tier,reason,updated
 2606.19334,unread,,2026-12-02
 2606.18699,abstract,abstract card written,2026-12-03
 2606.23716,abstract,abstract card written,2026-12-03
-2606.18158,unread,,2026-12-02
+2606.18158,abstract,abstract card written,2026-12-03
 2606.18021,unread,,2026-12-02
 2606.16629,unread,,2026-12-02
 2606.13931,abstract,abstract card written,2026-12-03
 2606.13751,unread,,2026-12-02
 2606.12993,unread,,2026-12-02
 2606.10457,unread,,2026-12-02
-2606.09724,unread,,2026-12-02
+2606.09724,abstract,abstract card written,2026-12-03
 2606.09632,abstract,abstract card written,2026-12-03
 2606.09389,abstract,abstract card written,2026-12-03
 2606.07113,unread,,2026-12-02
@@ -900,15 +900,15 @@ arxiv_id,tier,reason,updated
 2605.29170,abstract,abstract card written,2026-12-03
 2605.28464,unread,,2026-12-02
 2605.28188,unread,,2026-12-02
-2605.28183,unread,,2026-12-02
+2605.28183,abstract,abstract card written,2026-12-03
 2605.28120,abstract,abstract card written,2026-12-03
 2605.26530,abstract,abstract card written,2026-12-03
 2605.25920,abstract,abstract card written,2026-12-03
 2605.25186,unread,,2026-12-02
-2605.24534,unread,,2026-12-02
+2605.24534,abstract,abstract card written,2026-12-03
 2605.24454,abstract,abstract card written,2026-12-03
 2605.21057,abstract,abstract card written,2026-12-03
-2605.19815,unread,,2026-12-02
+2605.19815,abstract,abstract card written,2026-12-03
 2605.19806,unread,,2026-12-02
 2605.17691,unread,,2026-12-02
 2605.17639,abstract,abstract card written,2026-12-03
@@ -932,7 +932,7 @@ arxiv_id,tier,reason,updated
 2604.20726,unread,,2026-12-02
 2604.19895,unread,,2026-12-02
 2608.04011,abstract,abstract card written,2026-12-03
-2606.07523,unread,,2026-12-02
+2606.07523,abstract,abstract card written,2026-12-03
 2604.17543,abstract,abstract card written,2026-12-03
 2604.16270,unread,,2026-12-02
 2604.13583,unread,,2026-12-02
