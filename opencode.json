@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": [
+    "superpowers@git+https://github.com/obra/superpowers.git#22f0b463e7a5e579904dd6211a520321035526f7"
+  ],
+  "permission": {
+    "skill": {
+      "*": "deny",
+      "writing-plans": "allow",
+      "executing-plans": "allow",
+      "test-driven-development": "allow",
+      "verification-before-completion": "allow"
+    }
+  }
+}
