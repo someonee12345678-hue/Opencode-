@@ -372,7 +372,9 @@ class PhoneRunner:
     def sync_repo(self, repo):
         destination = self.repos_dir / repo
         if (destination / ".git").is_dir():
-            self._git(["pull", "--ff-only"], cwd=destination)
+            self._git(["fetch", "origin"], cwd=destination)
+            self._git(["checkout", "main"], cwd=destination)
+            self._git(["merge", "--ff-only", "origin/main"], cwd=destination)
             return f"Synced {OWNER}/{repo} (pulled)."
         self.repos_dir.mkdir(parents=True, exist_ok=True)
         self._git(["clone", f"https://github.com/{OWNER}/{repo}.git", str(destination)])
@@ -500,60 +502,63 @@ class PhoneRunner:
                 return f"refused: patch touches a symlink: {path}"
 
         try:
-            existing = self._git(["ls-remote", "--heads", "origin", full_branch], cwd=destination)
-        except GitHubError as error:
-            return f"Could not check branch {full_branch}: {self._safe_error(error)}"
-        if (existing.stdout or "").strip():
-            return f"refused: branch already exists on the remote: {full_branch}"
-
-        try:
-            self._git(["checkout", "-B", full_branch, "origin/main"], cwd=destination)
-            temp_patch = self._write_patch(patch_text)
             try:
-                self._git(["apply", "--check", temp_patch], cwd=destination)
-                self._git(["apply", "--index", temp_patch], cwd=destination)
-            finally:
+                existing = self._git(["ls-remote", "--heads", "origin", full_branch], cwd=destination)
+            except GitHubError as error:
+                return f"Could not check branch {full_branch}: {self._safe_error(error)}"
+            if (existing.stdout or "").strip():
+                return f"refused: branch already exists on the remote: {full_branch}"
+
+            try:
+                self._git(["checkout", "-B", full_branch, "origin/main"], cwd=destination)
+                temp_patch = self._write_patch(patch_text)
                 try:
-                    os.unlink(temp_patch)
-                except OSError:
-                    pass
-            self._git(["commit", "-m", title], cwd=destination)
-        except GitHubError as error:
-            return f"Patch did not apply to {repo}: {self._safe_error(error)}"
+                    self._git(["apply", "--check", temp_patch], cwd=destination)
+                    self._git(["apply", "--index", temp_patch], cwd=destination)
+                finally:
+                    try:
+                        os.unlink(temp_patch)
+                    except OSError:
+                        pass
+                self._git(["commit", "-m", title], cwd=destination)
+            except GitHubError as error:
+                return f"Patch did not apply to {repo}: {self._safe_error(error)}"
 
-        test_ok = None
-        test_exit = None
-        test_output = ""
-        if repo in TEST_COMMANDS:
-            test_result = self.run(TEST_COMMANDS[repo], cwd=destination)
-            test_ok = test_result.returncode == 0
-            test_exit = test_result.returncode
-            test_output = ((test_result.stdout or "") + "\n" + (test_result.stderr or "")).strip()
+            test_ok = None
+            test_exit = None
+            test_output = ""
+            if repo in TEST_COMMANDS:
+                test_result = self.run(TEST_COMMANDS[repo], cwd=destination)
+                test_ok = test_result.returncode == 0
+                test_exit = test_result.returncode
+                test_output = ((test_result.stdout or "") + "\n" + (test_result.stderr or "")).strip()
 
-        body = self._apply_body(patch, sha, test_ok, test_exit, test_output)
-        try:
-            self._git(["push", "origin", full_branch], cwd=destination)
-            created = self._gh(
-                [
-                    "pr",
-                    "create",
-                    "--repo",
-                    f"{OWNER}/{repo}",
-                    "--base",
-                    "main",
-                    "--head",
-                    full_branch,
-                    "--title",
-                    title,
-                    "--body",
-                    body,
-                ]
-            )
-        except GitHubError as error:
-            return f"Apply failed for {repo}: {self._safe_error(error)}"
-        url = (created.stdout or "").strip().splitlines()
-        link = url[-1] if url else ""
-        return f"Applied {repo} on {full_branch}. Pull request: {link or '(no link returned)'}"
+            body = self._apply_body(patch, sha, test_ok, test_exit, test_output)
+            try:
+                self._git(["push", "origin", full_branch], cwd=destination)
+                created = self._gh(
+                    [
+                        "pr",
+                        "create",
+                        "--repo",
+                        f"{OWNER}/{repo}",
+                        "--base",
+                        "main",
+                        "--head",
+                        full_branch,
+                        "--title",
+                        title,
+                        "--body",
+                        body,
+                    ]
+                )
+            except GitHubError as error:
+                return f"Apply failed for {repo}: {self._safe_error(error)}"
+            url = (created.stdout or "").strip().splitlines()
+            link = url[-1] if url else ""
+            return f"Applied {repo} on {full_branch}. Pull request: {link or '(no link returned)'}"
+        finally:
+            self._git(["checkout", "main"], cwd=destination)
 
     def pr_data(self, repo, number):
         data = self._gh_json(

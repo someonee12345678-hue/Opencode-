@@ -45,6 +45,34 @@ class FakeRun:
         return [args for args in self.commands() if all(part in args for part in parts)]
 
 
+class BranchAwareRun(FakeRun):
+    def __init__(self):
+        super().__init__()
+        self.branch = {}
+
+    def __call__(self, args, cwd=None, input_text=None):
+        args = list(args)
+        self.calls.append((args, cwd))
+        key = str(cwd)
+        if args[:2] == ["git", "checkout"]:
+            if args[2] == "-B":
+                self.branch[key] = args[3]
+                return Result()
+            if args[2] == "main":
+                self.branch[key] = "main"
+                return Result()
+        if args[:3] == ["git", "merge", "--ff-only"] or args[:2] == ["git", "pull"]:
+            if self.branch.get(key) != "main":
+                return Result(returncode=1, stderr="not on main / no tracking branch")
+            return Result()
+        for predicate, result in self.routes:
+            if predicate(args):
+                if callable(result):
+                    return result(args)
+                return result
+        return Result()
+
+
 def cmd(*parts):
     parts = list(parts)
 
@@ -195,14 +223,60 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(len(clone), 1)
         self.assertEqual(clone[0][-2:], [f"https://github.com/{OWNER}/apccs.git", str(self.home / "repos" / "apccs")])
 
-    def test_sync_pulls_existing_repository(self):
+    def test_sync_updates_existing_repository(self):
         destination = self.home / "repos" / "apccs"
         (destination / ".git").mkdir(parents=True)
         result = self.runner.job_sync({"REPO": "apccs"})
         self.assertIn("pulled", result)
-        pulls = self.fake.matching("git", "pull")
-        self.assertEqual(pulls, [["git", "pull", "--ff-only"]])
+        self.assertEqual(self.fake.matching("git", "fetch", "origin"), [["git", "fetch", "origin"]])
+        self.assertEqual(self.fake.matching("git", "checkout", "main"), [["git", "checkout", "main"]])
+        self.assertEqual(
+            self.fake.matching("git", "merge", "--ff-only", "origin/main"),
+            [["git", "merge", "--ff-only", "origin/main"]],
+        )
         self.assertEqual(self.fake.calls[-1][1], destination)
+
+    def test_sync_recovers_when_clone_is_left_on_another_branch(self):
+        destination = self.home / "repos" / "apccs"
+        (destination / ".git").mkdir(parents=True)
+        fake = BranchAwareRun()
+        fake.branch[str(destination)] = "phone/leftover"
+        runner = phone_runner.PhoneRunner(
+            run=fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=lambda: 0,
+            gh_retries=1,
+            base_backoff=0,
+        )
+        result = runner.job_sync({"REPO": "apccs"})
+        self.assertIn("pulled", result)
+        self.assertEqual(fake.branch[str(destination)], "main")
+        self.assertEqual(len(fake.matching("git", "fetch", "origin")), 1)
+        self.assertEqual(len(fake.matching("git", "checkout", "main")), 1)
+        self.assertEqual(len(fake.matching("git", "merge", "--ff-only", "origin/main")), 1)
+
+    def test_two_apply_jobs_on_the_same_repository_both_succeed(self):
+        destination = self.home / "repos" / "deepseek-phone-bridge"
+        (destination / ".git").mkdir(parents=True)
+        fake = BranchAwareRun()
+        self.fake = fake
+        self.route_apply_source(file_patch("bridge.py"))
+        self.route_pr_create()
+        runner = phone_runner.PhoneRunner(
+            run=fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=lambda: 0,
+            gh_retries=1,
+            base_backoff=0,
+        )
+        first = runner.job_apply(self.apply_fields(BRANCH="first-change"))
+        self.assertIn("Applied", first)
+        self.assertEqual(fake.branch[str(destination)], "main")
+        second = runner.job_apply(self.apply_fields(BRANCH="second-change"))
+        self.assertIn("Applied", second)
+        self.assertEqual(fake.branch[str(destination)], "main")
 
     def test_sync_refuses_repository_outside_the_list(self):
         result = self.runner.job_sync({"REPO": "someone-else/secret"})
