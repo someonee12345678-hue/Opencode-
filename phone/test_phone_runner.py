@@ -90,6 +90,39 @@ def passing_pr(repo="apccs", number=7, **overrides):
     return data
 
 
+def file_patch(path, old="old", new="new"):
+    return (
+        f"diff --git a/{path} b/{path}\n"
+        "index 1111111..2222222 100644\n"
+        f"--- a/{path}\n"
+        f"+++ b/{path}\n"
+        "@@ -1 +1 @@\n"
+        f"-{old}\n"
+        f"+{new}\n"
+    )
+
+
+def symlink_patch(path="link"):
+    return (
+        f"diff --git a/{path} b/{path}\n"
+        "new file mode 120000\n"
+        "index 0000000..1111111\n"
+        "--- /dev/null\n"
+        f"+++ b/{path}\n"
+        "@@ -0,0 +1 @@\n"
+        "+../target\n"
+        "\\ No newline at end of file\n"
+    )
+
+
+APPLY_FIELDS = {
+    "REPO": "deepseek-phone-bridge",
+    "PATCH": "patches/bridge-37-send-button.patch",
+    "BRANCH": "bridge-37-send-button",
+    "TITLE": "Folder Agent: wait for DeepSeek's send button before tapping it (#37)",
+}
+
+
 class RunnerTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -120,6 +153,30 @@ class RunnerTest(unittest.TestCase):
 
     def route_issues(self, issues):
         self.fake.route(contains("--label", "phone-job"), json_result(issues))
+
+    def route_apply_source(self, patch_text, sha="abc123"):
+        self.fake.route(
+            lambda args: args[:3] == ["git", "rev-parse", "origin/main"],
+            Result(stdout=f"{sha}\n"),
+        )
+        self.fake.route(
+            lambda args: args[:2] == ["git", "show"] and any(str(part).startswith("origin/main:") for part in args),
+            Result(stdout=patch_text),
+        )
+
+    def route_pr_create(self, url="https://github.com/owner/repo/pull/42"):
+        self.fake.route(lambda args: args[:3] == ["gh", "pr", "create"], Result(stdout=f"{url}\n"))
+        return url
+
+    def apply_fields(self, **overrides):
+        fields = dict(APPLY_FIELDS)
+        fields.update(overrides)
+        return fields
+
+    def pr_create_call(self):
+        calls = self.fake.matching("gh", "pr", "create")
+        self.assertEqual(len(calls), 1)
+        return calls[0]
 
     def test_parse_job_reads_type_and_fields(self):
         job_type, fields = phone_runner.parse_job("JOB: sync\nREPO: apccs\nOther: yes\n")
@@ -191,6 +248,208 @@ class RunnerTest(unittest.TestCase):
         result = self.runner.job_test({"REPO": "someone-else/secret"})
         self.assertTrue(result.startswith("refused:"))
         self.assertEqual(self.fake.matching("git"), [])
+
+    def test_apply_rule_1_refuses_opencode_and_unknown_repositories(self):
+        for repo in ("Opencode-", "someone-else/secret"):
+            with self.subTest(repo=repo):
+                result = self.runner.job_apply(self.apply_fields(REPO=repo))
+                self.assertTrue(result.startswith("refused:"))
+        self.assertEqual(self.fake.matching("git"), [])
+
+    def test_apply_rule_2_reads_patch_from_origin_main(self):
+        self.route_apply_source(file_patch("bridge.py"))
+        self.route_pr_create()
+        result = self.runner.job_apply(self.apply_fields())
+        self.assertIn("Applied", result)
+        self.assertEqual(
+            len(self.fake.matching("git", "show", "origin/main:patches/bridge-37-send-button.patch")),
+            1,
+        )
+
+    def test_apply_rule_2_refuses_bad_patch_paths(self):
+        for patch in (
+            "bridge.patch",
+            "patches/../bridge.patch",
+            "patches/bridge.txt",
+            "/patches/bridge.patch",
+            "patches/sub/../../bridge.patch",
+        ):
+            with self.subTest(patch=patch):
+                result = self.runner.job_apply(self.apply_fields(PATCH=patch))
+                self.assertTrue(result.startswith("refused:"))
+        self.assertEqual(self.fake.matching("git"), [])
+
+    def test_apply_rule_2_refuses_patch_missing_from_origin_main(self):
+        self.fake.route(
+            lambda args: args[:2] == ["git", "show"],
+            Result(returncode=1, stderr="missing patch"),
+        )
+        result = self.runner.job_apply(self.apply_fields())
+        self.assertTrue(result.startswith("refused:"))
+        self.assertIn("could not read", result)
+        self.assertEqual(self.fake.matching("git", "push"), [])
+        self.assertEqual(self.fake.matching("gh", "pr", "create"), [])
+
+    def test_apply_rule_3_refuses_github_outside_and_symlink_paths(self):
+        cases = [
+            (file_patch(".github/workflows/ci.yml"), ".github"),
+            (file_patch("../escape.py"), "outside"),
+            (symlink_patch("link"), "symlink"),
+        ]
+        for patch_text, expected in cases:
+            with self.subTest(expected=expected):
+                self.fake.routes = []
+                self.route_apply_source(patch_text)
+                result = self.runner.job_apply(self.apply_fields())
+                self.assertTrue(result.startswith("refused:"))
+                self.assertIn(expected, result)
+        self.assertEqual(self.fake.matching("git", "push"), [])
+        self.assertEqual(self.fake.matching("gh", "pr", "create"), [])
+
+    def test_apply_rule_4_refuses_invalid_branch_names(self):
+        for branch in ("bad branch", "bad.branch", "bad:branch", ""):
+            with self.subTest(branch=branch):
+                result = self.runner.job_apply(self.apply_fields(BRANCH=branch))
+                self.assertTrue(result.startswith("refused:"))
+        self.assertEqual(self.fake.matching("git"), [])
+
+    def test_apply_rule_4_refuses_existing_remote_branch(self):
+        self.route_apply_source(file_patch("bridge.py"))
+        self.fake.route(
+            lambda args: args[:3] == ["git", "ls-remote", "--heads"],
+            Result(stdout="abc123\trefs/heads/phone/bridge-37-send-button\n"),
+        )
+        result = self.runner.job_apply(self.apply_fields())
+        self.assertTrue(result.startswith("refused:"))
+        self.assertIn("branch already exists", result)
+        self.assertEqual(self.fake.matching("git", "push"), [])
+        self.assertEqual(self.fake.matching("gh", "pr", "create"), [])
+
+    def test_apply_rule_5_creates_branch_applies_patch_and_commits(self):
+        self.route_apply_source(file_patch("bridge.py"), sha="deadbeef")
+        self.route_pr_create()
+        result = self.runner.job_apply(self.apply_fields())
+        self.assertIn("Applied", result)
+        checkout = self.fake.matching(
+            "git", "checkout", "-B", "phone/bridge-37-send-button", "origin/main"
+        )
+        self.assertEqual(len(checkout), 1)
+        check = self.fake.matching("git", "apply", "--check")
+        index = self.fake.matching("git", "apply", "--index")
+        commit = self.fake.matching("git", "commit", "-m", APPLY_FIELDS["TITLE"])
+        self.assertEqual(len(check), 1)
+        self.assertEqual(len(index), 1)
+        self.assertEqual(len(commit), 1)
+        commands = self.fake.commands()
+        self.assertLess(commands.index(checkout[0]), commands.index(check[0]))
+        self.assertLess(commands.index(check[0]), commands.index(index[0]))
+        self.assertLess(commands.index(index[0]), commands.index(commit[0]))
+
+    def test_apply_rule_6_runs_tests_and_includes_last_40_lines(self):
+        self.route_apply_source(file_patch("bridge.py"))
+        output = "\n".join(f"line {number}" for number in range(100))
+        self.fake.route(cmd("python3", "tools/run_all_tests.py"), Result(stdout=output))
+        self.route_pr_create()
+        result = self.runner.job_apply(self.apply_fields(REPO="apccs"))
+        self.assertIn("Applied", result)
+        self.assertEqual(len(self.fake.matching("python3", "tools/run_all_tests.py")), 1)
+        args = self.pr_create_call()
+        body = args[args.index("--body") + 1]
+        self.assertIn("Tests: PASSED", body)
+        self.assertIn("line 99", body)
+        self.assertNotIn("line 59", body)
+
+    def test_apply_rule_6_test_failure_still_opens_pr_with_top_line(self):
+        self.route_apply_source(file_patch("bridge.py"))
+        self.fake.route(
+            cmd("python3", "tools/run_all_tests.py"),
+            Result(returncode=1, stdout="boom\n"),
+        )
+        self.route_pr_create()
+        result = self.runner.job_apply(self.apply_fields(REPO="uclrcde"))
+        self.assertIn("Applied", result)
+        args = self.pr_create_call()
+        body = args[args.index("--body") + 1]
+        self.assertTrue(body.startswith("Tests failed"))
+        self.assertIn("boom", body)
+
+    def test_apply_rule_6_skips_tests_for_repositories_without_a_command(self):
+        self.route_apply_source(file_patch("bridge.py"))
+        self.route_pr_create()
+        self.runner.job_apply(self.apply_fields())
+        self.assertEqual(self.fake.matching("python3"), [])
+        args = self.pr_create_call()
+        body = args[args.index("--body") + 1]
+        self.assertNotIn("Tests:", body)
+        self.assertIn("The patch was written by OpenCode.", body)
+
+    def test_apply_rule_7_pushes_only_the_new_branch_without_force(self):
+        self.route_apply_source(file_patch("bridge.py"))
+        self.route_pr_create()
+        self.runner.job_apply(self.apply_fields())
+        pushes = self.fake.matching("git", "push")
+        self.assertEqual(pushes, [["git", "push", "origin", "phone/bridge-37-send-button"]])
+        self.assertNotIn("--force", pushes[0])
+        self.assertNotIn("-f", pushes[0])
+        self.assertNotIn("main", pushes[0])
+
+    def test_apply_rule_7_opens_normal_pull_request_with_required_body(self):
+        self.route_apply_source(file_patch("bridge.py"), sha="deadbeef")
+        url = self.route_pr_create("https://example.test/pr/42")
+        result = self.runner.job_apply(self.apply_fields())
+        args = self.pr_create_call()
+        self.assertIn(f"{OWNER}/deepseek-phone-bridge", args)
+        self.assertEqual(args[args.index("--base") + 1], "main")
+        self.assertEqual(args[args.index("--head") + 1], "phone/bridge-37-send-button")
+        self.assertEqual(args[args.index("--title") + 1], APPLY_FIELDS["TITLE"])
+        self.assertNotIn("--draft", args)
+        body = args[args.index("--body") + 1]
+        self.assertIn(
+            "Applied by the phone runner from Opencode-/patches/bridge-37-send-button.patch "
+            "at commit deadbeef. The patch was written by OpenCode.",
+            body,
+        )
+        self.assertIn(url, result)
+
+    def test_apply_rule_8_comments_pr_link_and_closes_the_issue(self):
+        self.route_apply_source(file_patch("bridge.py"))
+        url = self.route_pr_create("https://example.test/pr/42")
+        issue = {
+            "number": 21,
+            "body": (
+                "JOB: apply\n"
+                "REPO: deepseek-phone-bridge\n"
+                "PATCH: patches/bridge-37-send-button.patch\n"
+                "BRANCH: bridge-37-send-button\n"
+                "TITLE: A title\n"
+            ),
+        }
+        result = self.runner.process_job(issue)
+        self.assertIn(url, result)
+        comments = self.fake.matching("gh", "issue", "comment", "21")
+        self.assertEqual(len(comments), 1)
+        self.assertIn(url, comments[0][comments[0].index("--body") + 1])
+        self.assertEqual(len(self.fake.matching("gh", "issue", "close", "21")), 1)
+
+    def test_apply_refusal_comments_the_reason_and_changes_nothing(self):
+        self.route_apply_source(file_patch(".github/workflows/ci.yml"))
+        issue = {
+            "number": 22,
+            "body": (
+                "JOB: apply\n"
+                "REPO: deepseek-phone-bridge\n"
+                "PATCH: patches/bridge-37-send-button.patch\n"
+                "BRANCH: bridge-37-send-button\n"
+                "TITLE: A title\n"
+            ),
+        }
+        result = self.runner.process_job(issue)
+        self.assertTrue(result.startswith("refused:"))
+        comments = self.fake.matching("gh", "issue", "comment", "22")
+        self.assertEqual(len(comments), 1)
+        self.assertIn(".github", comments[0][comments[0].index("--body") + 1])
+        self.assertEqual(self.fake.matching("git", "push"), [])
+        self.assertEqual(self.fake.matching("gh", "pr", "create"), [])
 
     def test_merge_job_merges_a_ready_pull_request(self):
         self.route_stop_checks()
@@ -507,6 +766,90 @@ class RunnerTest(unittest.TestCase):
         ok, reason = self.runner.check_merge_rules("someone-else/secret", 7)
         self.assertFalse(ok)
         self.assertIn("not allowed", reason)
+
+    def test_merge_state_unknown_is_reread_until_known(self):
+        self.route_stop_checks()
+        responses = [
+            passing_pr(mergeable="UNKNOWN", mergeStateStatus="UNKNOWN"),
+            passing_pr(mergeable="UNKNOWN", mergeStateStatus="UNKNOWN"),
+            passing_pr(),
+        ]
+        seen = {"count": 0}
+
+        def view(_args):
+            index = min(seen["count"], len(responses) - 1)
+            seen["count"] += 1
+            return json_result(responses[index])
+
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "pr", "view"]
+            and "7" in args
+            and f"{OWNER}/apccs" in args,
+            view,
+        )
+        delays = []
+        self.runner.sleep = delays.append
+        ok, reason = self.runner.check_merge_rules("apccs", 7)
+        self.assertTrue(ok, reason)
+        self.assertEqual(delays, [5, 5])
+        self.assertEqual(seen["count"], 3)
+
+    def test_mergeable_unknown_is_also_reread(self):
+        self.route_stop_checks()
+        responses = [
+            passing_pr(mergeable="UNKNOWN", mergeStateStatus="CLEAN"),
+            passing_pr(),
+        ]
+        seen = {"count": 0}
+
+        def view(_args):
+            index = min(seen["count"], len(responses) - 1)
+            seen["count"] += 1
+            return json_result(responses[index])
+
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "pr", "view"]
+            and "7" in args
+            and f"{OWNER}/apccs" in args,
+            view,
+        )
+        delays = []
+        self.runner.sleep = delays.append
+        ok, reason = self.runner.check_merge_rules("apccs", 7)
+        self.assertTrue(ok, reason)
+        self.assertEqual(delays, [5])
+        self.assertEqual(seen["count"], 2)
+
+    def test_merge_state_unknown_gives_up_after_three_retries(self):
+        self.route_stop_checks()
+        self.route_pr_view(
+            "apccs",
+            7,
+            passing_pr(mergeable="UNKNOWN", mergeStateStatus="UNKNOWN"),
+        )
+        delays = []
+        self.runner.sleep = delays.append
+        ok, reason = self.runner.check_merge_rules("apccs", 7)
+        self.assertFalse(ok)
+        self.assertIn("merge", reason)
+        self.assertEqual(delays, [5, 5, 5])
+        self.assertEqual(len(self.fake.matching("gh", "pr", "view", "7")), 4)
+
+    def test_sweep_merges_pull_requests_oldest_first(self):
+        for repo in phone_runner.ALLOWED_REPOS:
+            numbers = [9, 3] if repo == "apccs" else []
+            self.fake.route(
+                lambda args, repo=repo, numbers=numbers: args[:3] == ["gh", "pr", "list"]
+                and f"{OWNER}/{repo}" in args,
+                json_result([{"number": number} for number in numbers]),
+            )
+        self.route_stop_checks()
+        self.route_pr_view("apccs", 3, passing_pr(number=3))
+        self.route_pr_view("apccs", 9, passing_pr(number=9))
+        merged = self.runner.sweep()
+        self.assertEqual(merged, [("apccs", 3), ("apccs", 9)])
+        merge_numbers = [args[3] for args in self.fake.matching("gh", "pr", "merge")]
+        self.assertEqual(merge_numbers, ["3", "9"])
 
     def test_sweep_checks_all_five_repositories(self):
         for repo in phone_runner.ALLOWED_REPOS:
