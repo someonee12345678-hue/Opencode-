@@ -60,6 +60,16 @@ _MISSING_MARKERS = (
 )
 
 
+class _NotFetched:
+    """Marker for a paper whose page could not be downloaded."""
+
+    def __repr__(self):
+        return "NOT_FETCHED"
+
+
+NOT_FETCHED = _NotFetched()
+
+
 def _strip_math(text):
     text = text.replace("\\%", "%")
     text = re.sub(r"\\times\b", "x", text)
@@ -96,22 +106,47 @@ def normalize_text(text):
 
 
 class _HTMLText(HTMLParser):
-    """Collect visible text, dropping script and style blocks."""
+    """Collect visible text, dropping script and style blocks.
+
+    Inline tags are joined without a space so a number split across them
+    (``62.82<span>%</span>``) stays whole. Block tags get a separator so
+    words from neighbouring blocks do not run together.
+    """
 
     SKIP = {"script", "style"}
+    BLOCK = {
+        "address", "article", "aside", "blockquote", "br", "dd", "div",
+        "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
+        "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main",
+        "nav", "ol", "p", "pre", "section", "table", "tbody", "td", "tfoot",
+        "th", "thead", "tr", "ul",
+    }
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts = []
         self._skip = 0
 
+    def _separate(self, tag):
+        if not self._skip and tag in self.BLOCK:
+            self.parts.append(" ")
+
     def handle_starttag(self, tag, attrs):
         if tag in self.SKIP:
             self._skip += 1
+        else:
+            self._separate(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        if tag not in self.SKIP:
+            self._separate(tag)
 
     def handle_endtag(self, tag):
-        if tag in self.SKIP and self._skip:
-            self._skip -= 1
+        if tag in self.SKIP:
+            if self._skip:
+                self._skip -= 1
+        else:
+            self._separate(tag)
 
     def handle_data(self, data):
         if not self._skip:
@@ -124,7 +159,8 @@ def html_to_text(raw):
     parser = _HTMLText()
     try:
         parser.feed(raw)
-        text = " ".join(parser.parts)
+        parser.close()
+        text = "".join(parser.parts)
     except Exception:
         text = html_module.unescape(re.sub(r"<[^>]+>", " ", raw))
     return normalize_text(text)
@@ -219,21 +255,30 @@ class PageCache:
         if arxiv_id in self.cache:
             return self.cache[arxiv_id]
 
-        page = None
         try:
-            page = self._request(ARXIV_HTML % arxiv_id)
-        except urllib.error.HTTPError:
             page = None
+            try:
+                page = self._request(ARXIV_HTML % arxiv_id)
+            except urllib.error.HTTPError:
+                page = None
 
-        if _looks_missing(page):
-            page = self._request(ARXIV_ABS % arxiv_id)
+            if _looks_missing(page):
+                try:
+                    page = self._request(ARXIV_ABS % arxiv_id)
+                except urllib.error.HTTPError:
+                    page = None
+        except Exception:
+            page = NOT_FETCHED
 
         self.cache[arxiv_id] = page
         return page
 
 
 def check_files(paths, cache=None):
-    """Return (paper id, number, found) rows for every quoted number."""
+    """Return (paper id, number, found) rows for every quoted number.
+
+    ``found`` is true, false or ``None`` when the paper could not be fetched.
+    """
     cache = cache or PageCache()
     rows = []
     for path in paths:
@@ -242,7 +287,12 @@ def check_files(paths, cache=None):
             arxiv_id = section["arxiv_id"]
             if not arxiv_id:
                 continue
-            page_text = html_to_text(cache.get(arxiv_id))
+            page = cache.get(arxiv_id)
+            if page is NOT_FETCHED:
+                for number in section["numbers"]:
+                    rows.append((arxiv_id, number, None))
+                continue
+            page_text = html_to_text(page)
             for number in section["numbers"]:
                 rows.append((arxiv_id, number, contains_number(number, page_text)))
     return rows
@@ -255,13 +305,21 @@ def format_report(rows):
         "| --- | --- | --- |",
     ]
     for arxiv_id, number, found in rows:
-        result = "FOUND" if found else "NOT FOUND"
+        if found is None:
+            result = "NOT FETCHED"
+        elif found:
+            result = "FOUND"
+        else:
+            result = "NOT FOUND"
         lines.append("| %s | %s | %s |" % (arxiv_id, number, result))
     total = len(rows)
-    found = sum(1 for row in rows if row[2])
+    found = sum(1 for row in rows if row[2] is True)
+    not_fetched = sum(1 for row in rows if row[2] is None)
+    not_found = total - found - not_fetched
     lines.append("")
-    lines.append("Total: %d numbers checked, %d found, %d not found."
-                 % (total, found, total - found))
+    lines.append(
+        "Total: %d numbers checked, %d found, %d not found, %d not fetched."
+        % (total, found, not_found, not_fetched))
     return "\n".join(lines) + "\n"
 
 
