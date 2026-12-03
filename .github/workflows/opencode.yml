@@ -36,7 +36,7 @@ jobs:
         run: |
           curl -fsSL https://opencode.ai/install | bash
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
-      # Fast lane first: NVIDIA's free API (Micah's own key, saved as the NVIDIA_API_KEY secret).
+      # Fast lane first: NVIDIA's free API (Micah's own key, in the secret "Claude" or NVIDIA_API_KEY).
       # MiniMax M3.1 Flash on NVIDIA lists function calling as supported (models.dev, checked 2026-12-03).
       # If this step fails, or takes longer than 25 minutes, the next step runs the old free model instead.
       - name: Run OpenCode (NVIDIA, fast)
@@ -47,7 +47,8 @@ jobs:
         env:
           MODEL: nvidia/minimaxai/minimax-m3.1-flash
           USE_GITHUB_TOKEN: "true"
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          # Micah saved the NVIDIA key under the secret name "Claude"; NVIDIA_API_KEY also works if added later.
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.CLAUDE }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Fallback: the free OpenCode Zen model (name confirmed by OpenCode's own error message on 2026-12-02).
       - name: Run OpenCode (fallback, OpenCode Zen free)
