@@ -973,5 +973,293 @@ class RunnerTest(unittest.TestCase):
         self.assertNotIn("github_pat_xyz", text)
 
 
+CARD_FILES = [
+    {"path": "research/library/cards/2611.00001.md"},
+    {"path": "research/library/status.csv"},
+]
+
+
+class CardLaneTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        self.fake = FakeRun()
+        self.fixed_now = phone_runner._parse_time("2026-12-03T12:00:00Z")
+        self.runner = phone_runner.PhoneRunner(
+            run=self.fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=lambda: 0,
+            now=lambda: self.fixed_now,
+            gh_retries=1,
+            base_backoff=0,
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def route_stop_checks(self):
+        self.fake.route(contains("--search", "STOP in:title"), json_result([]))
+
+    def route_pr_view(self, repo, number, data):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "pr", "view"]
+            and str(number) in args
+            and f"{OWNER}/{repo}" in args,
+            json_result(data) if not callable(data) else data,
+        )
+
+    def route_issue_list(self, state, issues):
+        self.fake.route(
+            lambda args, state=state: args[:3] == ["gh", "issue", "list"]
+            and args[args.index("--state") + 1] == state,
+            json_result(issues),
+        )
+
+    def route_issue_view(self, number, data):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "view"]
+            and str(number) in args,
+            json_result(data) if not callable(data) else data,
+        )
+
+    def route_issue_create(self, url):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "create"],
+            Result(stdout=url + "\n"),
+        )
+
+    def make_repo(self, repo="Opencode-"):
+        destination = self.home / "repos" / repo
+        (destination / ".git").mkdir(parents=True)
+        return destination
+
+    def card_pr(self, number=5, **overrides):
+        data = passing_pr(
+            repo="Opencode-",
+            number=number,
+            headRefName="opencode/cards",
+            comments=[],
+            body="Card pull request\n\nCloses #60",
+            files=CARD_FILES,
+        )
+        data.update(overrides)
+        return data
+
+    def auto_issue(self, number=60, created="2026-12-03T09:00:00Z"):
+        return {
+            "number": number,
+            "title": phone_runner.CARD_BATCH_TITLE_PREFIX
+            + "2026-12-03-1 (25 papers)",
+            "createdAt": created,
+        }
+
+    def test_card_only_detection(self):
+        self.assertTrue(phone_runner.PhoneRunner._is_card_only_files(CARD_FILES))
+        self.assertFalse(
+            phone_runner.PhoneRunner._is_card_only_files(
+                [{"path": "research/library/status.csv"}]
+            )
+        )
+        self.assertFalse(
+            phone_runner.PhoneRunner._is_card_only_files(
+                CARD_FILES + [{"path": "README.md"}]
+            )
+        )
+        self.assertFalse(phone_runner.PhoneRunner._is_card_only_files([]))
+
+    def test_card_merge_rules_skip_ready_and_review(self):
+        self.route_stop_checks()
+        self.route_pr_view(
+            "Opencode-",
+            5,
+            self.card_pr(body="Generated with [Claude Code]"),
+        )
+        ok, reason = self.runner.check_merge_rules("Opencode-", 5, card=True)
+        self.assertTrue(ok, reason)
+
+        self.fake.routes = []
+        self.route_stop_checks()
+        self.route_pr_view(
+            "Opencode-", 5, self.card_pr(labels=[{"name": "hold"}])
+        )
+        ok, reason = self.runner.check_merge_rules("Opencode-", 5, card=True)
+        self.assertFalse(ok)
+        self.assertIn("blocked label", reason)
+
+    def test_process_card_pull_request_checks_out_runs_and_merges(self):
+        self.make_repo()
+        self.route_pr_view("Opencode-", 5, self.card_pr())
+        self.fake.route(cmd("python3", "research/library/tools/check_cards.py"), Result())
+        merged, _pr = self.runner.process_card_pull_request("Opencode-", 5)
+        self.assertTrue(merged)
+        self.assertEqual(
+            len(self.fake.matching("python3", "research/library/tools/check_cards.py")),
+            1,
+        )
+        checkout_branch = self.fake.matching(
+            "git", "checkout", "-B", "opencode/cards", "origin/opencode/cards"
+        )
+        checkouts = self.fake.matching("git", "checkout", "main")
+        self.assertEqual(len(checkout_branch), 1)
+        self.assertGreaterEqual(len(checkouts), 1)
+        check = self.fake.matching(
+            "python3", "research/library/tools/check_cards.py"
+        )[0]
+        self.assertLess(
+            self.fake.commands().index(checkout_branch[0]),
+            self.fake.commands().index(check),
+        )
+        commands = self.fake.commands()
+        last_checkout = len(commands) - 1 - commands[::-1].index(checkouts[-1])
+        self.assertLess(commands.index(check), last_checkout)
+        bodies = [
+            args[args.index("--body") + 1]
+            for args in self.fake.matching("gh", "pr", "comment", "5")
+        ]
+        self.assertIn(phone_runner.CARD_CHECK_PASS, bodies)
+        self.assertEqual(len(self.fake.matching("gh", "pr", "merge", "5", "--merge")), 1)
+
+    def test_process_card_pull_request_comments_failure_once(self):
+        self.make_repo()
+        pr = self.card_pr()
+        self.route_pr_view("Opencode-", 5, lambda _args: json_result(pr))
+        self.fake.route(
+            cmd("python3", "research/library/tools/check_cards.py"),
+            Result(returncode=1, stdout="card 2611.00001: missing heading: Claim\n"),
+        )
+        merged, _pr = self.runner.process_card_pull_request("Opencode-", 5)
+        self.assertFalse(merged)
+        comments = self.fake.matching("gh", "pr", "comment", "5")
+        self.assertEqual(len(comments), 1)
+        body = comments[0][comments[0].index("--body") + 1]
+        self.assertEqual(body, "card 2611.00001: missing heading: Claim")
+        self.assertEqual(self.fake.matching("gh", "pr", "merge", "5"), [])
+
+        pr["comments"] = [{"body": body, "author": {"login": OWNER}}]
+        merged, _pr = self.runner.process_card_pull_request("Opencode-", 5)
+        self.assertFalse(merged)
+        self.assertEqual(len(self.fake.matching("gh", "pr", "comment", "5")), 1)
+
+    def test_sweep_merges_card_pr_and_starts_the_next_batch(self):
+        self.make_repo()
+        for repo in phone_runner.ALLOWED_REPOS:
+            prs = [{"number": 5, "files": CARD_FILES}] if repo == "Opencode-" else []
+            self.fake.route(
+                lambda args, repo=repo, prs=prs: args[:3] == ["gh", "pr", "list"]
+                and f"{OWNER}/{repo}" in args,
+                json_result(prs),
+            )
+        self.route_stop_checks()
+        self.route_pr_view("Opencode-", 5, self.card_pr())
+        self.fake.route(cmd("python3", "research/library/tools/check_cards.py"), Result())
+        self.route_issue_list("open", [])
+        after = []
+        self.runner.after_card_merge = lambda pr: after.append(pr)
+        merged = self.runner.sweep()
+        self.assertEqual(merged, [("Opencode-", 5)])
+        self.assertEqual(len(after), 1)
+
+    def test_start_next_card_batch_creates_issue_and_comments(self):
+        destination = self.make_repo()
+        task_path = destination / phone_runner.CARD_BATCH_TASK_PATH
+        task_path.parent.mkdir(parents=True, exist_ok=True)
+        task_path.write_text("Fixed task body.\n", encoding="utf-8")
+        self.route_issue_list("open", [])
+        self.route_issue_list("all", [])
+        self.fake.route(
+            cmd("python3", "research/library/tools/next_batch.py"),
+            Result(stdout="2611.00001\nA paper\nAn abstract.\n"),
+        )
+        url = "https://github.com/%s/Opencode-/issues/77" % OWNER
+        self.route_issue_create(url)
+        title = self.runner.start_next_card_batch()
+        self.assertEqual(
+            title,
+            "Library: abstract cards, batch auto-2026-12-03-1 (25 papers)",
+        )
+        creates = self.fake.matching("gh", "issue", "create")
+        self.assertEqual(len(creates), 1)
+        args = creates[0]
+        self.assertEqual(args[args.index("--title") + 1], title)
+        self.assertEqual(args[args.index("--body") + 1], "Fixed task body.\n")
+        comments = self.fake.matching("gh", "issue", "comment", "77")
+        self.assertEqual(len(comments), 1)
+        self.assertIn(
+            phone_runner.CARD_PROMPT,
+            comments[0][comments[0].index("--body") + 1],
+        )
+
+    def test_start_next_card_batch_stops_when_no_papers_or_open_issue(self):
+        self.make_repo()
+        self.route_issue_list("open", [])
+        self.route_issue_list("all", [])
+        self.fake.route(
+            cmd("python3", "research/library/tools/next_batch.py"),
+            Result(stdout=""),
+        )
+        self.assertIsNone(self.runner.start_next_card_batch())
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+        self.fake.routes = []
+        self.route_issue_list("open", [self.auto_issue()])
+        self.assertIsNone(self.runner.start_next_card_batch())
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+    def test_start_next_card_batch_respects_the_daily_limit(self):
+        self.make_repo()
+        self.route_issue_list("open", [])
+        self.route_issue_list(
+            "all",
+            [self.auto_issue(number=100 + index) for index in range(40)],
+        )
+        self.assertIsNone(self.runner.start_next_card_batch())
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+    def test_check_card_lane_retries_then_stalls_once(self):
+        self.route_issue_list("open", [self.auto_issue()])
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "pr", "list"]
+            and f"{OWNER}/Opencode-" in args,
+            json_result([]),
+        )
+        comments = []
+        self.route_issue_view(
+            60,
+            lambda _args: json_result(
+                {"createdAt": "2026-12-03T09:00:00Z", "comments": list(comments)}
+            ),
+        )
+        self.assertEqual(self.runner.check_card_lane(), [("retry", 60)])
+        comments.append(
+            {
+                "body": phone_runner.CARD_PROMPT_RETRY,
+                "createdAt": "2026-12-03T09:30:00Z",
+            }
+        )
+        self.assertEqual(self.runner.check_card_lane(), [("stalled", 60)])
+        comments.append(
+            {"body": phone_runner.CARD_STALLED, "createdAt": "2026-12-03T11:00:00Z"}
+        )
+        self.assertEqual(self.runner.check_card_lane(), [])
+        bodies = [
+            args[args.index("--body") + 1]
+            for args in self.fake.matching("gh", "issue", "comment", "60")
+        ]
+        self.assertEqual(
+            bodies, [phone_runner.CARD_PROMPT_RETRY, phone_runner.CARD_STALLED]
+        )
+
+    def test_after_card_merge_closes_the_issue_then_starts_the_next(self):
+        self.route_issue_list("open", [self.auto_issue()])
+        started = []
+        self.runner.start_next_card_batch = lambda: started.append(True)
+        self.runner.after_card_merge({"body": "Closes #60"})
+        closes = self.fake.matching("gh", "issue", "close", "60")
+        self.assertEqual(len(closes), 1)
+        self.assertIn(f"{OWNER}/Opencode-", closes[0])
+        self.assertEqual(started, [True])
+
+
 if __name__ == "__main__":
     unittest.main()

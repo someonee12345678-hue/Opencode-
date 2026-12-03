@@ -27,6 +27,25 @@ MERGE_COMMENT = "Merged by Micah's phone runner. Undo: open this pull request an
 UNKNOWN_JOB = "unknown job type"
 MAX_SUMMARY_LINES = 40
 
+CARD_REPO = "Opencode-"
+CARDS_PREFIX = "research/library/cards/"
+STATUS_CSV_PATH = "research/library/status.csv"
+CARD_BATCH_TASK_PATH = "research/library/CARD_BATCH_TASK.md"
+CARD_BATCH_TITLE_PREFIX = "Library: abstract cards, batch auto-"
+CARD_BATCH_TITLE = CARD_BATCH_TITLE_PREFIX + "{date}-{n} (25 papers)"
+CARD_CHECK_PASS = "Card check passed (check_cards.py)."
+CARD_PROMPT = (
+    "/oc Do what this issue says, following AGENTS.md. "
+    "Abstract only, 25 cards, then mark.py, then one pull request."
+)
+CARD_PROMPT_RETRY = (
+    "/oc Do what this issue says, following AGENTS.md. "
+    "Abstract only, 12 cards, then mark.py, then one pull request."
+)
+CARD_STALLED = "Card lane stalled"
+MAX_CARD_BATCHES_PER_DAY = 40
+CARD_RETRY_MINUTES = 90
+
 
 class GitHubError(RuntimeError):
     pass
@@ -191,6 +210,7 @@ class PhoneRunner:
         home=None,
         sleep=None,
         clock=None,
+        now=None,
         gh_retries=3,
         poll_seconds=120,
         sweep_seconds=1800,
@@ -204,6 +224,7 @@ class PhoneRunner:
         self.lock_file = self.home / ".phone-runner.lock"
         self.sleep = sleep or time.sleep
         self.clock = clock or time.monotonic
+        self.now = now or (lambda: datetime.now(timezone.utc))
         self.gh_retries = max(1, int(gh_retries))
         self.poll_seconds = poll_seconds
         self.sweep_seconds = sweep_seconds
@@ -353,21 +374,21 @@ class PhoneRunner:
                 jobs.append(issue)
         return sorted(jobs, key=lambda item: int(item.get("number", 0)))
 
-    def comment_issue(self, number, body):
+    def comment_issue(self, number, body, repo=WORKFLOWS):
         self._gh(
             [
                 "issue",
                 "comment",
                 str(number),
                 "--repo",
-                f"{OWNER}/{WORKFLOWS}",
+                f"{OWNER}/{repo}",
                 "--body",
                 body,
             ]
         )
 
-    def close_issue(self, number):
-        self._gh(["issue", "close", str(number), "--repo", f"{OWNER}/{WORKFLOWS}"])
+    def close_issue(self, number, repo=WORKFLOWS):
+        self._gh(["issue", "close", str(number), "--repo", f"{OWNER}/{repo}"])
 
     def sync_repo(self, repo):
         destination = self.repos_dir / repo
@@ -570,8 +591,8 @@ class PhoneRunner:
                 f"{OWNER}/{repo}",
                 "--json",
                 "number,title,body,isDraft,isCrossRepository,mergeable,mergeStateStatus,"
-                "labels,headRepository,headRepositoryOwner,commits,statusCheckRollup,"
-                "comments,reviews",
+                "labels,headRefName,headRepository,headRepositoryOwner,commits,"
+                "statusCheckRollup,comments,reviews",
             ],
             default={},
         )
@@ -642,7 +663,276 @@ class PhoneRunner:
                 return True
         return False
 
-    def check_merge_rules(self, repo, number):
+    @staticmethod
+    def _is_card_only_files(files):
+        if not files:
+            return False
+        has_card = False
+        for item in files:
+            item = item or {}
+            path = str(item.get("path") or item.get("filename") or "")
+            if path == STATUS_CSV_PATH:
+                continue
+            if path.startswith(CARDS_PREFIX):
+                has_card = True
+                continue
+            return False
+        return has_card
+
+    @staticmethod
+    def _pr_has_comment(pr, marker):
+        return any(
+            marker in str((comment or {}).get("body") or "")
+            for comment in (pr.get("comments") or [])
+        )
+
+    def list_auto_card_issues(self, state="open"):
+        issues = self._gh_json(
+            [
+                "issue",
+                "list",
+                "--repo",
+                f"{OWNER}/{CARD_REPO}",
+                "--state",
+                state,
+                "--limit",
+                "1000",
+                "--json",
+                "number,title,createdAt",
+            ]
+        )
+        picked = [
+            issue
+            for issue in issues
+            if str(issue.get("title") or "").startswith(CARD_BATCH_TITLE_PREFIX)
+        ]
+        return sorted(picked, key=lambda item: int(item.get("number", 0)))
+
+    def run_card_check(self, branch):
+        destination = self.repos_dir / CARD_REPO
+        try:
+            self.sync_repo(CARD_REPO)
+            try:
+                self._git(
+                    ["checkout", "-B", branch, f"origin/{branch}"],
+                    cwd=destination,
+                )
+                result = self.run(
+                    [
+                        "python3",
+                        "research/library/tools/check_cards.py",
+                        "--base",
+                        "origin/main",
+                        "--branch",
+                        "HEAD",
+                    ],
+                    cwd=destination,
+                )
+            finally:
+                self._git(["checkout", "main"], cwd=destination)
+        except GitHubError as error:
+            return False, [f"card check could not run: {self._safe_error(error)}"]
+        if result.returncode == 0:
+            return True, []
+        lines = [
+            line.strip()
+            for line in ((result.stdout or "") + "\n" + (result.stderr or "")).splitlines()
+            if line.strip()
+        ]
+        return False, lines or [f"check_cards.py failed (exit {result.returncode})"]
+
+    def process_card_pull_request(self, repo, number, pr=None, branch=None):
+        if pr is None:
+            pr = self.pr_data(repo, number)
+        branch = str(pr.get("headRefName") or branch or "").strip()
+        if not branch:
+            self.log(f"card lane: pull request {repo}#{number} has no branch")
+            return False, pr
+        passed, lines = self.run_card_check(branch)
+        if not passed:
+            body = "\n".join(lines[:MAX_SUMMARY_LINES]).strip()
+            existing = {
+                str((comment or {}).get("body") or "").strip()
+                for comment in (pr.get("comments") or [])
+            }
+            if body and body not in existing:
+                self._gh(
+                    [
+                        "pr",
+                        "comment",
+                        str(number),
+                        "--repo",
+                        f"{OWNER}/{repo}",
+                        "--body",
+                        body,
+                    ]
+                )
+            return False, pr
+        if not self._pr_has_comment(pr, CARD_CHECK_PASS):
+            self._gh(
+                [
+                    "pr",
+                    "comment",
+                    str(number),
+                    "--repo",
+                    f"{OWNER}/{repo}",
+                    "--body",
+                    CARD_CHECK_PASS,
+                ]
+            )
+        self.merge_pr(repo, number)
+        return True, pr
+
+    def _close_card_issue(self, pr):
+        open_issues = self.list_auto_card_issues("open")
+        if not open_issues:
+            return None
+        target = None
+        match = re.search(
+            r"(?i)\b(?:closes|fixes|resolves)\s+#(\d+)",
+            str(pr.get("body") or ""),
+        )
+        if match:
+            number = int(match.group(1))
+            if any(int(issue.get("number", 0)) == number for issue in open_issues):
+                target = number
+        if target is not None:
+            self.close_issue(target, repo=CARD_REPO)
+        return target
+
+    def start_next_card_batch(self):
+        if self.is_stopped():
+            return None
+        if self.list_auto_card_issues("open"):
+            return None
+        now = self.now()
+        today = now.date().isoformat()
+        todays = []
+        for issue in self.list_auto_card_issues("all"):
+            created = _parse_time(issue.get("createdAt"))
+            if created is not None and created.date().isoformat() == today:
+                todays.append(issue)
+        if len(todays) >= MAX_CARD_BATCHES_PER_DAY:
+            self.log("card lane: daily batch limit reached")
+            return None
+        try:
+            self.sync_repo(CARD_REPO)
+        except GitHubError as error:
+            self.log(f"card lane: sync failed: {self._safe_error(error)}")
+            return None
+        destination = self.repos_dir / CARD_REPO
+        next_batch = self.run(
+            [
+                "python3",
+                "research/library/tools/next_batch.py",
+                "25",
+                "--tier",
+                "abstract",
+            ],
+            cwd=destination,
+        )
+        if next_batch.returncode != 0 or not (next_batch.stdout or "").strip():
+            self.log("card lane: no abstract papers left")
+            return None
+        try:
+            body = (destination / CARD_BATCH_TASK_PATH).read_text(encoding="utf-8")
+        except OSError as error:
+            self.log(f"card lane: could not read {CARD_BATCH_TASK_PATH}: {error}")
+            return None
+        title = CARD_BATCH_TITLE.format(date=today, n=len(todays) + 1)
+        created = self._gh(
+            [
+                "issue",
+                "create",
+                "--repo",
+                f"{OWNER}/{CARD_REPO}",
+                "--title",
+                title,
+                "--body",
+                body,
+            ]
+        )
+        output = (created.stdout or "").strip().splitlines()
+        link = output[-1] if output else ""
+        match = re.search(r"/issues/(\d+)(?:\D*)$", link)
+        if match:
+            self.comment_issue(int(match.group(1)), CARD_PROMPT, repo=CARD_REPO)
+        return title
+
+    def after_card_merge(self, pr):
+        self._close_card_issue(pr)
+        return self.start_next_card_batch()
+
+    def check_card_lane(self):
+        if self.is_stopped():
+            return []
+        issues = self.list_auto_card_issues("open")
+        if not issues:
+            return []
+        pull_requests = self._gh_json(
+            [
+                "pr",
+                "list",
+                "--repo",
+                f"{OWNER}/{CARD_REPO}",
+                "--state",
+                "open",
+                "--limit",
+                "1000",
+                "--json",
+                "number,body",
+            ]
+        )
+        now = self.now()
+        actions = []
+        for issue in issues:
+            number = int(issue.get("number"))
+            details = self._gh_json(
+                [
+                    "issue",
+                    "view",
+                    str(number),
+                    "--repo",
+                    f"{OWNER}/{CARD_REPO}",
+                    "--json",
+                    "comments,createdAt",
+                ]
+            )
+            comments = details.get("comments") or []
+            bodies = [str((comment or {}).get("body") or "") for comment in comments]
+            if any(CARD_STALLED in body for body in bodies):
+                continue
+            has_pr = any(
+                re.search(r"#%d(?!\d)" % number, str(pr.get("body") or ""))
+                for pr in pull_requests
+            )
+            if has_pr:
+                continue
+            created = _parse_time(issue.get("createdAt")) or _parse_time(
+                details.get("createdAt")
+            )
+            if created is None:
+                continue
+            if (now - created).total_seconds() < CARD_RETRY_MINUTES * 60:
+                continue
+            retries = [
+                comment
+                for comment in comments
+                if CARD_PROMPT_RETRY in str((comment or {}).get("body") or "")
+            ]
+            if not retries:
+                self.comment_issue(number, CARD_PROMPT_RETRY, repo=CARD_REPO)
+                actions.append(("retry", number))
+                continue
+            retried = _parse_time(retries[-1].get("createdAt"))
+            if retried is None:
+                continue
+            if (now - retried).total_seconds() >= CARD_RETRY_MINUTES * 60:
+                self.comment_issue(number, CARD_STALLED, repo=CARD_REPO)
+                actions.append(("stalled", number))
+        return actions
+
+    def check_merge_rules(self, repo, number, card=False):
         repo = normalize_repo(repo)
         if not repo:
             return False, "repository not allowed"
@@ -682,12 +972,13 @@ class PhoneRunner:
         newest = self._newest_commit_time(pr)
         if newest is None:
             return False, "pull request has no commits"
-        if not self._has_ready_comment(pr, newest):
-            return False, "missing Ready to merge. comment from the owner"
+        if not card:
+            if not self._has_ready_comment(pr, newest):
+                return False, "missing Ready to merge. comment from the owner"
 
-        if CLAUDE_MARKER in str(pr.get("body") or ""):
-            if not self._has_independent_review(pr, newest):
-                return False, "missing independent review"
+            if CLAUDE_MARKER in str(pr.get("body") or ""):
+                if not self._has_independent_review(pr, newest):
+                    return False, "missing independent review"
 
         return True, "ready"
 
@@ -770,7 +1061,7 @@ class PhoneRunner:
                         "--limit",
                         "1000",
                         "--json",
-                        "number,title",
+                        "number,title,headRefName,files",
                     ]
                 )
             except GitHubError as error:
@@ -779,9 +1070,23 @@ class PhoneRunner:
                 continue
             for pull_request in sorted(pull_requests, key=lambda item: int(item.get("number", 0))):
                 number = pull_request.get("number")
+                is_card = repo == CARD_REPO and self._is_card_only_files(
+                    pull_request.get("files")
+                )
                 try:
-                    ok, reason = self.check_merge_rules(repo, number)
+                    ok, reason = self.check_merge_rules(repo, number, card=is_card)
                     if not ok:
+                        continue
+                    if is_card:
+                        card_merged, pr = self.process_card_pull_request(
+                            repo,
+                            number,
+                            branch=pull_request.get("headRefName"),
+                        )
+                        if card_merged:
+                            merged.append((repo, number))
+                            self.log(f"sweep merged {repo}#{number}")
+                            self.after_card_merge(pr)
                         continue
                     self.merge_pr(repo, number)
                     merged.append((repo, number))
@@ -789,6 +1094,11 @@ class PhoneRunner:
                 except GitHubError as error:
                     self.log(f"sweep could not check {repo}#{number}: {self._safe_error(error)}")
                     self._backoff(0)
+        try:
+            self.check_card_lane()
+        except GitHubError as error:
+            self.log(f"card lane check failed: {self._safe_error(error)}")
+            self._backoff(0)
         return merged
 
     def run_forever(self):
