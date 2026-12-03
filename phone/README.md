@@ -15,6 +15,17 @@ This is a small program for your phone. It runs in Termux, asks GitHub for work 
 - Every 30 minutes it also checks every open pull request in `apccs`, `uclrcde`, `workflows`, `Opencode-` and `deepseek-phone-bridge`, oldest first, and merges each one that passes the merge rules. If GitHub reports a merge state of `UNKNOWN`, it waits 5 seconds and reads the pull request again, up to 3 times.
 - It only ever touches those five repositories.
 
+## The card lane
+
+This part is only for `Opencode-` pull requests, the abstract-card batches.
+
+- A pull request that changes only files under `research/library/cards/` plus `research/library/status.csv` is a card pull request. The runner checks out that pull request's branch in `~/repos/Opencode-`, runs `research/library/tools/check_cards.py`, and goes back to `main` in a `finally`.
+- If the check passes, it comments `Card check passed (check_cards.py).` and merges. It does not need a `Ready to merge.` comment and does not wait for Claude or ChatGPT. STOP, a `hold` label, a dirty merge state, a failed check and a fork still stop it.
+- If the check fails, it comments the failure lines once and leaves the pull request alone.
+- After a card pull request merges, it starts the next batch. It closes the finished auto issue, opens a new issue titled `Library: abstract cards, batch auto-<date>-<n> (25 papers)`, copies the body from `research/library/CARD_BATCH_TASK.md`, and comments the `/oc` job.
+- The chain keeps going only while these limits hold: one auto card issue open at a time, at most 40 auto batches a day, `next_batch.py 25 --tier abstract` still prints papers, and STOP is not set.
+- If an auto card issue has no pull request after 90 minutes, the runner posts the `/oc` job once more asking for 12 papers. If that also has no pull request after another 90 minutes, it comments `Card lane stalled` and waits for a person to close that issue.
+
 ## Install it
 
 Paste this one line into Termux:
