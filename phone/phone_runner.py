@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,6 +13,7 @@ from pathlib import Path
 OWNER = "someonee12345678-hue"
 WORKFLOWS = "workflows"
 ALLOWED_REPOS = ("apccs", "uclrcde", "workflows", "Opencode-", "deepseek-phone-bridge")
+APPLY_REPOS = ("apccs", "uclrcde", "workflows", "deepseek-phone-bridge")
 REPO_LOOKUP = {name.lower(): name for name in ALLOWED_REPOS}
 TEST_COMMANDS = {
     "apccs": ["python3", "tools/run_all_tests.py"],
@@ -98,6 +101,87 @@ def normalize_pr(value):
     except (TypeError, ValueError):
         return None
     return number if number > 0 else None
+
+
+def _strip_diff_path(value):
+    text = (value or "").strip()
+    if "\t" in text:
+        text = text.split("\t", 1)[0].strip()
+    if text.startswith(("a/", "b/")):
+        text = text[2:]
+    return text
+
+
+def _patch_files(patch_text):
+    paths = set()
+    symlinks = set()
+    current = None
+    in_header = False
+    for line in (patch_text or "").splitlines():
+        if line.startswith("diff --git "):
+            match = re.match(r"diff --git a/(.+) b/(.+)$", line)
+            current = None
+            if match:
+                old_path, new_path = match.group(1), match.group(2)
+                if old_path != "/dev/null":
+                    paths.add(old_path)
+                if new_path != "/dev/null":
+                    paths.add(new_path)
+                current = new_path if new_path != "/dev/null" else old_path
+            in_header = True
+            continue
+        if not in_header:
+            continue
+        if line.startswith(("@@", "Binary files ", "GIT binary patch")):
+            in_header = False
+            continue
+        if line in {
+            "new file mode 120000",
+            "new mode 120000",
+            "old mode 120000",
+            "deleted file mode 120000",
+        }:
+            if current:
+                symlinks.add(current)
+            continue
+        if line.startswith("--- "):
+            path = _strip_diff_path(line[4:])
+            if path and path != "/dev/null":
+                paths.add(path)
+            continue
+        if line.startswith("+++ "):
+            path = _strip_diff_path(line[4:])
+            if path and path != "/dev/null":
+                paths.add(path)
+    return paths, symlinks
+
+
+def _patch_path_problem(path):
+    if not path:
+        return "empty path"
+    if path.startswith("/") or "\\" in path:
+        return "outside the repository"
+    normalized = posixpath.normpath(path)
+    if normalized in {".", ".."} or normalized.startswith("../") or normalized.startswith("/"):
+        return "outside the repository"
+    if normalized == ".github" or normalized.startswith(".github/"):
+        return "touches .github/"
+    return None
+
+
+def _validate_patch_path(patch):
+    if not patch:
+        return "missing PATCH"
+    if patch.startswith("/") or "\\" in patch:
+        return "PATCH must be a relative path"
+    parts = patch.split("/")
+    if ".." in parts:
+        return "PATCH must not contain .."
+    if len(parts) < 2 or parts[0] != "patches":
+        return "PATCH must be under patches/"
+    if not patch.endswith(".patch"):
+        return "PATCH must end in .patch"
+    return None
 
 
 class PhoneRunner:
@@ -288,7 +372,9 @@ class PhoneRunner:
     def sync_repo(self, repo):
         destination = self.repos_dir / repo
         if (destination / ".git").is_dir():
-            self._git(["pull", "--ff-only"], cwd=destination)
+            self._git(["fetch", "origin"], cwd=destination)
+            self._git(["checkout", "main"], cwd=destination)
+            self._git(["merge", "--ff-only", "origin/main"], cwd=destination)
             return f"Synced {OWNER}/{repo} (pulled)."
         self.repos_dir.mkdir(parents=True, exist_ok=True)
         self._git(["clone", f"https://github.com/{OWNER}/{repo}.git", str(destination)])
@@ -322,6 +408,157 @@ class PhoneRunner:
             lines.append("")
             lines.extend(output[-room:])
         return "\n".join(lines[:MAX_SUMMARY_LINES])
+
+    def _read_origin_patch(self, patch):
+        source = self.repos_dir / "Opencode-"
+        self.sync_repo("Opencode-")
+        sha = (self._git(["rev-parse", "origin/main"], cwd=source).stdout or "").strip()
+        patch_text = (self._git(["show", f"origin/main:{patch}"], cwd=source).stdout or "")
+        return sha, patch_text
+
+    @staticmethod
+    def _path_is_symlink(destination, path):
+        current = Path(destination)
+        for part in path.split("/"):
+            if part in {"", "."}:
+                continue
+            current = current / part
+            if current.is_symlink():
+                return True
+        return False
+
+    @staticmethod
+    def _write_patch(patch_text):
+        handle = tempfile.NamedTemporaryFile("w", suffix=".patch", delete=False, encoding="utf-8")
+        try:
+            handle.write(patch_text)
+        finally:
+            handle.close()
+        return handle.name
+
+    @staticmethod
+    def _apply_body(patch, sha, test_ok, test_exit, test_output):
+        lines = []
+        if test_exit is not None and not test_ok:
+            lines.append(f"Tests failed (exit {test_exit}).")
+            lines.append("")
+        lines.append(
+            f"Applied by the phone runner from Opencode-/{patch} at commit {sha}. "
+            "The patch was written by OpenCode."
+        )
+        if test_exit is not None:
+            lines.append("")
+            lines.append(f"Tests: {'PASSED' if test_ok else 'FAILED'} (exit {test_exit})")
+            output_lines = (test_output or "").splitlines()
+            if output_lines:
+                lines.append("")
+                lines.extend(output_lines[-MAX_SUMMARY_LINES:])
+        return "\n".join(lines)
+
+    def job_apply(self, fields):
+        repo = normalize_repo(fields.get("REPO"))
+        if not repo or repo not in APPLY_REPOS:
+            return f"refused: repository not allowed for apply: {fields.get('REPO', '')}".strip()
+
+        patch = str(fields.get("PATCH") or "").strip()
+        patch_problem = _validate_patch_path(patch)
+        if patch_problem:
+            return f"refused: {patch_problem}: {patch}".strip()
+
+        branch = str(fields.get("BRANCH") or "").strip()
+        if not branch or not re.fullmatch(r"[A-Za-z0-9_/-]+", branch):
+            return f"refused: invalid branch: {branch}".strip()
+        full_branch = f"phone/{branch}"
+
+        title = str(fields.get("TITLE") or "").strip()
+        if not title:
+            return "refused: missing TITLE"
+
+        try:
+            sha, patch_text = self._read_origin_patch(patch)
+        except GitHubError as error:
+            return f"refused: could not read {patch} from Opencode- origin/main: {self._safe_error(error)}"
+        if not patch_text.strip():
+            return f"refused: patch is empty on Opencode- origin/main: {patch}"
+
+        paths, symlinks = _patch_files(patch_text)
+        if not paths:
+            return f"refused: patch does not name any files: {patch}"
+        for path in sorted(paths):
+            problem = _patch_path_problem(path)
+            if problem:
+                return f"refused: patch {problem}: {path}"
+        if symlinks:
+            return f"refused: patch touches a symlink: {sorted(symlinks)[0]}"
+
+        try:
+            self.sync_repo(repo)
+        except GitHubError as error:
+            return f"Sync failed for {repo}: {self._safe_error(error)}"
+        destination = self.repos_dir / repo
+
+        for path in sorted(paths):
+            if self._path_is_symlink(destination, path):
+                return f"refused: patch touches a symlink: {path}"
+
+        try:
+            try:
+                existing = self._git(["ls-remote", "--heads", "origin", full_branch], cwd=destination)
+            except GitHubError as error:
+                return f"Could not check branch {full_branch}: {self._safe_error(error)}"
+            if (existing.stdout or "").strip():
+                return f"refused: branch already exists on the remote: {full_branch}"
+
+            try:
+                self._git(["checkout", "-B", full_branch, "origin/main"], cwd=destination)
+                temp_patch = self._write_patch(patch_text)
+                try:
+                    self._git(["apply", "--check", temp_patch], cwd=destination)
+                    self._git(["apply", "--index", temp_patch], cwd=destination)
+                finally:
+                    try:
+                        os.unlink(temp_patch)
+                    except OSError:
+                        pass
+                self._git(["commit", "-m", title], cwd=destination)
+            except GitHubError as error:
+                return f"Patch did not apply to {repo}: {self._safe_error(error)}"
+
+            test_ok = None
+            test_exit = None
+            test_output = ""
+            if repo in TEST_COMMANDS:
+                test_result = self.run(TEST_COMMANDS[repo], cwd=destination)
+                test_ok = test_result.returncode == 0
+                test_exit = test_result.returncode
+                test_output = ((test_result.stdout or "") + "\n" + (test_result.stderr or "")).strip()
+
+            body = self._apply_body(patch, sha, test_ok, test_exit, test_output)
+            try:
+                self._git(["push", "origin", full_branch], cwd=destination)
+                created = self._gh(
+                    [
+                        "pr",
+                        "create",
+                        "--repo",
+                        f"{OWNER}/{repo}",
+                        "--base",
+                        "main",
+                        "--head",
+                        full_branch,
+                        "--title",
+                        title,
+                        "--body",
+                        body,
+                    ]
+                )
+            except GitHubError as error:
+                return f"Apply failed for {repo}: {self._safe_error(error)}"
+            url = (created.stdout or "").strip().splitlines()
+            link = url[-1] if url else ""
+            return f"Applied {repo} on {full_branch}. Pull request: {link or '(no link returned)'}"
+        finally:
+            self._git(["checkout", "main"], cwd=destination)
 
     def pr_data(self, repo, number):
         data = self._gh_json(
@@ -415,6 +652,13 @@ class PhoneRunner:
             return False, "STOP issue is open"
 
         pr = self.pr_data(repo, number)
+        for _ in range(3):
+            mergeable = str(pr.get("mergeable") or "").upper()
+            merge_state = str(pr.get("mergeStateStatus") or "").upper()
+            if mergeable != "UNKNOWN" and merge_state != "UNKNOWN":
+                break
+            self.sleep(5)
+            pr = self.pr_data(repo, number)
 
         labels = {str((label or {}).get("name", "")).strip().lower() for label in (pr.get("labels") or [])}
         blocked = labels & STOP_LABELS
@@ -484,6 +728,8 @@ class PhoneRunner:
             return self.job_test(fields)
         if job_type == "merge":
             return self.job_merge(fields)
+        if job_type == "apply":
+            return self.job_apply(fields)
         return UNKNOWN_JOB
 
     def process_job(self, issue):
@@ -531,7 +777,7 @@ class PhoneRunner:
                 self.log(f"sweep could not list {repo}: {self._safe_error(error)}")
                 self._backoff(0)
                 continue
-            for pull_request in pull_requests:
+            for pull_request in sorted(pull_requests, key=lambda item: int(item.get("number", 0))):
                 number = pull_request.get("number")
                 try:
                     ok, reason = self.check_merge_rules(repo, number)
