@@ -29,6 +29,13 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      # Install OpenCode the same way OpenCode's own action does, but without its "Get opencode version" step.
+      # That step asks api.github.com without a token and fails whenever the shared runner is rate-limited
+      # (seen 2026-12-02 and 2026-12-03), which killed runs before they started.
+      - name: Install OpenCode
+        run: |
+          curl -fsSL https://opencode.ai/install | bash
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
       # Fast lane first: NVIDIA's free API (Micah's own key, saved as the NVIDIA_API_KEY secret).
       # MiniMax M3.1 Flash on NVIDIA lists function calling as supported (models.dev, checked 2026-12-03).
       # If this step fails, or takes longer than 25 minutes, the next step runs the old free model instead.
@@ -36,21 +43,19 @@ jobs:
         id: nvidia
         continue-on-error: true
         timeout-minutes: 25
-        uses: anomalyco/opencode/github@latest
+        run: opencode github run
         env:
+          MODEL: nvidia/minimaxai/minimax-m3.1-flash
+          USE_GITHUB_TOKEN: "true"
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          model: nvidia/minimaxai/minimax-m3.1-flash
-          use_github_token: true
       # Fallback: the free OpenCode Zen model (name confirmed by OpenCode's own error message on 2026-12-02).
       - name: Run OpenCode (fallback, OpenCode Zen free)
         if: steps.nvidia.outcome != 'success'
         timeout-minutes: 30
-        uses: anomalyco/opencode/github@latest
+        run: opencode github run
         env:
+          MODEL: opencode/deepseek-v4.1-flash-free
+          USE_GITHUB_TOKEN: "true"
           OPENCODE_API_KEY: ${{ secrets.OPENCODE }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          model: opencode/deepseek-v4.1-flash-free
-          use_github_token: true
