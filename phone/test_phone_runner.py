@@ -196,6 +196,21 @@ class RunnerTest(unittest.TestCase):
         self.fake.route(lambda args: args[:3] == ["gh", "pr", "create"], Result(stdout=f"{url}\n"))
         return url
 
+    def route_bridge_issues(self, issues):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "list"]
+            and f"{OWNER}/deepseek-phone-bridge" in args,
+            json_result(issues),
+        )
+
+    def route_bridge_create(self, url="https://github.com/owner/deepseek-phone-bridge/issues/5"):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "create"]
+            and f"{OWNER}/deepseek-phone-bridge" in args,
+            Result(stdout=f"{url}\n"),
+        )
+        return url
+
     def apply_fields(self, **overrides):
         fields = dict(APPLY_FIELDS)
         fields.update(overrides)
@@ -554,6 +569,45 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("Not merged", result)
         self.assertIn("blocked label", result)
         self.assertEqual(self.fake.matching("gh", "pr", "merge"), [])
+
+    def test_bridge_build_creates_exact_issue(self):
+        self.route_bridge_issues([])
+        url = self.route_bridge_create()
+        result = self.runner.job_bridge_build({})
+        creates = self.fake.matching("gh", "issue", "create")
+        self.assertEqual(len(creates), 1)
+        args = creates[0]
+        self.assertEqual(args[args.index("--repo") + 1], f"{OWNER}/deepseek-phone-bridge")
+        self.assertEqual(args[args.index("--title") + 1], "[Build-APK]")
+        self.assertEqual(args[args.index("--body") + 1], "PHONE-BRIDGE-BUILD-APK/1")
+        self.assertIn(url, result)
+
+    def test_bridge_build_refuses_when_open_issue_exists(self):
+        self.route_bridge_issues(
+            [{"number": 5, "title": "[Build-APK]", "url": "https://example.test/issues/5"}]
+        )
+        result = self.runner.job_bridge_build({})
+        self.assertTrue(result.startswith("refused:"))
+        self.assertIn("already exists", result)
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+    def test_bridge_build_ignores_similar_titles(self):
+        self.route_bridge_issues([{"number": 5, "title": "Build-APK notes", "url": "https://example.test/issues/5"}])
+        self.route_bridge_create()
+        result = self.runner.job_bridge_build({})
+        self.assertIn("Opened build request", result)
+        self.assertEqual(len(self.fake.matching("gh", "issue", "create")), 1)
+
+    def test_bridge_build_job_comments_link_and_closes(self):
+        self.route_bridge_issues([])
+        url = self.route_bridge_create("https://example.test/issues/5")
+        issue = {"number": 31, "body": "JOB: bridge-build"}
+        result = self.runner.process_job(issue)
+        self.assertIn(url, result)
+        comments = self.fake.matching("gh", "issue", "comment", "31")
+        self.assertEqual(len(comments), 1)
+        self.assertIn(url, comments[0][comments[0].index("--body") + 1])
+        self.assertEqual(len(self.fake.matching("gh", "issue", "close", "31")), 1)
 
     def test_unknown_job_gets_comment_and_is_closed(self):
         issue = {"number": 11, "body": "JOB: dance\nREPO: apccs"}
