@@ -1,0 +1,227 @@
+# Tool research summary — one product picture
+
+FOR: Micah · FROM: OpenCode · DATE: 2026-12-03
+Sources: only the five tool files named in the issue (`TOOLS_A_agents.md`, `TOOLS_A2_agents.md`, `TOOLS_A3_agents.md`, `TOOLS_B_free-models-helpers.md`, `TOOLS_B2_free-models-helpers.md`). The issue says "six files" but names these five; these five are the only sources. No new web research. Nothing in those files was run, so every quality or turn-count gain here is still a hypothesis and every "works on Termux/Actions" is UNVERIFIED until tested.
+
+---
+
+## 1. The picture in five lines
+
+1. Free coding agents are already good enough to add one extra builder in GitHub Actions and one real builder on the Android phone.
+2. Crush is the only researched agent that natively ships an Android arm64 build; Cline, Aider, Kilo Code and Continue are the headless Actions options.
+3. Free-model routers and catalogs can hide provider failures and pick live free models, but three routers solve the same problem, so we pick one.
+4. The money saver is fewer paid turns: one plan, cheap execution, a free patch step and a tested provider fallback, not a new platform.
+5. OpenHands, SWE-agent, MetaGPT, Roo Code, OpenResearch and ECC have useful ideas, but their full stacks overlap APCCS or need a desktop, so we copy ideas and do not install them.
+
+---
+
+## 2. Winners to use
+
+**Builders**
+
+- **Crush** — gives us a phone-native, headless one-shot agent with sessions and skills. Runs on **both** GitHub Actions (`crush run`) and Termux (Android arm64 tarball). Free models: **OpenCode Zen** (`OPENCODE_API_KEY`), **Groq** (`GROQ_API_KEY`) and any OpenAI-compatible provider. First step: install the Android arm64 tarball in Termux, set one free key, run `crush run` on a scratch file, then `crush run --continue`.
+- **Cline** — gives us a second headless Actions builder with machine-readable NDJSON output. Runs on **GitHub Actions**; Termux is not found. Free models: Groq, Cerebras, Gemini, OpenRouter free models, and any OpenAI-compatible endpoint (NIM, SambaNova). OpenCode Zen is not documented. First step: `cline auth --provider openai-native --apikey $KEY --modelid <model> --baseurl <OpenAI-compatible URL>`, then `cline --yolo --json "<task>"` in a throwaway checkout.
+- **Aider** — gives us a lightweight patch step that edits specific files and auto-commits. Runs on **GitHub Actions**; Termux is not found/unproven. Free models: OpenRouter free models, Gemini, Groq, DeepSeek, and any OpenAI-compatible endpoint (NIM, SambaNova). First step: one issue-sized instruction with `aider -m "<task>" --yes` in a clean branch, then let the phone runner read the diff.
+- **Kilo Code** — gives us an alive MIT OpenCode fork with a headless CLI, an ARM64 build and a documented free tier. Runs on **GitHub Actions**; Termux is undocumented (try npm, then proot Debian arm64). Free models: `kilo-auto/free` Auto Free, or BYOK NVIDIA/Groq/Gemini/SambaNova; OpenCode Zen free is not verified. First step: use **BYOK free keys for private code** (not Auto Free), `npm i -g @kilocode/cli`, then `kilo run --auto --format json -m <provider/model> "<task>"`.
+- **Continue** — gives us a ready headless `cn -p` fallback that already speaks NVIDIA, SambaNova and Groq. Runs on **GitHub Actions**; Termux is not found. Free models: native NVIDIA/SambaNova/Groq, Gemini, Ollama, any OpenAI-compatible. First step: pin `@continuedev/cli@2.0.0`, use a local `config.yaml` with the free providers, and run one issue through `cn -p ... --allow Write --allow Edit --allow Bash`.
+
+**Helpers and routers**
+
+- **freelm** — gives us env-only keys, a local `/v1` endpoint and failover on rate limits, outages and retired models. Runs on **GitHub Actions in principle**; Termux is not found. Free models: Gemini, Groq, OpenRouter, Cloudflare Workers AI, Z.AI/GLM, Cohere, Mistral, NVIDIA NIM and Kilo. First step: pin it, test Python 3.12 in Actions, then point OpenCode at `freelm serve`.
+- **Free-LLM Router (nejib1/Free-LLM)** — gives us many free keys behind one local OpenAI-compatible address with automatic failover and an OpenCode setup command. Runs on **GitHub Actions in principle** (Node 18+); Termux is not found. Free models: Gemini, Groq, OpenRouter, NVIDIA NIM, Cloudflare Workers AI, Cohere, Z.AI/GLM, Kilo and Ollama. First step: test it on the phone/local lane with keys seeded from a throwaway home directory, or keep it in Actions.
+- **Google AI Studio / Gemini API** — gives us a genuinely free, headless provider callable from Actions and Termux. Runs on **both** over HTTP. Free models: **Gemini 3.8 Flash, Gemini 3.6 Flash, Gemini 3.5 Flash-Lite and Gemini 4 Hydrogen** are listed "Free of charge"; Gemini 4 Carbon, Neon and Argon are not on the Free tier. First step: make a separate Google Cloud project and key for public/synthetic text only, then try `Gemini 3.8 Flash` or `3.5 Flash-Lite` as a helper lane.
+- **Superpowers** — gives us an OpenCode plugin for one plan, cheap execution, TDD and verification, which directly targets fewer paid turns. Runs **inside OpenCode**, so Actions in principle; Termux is not found. Free models: whatever OpenCode is configured with (Zen free, NIM, Groq, SambaNova, Gemini free, local). First step: pin `#v7.0.2`, add it to `opencode.json`, and start with only `writing-plans`, `executing-plans`, `test-driven-development` and `verification-before-completion`.
+
+**Reference catalogs**
+
+- **open-free-llm-api/awesome-freellm-apis** — gives us a daily-synced, machine-readable catalog of free base URLs, model IDs, context sizes and OpenCode configs. Runs nowhere; it is a catalog. First step: copy only the fields we need into a local `providers.csv` and record the date checked.
+- **ShaikhWarsi/free-ai-tools** — gives us a maintained shortlist and cross-check for free providers. Runs nowhere; it is a catalog. First step: copy only its "Fully Free Providers" rows, verify each in its own console, and treat trial rows as one-off capacity.
+
+---
+
+## 3. How the winners fit together
+
+**Main tool.** OpenCode stays the primary builder in GitHub Actions. Everything below hangs off it; none of these tools replaces it.
+
+**Actions branch.**
+- Fallback builder: **Kilo Code** first. It is the only general fallback that is alive, MIT, an OpenCode fork (same engine/config shape) and has an ARM64 build. **Cline** is the second choice. **Continue** is a pinned fallback only because its repository is frozen/read-only. These three **compete** with each other and with OpenCode; we pick Kilo first and do not run all three.
+- Cheap patch step: **Aider** **complements** the builders for small, surgical edits. It **competes** with OpenCode only for those small edit tasks, so keep it as a patch step, not a replacement.
+- Provider layer: **freelm** first, because it uses environment keys, gives OpenCode a local `/v1` endpoint and copies the failover idea. **Free-LLM Router** is the alternative if we want a dashboard/local phone endpoint. **freellmpool** is an idea only until its OpenCode plugin is published. These three **compete**; do not install three routers.
+- Fewer-turns plugin: **Superpowers** inside OpenCode. It **competes** with ECC's skill catalogue; we pick Superpowers and copy only ECC's memory/instinct and AgentShield ideas.
+- Free helper provider: **Gemini API** sits under OpenCode/Kilo/Aider/Cline/Groq-style provider configs as another free lane, especially for public/synthetic text.
+- Catalogs: **open-free-llm-apis** (daily sync) and **free-ai-tools** (shortlist) **complement** everything at the provider-selection layer. They are references, not runtime dependencies.
+
+**Phone branch (Termux).**
+- **Crush** is the on-phone executor. It **competes** with OpenCode as an agent, but it is the only researched option with a native Android arm64 build and a headless `crush run`. Continue, Cline, Aider and freelm have no Termux claim, so they do not take this slot.
+- The existing phone runner still owns merges, patch application, app builds and the self-driving card lane; Crush is an added executor, not a replacement.
+- Sessions and skills are the budget win: reuse a plan or a skill instead of paying for the same reasoning again.
+
+**Research/library branch.**
+- **OpenResearch** is an idea source only: copy its literature skill and paper-to-experiment memory fields; do not install the desktop app on the phone.
+- The research library stays the source of truth for cards.
+
+**Dependencies to respect.**
+- All keys come from environment variables or Actions secrets; never from committed files.
+- Crush needs the Android arm64 tarball installed under Termux's `$PREFIX`.
+- Superpowers needs OpenCode 2.0.4+ and a pinned `#v7.0.2`.
+- Kilo no longer reads `.opencode` config; put config in `~/.config/kilo/kilo.json` or `KILO_CONFIG_CONTENT`.
+- freelm needs Python 3.9+ or Node 20+; Free-LLM Router needs Node 18+.
+- Gemini Free-tier content is used to improve Google's products, so keep it to public/synthetic text and a separate project.
+- Kilo Auto Free may log prompts and route to NVIDIA free endpoints, so use BYOK keys for private code.
+
+---
+
+## 4. Ideas for the toolbox library
+
+Tools that cannot run in this pipeline, with the concept worth copying. One line each.
+
+- **OpenHands** — memory condenser, LLM profiles with mid-conversation switching, and an issue-to-PR automation blueprint → **APCCS**.
+- **SWE-agent (mini-SWE-agent)** — a roughly 100-line, bash-only, linear agent loop that is cheap to audit and good for model comparisons → **APCCS**.
+- **MetaGPT** — one planning pass that produces a fixed one-page artifact (story, file list, API, test plan) before coding → **APCCS**.
+- **Roo Code** — per-mode model routing and Orchestrator/"Boomerang" delegation to cut paid turns → **APCCS**.
+- **freecode.sh** — sponsor-funded free inference with a daily allowance reset as a separate free lane → **APCCS**.
+- **DeepAI Code** — "unmetered model first" routing so easy tasks never spend quota → **APCCS**.
+- **JDoodle** — disposable one-script remote sandbox returning stdout/stderr/CPU/memory/exit status → **UCLRCDE**.
+- **OpenResearch** — a literature skill plus paper-to-experiment memory fields (hypotheses and run evidence) → **UCLRCDE**.
+- **ECC** — AgentShield scanning of prompts/hooks/config for secrets and permissions, plus memory/instinct persistence → **APCCS**.
+- **freellmpool** — `capacity status`, `providers health` and local per-day usage as a provider ledger → **APCCS**.
+- **mvalentsev/awesome-free-ai-coding** — probe every free offer twice a week and date every row → **APCCS**.
+
+---
+
+## 5. Losers
+
+Tools that add nothing we lack. One line each, with the reason.
+
+- **Tabby** — a desktop/GPU completion server with no headless issue-fixing and no arm64/Android build; our research library and OpenCode already provide context.
+- **Zed** — a desktop GUI with no headless or Termux path; its ACP host/agent split is already what OpenCode provides.
+
+---
+
+## 6. Blockers and solutions
+
+Every blocker named in the five files, with the solution each file proposes.
+
+**Builders**
+
+- **Cline**
+  - Termux support unproven → try the Linux arm64 binary in Termux/proot; otherwise run Cline only in Actions.
+  - Default model is a paid Claude → configure the provider with `cline auth ... --baseurl` and pass `-P`/`-m` explicitly.
+  - Free models may not follow tool/edit formats → test one small issue with DeepSeek or Groq; keep OpenCode primary.
+  - `--yolo` auto-approves tools → run only in a throwaway checkout with a branch-scoped token.
+  - A second agent adds maintenance → adopt only as a fallback behind the OpenCode runner.
+- **OpenHands**
+  - Heavy self-host (Node 24, `uv`, Docker) → do not self-host; copy the condenser/profile/automation designs.
+  - CLI is unmaintained → use the active SDK if code is needed, or treat the CLI as reference.
+  - No Termux path → keep the phone runner as-is.
+  - Free models may be too weak for its agent loop → use only the ideas, or keep tasks tiny with a strong free model.
+  - Overlaps APCCS → adopt ideas, not the stack.
+- **Aider**
+  - Weak models may return code but fail valid edits → test DeepSeek or a strong free Groq model on one small task; keep OpenCode for multi-file work.
+  - Auto-commit can commit a dirty tree → use a clean checkout, `--no-dirty-commits`, or `--no-auto-commits`.
+  - Termux dependencies unproven → try `pip` in proot; otherwise run only in Actions.
+  - No NDJSON event stream → parse the git diff and exit code, not console text.
+  - Project is quiet → pin the version and test before depending on it.
+- **Kilo Code**
+  - Default path is a Kilo account with credits → use Auto Free or BYOK with the free keys we already have.
+  - Auto Free may log prompts and route to NVIDIA trial endpoints → do not send private APCCS/UCLRCDE code through it; use BYOK NVIDIA/Groq/SambaNova or local models.
+  - Kilo no longer reads `.opencode` config → place config in `~/.config/kilo/kilo.json` or `KILO_CONFIG_CONTENT`; keep `{env:...}` references in trusted global config.
+  - Termux is undocumented → try `npm i -g @kilocode/cli` first; if native modules fail, use `proot-distro` Debian arm64 with the Linux ARM64 binary; otherwise keep it in Actions.
+  - `--auto` auto-approves permissions → run in a throwaway checkout with least privilege and explicit deny rules; never on the phone runner that holds the merge token.
+  - Free models are rate-limited → use the same provider-fallback pattern and switch with `kilo models`/`/models`.
+- **Continue**
+  - Frozen/read-only repo → pin `@continuedev/cli@2.0.0` (or vendor it), use it only as a fallback, and do not build new features on it.
+  - Headless mode drops tools that need approval → pass `--allow Write --allow Edit --allow Bash` (or narrower) and run only inside the disposable checkout.
+  - The Actions walkthrough uses a paid `CONTINUE_API_KEY` → skip `cn login` and the hosted key; use a local `config.yaml` with free providers and environment keys.
+  - Free models differ in function-calling → test the chosen model with a one-file edit and keep a model that tool-calls reliably.
+- **Crush**
+  - FSL license → use it internally, pin a release, and do not build a competing product from it; each release becomes MIT after two years.
+  - Metrics are on by default → set `CRUSH_DISABLE_METRICS=1` and `DO_NOT_TRACK=1`.
+  - Non-interactive setup needs provider config → write a `crushrc`/config outside the checkout using `$VARIABLES`; never commit a key.
+  - Permissions and `--yolo` → allow only the tools needed (`permissions allow view edit bash`, narrower if possible); avoid blanket `--yolo` in CI.
+  - Android packaging is a tarball, not a store app → install in Termux's `$PREFIX`, verify `crush run --help` and a one-file edit; still unverified.
+- **SWE-agent**
+  - SWE-agent itself is heavier and superseded → use `mini-swe-agent` or copy its loop; do not adopt the old tool interface.
+  - Free models may not support function calling → set `agent.tools.parse_function.type: thought_action`.
+  - Default cost and input-token checks reject custom models → set `per_instance_cost_limit: 0`, `total_cost_limit: 0`, and a non-null `max_input_tokens`.
+  - Docker sandbox is heavy on a phone → use mini's local/subprocess environment in a throwaway checkout; keep real builds in Actions.
+- **MetaGPT**
+  - Generates a fresh repo, not edits ours → use it only for greenfield prototypes; copy the planning artifact into a skill.
+  - Heavy runtime → not for Termux; if tried, run in Actions with a pinned Python.
+  - Multi-agent calls cost turns → collapse the roles into one planning prompt with a strict output schema and cap steps.
+  - Free-model JSON reliability → use `repair_llm_output: true`, keep the schema small, and test the model first.
+- **Roo Code**
+  - Shut down and archived → use the live fork ZooCode or Cline; keep Roo as a design reference.
+  - IDE-only, no headless mode → run VS Code/code-server on a helper machine, or copy the mode/orchestrator design.
+  - No Termux/Android path → do not run it on the phone; use Cline's CLI/SDK or our own runner.
+  - Frozen docs and no security updates → use a live fork for code; read Roo's docs for concepts only.
+  - Free keys still depend on provider terms → use BYOK free keys or local models and check each provider's data policy.
+- **Tabby**
+  - No headless issue-fixing → keep it for IDE autocomplete only and do not put it in the build pipeline.
+  - No arm64/Android build found → a server or cross-build is not worth it for our lane.
+  - GPU expectation → a CPU build exists but would be slow, and worse on a phone.
+  - License split → if ever used, stay inside the Apache-2.0 core and avoid `ee/`.
+
+**Free-model helpers and catalogs**
+
+- **free-ai-tools** — snapshot with dead entries → verify each shortlisted provider in its own console and record the check date. "Free" and "trial credit" mixed → copy only the "Fully Free Providers" rows. Some providers need phone verification or a card → start with existing accounts and add nothing that needs a new card. It is a list, not an integration → turn chosen rows into a small provider table with model, limit, auth and data policy.
+- **freecode.sh** — no Linux arm64/Termux → use the web app on Android and do not put it in Actions. No API or headless mode → use it as a manual fallback and copy the sponsor-funded daily-allowance idea. Proprietary service and data processing → keep secrets, client material and privileged legal text out. Daily allowance can run out → reserve it for small tasks.
+- **DeepAI Code** — no Android/Termux or headless mode → use it only on a desktop if one appears, or copy the unmetered-pool routing idea. The free 250 Theos/day is quickly spent → stay on the 11 unmetered models for routine work. Connecting ChatGPT/Claude would consume those plans → do not connect the 91%-used ChatGPT/Codex account. Ads and code are sent to models → no secrets or privileged legal text.
+- **Google AI Studio / Gemini API** — age requirement 18+ with possible ID/age verification → correct the birthday and use the Android phone for QR verification; a Workspace admin must mark the account 18+ if that applies. Free-tier content is used to improve Google's products → use a separate project/key for public/synthetic text only and never send client or privileged legal material. Frontier Gemini 4 models are not free → use free Flash/Flash-Lite/Hydrogen for low-risk work. Per-project quotas and 429s → one project per pipeline, exponential backoff, and a fallback chain. API-key handling → store keys in Actions secrets or Termux environment variables, never in the repo or logs.
+- **JDoodle** — free API credit count is unpublished → check the API docs/console or support before designing around it and keep it out of the critical path. One script per run, no repo checkout → use it only for snippet smoke tests. JDoodle AI is not headless → treat it as a manual phone tool. API key and client secret must be stored → use secrets/environment variables. It can duplicate the phone → adopt it only for a language/toolchain the phone genuinely lacks.
+- **awesome-freellm-apis** — catalog data can lag and the README and repo description already disagree → treat every entry as a candidate, test it with the real key, and record the date. It is a website/README, not an offline API → copy the fields into a local `providers.csv`.
+- **Free-LLM Router** — it stores keys in `~/.free-llm/config.json` → use it on the phone/local lane, or seed the config from secrets in a throwaway home directory and delete it after the run. No Android/Termux statement → test `node`/`npx` in Termux; otherwise keep it in Actions and use `freelm` on the phone. Prompts pass through the selected provider → do not send legal-client data through free providers.
+- **mvalentsev/awesome-free-ai-coding** — free offers change or require a card (SambaNova is the example) → probe with the key the runner will actually use and keep the previous working model as fallback. Probe results are not a guarantee for our IP or phone → use the catalog to shortlist, then test one request per provider from the real runner.
+- **freelm** — one Python runtime dependency and Node 20+ → pin the version and test Python 3.12 in Actions first, then Termux. No SambaNova route in its list → keep SambaNova in the runner's own ladder or verify its `/v1` base URL and model. Keyless routes may log prompts → use them only for non-sensitive tests.
+- **freellmpool** — OpenCode npm packages are unpublished → do not depend on it yet; copy only the health/capacity ideas. Release/commit dates are old → run `providers health` before trusting it and keep a pinned fallback list. Keyless routes may be logged and are low-limit → use them only for non-sensitive smoke tests.
+
+**Desktop and plugin tools**
+
+- **Zed** — desktop GUI with Vulkan/glibc and Micah is phone-only → do not install; copy the ACP host/agent split if a phone UI is ever built. Zed-hosted AI is paid → if a desktop is available, run OpenCode as the ACP External Agent with the free config.
+- **OpenResearch** — desktop/glibc and phone-only → try only `orx install-skills --agent opencode` on a Linux helper or in Actions, or copy the literature prompt into an OpenCode skill. It needs an account for managed compute and analytics are on → work locally with no account and run `orx telemetry off`. Its memory store is separate from our `cards/` + `status.csv` → make it write cards in `CARD_TEMPLATE.md` format and commit through a normal PR.
+- **Superpowers** — needs OpenCode 2.0.4+ and may be pinned in a lockfile/cache → pin `#v7.0.2`, clear the package cache if an update is missed, and verify with `opencode run --print-logs`. Mandatory workflows can fire on small tasks → start with only `writing-plans`, `executing-plans`, TDD and verification; skip `brainstorming` when a spec exists. No Termux claim → trial in Actions first.
+- **ECC** — full install is heavy and the OpenCode adapter is beta → use `--profile minimal --target opencode` first and measure context/turn count. 328 skills can bloat the prompt → copy only `memory-persistence`, `continuous-learning-v2`/instinct and `security-scan` concepts. Hooks may need Bash/Python and Termux is not claimed → run the trial in Actions and keep the phone on plain OpenCode plus a few local skills.
+
+---
+
+## 7. What we'd build first
+
+At most five steps, smallest first.
+
+1. **Write the provider table** — a short text block with provider, free limit (only as written in these files), auth method and data rule; date every row and keep it for the next research note. **DeepSeek chat** drafts it.
+2. **Turn on Superpowers in OpenCode** — pin `#v7.0.2`, enable only `writing-plans`, `executing-plans`, `test-driven-development` and `verification-before-completion`, then run one small issue and count the turns. **OpenCode** does this.
+3. **Install Crush on the phone** — Android arm64 tarball in Termux, one free key, `crush run` on a scratch file, then `crush run --continue` to prove the session survives. **Muse** (phone runner) does this.
+4. **Test one free-model router in Actions** — `freelm` with environment keys behind a local `/v1`, then a 429/500/timeout check; keep the existing provider ladder until it passes. **OpenCode** does this.
+5. **Trial one fallback builder on a real issue** — Kilo Code with BYOK free keys, one small issue, one draft PR, while OpenCode stays primary. **OpenCode** does this.
+
+---
+
+## 8. Free models found
+
+Only what the five files actually say. "Not stated" means the files give no number; nothing here is guessed.
+
+| Provider | Free limit (as written in the files) | How to use it |
+|---|---|---|
+| **OpenCode Zen** | Free models catalogued: MiniMax M2.5 Free, MiMo V2, Nemotron 3 Super Free, DeepSeek V4 Free, Trinity Large Preview Free. No numeric limit in the files. | OpenCode (primary) and Crush via `OPENCODE_API_KEY`. |
+| **NVIDIA NIM** | Listed as free access / free keys. No numeric limit in the files. | Native provider in Continue/Kilo, or any OpenAI-compatible endpoint in Cline/Aider/Crush. |
+| **Groq** | Listed as free access / free keys. No numeric limit in the files. | `GROQ_API_KEY`; native in Crush/Continue/Kilo, OpenAI-compatible in Cline/Aider. |
+| **Google Gemini API** | Free tier lists Gemini 3.8 Flash, 3.6 Flash, 3.5 Flash-Lite and 4 Hydrogen as "Free of charge"; Gemini 4 Carbon, Neon and Argon are not on the Free tier. Quotas are per project, RPD resets at midnight Pacific, and per-model limits vary in AI Studio. Free-tier content is used to improve Google's products. | HTTP API from both Actions and Termux; use a separate project/key for public/synthetic text. |
+| **SambaNova** | **UNVERIFIED.** One catalog lists it as trial credit ($5, 3 months), and another records it as delisted on 2026-09-23 because the console requires a payment method and purchased credits; new-account free activation is unconfirmed. | Keep it in our own ladder only after testing Micah's existing key and `/v1` base URL. |
+| **Kilo Auto Free** | `kilo-auto/free` is a Kilo-provided free tier that routes to the best available free models; docs warn it may route to NVIDIA free endpoints. No numeric limit in the files. | Kilo CLI, but not for private code; use BYOK for private repositories. |
+| **freecode.sh** | Guest: one browser trial project with up to three prompts. Signed in: a personal daily allowance that resets at midnight UTC; prompt count varies with task size. Default model DeepSeek 4.1 10-17, second model Gemini 3.8 Flash, both $0 to the user. | Web app on Android as a manual fallback; no API or headless mode. |
+| **DeepAI Code** | Free account: up to 250 Theos/day; Pro adds 200 Theos/day; unused Theos do not carry over. 11 of 28 models are unmetered. | Desktop GUI only (including Linux arm64), not Termux or Actions. |
+| **Other catalogued providers** (Cerebras, Cloudflare Workers AI, Mistral, Z.ai/GLM, Cohere, OpenRouter free models) | Listed as free access in the catalogs; no numeric limits in the files. | Treat as candidates only; test the key we will actually use and record the date. |
+
+---
+
+## How to read this on the phone
+
+- Start with section 1, then section 7. Those two are the product picture and the next moves.
+- Use section 2 only when wiring a specific tool.
+- Section 3 tells you what competes, so you do not install two tools for one job.
+- Section 6 is the troubleshooting list; search the tool name.
+- **Everything here is UNTESTED** until a real run produces a receipt. No new paid account is needed for any step above.
+
+## WHAT YOU NEED TO DO NEXT
+
+Nothing is needed from you to read this. When the draft pull request appears, review it and merge only if you agree.
