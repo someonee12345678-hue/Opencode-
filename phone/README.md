@@ -7,11 +7,12 @@ This is a small program for your phone. It runs in Termux, asks GitHub for work 
 - It watches `someonee12345678-hue/workflows` for open issues labelled `phone-job` and opened by you.
 - The first line of the issue must be `JOB: <type>`, followed by `KEY: value` lines.
 - It does one job at a time, then comments the result and closes the issue.
-- The job types are `sync`, `test`, `merge` and `apply`. Anything else gets the comment `unknown job type` and is closed.
+- The job types are `sync`, `test`, `merge`, `apply` and `bridge-build`. Anything else gets the comment `unknown job type` and is closed.
 - `sync` with `REPO` clones that repository into `~/repos/<name>`, or pulls it if it is already there.
 - `test` with `REPO` syncs first, then runs that repository's fixed test command. For `apccs` and `uclrcde` that is `python3 tools/run_all_tests.py`. The comment is 40 lines or fewer.
 - `merge` with `REPO` and `PR` merges that one pull request if every merge rule passes.
 - `apply` with `REPO`, `PATCH`, `BRANCH` and `TITLE` delivers a patch that OpenCode wrote in `Opencode-` to one of `apccs`, `uclrcde`, `workflows` or `deepseek-phone-bridge`. It reads the patch from `Opencode-` `origin/main`, creates `phone/<BRANCH>` from the target's `origin/main`, applies and commits the patch, runs the target's tests when it has a fixed test command, pushes only that new branch and opens a normal pull request. It then comments the pull request link on the job issue and closes it.
+- `bridge-build` takes no other fields. It opens one issue in `deepseek-phone-bridge` titled exactly `[Build-APK]` with body exactly `PHONE-BRIDGE-BUILD-APK/1`, and refuses if an open `[Build-APK]` issue already exists. It then comments the new issue's link on the job issue and closes it.
 - Every 30 minutes it also checks every open pull request in `apccs`, `uclrcde`, `workflows`, `Opencode-` and `deepseek-phone-bridge`, oldest first, and merges each one that passes the merge rules. If GitHub reports a merge state of `UNKNOWN`, it waits 5 seconds and reads the pull request again, up to 3 times.
 - It only ever touches those five repositories.
 

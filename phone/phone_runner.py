@@ -25,6 +25,9 @@ CLAUDE_MARKER = "Generated with [Claude Code]"
 CODEX_TEXT = "Didn't find any major issues"
 MERGE_COMMENT = "Merged by Micah's phone runner. Undo: open this pull request and tap Revert."
 UNKNOWN_JOB = "unknown job type"
+BRIDGE_REPO = "deepseek-phone-bridge"
+BRIDGE_TITLE = "[Build-APK]"
+BRIDGE_BODY = "PHONE-BRIDGE-BUILD-APK/1"
 MAX_SUMMARY_LINES = 40
 
 
@@ -720,6 +723,42 @@ class PhoneRunner:
             return f"Merge failed for {repo}#{number}: {self._safe_error(error)}"
         return f"Merged {repo}#{number}."
 
+    def job_bridge_build(self, fields):
+        issues = self._gh_json(
+            [
+                "issue",
+                "list",
+                "--repo",
+                f"{OWNER}/{BRIDGE_REPO}",
+                "--state",
+                "open",
+                "--limit",
+                "1000",
+                "--json",
+                "number,title,url",
+            ]
+        )
+        for item in issues:
+            if str(item.get("title") or "").strip() == BRIDGE_TITLE:
+                number = item.get("number")
+                link = item.get("url") or f"https://github.com/{OWNER}/{BRIDGE_REPO}/issues/{number}"
+                return f"refused: an open [Build-APK] issue already exists: {link}"
+        created = self._gh(
+            [
+                "issue",
+                "create",
+                "--repo",
+                f"{OWNER}/{BRIDGE_REPO}",
+                "--title",
+                BRIDGE_TITLE,
+                "--body",
+                BRIDGE_BODY,
+            ]
+        )
+        lines = (created.stdout or "").strip().splitlines()
+        link = lines[-1] if lines else ""
+        return f"Opened build request: {link or '(no link returned)'}"
+
     def run_job(self, issue):
         job_type, fields = parse_job(issue.get("body"))
         if job_type == "sync":
@@ -730,6 +769,8 @@ class PhoneRunner:
             return self.job_merge(fields)
         if job_type == "apply":
             return self.job_apply(fields)
+        if job_type == "bridge-build":
+            return self.job_bridge_build(fields)
         return UNKNOWN_JOB
 
     def process_job(self, issue):
