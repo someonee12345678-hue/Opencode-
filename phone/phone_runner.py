@@ -3,6 +3,7 @@ import json
 import os
 import posixpath
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,17 @@ MAX_SUMMARY_LINES = 40
 BRIDGE_PROCESS_MARKER = "deepseek-github-bridge/bridge.py"
 BRIDGE_LOG_NAME = "bridge.log"
 BRIDGE_LOG_LINES = 20
+BRIDGE_HOME_DIR = "deepseek-github-bridge"
+BRIDGE_START_COMMAND = (
+    "python",
+    "~/deepseek-github-bridge/bridge.py",
+    "--repo",
+    f"{OWNER}/{BRIDGE_REPO}",
+    "--owner",
+    OWNER,
+    "--enable-apk-build",
+)
+BRIDGE_STOP_SECONDS = 10
 
 CARD_REPO = "Opencode-"
 CARDS_PREFIX = "research/library/cards/"
@@ -111,28 +123,61 @@ def _short_commit(directory, run=None):
     return (result.stdout or "").strip() or "unknown"
 
 
-def _process_commands(proc_root):
+def _bridge_worker_process(proc_root):
     try:
         entries = [entry for entry in Path(proc_root).iterdir() if entry.name.isdigit()]
     except OSError:
-        return []
-    processes = []
+        return None, None
     for entry in sorted(entries, key=lambda item: int(item.name)):
         try:
             raw = (entry / "cmdline").read_bytes()
         except OSError:
             continue
-        command = raw.replace(b"\0", b" ").decode("utf-8", "replace").strip()
-        if command:
-            processes.append((entry.name, command))
-    return processes
+        args = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+        if not args:
+            continue
+        if BRIDGE_PROCESS_MARKER in " ".join(args):
+            return entry.name, args
+    return None, None
 
 
 def _bridge_worker_pid(proc_root):
-    for pid, command in _process_commands(proc_root):
-        if BRIDGE_PROCESS_MARKER in command:
-            return pid
-    return None
+    pid, _ = _bridge_worker_process(proc_root)
+    return pid
+
+
+def _bridge_origin_matches(url):
+    text = (url or "").strip()
+    if text.endswith(".git"):
+        text = text[:-4]
+    parts = [part for part in re.split(r"[:/]", text) if part]
+    if len(parts) < 2:
+        return False
+    owner, repo = parts[-2], parts[-1]
+    return owner.lower() == OWNER.lower() and repo.lower() == BRIDGE_REPO.lower()
+
+
+def _bridge_tree_is_dirty(status_output):
+    for line in (status_output or "").splitlines():
+        if not line.strip():
+            continue
+        if line.startswith("??"):
+            continue
+        return True
+    return False
+
+
+def _spawn_detached(args, log_path):
+    with open(log_path, "ab") as handle:
+        return subprocess.Popen(
+            list(args),
+            stdin=subprocess.DEVNULL,
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            # Unbuffered, so ~/bridge.log is live and the status job shows current lines.
+            env={**os.environ, "PYTHONUNBUFFERED": "1"},
+        )
 
 
 def _process_age_seconds(proc_root, pid):
@@ -321,6 +366,8 @@ class PhoneRunner:
         max_backoff=120,
         proc_root=None,
         own_commit=None,
+        spawn=None,
+        kill=None,
     ):
         self.run = run or run_cmd
         self.home = Path(home) if home else Path.home()
@@ -341,6 +388,8 @@ class PhoneRunner:
             if own_commit is not None
             else _short_commit(Path(__file__).resolve().parent)
         )
+        self.spawn = spawn or _spawn_detached
+        self.kill = kill or os.kill
         self._lock_owned = False
 
     def log(self, message):
@@ -408,10 +457,9 @@ class PhoneRunner:
             return True
         return False
 
-    @staticmethod
-    def _pid_alive(pid):
+    def _pid_alive(self, pid):
         try:
-            os.kill(pid, 0)
+            self.kill(pid, 0)
         except ProcessLookupError:
             return False
         except PermissionError:
@@ -1186,6 +1234,102 @@ class PhoneRunner:
         link = lines[-1] if lines else ""
         return f"Opened build request: {link or '(no link returned)'}"
 
+    def _bridge_worker_start_argv(self):
+        return [
+            str(self.home) + part[1:] if part.startswith("~/") else part
+            for part in BRIDGE_START_COMMAND
+        ]
+
+    def _bridge_pull(self, bridge_dir):
+        status = self.run(["git", "-C", str(bridge_dir), "status", "--porcelain"])
+        if status.returncode != 0:
+            raise GitHubError("could not read the bridge checkout status")
+        if _bridge_tree_is_dirty(status.stdout):
+            raise GitHubError("the bridge working tree is dirty")
+        origin = self.run(["git", "-C", str(bridge_dir), "remote", "get-url", "origin"])
+        if origin.returncode != 0:
+            raise GitHubError("the bridge checkout has no origin remote")
+        if not _bridge_origin_matches((origin.stdout or "").strip()):
+            raise GitHubError(
+                f"the bridge checkout origin is not {OWNER}/{BRIDGE_REPO}"
+            )
+        old_commit = _short_commit(bridge_dir, self.run)
+        fetch = self.run(["git", "-C", str(bridge_dir), "fetch"])
+        if fetch.returncode != 0:
+            raise GitHubError("git fetch failed in the bridge checkout")
+        merge = self.run(
+            ["git", "-C", str(bridge_dir), "merge", "--ff-only", "origin/main"]
+        )
+        if merge.returncode != 0:
+            raise GitHubError(
+                "origin/main is not a fast-forward of the bridge checkout"
+            )
+        new_commit = _short_commit(bridge_dir, self.run)
+        return old_commit, new_commit
+
+    def _stop_process(self, pid):
+        try:
+            self.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return "stopped"
+        for _ in range(BRIDGE_STOP_SECONDS):
+            if not self._pid_alive(pid):
+                return "stopped"
+            self.sleep(1)
+        self.kill(pid, signal.SIGKILL)
+        return "killed"
+
+    def job_bridge_update(self, fields):
+        bridge_dir = self.home / BRIDGE_HOME_DIR
+        try:
+            old_commit, new_commit = self._bridge_pull(bridge_dir)
+        except GitHubError as error:
+            return f"refused: {self._safe_error(error)}"
+
+        lines = [f"Bridge checkout updated: {old_commit} -> {new_commit}"]
+        worker_pid, worker_args = _bridge_worker_process(self.proc_root)
+        if worker_args:
+            self._stop_process(int(worker_pid))
+            lines.append(f"Stopped bridge worker (pid {worker_pid}).")
+        else:
+            worker_args = self._bridge_worker_start_argv()
+            lines.append("No bridge worker was running; started it with the fixed command.")
+
+        try:
+            process = self.spawn(worker_args, self.home / BRIDGE_LOG_NAME)
+        except OSError as error:
+            lines.append(f"Bridge worker did not start: {self._safe_error(error)}")
+            return "\n".join(lines)
+
+        pid = getattr(process, "pid", None)
+        if pid is None:
+            lines.append(f"Bridge worker is not running (commit {new_commit}).")
+            return "\n".join(lines)
+        exit_code = self._worker_exit_code(process)
+        if exit_code is None and self._pid_alive(int(pid)):
+            age = _process_age_seconds(self.proc_root, int(pid))
+            age_text = _format_age(age if age is not None else 0)
+            lines.append(
+                f"Bridge worker running again: pid {pid} (age {age_text}), "
+                f"commit {new_commit}."
+            )
+        else:
+            lines.append(f"Bridge worker is not running (commit {new_commit}).")
+
+        if str(fields.get("BUILD") or "").strip().lower() == "yes":
+            lines.append(self.job_bridge_build(fields))
+        return "\n".join(lines)
+
+    def _worker_exit_code(self, process):
+        poll = getattr(process, "poll", None)
+        if not callable(poll):
+            return None
+        self.sleep(1)
+        try:
+            return poll()
+        except OSError:
+            return None
+
     def run_job(self, issue):
         job_type, fields = parse_job(issue.get("body"))
         if job_type == "sync":
@@ -1200,6 +1344,8 @@ class PhoneRunner:
             return self.job_apply(fields)
         if job_type == "bridge-build":
             return self.job_bridge_build(fields)
+        if job_type == "bridge-update":
+            return self.job_bridge_update(fields)
         return UNKNOWN_JOB
 
     def process_job(self, issue):
