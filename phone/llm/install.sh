@@ -44,7 +44,8 @@ done
 network_type() {
     local report route
     if command -v termux-wifi-connectioninfo >/dev/null 2>&1; then
-        report="$(termux-wifi-connectioninfo 2>/dev/null || true)"
+        # termux-api commands hang when the Termux:API app is missing, so give up after 15 s.
+        report="$(timeout 15 termux-wifi-connectioninfo 2>/dev/null || true)"
         if [ -n "$report" ]; then
             if printf '%s' "$report" | grep -q '"supplicant_state"[[:space:]]*:[[:space:]]*"COMPLETED"'; then
                 printf 'wifi'
