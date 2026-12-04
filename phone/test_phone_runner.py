@@ -1,8 +1,10 @@
 import json
 import os
+import signal
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import phone_runner
 
@@ -1475,6 +1477,282 @@ class StatusJobTest(unittest.TestCase):
         self.assertEqual(body, result)
         self.assertLessEqual(len(body.splitlines()), 40)
         self.assertEqual(len(self.fake.matching("gh", "issue", "close", "41")), 1)
+
+
+BRIDGE_ORIGIN = f"https://github.com/{OWNER}/deepseek-phone-bridge.git"
+BRIDGE_WORKER_ARGS = [
+    "python3",
+    "/home/user/deepseek-github-bridge/bridge.py",
+    "--repo",
+    f"{OWNER}/deepseek-phone-bridge",
+    "--owner",
+    OWNER,
+    "--enable-apk-build",
+]
+
+
+class BridgeUpdateJobTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        self.proc = Path(self.temp.name) / "proc"
+        self.proc.mkdir()
+        self.fake = FakeRun()
+        self.events = []
+        self.spawns = []
+        self.signals = []
+        self.alive = set()
+        self.ignore_term = set()
+        self.spawn_result = {"exit": None}
+        self.runner = phone_runner.PhoneRunner(
+            run=self.fake_run,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=lambda: 0,
+            gh_retries=1,
+            base_backoff=0,
+            proc_root=self.proc,
+            own_commit="run5678",
+            spawn=self.fake_spawn,
+            kill=self.fake_kill,
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def fake_run(self, args, cwd=None, input_text=None):
+        self.events.append(("run", list(args)))
+        return self.fake(args, cwd=cwd, input_text=input_text)
+
+    def fake_spawn(self, argv, log_path):
+        self.events.append(("spawn", list(argv)))
+        self.spawns.append((list(argv), Path(log_path)))
+        pid = 900 + len(self.spawns)
+        self.alive.add(pid)
+        self.add_process(pid, argv)
+        return SimpleNamespace(pid=pid, poll=lambda: self.spawn_result["exit"])
+
+    def fake_kill(self, pid, sig):
+        self.signals.append((pid, sig))
+        if sig == 0:
+            if pid in self.alive:
+                return
+            raise ProcessLookupError(pid)
+        if sig == signal.SIGKILL:
+            self.alive.discard(pid)
+            self.remove_process(pid)
+        elif sig == signal.SIGTERM and pid not in self.ignore_term:
+            self.alive.discard(pid)
+            self.remove_process(pid)
+
+    def remove_process(self, pid):
+        directory = self.proc / str(pid)
+        if directory.exists():
+            for child in directory.iterdir():
+                child.unlink()
+            directory.rmdir()
+
+    def add_process(self, pid, args, start_ticks=100):
+        directory = self.proc / str(pid)
+        directory.mkdir(exist_ok=True)
+        (directory / "cmdline").write_bytes(
+            b"".join(part.encode("utf-8") + b"\0" for part in args)
+        )
+        fields = ["0"] * 50
+        fields[0] = "S"
+        fields[19] = str(start_ticks)
+        (directory / "stat").write_text(
+            f"{pid} (bridge) " + " ".join(fields) + "\n",
+            encoding="utf-8",
+        )
+        self.alive.add(pid)
+
+    def set_uptime(self, seconds):
+        (self.proc / "uptime").write_text(
+            f"{seconds:.2f} {seconds:.2f}\n",
+            encoding="utf-8",
+        )
+
+    def route_bridge_git(
+        self,
+        status="",
+        origin=BRIDGE_ORIGIN,
+        commits=("aaa1111", "bbb2222"),
+        merge_ok=True,
+    ):
+        self.fake.route(
+            lambda args: args[:2] == ["git", "-C"] and "status" in args,
+            Result(stdout=status),
+        )
+        self.fake.route(
+            lambda args: args[:2] == ["git", "-C"] and "remote" in args,
+            Result(stdout=origin + "\n"),
+        )
+        seen = {"count": 0}
+
+        def rev_parse(args):
+            seen["count"] += 1
+            index = min(seen["count"] - 1, len(commits) - 1)
+            return Result(stdout=commits[index] + "\n")
+
+        self.fake.route(
+            lambda args: args[:2] == ["git", "-C"] and "rev-parse" in args,
+            rev_parse,
+        )
+        self.fake.route(
+            lambda args: args[:2] == ["git", "-C"] and "fetch" in args,
+            Result(),
+        )
+        self.fake.route(
+            lambda args: args[:2] == ["git", "-C"] and "merge" in args,
+            Result()
+            if merge_ok
+            else Result(returncode=1, stderr="fatal: Not possible to fast-forward"),
+        )
+
+    def route_bridge_issues(self, issues):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "list"]
+            and f"{OWNER}/deepseek-phone-bridge" in args,
+            json_result(issues),
+        )
+
+    def route_bridge_create(self, url="https://example.test/issues/5"):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "create"]
+            and f"{OWNER}/deepseek-phone-bridge" in args,
+            Result(stdout=f"{url}\n"),
+        )
+        return url
+
+    def test_bridge_update_is_a_known_job(self):
+        issue = {"number": 50, "body": "JOB: bridge-update"}
+        self.route_bridge_git()
+        result = self.runner.run_job(issue)
+        self.assertNotEqual(result, phone_runner.UNKNOWN_JOB)
+
+    def test_bridge_update_refuses_a_dirty_working_tree(self):
+        self.route_bridge_git(status=" M bridge.py\n")
+        result = self.runner.job_bridge_update({})
+        self.assertTrue(result.startswith("refused:"))
+        self.assertIn("dirty", result)
+        self.assertEqual(self.spawns, [])
+        self.assertEqual(self.fake.matching("merge"), [])
+
+    def test_bridge_update_ignores_an_untracked_file(self):
+        self.route_bridge_git(status="?? __pycache__/\n")
+        result = self.runner.job_bridge_update({})
+        self.assertFalse(result.startswith("refused:"))
+        self.assertEqual(len(self.spawns), 1)
+
+    def test_bridge_update_refuses_a_wrong_origin(self):
+        self.route_bridge_git(origin="https://github.com/someonee12345678-hue/other-repo.git")
+        result = self.runner.job_bridge_update({})
+        self.assertTrue(result.startswith("refused:"))
+        self.assertIn("origin", result)
+        self.assertEqual(self.spawns, [])
+
+    def test_bridge_update_refuses_a_non_fast_forward(self):
+        self.route_bridge_git(merge_ok=False)
+        result = self.runner.job_bridge_update({})
+        self.assertTrue(result.startswith("refused:"))
+        self.assertIn("fast-forward", result)
+        self.assertEqual(self.spawns, [])
+
+    def test_bridge_update_reports_the_old_and_the_new_commit(self):
+        self.route_bridge_git(commits=("aaa1111", "bbb2222"))
+        result = self.runner.job_bridge_update({})
+        self.assertIn("aaa1111", result)
+        self.assertIn("bbb2222", result)
+
+    def test_bridge_update_restarts_the_worker_with_the_same_arguments(self):
+        self.route_bridge_git()
+        self.add_process(42, BRIDGE_WORKER_ARGS)
+        result = self.runner.job_bridge_update({})
+        self.assertEqual(len(self.spawns), 1)
+        argv, log_path = self.spawns[0]
+        self.assertEqual(argv, BRIDGE_WORKER_ARGS)
+        self.assertEqual(log_path, self.home / "bridge.log")
+        self.assertIn((42, signal.SIGTERM), self.signals)
+        self.assertNotIn((42, signal.SIGKILL), self.signals)
+
+    def test_bridge_update_kills_a_worker_that_ignores_sigterm(self):
+        self.route_bridge_git()
+        self.add_process(42, BRIDGE_WORKER_ARGS)
+        self.ignore_term.add(42)
+        self.runner.job_bridge_update({})
+        self.assertIn((42, signal.SIGTERM), self.signals)
+        self.assertIn((42, signal.SIGKILL), self.signals)
+
+    def test_bridge_update_uses_the_fixed_start_command_when_no_worker_runs(self):
+        self.route_bridge_git()
+        result = self.runner.job_bridge_update({})
+        self.assertEqual(len(self.spawns), 1)
+        argv, _ = self.spawns[0]
+        self.assertEqual(
+            argv,
+            [
+                "python",
+                str(self.home / "deepseek-github-bridge" / "bridge.py"),
+                "--repo",
+                f"{OWNER}/deepseek-phone-bridge",
+                "--owner",
+                OWNER,
+                "--enable-apk-build",
+            ],
+        )
+
+    def test_bridge_update_reports_the_new_pid_age_and_commit(self):
+        self.route_bridge_git(commits=("aaa1111", "bbb2222"))
+        self.set_uptime(10000)
+        result = self.runner.job_bridge_update({})
+        self.assertIn("901", result)
+        self.assertIn("2h 46m", result)
+        self.assertIn("bbb2222", result)
+
+    def test_bridge_update_reports_a_worker_that_died_at_once(self):
+        self.route_bridge_git()
+        self.spawn_result["exit"] = 1
+        result = self.runner.job_bridge_update({})
+        self.assertIn("not running", result)
+
+    def test_bridge_update_build_chaining_runs_the_build_after_the_restart(self):
+        self.route_bridge_git()
+        self.route_bridge_issues([])
+        url = self.route_bridge_create()
+        result = self.runner.job_bridge_update({"BUILD": "yes"})
+        self.assertIn(url, result)
+        self.assertEqual(len(self.fake.matching("gh", "issue", "create")), 1)
+        kinds = [kind for kind, _ in self.events]
+        spawn_index = kinds.index("spawn")
+        create_index = next(
+            index
+            for index, (_, args) in enumerate(self.events)
+            if args[:3] == ["gh", "issue", "create"]
+        )
+        self.assertLess(spawn_index, create_index)
+
+    def test_bridge_update_without_build_opens_no_build_request(self):
+        self.route_bridge_git()
+        result = self.runner.job_bridge_update({})
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+    def test_bridge_update_never_runs_a_command_from_the_issue(self):
+        self.route_bridge_git()
+        self.runner.job_bridge_update({"CMD": "rm -rf /", "BUILD": "no"})
+        self.assertEqual(self.fake.matching("rm"), [])
+        for argv, _ in self.spawns:
+            self.assertNotIn("rm", argv)
+
+    def test_bridge_update_job_comments_and_closes_the_issue(self):
+        self.route_bridge_git()
+        issue = {"number": 51, "body": "JOB: bridge-update"}
+        result = self.runner.process_job(issue)
+        comments = self.fake.matching("gh", "issue", "comment", "51")
+        self.assertEqual(len(comments), 1)
+        body = comments[0][comments[0].index("--body") + 1]
+        self.assertEqual(body, result)
+        self.assertEqual(len(self.fake.matching("gh", "issue", "close", "51")), 1)
 
 
 if __name__ == "__main__":
