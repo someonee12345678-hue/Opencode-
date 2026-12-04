@@ -338,6 +338,27 @@ class RunnerTest(unittest.TestCase):
         self.assertTrue(result.startswith("refused:"))
         self.assertEqual(self.fake.matching("git"), [])
 
+    def test_test_job_for_opencode_runs_the_fixed_three_commands(self):
+        destination = self.home / "repos" / "Opencode-"
+        (destination / ".git").mkdir(parents=True)
+        result = self.runner.job_test({"REPO": "Opencode-"})
+        self.assertIn("PASSED", result)
+        scripts = self.fake.matching("sh", "-c")
+        self.assertEqual(len(scripts), 1)
+        script = scripts[0][-1]
+        self.assertIn("python3 -m unittest discover -s research/library/tests", script)
+        self.assertIn("python3 phone/crush/test_install_text.py", script)
+        self.assertIn("python3 phone/test_phone_runner.py", script)
+        self.assertEqual(self.fake.calls[-1][1], destination)
+
+    def test_test_job_for_opencode_never_reads_the_issue_for_commands(self):
+        destination = self.home / "repos" / "Opencode-"
+        (destination / ".git").mkdir(parents=True)
+        self.runner.job_test({"REPO": "Opencode-", "CMD": "rm -rf /", "ARGS": "boom"})
+        script = self.fake.matching("sh", "-c")[0][-1]
+        self.assertNotIn("rm -rf", script)
+        self.assertNotIn("boom", script)
+
     def test_apply_rule_1_refuses_opencode_and_unknown_repositories(self):
         for repo in ("Opencode-", "someone-else/secret"):
             with self.subTest(repo=repo):
@@ -1313,6 +1334,147 @@ class CardLaneTest(unittest.TestCase):
         self.assertEqual(len(closes), 1)
         self.assertIn(f"{OWNER}/Opencode-", closes[0])
         self.assertEqual(started, [True])
+
+
+class StatusJobTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        self.proc = Path(self.temp.name) / "proc"
+        self.proc.mkdir()
+        self.fake = FakeRun()
+        self.fake.route(
+            lambda args: args[:2] == ["git", "-C"],
+            Result(stdout="abc1234\n"),
+        )
+        self.runner = phone_runner.PhoneRunner(
+            run=self.fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=lambda: 0,
+            gh_retries=1,
+            base_backoff=0,
+            proc_root=self.proc,
+            own_commit="run5678",
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def add_process(self, pid, command, start_ticks=100):
+        directory = self.proc / str(pid)
+        directory.mkdir()
+        (directory / "cmdline").write_bytes(
+            command.replace(" ", "\0").encode("utf-8") + b"\0"
+        )
+        fields = ["0"] * 50
+        fields[0] = "S"
+        fields[19] = str(start_ticks)
+        (directory / "stat").write_text(
+            f"{pid} (bridge) " + " ".join(fields) + "\n",
+            encoding="utf-8",
+        )
+
+    def set_uptime(self, seconds):
+        (self.proc / "uptime").write_text(
+            f"{seconds:.2f} {seconds:.2f}\n",
+            encoding="utf-8",
+        )
+
+    def write_log(self, text):
+        (self.home / "bridge.log").write_text(text, encoding="utf-8")
+
+    def test_status_job_reports_running_bridge_worker(self):
+        self.add_process(42, "python3 /home/user/deepseek-github-bridge/bridge.py")
+        result = self.runner.job_status({})
+        self.assertIn("running", result)
+        self.assertNotIn("stopped", result)
+
+    def test_status_job_reports_stopped_when_bridge_worker_is_absent(self):
+        self.add_process(42, "python3 /home/user/phone/phone_runner.py")
+        result = self.runner.job_status({})
+        self.assertIn("stopped", result)
+        self.assertNotIn("running", result)
+
+    def test_status_job_reports_the_age_of_the_bridge_worker(self):
+        self.set_uptime(10000)
+        self.add_process(42, "python3 /home/user/deepseek-github-bridge/bridge.py")
+        result = self.runner.job_status({})
+        self.assertIn("2h 46m", result)
+
+    def test_status_job_redacts_secrets_and_addresses_in_the_log(self):
+        self.write_log(
+            "token ghp_FakeTokenValue1234567890abcdefghij\n"
+            "key nvapi-FakeKeyValue1234567890abcdefgh\n"
+            "address 10.1.2.3\n"
+            "sk-FakeSecretKey1234567890abcdefghij\n"
+            "header Bearer FakeBearerValue\n"
+            "setting token=fakeTokenValue\n"
+            "other key=fakeKeyValue\n"
+            "long aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+        )
+        result = self.runner.job_status({})
+        for secret in (
+            "ghp_FakeTokenValue1234567890abcdefghij",
+            "nvapi-FakeKeyValue1234567890abcdefgh",
+            "10.1.2.3",
+            "sk-FakeSecretKey1234567890abcdefghij",
+            "FakeBearerValue",
+            "fakeTokenValue",
+            "fakeKeyValue",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ):
+            self.assertNotIn(secret, result)
+        self.assertIn("[redacted]", result)
+        self.assertIn("[ip]", result)
+
+    def test_status_job_reports_a_missing_log(self):
+        result = self.runner.job_status({})
+        self.assertIn("no ~/bridge.log", result)
+
+    def test_status_job_shows_only_the_last_20_lines_of_the_log(self):
+        self.write_log(
+            "".join(f"log line {number:03d}\n" for number in range(1, 101))
+        )
+        result = self.runner.job_status({})
+        self.assertIn("log line 100", result)
+        self.assertIn("log line 081", result)
+        self.assertNotIn("log line 080", result)
+        self.assertNotIn("log line 001", result)
+
+    def test_status_job_comment_is_at_most_40_lines(self):
+        self.write_log("".join(f"log line {number:03d}\n" for number in range(1, 501)))
+        result = self.runner.job_status({})
+        self.assertLessEqual(len(result.splitlines()), 40)
+
+    def test_status_job_reports_the_checkout_and_the_running_code_commits(self):
+        result = self.runner.job_status({})
+        self.assertIn("abc1234", result)
+        self.assertIn("run5678", result)
+        checkout = self.fake.matching("git", "-C")
+        self.assertEqual(len(checkout), 1)
+        self.assertTrue(checkout[0][2].endswith("Opencode-"))
+
+    def test_status_job_never_reads_auth_json_or_the_environment(self):
+        (self.home / "auth.json").write_text(
+            '{"token": "ghp_FakeAuthTokenValue1234567890"}\n',
+            encoding="utf-8",
+        )
+        result = self.runner.job_status({})
+        self.assertNotIn("FakeAuthTokenValue", result)
+        self.assertEqual(self.fake.matching("env"), [])
+        self.assertEqual(self.fake.matching("printenv"), [])
+        self.assertEqual(self.fake.matching("gh", "auth"), [])
+
+    def test_status_job_comments_and_closes_the_issue(self):
+        issue = {"number": 41, "body": "JOB: status"}
+        result = self.runner.process_job(issue)
+        comments = self.fake.matching("gh", "issue", "comment", "41")
+        self.assertEqual(len(comments), 1)
+        body = comments[0][comments[0].index("--body") + 1]
+        self.assertEqual(body, result)
+        self.assertLessEqual(len(body.splitlines()), 40)
+        self.assertEqual(len(self.fake.matching("gh", "issue", "close", "41")), 1)
 
 
 if __name__ == "__main__":

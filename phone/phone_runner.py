@@ -15,9 +15,15 @@ WORKFLOWS = "workflows"
 ALLOWED_REPOS = ("apccs", "uclrcde", "workflows", "Opencode-", "deepseek-phone-bridge")
 APPLY_REPOS = ("apccs", "uclrcde", "workflows", "deepseek-phone-bridge")
 REPO_LOOKUP = {name.lower(): name for name in ALLOWED_REPOS}
+OPENCODE_TEST_SCRIPT = (
+    "python3 -m unittest discover -s research/library/tests"
+    " && python3 phone/crush/test_install_text.py"
+    " && python3 phone/test_phone_runner.py"
+)
 TEST_COMMANDS = {
     "apccs": ["python3", "tools/run_all_tests.py"],
     "uclrcde": ["python3", "tools/run_all_tests.py"],
+    "Opencode-": ["sh", "-c", OPENCODE_TEST_SCRIPT],
 }
 STOP_LABELS = {"hold", "do-not-merge", "do not merge"}
 READY_TEXT = "Ready to merge."
@@ -29,6 +35,9 @@ BRIDGE_REPO = "deepseek-phone-bridge"
 BRIDGE_TITLE = "[Build-APK]"
 BRIDGE_BODY = "PHONE-BRIDGE-BUILD-APK/1"
 MAX_SUMMARY_LINES = 40
+BRIDGE_PROCESS_MARKER = "deepseek-github-bridge/bridge.py"
+BRIDGE_LOG_NAME = "bridge.log"
+BRIDGE_LOG_LINES = 20
 
 CARD_REPO = "Opencode-"
 CARDS_PREFIX = "research/library/cards/"
@@ -69,6 +78,97 @@ def _redact(text):
     text = re.sub(r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+", "[redacted]", text or "")
     text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "[redacted]", text)
     return text
+
+
+_LOG_SECRET_PATTERNS = (
+    (re.compile(r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+"), "[redacted]"),
+    (re.compile(r"\bnvapi-[A-Za-z0-9_-]+"), "[redacted]"),
+    (re.compile(r"\bsk-[A-Za-z0-9_-]+"), "[redacted]"),
+    (re.compile(r"(?i)\bBearer\s+\S+"), "Bearer [redacted]"),
+    (
+        re.compile(r"(?i)(?<![A-Za-z0-9])(token|key)\s*=\s*(\"[^\"]*\"|'[^']*'|\S+)"),
+        r"\1=[redacted]",
+    ),
+    (re.compile(r"[A-Za-z0-9_-]{32,}"), "[redacted]"),
+)
+_LOG_IP_PATTERN = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+
+
+def _redact_log(text):
+    redacted = text or ""
+    for pattern, replacement in _LOG_SECRET_PATTERNS:
+        redacted = pattern.sub(replacement, redacted)
+    return _LOG_IP_PATTERN.sub("[ip]", redacted)
+
+
+def _short_commit(directory, run=None):
+    try:
+        result = (run or run_cmd)(["git", "-C", str(directory), "rev-parse", "--short", "HEAD"])
+    except OSError:
+        return "unknown"
+    if result.returncode != 0:
+        return "unknown"
+    return (result.stdout or "").strip() or "unknown"
+
+
+def _process_commands(proc_root):
+    try:
+        entries = [entry for entry in Path(proc_root).iterdir() if entry.name.isdigit()]
+    except OSError:
+        return []
+    processes = []
+    for entry in sorted(entries, key=lambda item: int(item.name)):
+        try:
+            raw = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        command = raw.replace(b"\0", b" ").decode("utf-8", "replace").strip()
+        if command:
+            processes.append((entry.name, command))
+    return processes
+
+
+def _bridge_worker_pid(proc_root):
+    for pid, command in _process_commands(proc_root):
+        if BRIDGE_PROCESS_MARKER in command:
+            return pid
+    return None
+
+
+def _process_age_seconds(proc_root, pid):
+    try:
+        stat = (Path(proc_root) / str(pid) / "stat").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    fields = stat.rsplit(")", 1)[-1].split()
+    if len(fields) < 20:
+        return None
+    try:
+        start_ticks = int(fields[19])
+    except ValueError:
+        return None
+    try:
+        uptime = float((Path(proc_root) / "uptime").read_text(encoding="utf-8").split()[0])
+    except (OSError, IndexError, ValueError):
+        return None
+    try:
+        hertz = os.sysconf("SC_CLK_TCK")
+    except (ValueError, OSError):
+        hertz = 100
+    age = int(uptime - start_ticks / hertz)
+    return age if age > 0 else None
+
+
+def _format_age(seconds):
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes = seconds // 60
+    if minutes < 60:
+        return f"{minutes}m"
+    hours = minutes // 60
+    if hours < 24:
+        return f"{hours}h {minutes % 60}m"
+    return f"{hours // 24}d {hours % 24}h"
 
 
 def _parse_time(value):
@@ -219,6 +319,8 @@ class PhoneRunner:
         sweep_seconds=1800,
         base_backoff=2,
         max_backoff=120,
+        proc_root=None,
+        own_commit=None,
     ):
         self.run = run or run_cmd
         self.home = Path(home) if home else Path.home()
@@ -233,6 +335,12 @@ class PhoneRunner:
         self.sweep_seconds = sweep_seconds
         self.base_backoff = base_backoff
         self.max_backoff = max_backoff
+        self.proc_root = Path(proc_root) if proc_root else Path("/proc")
+        self.own_commit = (
+            own_commit
+            if own_commit is not None
+            else _short_commit(Path(__file__).resolve().parent)
+        )
         self._lock_owned = False
 
     def log(self, message):
@@ -409,6 +517,34 @@ class PhoneRunner:
         if not repo:
             return f"refused: repository not allowed: {fields.get('REPO', '')}".strip()
         return self.sync_repo(repo)
+
+    def _read_bridge_log(self):
+        path = self.home / BRIDGE_LOG_NAME
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ["no ~/bridge.log"]
+        entries = text.splitlines()
+        if not entries:
+            return ["(empty)"]
+        return [_redact_log(entry) for entry in entries[-BRIDGE_LOG_LINES:]]
+
+    def job_status(self, fields):
+        lines = []
+        worker = _bridge_worker_pid(self.proc_root)
+        if worker:
+            age = _process_age_seconds(self.proc_root, worker)
+            age_text = f" ({_format_age(age)})" if age is not None else ""
+            lines.append(f"DeepSeek bridge worker: running{age_text}")
+        else:
+            lines.append("DeepSeek bridge worker: stopped")
+        checkout = _short_commit(self.repos_dir / "Opencode-", self.run)
+        lines.append(f"Opencode- checkout: {checkout}")
+        lines.append(f"Running runner code: {self.own_commit}")
+        lines.append("")
+        lines.append(f"Last {BRIDGE_LOG_LINES} lines of ~/bridge.log:")
+        lines.extend(self._read_bridge_log())
+        return "\n".join(lines[:MAX_SUMMARY_LINES])
 
     def job_test(self, fields):
         repo = normalize_repo(fields.get("REPO"))
@@ -1056,6 +1192,8 @@ class PhoneRunner:
             return self.job_sync(fields)
         if job_type == "test":
             return self.job_test(fields)
+        if job_type == "status":
+            return self.job_status(fields)
         if job_type == "merge":
             return self.job_merge(fields)
         if job_type == "apply":
