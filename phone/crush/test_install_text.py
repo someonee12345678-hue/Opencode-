@@ -6,6 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SCRIPT_PATH = HERE / "install.sh"
 README_PATH = HERE / "README.md"
+TRY_PATH = HERE / "try.sh"
 
 KEY_STRINGS = (
     "API_KEY",
@@ -18,6 +19,16 @@ KEY_STRINGS = (
     "read -",
 )
 
+SECRET_STRINGS = (
+    "sk-",
+    "Bearer",
+    "secret",
+    "read -",
+)
+
+FREE_MODEL = "opencode-zen/big-pickle"
+PAID_MODEL = "deepseek-v4.1-flash"
+
 
 class InstallTextTest(unittest.TestCase):
     def setUp(self):
@@ -25,6 +36,10 @@ class InstallTextTest(unittest.TestCase):
         self.assertTrue(README_PATH.exists(), "phone/crush/README.md is missing")
         self.script = SCRIPT_PATH.read_text()
         self.readme = README_PATH.read_text()
+
+    def try_text(self):
+        self.assertTrue(TRY_PATH.exists(), "phone/crush/try.sh is missing")
+        return TRY_PATH.read_text()
 
     def test_pins_one_version_and_one_asset(self):
         match = re.search(r'CRUSH_VERSION="(\d+\.\d+\.\d+)"', self.script)
@@ -64,9 +79,71 @@ class InstallTextTest(unittest.TestCase):
         self.assertIn("git -C ~/repos/Opencode- pull --ff-only", self.readme)
         self.assertIn("export OPENCODE_API_KEY=", self.readme)
         self.assertIn("crush run", self.readme)
-        self.assertIn("crush run --continue", self.readme)
+        self.assertIn("crush run -C", self.readme)
         self.assertIn("hello.txt", self.readme)
         self.assertIn("rm ", self.readme)
+
+    def test_try_script_is_strict_bash(self):
+        self.assertTrue(self.try_text().startswith("#!/usr/bin/env bash"))
+        self.assertIn("set -euo pipefail", self.try_text())
+
+    def test_try_script_stops_when_the_key_is_empty(self):
+        self.assertIn("OPENCODE_API_KEY", self.try_text())
+        self.assertRegex(self.try_text(), r'\$\{OPENCODE_API_KEY:-\}')
+        self.assertIn("exit 1", self.try_text())
+        self.assertNotRegex(
+            self.try_text(),
+            r"(echo|printf)[^\n]*\$\{?OPENCODE_API_KEY",
+            "try.sh must not print the key",
+        )
+
+    def test_try_script_uses_the_free_model_for_both_models(self):
+        self.assertIn(f"-m {FREE_MODEL}", self.try_text())
+        self.assertIn(f"--small-model {FREE_MODEL}", self.try_text())
+        self.assertNotIn(PAID_MODEL, self.try_text())
+
+    def test_try_script_uses_no_yolo_flag(self):
+        self.assertNotIn("yolo", self.try_text())
+        self.assertNotRegex(self.try_text(), r"(^|\s)-y(\s|=|$)")
+
+    def test_try_script_contains_no_key_strings(self):
+        for needle in SECRET_STRINGS:
+            with self.subTest(needle=needle):
+                self.assertNotIn(needle, self.try_text())
+        self.assertNotRegex(
+            self.try_text(),
+            r"OPENCODE_API_KEY\s*=\s*[^\s$]",
+            "try.sh must not assign a key value",
+        )
+
+    def test_try_script_makes_the_file_and_runs_both_steps(self):
+        self.assertIn("mkdir -p ~/crush-test", self.try_text())
+        self.assertIn("hello", self.try_text())
+        self.assertIn("hello.txt", self.try_text())
+        self.assertIn(
+            "crush run -c ~/crush-test -m opencode-zen/big-pickle"
+            ' --small-model opencode-zen/big-pickle'
+            ' "add a second line that says hello again to hello.txt"',
+            self.try_text(),
+        )
+        self.assertIn(
+            "crush run -C -c ~/crush-test -m opencode-zen/big-pickle"
+            ' --small-model opencode-zen/big-pickle "now add a third line"',
+            self.try_text(),
+        )
+        self.assertEqual(
+            self.try_text().count("cat ~/crush-test/hello.txt"),
+            2,
+            "try.sh must print the file after each run",
+        )
+
+    def test_readme_one_minute_test_is_the_script(self):
+        self.assertIn("bash ~/repos/Opencode-/phone/crush/try.sh", self.readme)
+        self.assertIn("Big Pickle", self.readme)
+        self.assertIn("free", self.readme.lower())
+        self.assertIn("allow", self.readme.lower())
+        self.assertIn(f"-m {FREE_MODEL}", self.readme)
+        self.assertIn(f"--small-model {FREE_MODEL}", self.readme)
 
 
 if __name__ == "__main__":

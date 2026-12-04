@@ -33,6 +33,18 @@ Type it yourself. Never paste a key into a chat, an issue, or a pull request.
 
 ## The one-minute test
 
+Run this script:
+
+```
+bash ~/repos/Opencode-/phone/crush/try.sh
+```
+
+It uses Big Pickle (`opencode-zen/big-pickle`), the free model in Crush's OpenCode Zen list, for both the main and the small model. Crush's default model, `deepseek-v4.1-flash`, costs money, so the script asks for Big Pickle instead.
+
+The script never approves an edit for you. If Crush asks you to allow the edit, say yes when it does.
+
+## The same test by hand
+
 Make a file to work on:
 
 ```
@@ -44,7 +56,7 @@ Ask Crush to change it:
 
 ```
 cd ~/crush-test
-crush run "add a second line that says hello again to hello.txt"
+crush run -c ~/crush-test -m opencode-zen/big-pickle --small-model opencode-zen/big-pickle "add a second line that says hello again to hello.txt"
 ```
 
 Look at the file, it should now have two lines:
@@ -56,7 +68,7 @@ cat ~/crush-test/hello.txt
 Then continue the same session:
 
 ```
-crush run --continue "now add a third line"
+crush run -C -c ~/crush-test -m opencode-zen/big-pickle --small-model opencode-zen/big-pickle "now add a third line"
 ```
 
 Check the file again:
