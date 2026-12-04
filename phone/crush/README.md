@@ -26,10 +26,12 @@ python3 ~/repos/Opencode-/phone/crush/test_install_text.py
 Crush needs a key of your own. You add it yourself, in your own Termux window:
 
 ```
-export OPENCODE_API_KEY=your-key-here
+export NVIDIA_API_KEY=your-key-here
 ```
 
-Type it yourself. Never paste a key into a chat, an issue, or a pull request.
+Get the key from https://build.nvidia.com/settings/api-keys. Type it yourself. Never paste a key into a chat, an issue, or a pull request.
+
+OpenCode Zen's free models do not work in Crush: they are free inside OpenCode only, and Crush gets "Free usage limit reached" from them. NVIDIA's free API works in Crush, so the test below uses your own NVIDIA key.
 
 ## The one-minute test
 
@@ -39,24 +41,31 @@ Run this script:
 bash ~/repos/Opencode-/phone/crush/try.sh
 ```
 
-It uses Big Pickle (`opencode-zen/big-pickle`), the free model in Crush's OpenCode Zen list, for both the main and the small model. Crush's default model, `deepseek-v4.1-flash`, costs money, so the script asks for Big Pickle instead.
+It writes `~/crush-test/.crushrc` with the free NVIDIA provider and the free model `nvidia/minimaxai/minimax-m3.1-flash` for both the main and the small model, then asks Crush to add two lines to `~/crush-test/hello.txt`. Crush's default model, `deepseek-v4.1-flash`, costs money, so the script asks for the NVIDIA model instead.
 
-The script never approves an edit for you. If Crush asks you to allow the edit, say yes when it does.
+The config file allows the `view`, `ls` and `edit` tools, so Crush does not stop to ask for those. The script never turns on Crush's yolo flag.
 
 ## The same test by hand
 
-Make a file to work on:
+Make a file to work on, and write the same config the script writes:
 
 ```
 mkdir -p ~/crush-test
 echo "hello" > ~/crush-test/hello.txt
+cat > ~/crush-test/.crushrc <<'CRUSHRC'
+provider add nvidia --type completions --base-url "https://integrate.api.nvidia.com/v1" --api-key "$NVIDIA_API_KEY"
+model add nvidia/minimaxai/minimax-m3.1-flash --name "MiniMax M3.1 Flash (NVIDIA, free)" --context-window 262144 --default-max-tokens 8192 --price-input 0 --price-output 0
+permissions allow view ls edit
+CRUSHRC
 ```
 
-Ask Crush to change it:
+The `~/crush-test/.crushrc` file holds the literal text `$NVIDIA_API_KEY`, never the key itself. Crush reads it when it starts in that folder.
+
+Ask Crush to change the file:
 
 ```
 cd ~/crush-test
-crush run -c ~/crush-test -m opencode-zen/big-pickle --small-model opencode-zen/big-pickle "add a second line that says hello again to hello.txt"
+crush run -m nvidia/minimaxai/minimax-m3.1-flash --small-model nvidia/minimaxai/minimax-m3.1-flash "add a second line that says hello again to hello.txt"
 ```
 
 Look at the file, it should now have two lines:
@@ -68,7 +77,7 @@ cat ~/crush-test/hello.txt
 Then continue the same session:
 
 ```
-crush run -C -c ~/crush-test -m opencode-zen/big-pickle --small-model opencode-zen/big-pickle "now add a third line"
+crush run -C -m nvidia/minimaxai/minimax-m3.1-flash --small-model nvidia/minimaxai/minimax-m3.1-flash "now add a third line"
 ```
 
 Check the file again:

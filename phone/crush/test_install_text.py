@@ -21,13 +21,25 @@ KEY_STRINGS = (
 
 SECRET_STRINGS = (
     "sk-",
+    "nvapi-",
     "Bearer",
     "secret",
     "read -",
 )
 
-FREE_MODEL = "opencode-zen/big-pickle"
-PAID_MODEL = "deepseek-v4.1-flash"
+NVIDIA_MODEL = "nvidia/minimaxai/minimax-m3.1-flash"
+NVIDIA_PROVIDER_LINE = (
+    'provider add nvidia --type completions'
+    ' --base-url "https://integrate.api.nvidia.com/v1"'
+    ' --api-key "$NVIDIA_API_KEY"'
+)
+NVIDIA_MODEL_LINE = (
+    f"model add {NVIDIA_MODEL}"
+    ' --name "MiniMax M3.1 Flash (NVIDIA, free)"'
+    " --context-window 262144 --default-max-tokens 8192"
+    " --price-input 0 --price-output 0"
+)
+NVIDIA_PERMISSIONS_LINE = "permissions allow view ls edit"
 
 
 class InstallTextTest(unittest.TestCase):
@@ -77,7 +89,7 @@ class InstallTextTest(unittest.TestCase):
     def test_readme_has_install_test_and_removal(self):
         self.assertIn("bash ~/repos/Opencode-/phone/crush/install.sh", self.readme)
         self.assertIn("git -C ~/repos/Opencode- pull --ff-only", self.readme)
-        self.assertIn("export OPENCODE_API_KEY=", self.readme)
+        self.assertIn("export NVIDIA_API_KEY=", self.readme)
         self.assertIn("crush run", self.readme)
         self.assertIn("crush run -C", self.readme)
         self.assertIn("hello.txt", self.readme)
@@ -87,20 +99,54 @@ class InstallTextTest(unittest.TestCase):
         self.assertTrue(self.try_text().startswith("#!/usr/bin/env bash"))
         self.assertIn("set -euo pipefail", self.try_text())
 
-    def test_try_script_stops_when_the_key_is_empty(self):
-        self.assertIn("OPENCODE_API_KEY", self.try_text())
-        self.assertRegex(self.try_text(), r'\$\{OPENCODE_API_KEY:-\}')
+    def test_try_script_stops_when_the_nvidia_key_is_empty(self):
+        self.assertIn("NVIDIA_API_KEY", self.try_text())
+        self.assertRegex(self.try_text(), r"\$\{NVIDIA_API_KEY:-\}")
         self.assertIn("exit 1", self.try_text())
         self.assertNotRegex(
             self.try_text(),
-            r"(echo|printf)[^\n]*\$\{?OPENCODE_API_KEY",
+            r"(echo|printf)[^\n]*\$\{?NVIDIA_API_KEY",
             "try.sh must not print the key",
         )
 
-    def test_try_script_uses_the_free_model_for_both_models(self):
-        self.assertIn(f"-m {FREE_MODEL}", self.try_text())
-        self.assertIn(f"--small-model {FREE_MODEL}", self.try_text())
-        self.assertNotIn(PAID_MODEL, self.try_text())
+    def test_try_script_does_not_use_the_zen_key_or_the_zen_model(self):
+        self.assertNotIn("OPENCODE_API_KEY", self.try_text())
+        self.assertNotIn("opencode-zen", self.try_text())
+        self.assertNotIn("big-pickle", self.try_text())
+        self.assertNotIn("deepseek-v4.1-flash", self.try_text())
+
+    def test_try_script_writes_the_config_fresh_with_a_single_quoted_heredoc(self):
+        text = self.try_text()
+        self.assertIn(
+            "cat > ~/crush-test/.crushrc <<'CRUSHRC'",
+            text,
+            "try.sh must write .crushrc with a single-quoted heredoc",
+        )
+        self.assertNotIn(
+            ">>",
+            text,
+            "try.sh must rewrite .crushrc on every run, not append to it",
+        )
+
+    def test_try_script_config_adds_the_nvidia_provider_for_free(self):
+        text = self.try_text()
+        self.assertIn(NVIDIA_PROVIDER_LINE, text)
+        self.assertIn(NVIDIA_MODEL_LINE, text)
+        self.assertIn(NVIDIA_PERMISSIONS_LINE, text)
+        self.assertIn(
+            '--api-key "$NVIDIA_API_KEY"',
+            text,
+            "the config must hold the literal $NVIDIA_API_KEY, not the key",
+        )
+        self.assertNotRegex(
+            text,
+            r"--api-key\s+(?!\"\$NVIDIA_API_KEY\")\S",
+            "the config must not write a key value into .crushrc",
+        )
+
+    def test_try_script_uses_the_nvidia_model_for_both_models(self):
+        self.assertIn(f"-m {NVIDIA_MODEL}", self.try_text())
+        self.assertIn(f"--small-model {NVIDIA_MODEL}", self.try_text())
 
     def test_try_script_uses_no_yolo_flag(self):
         self.assertNotIn("yolo", self.try_text())
@@ -112,38 +158,50 @@ class InstallTextTest(unittest.TestCase):
                 self.assertNotIn(needle, self.try_text())
         self.assertNotRegex(
             self.try_text(),
-            r"OPENCODE_API_KEY\s*=\s*[^\s$]",
+            r"NVIDIA_API_KEY\s*=\s*[^\s$]",
             "try.sh must not assign a key value",
         )
 
     def test_try_script_makes_the_file_and_runs_both_steps(self):
-        self.assertIn("mkdir -p ~/crush-test", self.try_text())
-        self.assertIn("hello", self.try_text())
-        self.assertIn("hello.txt", self.try_text())
+        text = self.try_text()
+        self.assertIn("mkdir -p ~/crush-test", text)
+        self.assertIn("printf 'hello\\n' > ~/crush-test/hello.txt", text)
+        self.assertIn("cd ~/crush-test", text)
         self.assertIn(
-            "crush run -c ~/crush-test -m opencode-zen/big-pickle"
-            ' --small-model opencode-zen/big-pickle'
+            f"crush run -m {NVIDIA_MODEL}"
+            f" --small-model {NVIDIA_MODEL}"
             ' "add a second line that says hello again to hello.txt"',
-            self.try_text(),
+            text,
         )
         self.assertIn(
-            "crush run -C -c ~/crush-test -m opencode-zen/big-pickle"
-            ' --small-model opencode-zen/big-pickle "now add a third line"',
-            self.try_text(),
+            f"crush run -C -m {NVIDIA_MODEL}"
+            f" --small-model {NVIDIA_MODEL} \"now add a third line\"",
+            text,
         )
         self.assertEqual(
-            self.try_text().count("cat ~/crush-test/hello.txt"),
+            text.count("cat ~/crush-test/hello.txt"),
             2,
             "try.sh must print the file after each run",
         )
 
     def test_readme_one_minute_test_is_the_script(self):
         self.assertIn("bash ~/repos/Opencode-/phone/crush/try.sh", self.readme)
-        self.assertIn("Big Pickle", self.readme)
         self.assertIn("free", self.readme.lower())
         self.assertIn("allow", self.readme.lower())
-        self.assertIn(f"-m {FREE_MODEL}", self.readme)
-        self.assertIn(f"--small-model {FREE_MODEL}", self.readme)
+        self.assertIn(f"-m {NVIDIA_MODEL}", self.readme)
+        self.assertIn(f"--small-model {NVIDIA_MODEL}", self.readme)
+
+    def test_readme_points_at_the_nvidia_key_page(self):
+        self.assertIn("https://build.nvidia.com/settings/api-keys", self.readme)
+        self.assertNotIn("OPENCODE_API_KEY", self.readme)
+
+    def test_readme_says_why_the_zen_free_models_do_not_work_in_crush(self):
+        self.assertIn("Zen", self.readme)
+        self.assertRegex(
+            self.readme,
+            r"Zen[^\n]*free[^\n]*(only|OpenCode)",
+            "the README must say why Zen's free models do not work in Crush",
+        )
 
 
 if __name__ == "__main__":
