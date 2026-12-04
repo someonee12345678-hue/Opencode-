@@ -54,6 +54,18 @@ jobs:
           # For the free small model that names the session (small_model in opencode.json).
           OPENCODE_API_KEY: ${{ secrets.OPENCODE }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # If NVIDIA ran out of time after committing on its own, that commit was never pushed, and the fallback
+      # would see a "clean" checkout and open no pull request (run 47251327572, issue #98, 2026-12-03).
+      # Undo only that local commit, keeping its files, so the fallback sees them as changes and pushes them.
+      # Issues only: on a pull request comment, OpenCode works on the pull request's own branch instead.
+      - name: Hand NVIDIA's unpushed work to the fallback
+        if: steps.nvidia.outcome != 'success' && !github.event.issue.pull_request
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
+            git reset --soft "$GITHUB_SHA"
+            echo "Kept NVIDIA's work as unsaved changes for the fallback:"
+          fi
+          git status --short | head -40
       # Fallback: the free OpenCode Zen model (name confirmed by OpenCode's own error message on 2026-12-02).
       - name: Run OpenCode (fallback, OpenCode Zen free)
         if: steps.nvidia.outcome != 'success'
