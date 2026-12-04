@@ -1,0 +1,33 @@
+name: providers
+
+# Micah comments /providers on any issue; this checks each free AI service's key with one
+# tiny request and comments a table back. Keys come only from GitHub secrets and are never printed.
+on:
+  issue_comment:
+    types: [created]
+
+jobs:
+  check:
+    if: startsWith(github.event.comment.body, '/providers') && github.event.comment.user.login == 'someonee12345678-hue'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check each service
+        run: python3 .github/scripts/check_providers.py
+        env:
+          RESULTS_FILE: ${{ runner.temp }}/providers.md
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.CLAUDE }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GOOGLE_API_KEY }}
+      - name: Comment the results
+        run: gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/providers.md"
+        env:
+          NUMBER: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
