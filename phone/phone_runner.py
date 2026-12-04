@@ -175,6 +175,8 @@ def _spawn_detached(args, log_path):
             stdout=handle,
             stderr=subprocess.STDOUT,
             start_new_session=True,
+            # Unbuffered, so ~/bridge.log is live and the status job shows current lines.
+            env={**os.environ, "PYTHONUNBUFFERED": "1"},
         )
 
 
