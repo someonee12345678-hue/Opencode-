@@ -12,7 +12,9 @@ jobs:
     # Only Micah's own account can start OpenCode, so nobody else can spend his key if this repository is public.
     if: contains(github.event.comment.body, '/oc') && github.event.comment.user.login == 'someonee12345678-hue'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Three lanes: NVIDIA 35 + Groq 15 + Zen 20 + about 3 minutes of setup. Opencode- is public, so
+    # Actions minutes are free; raised from 60 on 2026-12-03 when the Groq lane was added.
+    timeout-minutes: 75
     permissions:
       contents: write
       pull-requests: write
@@ -67,9 +69,31 @@ jobs:
           fi
           git status --short | head -40
       # Fallback: the free OpenCode Zen model (name confirmed by OpenCode's own error message on 2026-12-02).
-      - name: Run OpenCode (fallback, OpenCode Zen free)
+      # Second lane: Groq's free API (fast; Micah's own key in the GROQ_API_KEY secret, added 2026-12-03).
+      # If the key is missing or Groq refuses, this fails quickly and the Zen lane runs.
+      - name: Run OpenCode (Groq, fast)
+        id: groq
         if: steps.nvidia.outcome != 'success'
-        timeout-minutes: 22
+        continue-on-error: true
+        timeout-minutes: 15
+        run: opencode github run
+        env:
+          MODEL: groq/openai/gpt-oss-120b
+          USE_GITHUB_TOKEN: "true"
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Hand Groq's unpushed work to the last lane
+        if: steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && !github.event.issue.pull_request
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
+            git reset --soft "$GITHUB_SHA"
+            echo "Kept earlier lanes' work as unsaved changes for the last lane:"
+          fi
+          git status --short | head -40
+      - name: Run OpenCode (fallback, OpenCode Zen free)
+        if: steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success'
+        timeout-minutes: 20
         run: opencode github run
         env:
           MODEL: opencode/deepseek-v4.1-flash-free
