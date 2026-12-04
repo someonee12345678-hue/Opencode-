@@ -1,0 +1,102 @@
+[
+  {
+    "id": 1,
+    "abstract": "We study a sliding window attention layer that keeps a short memory of earlier turns, and we measure how much of a long conversation survives after the window slides past.",
+    "expected": "context-and-memory"
+  },
+  {
+    "id": 2,
+    "abstract": "A scratchpad memory stores the notes a writing assistant made in earlier sessions, and we ask whether those notes help it keep the same voice for the same character over a week.",
+    "expected": "context-and-memory"
+  },
+  {
+    "id": 3,
+    "abstract": "We compress the key and value cache of a long chat so that an old message can still be recalled after the conversation has grown past the context window.",
+    "expected": "context-and-memory"
+  },
+  {
+    "id": 4,
+    "abstract": "Two agents share one episodic memory, and we count how many facts each of them forgets after a hundred conversations that had nothing to do with those facts.",
+    "expected": "context-and-memory"
+  },
+  {
+    "id": 5,
+    "abstract": "An agent chooses between a weather tool and a calendar tool for each step, and we log every wrong choice so we can measure how often the tool choice follows the question.",
+    "expected": "agents-and-tools"
+  },
+  {
+    "id": 6,
+    "abstract": "We give a coding agent a test runner as a tool and let it repair a failing function by reading the error message, then we count how many repairs succeed in one try.",
+    "expected": "agents-and-tools"
+  },
+  {
+    "id": 7,
+    "abstract": "Several small agents argue about a plan in turns until one of them wins, and we compare the cost of the debate with the cost of a single long answer.",
+    "expected": "agents-and-tools"
+  },
+  {
+    "id": 8,
+    "abstract": "A planner writes a sequence of tool calls that must match a strict schema, and we report how often the whole sequence runs without a single schema error.",
+    "expected": "agents-and-tools"
+  },
+  {
+    "id": 9,
+    "abstract": "We build a dense retriever over paper abstracts, and we ask whether the top five hits contain the paper that wrote the question in the first place.",
+    "expected": "retrieval-rag"
+  },
+  {
+    "id": 10,
+    "abstract": "Chunking a long PDF at every heading beats chunking it at a fixed length, and we measure the answer quality on a set of made-up questions about each section.",
+    "expected": "retrieval-rag"
+  },
+  {
+    "id": 11,
+    "abstract": "A hybrid retriever mixes a sparse keyword index with a dense one, and a reranker picks the final order, and we report the gain over each one on its own.",
+    "expected": "retrieval-rag"
+  },
+  {
+    "id": 12,
+    "abstract": "We update a vector index whenever a new paper arrives, and we check that an old question still finds the same paper after ten thousand additions.",
+    "expected": "retrieval-rag"
+  },
+  {
+    "id": 13,
+    "abstract": "We build a small test set of twenty abstracts with known labels, and we measure how often a local model returns the right label as valid JSON.",
+    "expected": "evaluation"
+  },
+  {
+    "id": 14,
+    "abstract": "Human graders and automatic graders disagree on how clear a summary is, and we look closely at the cases where the two disagree the most.",
+    "expected": "evaluation"
+  },
+  {
+    "id": 15,
+    "abstract": "We ask a model to explain its own answer and then check whether that explanation matches the answer, as a cheap stand-in for a hallucination check.",
+    "expected": "evaluation"
+  },
+  {
+    "id": 16,
+    "abstract": "The same question is asked in twenty different ways, and we count how often the label changes when only the wording of the question changes.",
+    "expected": "evaluation"
+  },
+  {
+    "id": 17,
+    "abstract": "We run a four billion parameter model quantized to four bits on a phone processor, and we report how many tokens per second it reaches on the CPU alone.",
+    "expected": "efficiency"
+  },
+  {
+    "id": 18,
+    "abstract": "A small draft model writes the first tokens and the big model checks them, and we measure how much faster the pair is than the big model on its own.",
+    "expected": "efficiency"
+  },
+  {
+    "id": 19,
+    "abstract": "We list the licences of the model weights that we downloaded for a study, and we point out the ones that forbid commercial use of the weights.",
+    "expected": "other"
+  },
+  {
+    "id": 20,
+    "abstract": "We ask what a night-time compute schedule means for the carbon cost of a research group, and we sketch a weekly rota that keeps the heavy jobs in the dark hours.",
+    "expected": "other"
+  }
+]
