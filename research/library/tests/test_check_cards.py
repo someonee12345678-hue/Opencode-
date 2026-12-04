@@ -11,6 +11,7 @@ or a real repository.
 import csv
 import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -299,6 +300,61 @@ class DbAndTestsTests(unittest.TestCase):
         self.assertTrue(any("not in index" in line for line in failures), failures)
         self.assertTrue(any("placeholder" in line for line in failures), failures)
         self.assertTrue(any("library.db" in line for line in failures), failures)
+
+
+class LibraryTestOutputTests(unittest.TestCase):
+    """The test runner must show the unittest output when the tests fail."""
+
+    PASSING_TEST = (
+        "import unittest\n"
+        "\n"
+        "\n"
+        "class SampleTests(unittest.TestCase):\n"
+        "    def test_ok(self):\n"
+        "        self.assertTrue(True)\n"
+    )
+
+    FAILING_TEST = (
+        "import sys\n"
+        "import unittest\n"
+        "\n"
+        "\n"
+        "class SampleTests(unittest.TestCase):\n"
+        "    def test_bad(self):\n"
+        "        for number in range(40):\n"
+        "            sys.stderr.write('noise %d\\n' % number)\n"
+        "        self.fail('made up failure')\n"
+    )
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        tests_dir = self.root / "research" / "library" / "tests"
+        tests_dir.mkdir(parents=True)
+        self.test_file = tests_dir / "test_sample.py"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def write_test(self, body):
+        self.test_file.write_text(body, encoding="utf-8")
+
+    def test_passing_tests_report_nothing(self):
+        self.write_test(self.PASSING_TEST)
+        self.assertEqual(check_cards.run_library_tests(self.root), [])
+
+    def test_failure_reports_the_last_output_lines(self):
+        self.write_test(self.FAILING_TEST)
+        failures = check_cards.run_library_tests(self.root)
+        self.assertEqual(failures[0], "research/library tests failed (exit 1)")
+        self.assertEqual(len(failures), 16)
+        self.assertEqual(failures[-1], "FAILED (failures=1)")
+        self.assertTrue(
+            any("FAIL: test_bad" in line for line in failures), failures
+        )
+        self.assertTrue(
+            any("made up failure" in line for line in failures), failures
+        )
 
 
 if __name__ == "__main__":

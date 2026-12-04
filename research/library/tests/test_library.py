@@ -7,6 +7,7 @@ Run with:
 
 import csv
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -207,6 +208,8 @@ class IndexTests(TempCase):
             self.db, self.index_csv, self.cards, force_plain=True))
         card = self.cards / "B.md"
         card.write_text("# B\n\nnew card\n", encoding="utf-8")
+        newer = self.db.stat().st_mtime + 2
+        os.utime(card, (newer, newer))
         self.assertTrue(build_index.ensure_index(
             self.db, self.index_csv, self.cards, force_plain=True))
 

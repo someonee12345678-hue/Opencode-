@@ -257,7 +257,10 @@ def run_library_tests(repo_root):
     )
     if result.returncode == 0:
         return []
-    return ["research/library tests failed (exit %d)" % result.returncode]
+    failures = ["research/library tests failed (exit %d)" % result.returncode]
+    output = (result.stdout or "") + (result.stderr or "")
+    failures.extend(output.splitlines()[-15:])
+    return failures
 
 
 def check_all(
