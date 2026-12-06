@@ -3058,6 +3058,33 @@ class ShellParseTest(unittest.TestCase):
         text = "built 3 files in 12.5s at 12:34:56\n"
         self.assertEqual(phone_runner._redact_shell(text), text)
 
+    def test_redact_shell_hides_a_token_split_across_a_line(self):
+        text = "token ghp_\nFakeTokenValue1234567890\n"
+        redacted = phone_runner._redact_shell(text)
+        self.assertNotIn("ghp_", redacted)
+        self.assertNotIn("FakeTokenValue1234567890", redacted)
+
+    def test_redact_shell_hides_a_bare_token_prefix_at_the_end_of_a_line(self):
+        redacted = phone_runner._redact_shell("prefix ghp_\nnext line\n")
+        self.assertNotIn("ghp_", redacted)
+
+    def test_redact_shell_hides_a_token_split_across_a_line_with_spaces(self):
+        text = "token ghp_   \nFakeTokenValue1234567890\n"
+        redacted = phone_runner._redact_shell(text)
+        self.assertNotIn("ghp_", redacted)
+        self.assertNotIn("FakeTokenValue1234567890", redacted)
+
+    def test_redact_shell_hides_a_bare_token_prefix_anywhere(self):
+        redacted = phone_runner._redact_shell("token ghp_ value\n")
+        self.assertNotIn("ghp_", redacted)
+
+    def test_redact_shell_hides_mixed_case_named_secrets(self):
+        text = "my_key=fakeKeyValue\nApi_Token: fakeTokenValue\n"
+        redacted = phone_runner._redact_shell(text)
+        self.assertNotIn("fakeKeyValue", redacted)
+        self.assertNotIn("fakeTokenValue", redacted)
+        self.assertIn("[redacted]", redacted)
+
 
 class FakeShellProcess:
     def __init__(self, output="", returncode=0, pid=4242, timeout_times=0):
@@ -3067,6 +3094,7 @@ class FakeShellProcess:
         self.timeout_times = timeout_times
         self.timeouts = []
         self.communicated = 0
+        self.stdout = io.StringIO(output)
 
     def communicate(self, timeout=None):
         self.timeouts.append(timeout)
@@ -3103,6 +3131,7 @@ class ShellJobTest(unittest.TestCase):
             shell_popen=self.fake_popen,
             shell_killpg=self.fake_killpg,
         )
+        self.runner.spawn = lambda args, log_path: SimpleNamespace(pid=None)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -3327,6 +3356,85 @@ class ShellJobTest(unittest.TestCase):
         self.assertEqual(process.timeouts, [])
         self.assertIn("exit=running", self.audit_log()[-1])
 
+    def background_jobs(self):
+        path = self.home / "phone-shell-background.json"
+        if not path.exists():
+            return []
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def wait_for_background_output(self):
+        for thread in list(self.runner.background_threads):
+            thread.join(timeout=10)
+
+    def test_background_output_is_redacted_before_it_reaches_the_log(self):
+        self.add_process(
+            output="ghp_FakeTokenValue1234567890\nmail user@example.com\nkey=10.1.2.3\n",
+            pid=987654321,
+        )
+        self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        self.wait_for_background_output()
+        log = (self.home / "phone-shell-logs" / "21.log").read_text(encoding="utf-8")
+        self.assertNotIn("ghp_FakeTokenValue1234567890", log)
+        self.assertNotIn("user@example.com", log)
+        self.assertNotIn("10.1.2.3", log)
+        self.assertIn("[redacted]", log)
+
+    def test_background_job_is_recorded_with_its_pid_and_process_group(self):
+        self.add_process(pid=987654321)
+        self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        jobs = self.background_jobs()
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["pid"], 987654321)
+        self.assertEqual(jobs[0]["pgid"], 987654321)
+        self.assertEqual(jobs[0]["issue"], 21)
+        self.assertEqual(jobs[0]["author"], OWNER)
+
+    def test_background_group_is_killed_when_stop_is_set(self):
+        self.add_process(pid=987654321)
+        self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        (self.home / "STOP-phone-runner").write_text("stop", encoding="utf-8")
+        self.runner.poll()
+        self.assertEqual(self.killpg_calls, [(987654321, signal.SIGKILL)])
+        self.assertEqual(self.background_jobs(), [])
+        events = self.access_log()
+        self.assertEqual(events[-1]["event"], "finished")
+        self.assertEqual(events[-1]["reason"], "stopped")
+
+    def test_background_group_is_killed_when_shell_is_switched_off(self):
+        self.add_process(pid=987654321)
+        self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        self.write_access(shell_enabled=False)
+        result = self.runner.job_shell(self.shell_issue(number=22))
+        self.assertIn("switched off", result)
+        self.assertEqual(self.killpg_calls, [(987654321, signal.SIGKILL)])
+        self.assertEqual(self.background_jobs(), [])
+        events = self.access_log()
+        self.assertEqual(events[-1]["event"], "finished")
+        self.assertEqual(events[-1]["reason"], "stopped")
+
+    def test_poll_kills_background_groups_when_the_app_switches_shell_off(self):
+        self.add_process(pid=987654321)
+        self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        self.write_access(shell_enabled=False)
+        self.fixed_now = phone_runner._parse_time("2026-12-06T20:00:00Z")
+        self.runner.poll()
+        self.assertEqual(self.killpg_calls, [(987654321, signal.SIGKILL)])
+        self.assertEqual(self.background_jobs(), [])
+
+    def test_the_runner_kills_background_groups_when_it_exits(self):
+        self.add_process(pid=987654321)
+        self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        self.fixed_now = phone_runner._parse_time("2026-12-06T20:00:00Z")
+
+        def stop_the_runner(_seconds):
+            raise KeyboardInterrupt()
+
+        self.runner.sleep = stop_the_runner
+        with self.assertRaises(KeyboardInterrupt):
+            self.runner.run_forever()
+        self.assertEqual(self.killpg_calls, [(987654321, signal.SIGKILL)])
+        self.assertEqual(self.background_jobs(), [])
+
     def test_audit_line_has_the_job_details(self):
         self.add_process(returncode=0)
         self.runner.job_shell(self.shell_issue(number=12, author=OWNER))
@@ -3416,6 +3524,85 @@ class ShellJobTest(unittest.TestCase):
         self.assertEqual(len(comments), 1)
         self.assertIn("ok", comments[0][comments[0].index("--body") + 1])
         self.assertEqual(len(self.fake.matching("gh", "issue", "close", "12")), 1)
+
+    def test_empty_allowed_authors_falls_back_to_owner(self):
+        self.write_access(allowed_authors=[])
+        access = self.runner._read_shell_access()
+        self.assertEqual(access["allowed"], {OWNER.lower()})
+
+    def test_shell_allows_the_owner_with_an_empty_allowed_authors_list(self):
+        self.write_access(allowed_authors=[])
+        self.add_process()
+        result = self.runner.job_shell(self.shell_issue(author=OWNER))
+        self.assertIn("exit 0", result)
+
+    def test_shell_refuses_an_issue_without_the_phone_job_label(self):
+        self.add_process()
+        result = self.runner.job_shell(self.shell_issue(labels=()))
+        self.assertIn("phone-job", result)
+        self.assertEqual(self.popen_calls, [])
+        self.assertEqual(self.access_log()[-1]["reason"], "bad format")
+
+    def test_a_symlinked_job_log_is_refused_and_the_target_is_unchanged(self):
+        target = self.home / "target.txt"
+        target.write_text("original\n", encoding="utf-8")
+        log_dir = self.home / "phone-shell-logs"
+        log_dir.mkdir()
+        (log_dir / "12.log").symlink_to(target)
+        self.add_process(output="secret output\n")
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            result = self.runner.job_shell(self.shell_issue(number=12))
+        self.assertEqual(target.read_text(encoding="utf-8"), "original\n")
+        self.assertIn("symlink", result)
+        self.assertIn("symlink", stream.getvalue())
+        self.assertEqual(self.popen_calls, [])
+
+    def test_a_symlinked_log_folder_is_refused_and_the_target_is_unchanged(self):
+        target_dir = self.home / "elsewhere"
+        target_dir.mkdir()
+        (target_dir / "12.log").write_text("original\n", encoding="utf-8")
+        (self.home / "phone-shell-logs").symlink_to(target_dir)
+        self.add_process(output="secret output\n")
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            result = self.runner.job_shell(self.shell_issue(number=12))
+        self.assertEqual((target_dir / "12.log").read_text(encoding="utf-8"), "original\n")
+        self.assertIn("symlink", result)
+        self.assertEqual(self.popen_calls, [])
+
+    def test_a_symlinked_audit_log_is_refused_and_the_target_is_unchanged(self):
+        target = self.home / "audit-target.txt"
+        target.write_text("original\n", encoding="utf-8")
+        (self.home / "phone-shell-audit.log").symlink_to(target)
+        self.add_process()
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.runner.job_shell(self.shell_issue())
+        self.assertEqual(target.read_text(encoding="utf-8"), "original\n")
+        self.assertIn("symlink", stream.getvalue())
+
+    def test_a_symlinked_access_log_is_refused_and_the_target_is_unchanged(self):
+        target = self.home / "access-target.txt"
+        target.write_text("original\n", encoding="utf-8")
+        (self.access_folder / "bot-access-log.jsonl").symlink_to(target)
+        self.add_process()
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.runner.job_shell(self.shell_issue())
+        self.assertEqual(target.read_text(encoding="utf-8"), "original\n")
+        self.assertIn("symlink", stream.getvalue())
+
+    def test_a_symlinked_background_file_is_refused_and_the_target_is_unchanged(self):
+        target = self.home / "background-target.json"
+        target.write_text("original\n", encoding="utf-8")
+        (self.home / "phone-shell-background.json").symlink_to(target)
+        self.add_process(pid=987654321)
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        self.assertEqual(target.read_text(encoding="utf-8"), "original\n")
+        self.assertIn("symlink", stream.getvalue())
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -77,11 +78,13 @@ SHELL_ACCESS_LOG_MAX = 1000
 SHELL_AUDIT_NAME = "phone-shell-audit.log"
 SHELL_AUDIT_LINES = 5
 SHELL_LOG_DIR = "phone-shell-logs"
+SHELL_BACKGROUND_NAME = "phone-shell-background.json"
 SHELL_DEFAULT_TIMEOUT = 300
 SHELL_MAX_TIMEOUT = 1800
 SHELL_OUTPUT_BYTES = 60 * 1024
 SHELL_WHY_MAX = 200
 SHELL_PREVIEW_CHARS = 120
+O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 CARD_REPO = "Opencode-"
 CARDS_PREFIX = "research/library/cards/"
@@ -135,10 +138,17 @@ def _redact(text):
     return text
 
 
-_SHELL_TOKEN_PATTERN = re.compile(r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+")
+_SHELL_TOKEN_PREFIX = r"(?:gh[pousr]_|github_pat_)"
+_SHELL_TOKEN_PATTERN = re.compile(_SHELL_TOKEN_PREFIX + r"[A-Za-z0-9_]+")
+_SHELL_SPLIT_TOKEN_PATTERN = re.compile(
+    _SHELL_TOKEN_PREFIX + r"[ \t\r]*(\n+)([A-Za-z0-9_]+)"
+)
+_SHELL_BARE_TOKEN_PATTERN = re.compile(_SHELL_TOKEN_PREFIX + r"(?![A-Za-z0-9_])")
+_SHELL_LINE_ENDING_TOKEN_PATTERN = re.compile(_SHELL_TOKEN_PREFIX + r"\s*$")
 _SHELL_NAMED_SECRET_PATTERN = re.compile(
-    r"\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET)[A-Z0-9_]*)"
-    r"(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|\S+)"
+    r"\b([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET)[A-Za-z0-9_]*)"
+    r"(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|\S+)",
+    re.IGNORECASE,
 )
 _SHELL_EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _SHELL_IPV4_PATTERN = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
@@ -156,9 +166,15 @@ def _redact_ipv6(match):
     return "[redacted]"
 
 
+def _redact_split_token(match):
+    return f"[redacted]{match.group(1)}[redacted]"
+
+
 def _redact_shell(text):
     redacted = text or ""
     redacted = _SHELL_TOKEN_PATTERN.sub("[redacted]", redacted)
+    redacted = _SHELL_SPLIT_TOKEN_PATTERN.sub(_redact_split_token, redacted)
+    redacted = _SHELL_BARE_TOKEN_PATTERN.sub("[redacted]", redacted)
     for name, value in os.environ.items():
         if value and len(value) >= 4 and re.search(r"KEY|TOKEN|SECRET", name, re.I):
             redacted = redacted.replace(value, "[redacted]")
@@ -167,6 +183,23 @@ def _redact_shell(text):
     redacted = _SHELL_IPV4_PATTERN.sub("[redacted]", redacted)
     redacted = _SHELL_IPV6_PATTERN.sub(_redact_ipv6, redacted)
     return redacted
+
+
+def _redact_stream(source, target):
+    pending = ""
+    while True:
+        line = source.readline()
+        if not line:
+            break
+        pending += line
+        if not line.endswith("\n"):
+            continue
+        if _SHELL_LINE_ENDING_TOKEN_PATTERN.search(pending):
+            continue
+        target.write(_redact_shell(pending))
+        pending = ""
+    if pending:
+        target.write(_redact_shell(pending))
 
 
 def _tail_text(text, limit):
@@ -549,6 +582,7 @@ class PhoneRunner:
         self.own_source_hash = _file_hash(self.runner_file)
         self.shell_popen = shell_popen
         self.shell_killpg = shell_killpg
+        self.background_threads = []
         self._lock_owned = False
         self._github_ok = False
         self._last_sweep = None
@@ -664,8 +698,12 @@ class PhoneRunner:
 
     def is_stopped(self):
         if self.stop_file.exists():
+            self._kill_background_jobs()
             return True
-        return self.repo_has_stop(WORKFLOWS)
+        if self.repo_has_stop(WORKFLOWS):
+            self._kill_background_jobs()
+            return True
+        return False
 
     def list_jobs(self):
         issues = self._gh_json(
@@ -797,11 +835,12 @@ class PhoneRunner:
         allowed_raw = data.get("allowed_authors")
         allowed = {OWNER.lower()}
         if isinstance(allowed_raw, list):
-            allowed = {
+            listed = {
                 str(item).strip().lower()
                 for item in allowed_raw
                 if isinstance(item, str) and str(item).strip()
             }
+            allowed = listed or {OWNER.lower()}
         return {"enabled": enabled, "allowed": allowed, "valid": True, "error": None}
 
     @staticmethod
@@ -826,20 +865,132 @@ class PhoneRunner:
         name = str(number) if number is not None else "unknown"
         return self.home / SHELL_LOG_DIR / f"{name}.log"
 
-    def _append_access_log(self, event):
-        path = self._access_folder() / SHELL_ACCESS_LOG_NAME
+    def _home_relative(self, path):
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            lines = []
-            if path.exists():
-                try:
-                    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-                except OSError:
-                    lines = []
-            lines.append(json.dumps(event, ensure_ascii=False, sort_keys=True))
-            path.write_text("\n".join(lines[-SHELL_ACCESS_LOG_MAX:]) + "\n", encoding="utf-8")
+            return Path(path).relative_to(self.home).as_posix()
+        except ValueError:
+            return None
+
+    def _refuse_symlinked_path(self, destination, relative, label):
+        if self._path_is_symlink(destination, relative):
+            self.log(f"refused to write {label}: {relative} is a symlink")
+            return True
+        return False
+
+    def _write_text_safely(self, path, text, destination, relative, label):
+        if self._refuse_symlinked_path(destination, relative, label):
+            return False
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | O_NOFOLLOW
+        try:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            with os.fdopen(os.open(str(path), flags, 0o600), "w", encoding="utf-8") as handle:
+                handle.write(text)
         except OSError as error:
-            self.log(f"could not write {SHELL_ACCESS_LOG_NAME}: {self._safe_error(error)}")
+            self.log(f"could not write {label}: {self._safe_error(error)}")
+            return False
+        return True
+
+    def _open_for_append(self, path, destination, relative, label):
+        if self._refuse_symlinked_path(destination, relative, label):
+            return None
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | O_NOFOLLOW
+        try:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            return os.fdopen(os.open(str(path), flags, 0o600), "a", encoding="utf-8")
+        except OSError as error:
+            self.log(f"could not write {label}: {self._safe_error(error)}")
+            return None
+
+    def _background_path(self):
+        return self.home / SHELL_BACKGROUND_NAME
+
+    def _read_background_jobs(self):
+        try:
+            raw = self._background_path().read_text(encoding="utf-8")
+        except OSError:
+            return []
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return []
+        if not isinstance(data, list):
+            return []
+        return [entry for entry in data if isinstance(entry, dict)]
+
+    def _write_background_jobs(self, jobs):
+        self._write_text_safely(
+            self._background_path(),
+            json.dumps(jobs, ensure_ascii=False, sort_keys=True) + "\n",
+            self.home,
+            SHELL_BACKGROUND_NAME,
+            SHELL_BACKGROUND_NAME,
+        )
+
+    def _process_group(self, pid):
+        if pid is None:
+            return None
+        try:
+            return os.getpgid(int(pid))
+        except (OSError, TypeError, ValueError):
+            return int(pid)
+
+    def _record_background_job(self, pid, number, author):
+        jobs = self._read_background_jobs()
+        jobs.append(
+            {
+                "pid": pid,
+                "pgid": self._process_group(pid),
+                "issue": number,
+                "author": author,
+                "started": self.now().isoformat(timespec="seconds"),
+            }
+        )
+        self._write_background_jobs(jobs)
+
+    def _kill_background_jobs(self):
+        jobs = self._read_background_jobs()
+        if not jobs:
+            return
+        killpg = self.shell_killpg or os.killpg
+        for job in jobs:
+            pgid = job.get("pgid") or job.get("pid")
+            try:
+                pgid = int(pgid)
+            except (TypeError, ValueError):
+                pgid = None
+            if pgid is not None:
+                try:
+                    killpg(pgid, signal.SIGKILL)
+                except OSError:
+                    pass
+            self._access_event("finished", job.get("issue"), job.get("author"), reason="stopped")
+        self._write_background_jobs([])
+
+    def _shell_toggle_is_off(self):
+        path = self._access_folder() / SHELL_ACCESS_NAME
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return isinstance(data, dict) and data.get("shell_enabled") is False
+
+    def _append_access_log(self, event):
+        folder = self._access_folder()
+        path = folder / SHELL_ACCESS_LOG_NAME
+        lines = []
+        if path.exists():
+            try:
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                lines = []
+        lines.append(json.dumps(event, ensure_ascii=False, sort_keys=True))
+        self._write_text_safely(
+            path,
+            "\n".join(lines[-SHELL_ACCESS_LOG_MAX:]) + "\n",
+            folder,
+            SHELL_ACCESS_LOG_NAME,
+            SHELL_ACCESS_LOG_NAME,
+        )
 
     def _access_event(self, event, number, author, **extra):
         payload = {
@@ -857,11 +1008,16 @@ class PhoneRunner:
             f"{stamp} local | issue={number} | author={author} | "
             f"sha256={script_hash} | cwd={cwd} | exit={exit_code} | duration={duration:.2f}s"
         )
-        try:
-            with open(self.home / SHELL_AUDIT_NAME, "a", encoding="utf-8") as handle:
-                handle.write(_redact_shell(line) + "\n")
-        except OSError as error:
-            self.log(f"could not write {SHELL_AUDIT_NAME}: {self._safe_error(error)}")
+        handle = self._open_for_append(
+            self.home / SHELL_AUDIT_NAME,
+            self.home,
+            SHELL_AUDIT_NAME,
+            SHELL_AUDIT_NAME,
+        )
+        if handle is None:
+            return
+        with handle:
+            handle.write(_redact_shell(line) + "\n")
 
     def _read_shell_audit_tail(self):
         try:
@@ -907,17 +1063,45 @@ class PhoneRunner:
 
     def _shell_start_background(self, script, cwd, log_path):
         popen = self.shell_popen or subprocess.Popen
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(log_path, "ab") as handle:
-            process = popen(
-                ["nohup", "bash", "-lc", script],
-                cwd=str(cwd),
-                stdin=subprocess.DEVNULL,
-                stdout=handle,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
+        process = popen(
+            ["nohup", "bash", "-lc", script],
+            cwd=str(cwd),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            start_new_session=True,
+        )
+        thread = threading.Thread(
+            target=self._write_background_output,
+            args=(process, log_path),
+            daemon=True,
+        )
+        thread.start()
+        self.background_threads.append(thread)
         return getattr(process, "pid", None)
+
+    def _write_background_output(self, process, log_path):
+        stream = getattr(process, "stdout", None)
+        if stream is None:
+            return
+        relative = self._home_relative(log_path)
+        if relative is None:
+            self.log(f"refused to write {log_path}: it is not in the home folder")
+            return
+        handle = self._open_for_append(log_path, self.home, relative, str(log_path))
+        if handle is None:
+            return
+        try:
+            with handle:
+                _redact_stream(stream, handle)
+        except OSError as error:
+            self.log(f"could not write {log_path}: {self._safe_error(error)}")
+        finally:
+            try:
+                stream.close()
+            except OSError:
+                pass
 
     def _shell_result_comment(self, cwd, exit_code, duration, timed_out, timeout, output, log_path):
         exit_text = "unknown" if exit_code is None else str(exit_code)
@@ -957,7 +1141,9 @@ class PhoneRunner:
 
         access = self._read_shell_access()
         if not access["enabled"]:
-            return refuse("shell off", "shell is switched off in the Folder Agent app")
+            result = refuse("shell off", "shell is switched off in the Folder Agent app")
+            self._kill_background_jobs()
+            return result
         if author_key not in access["allowed"]:
             return refuse("not allowed", "this account is not allowed to run shell jobs")
 
@@ -975,6 +1161,16 @@ class PhoneRunner:
         background = str(fields.get("BACKGROUND") or "").strip().lower() == "yes"
         script_hash = hashlib.sha256(script.encode("utf-8")).hexdigest()
         log_path = self._shell_log_path(number)
+        log_relative = self._home_relative(log_path)
+        if log_relative is None:
+            self.log(f"refused to write {log_path}: it is not in the home folder")
+            return refuse("unsafe path", f"the shell log path {log_path} is not in the home folder")
+        if self._refuse_symlinked_path(self.home, log_relative, str(log_path)):
+            return refuse("unsafe path", f"the shell log path {log_path} is a symlink")
+        if background and self._refuse_symlinked_path(
+            self.home, SHELL_BACKGROUND_NAME, SHELL_BACKGROUND_NAME
+        ):
+            return refuse("unsafe path", f"~/phone-shell-background.json is a symlink")
 
         self._access_event(
             "granted",
@@ -991,6 +1187,7 @@ class PhoneRunner:
                 pid = self._shell_start_background(script, cwd, log_path)
             except OSError as error:
                 return f"Shell job could not start: {self._safe_error(error)}"
+            self._record_background_job(pid, number, author)
             self._append_shell_audit(number, author, script_hash, cwd, "running", 0.0)
             return (
                 f"Shell job started in the background: pid {pid}\n"
@@ -1003,11 +1200,7 @@ class PhoneRunner:
         except OSError as error:
             return f"Shell job could not start: {self._safe_error(error)}"
         redacted = _redact_shell(output)
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            log_path.write_text(redacted, encoding="utf-8")
-        except OSError as error:
-            self.log(f"could not write {log_path}: {self._safe_error(error)}")
+        self._write_text_safely(log_path, redacted, self.home, log_relative, str(log_path))
         self._append_shell_audit(number, author, script_hash, cwd, exit_code, duration)
         self._access_event("finished", number, author, exit_code=exit_code, duration=round(duration, 2))
         return self._shell_result_comment(
@@ -2436,6 +2629,8 @@ class PhoneRunner:
             if self.is_stopped():
                 self.log("STOP is set; waiting")
             else:
+                if self._shell_toggle_is_off():
+                    self._kill_background_jobs()
                 now = self.clock()
                 if self._last_sweep is None or now - self._last_sweep >= self.sweep_seconds:
                     self.sweep()
@@ -2462,6 +2657,7 @@ class PhoneRunner:
             while True:
                 self.poll()
         finally:
+            self._kill_background_jobs()
             self.release_lock()
 
 
