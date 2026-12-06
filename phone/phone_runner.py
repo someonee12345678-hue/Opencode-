@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import hashlib
 import os
 import posixpath
 import re
@@ -50,6 +51,15 @@ BRIDGE_START_COMMAND = (
     "--enable-apk-build",
 )
 BRIDGE_STOP_SECONDS = 10
+BRIDGE_HEARTBEAT_NAME = "bridge-status.json"
+BRIDGE_DEFAULT_INPUT = "~/storage/shared/code_requests"
+BRIDGE_HEARTBEAT_MAX_AGE = 600
+BRIDGE_FAILURE_STREAK_LIMIT = 3
+BRIDGE_RESTART_MIN_GAP = 600
+BRIDGE_RESTART_WINDOW = 3600
+BRIDGE_RESTART_LIMIT = 3
+WATCHDOG_STATE_NAME = "phone-runner-watchdog.json"
+PHONE_RUNNER_LOG_NAME = "phone-runner.log"
 
 CARD_REPO = "Opencode-"
 CARDS_PREFIX = "research/library/cards/"
@@ -216,6 +226,24 @@ def _format_age(seconds):
     return f"{hours // 24}d {hours % 24}h"
 
 
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _format_local_time(epoch):
+    try:
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(epoch)))
+    except (OverflowError, OSError, ValueError):
+        return "unknown"
+
+
+def _file_hash(path):
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 def _parse_time(value):
     if not value:
         return None
@@ -368,6 +396,8 @@ class PhoneRunner:
         own_commit=None,
         spawn=None,
         kill=None,
+        runner_file=None,
+        re_exec=None,
     ):
         self.run = run or run_cmd
         self.home = Path(home) if home else Path.home()
@@ -390,7 +420,12 @@ class PhoneRunner:
         )
         self.spawn = spawn or _spawn_detached
         self.kill = kill or os.kill
+        self.runner_file = Path(runner_file) if runner_file else Path(__file__).resolve()
+        self.re_exec = re_exec or os.execv
+        self.own_source_hash = _file_hash(self.runner_file)
         self._lock_owned = False
+        self._github_ok = False
+        self._last_sweep = None
 
     def log(self, message):
         print(f"[phone-runner] {_redact(str(message))}", flush=True)
@@ -410,7 +445,9 @@ class PhoneRunner:
         for attempt in range(attempts):
             result = self.run(["gh"] + list(args))
             if result.returncode == 0:
+                self._github_ok = True
                 return result
+            self._github_ok = False
             last = result
             if attempt + 1 < attempts:
                 self._backoff(attempt)
@@ -579,13 +616,15 @@ class PhoneRunner:
 
     def job_status(self, fields):
         lines = []
-        worker = _bridge_worker_pid(self.proc_root)
-        if worker:
-            age = _process_age_seconds(self.proc_root, worker)
+        worker_pid, worker_args = _bridge_worker_process(self.proc_root)
+        if worker_pid:
+            age = _process_age_seconds(self.proc_root, worker_pid)
             age_text = f" ({_format_age(age)})" if age is not None else ""
             lines.append(f"DeepSeek bridge worker: running{age_text}")
         else:
             lines.append("DeepSeek bridge worker: stopped")
+        lines.append(self._bridge_heartbeat_line(worker_args))
+        lines.append(self._watchdog_restart_line())
         checkout = _short_commit(self.repos_dir / "Opencode-", self.run)
         lines.append(f"Opencode- checkout: {checkout}")
         lines.append(f"Running runner code: {self.own_commit}")
@@ -593,6 +632,33 @@ class PhoneRunner:
         lines.append(f"Last {BRIDGE_LOG_LINES} lines of ~/bridge.log:")
         lines.extend(self._read_bridge_log())
         return "\n".join(lines[:MAX_SUMMARY_LINES])
+
+    def _bridge_heartbeat_line(self, worker_args):
+        heartbeat = self._read_bridge_heartbeat(worker_args)
+        if heartbeat is None:
+            return "Bridge heartbeat: none (the worker has not written one)"
+        updated_at = heartbeat.get("updated_at")
+        if not _is_number(updated_at):
+            return "Bridge heartbeat: unreadable"
+        age = max(0, int(self._epoch() - float(updated_at)))
+        streak = heartbeat.get("failure_streak")
+        streak_text = str(int(streak)) if _is_number(streak) else "unknown"
+        last_ok_at = heartbeat.get("last_ok_at")
+        last_ok_text = _format_local_time(last_ok_at) if _is_number(last_ok_at) else "unknown"
+        return _redact_log(
+            f"Bridge heartbeat: {_format_age(age)} old "
+            f"(failure streak {streak_text}, last OK {last_ok_text})"
+        )
+
+    def _watchdog_restart_line(self):
+        state = self._load_watchdog_state()
+        last = state.get("last")
+        if not last:
+            return "Watchdog last restart: none"
+        return _redact_log(
+            f"Watchdog last restart: {_format_local_time(last.get('at'))} "
+            f"({last.get('reason') or 'no reason given'})"
+        )
 
     def job_test(self, fields):
         repo = normalize_repo(fields.get("REPO"))
@@ -1240,6 +1306,172 @@ class PhoneRunner:
             for part in BRIDGE_START_COMMAND
         ]
 
+    def _epoch(self):
+        moment = self.now()
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return moment.timestamp()
+
+    def _bridge_heartbeat_path(self, worker_args):
+        folder = None
+        args = list(worker_args or [])
+        for index, part in enumerate(args):
+            if part == "--input" and index + 1 < len(args):
+                folder = args[index + 1]
+                break
+            if part.startswith("--input="):
+                folder = part.split("=", 1)[1]
+                break
+        if not folder:
+            folder = BRIDGE_DEFAULT_INPUT
+        if folder.startswith("~/"):
+            folder = str(self.home) + folder[1:]
+        elif folder == "~":
+            folder = str(self.home)
+        return Path(folder) / BRIDGE_HEARTBEAT_NAME
+
+    def _read_bridge_heartbeat(self, worker_args):
+        try:
+            raw = self._bridge_heartbeat_path(worker_args).read_text(encoding="utf-8")
+        except OSError:
+            return None
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _bridge_restart_reason(self, worker_pid, heartbeat):
+        if worker_pid is None:
+            return "worker is not running"
+        if heartbeat is None:
+            return None
+        updated_at = heartbeat.get("updated_at")
+        if not _is_number(updated_at):
+            return "heartbeat has no updated_at"
+        age = self._epoch() - float(updated_at)
+        if age > BRIDGE_HEARTBEAT_MAX_AGE:
+            return f"heartbeat is stale ({_format_age(int(age))} old)"
+        pid = heartbeat.get("pid")
+        if not isinstance(pid, int) or isinstance(pid, bool) or not self._pid_alive(pid):
+            return f"heartbeat pid {pid} is not running"
+        streak = heartbeat.get("failure_streak")
+        last_ok_at = heartbeat.get("last_ok_at")
+        if (
+            _is_number(streak)
+            and float(streak) >= BRIDGE_FAILURE_STREAK_LIMIT
+            and _is_number(last_ok_at)
+        ):
+            since_ok = self._epoch() - float(last_ok_at)
+            if since_ok > BRIDGE_HEARTBEAT_MAX_AGE and self._github_ok:
+                return (
+                    f"worker is stuck (failure streak {int(streak)}, "
+                    f"last success {_format_age(int(since_ok))} ago)"
+                )
+        return None
+
+    def _restart_bridge_worker(self, worker_pid, worker_args):
+        stopped_pid = None
+        argv = list(worker_args) if worker_args else self._bridge_worker_start_argv()
+        if worker_args:
+            self._stop_process(int(worker_pid))
+            stopped_pid = int(worker_pid)
+        process = self.spawn(argv, self.home / BRIDGE_LOG_NAME)
+        return stopped_pid, argv, process
+
+    def _append_home_log(self, name, line):
+        try:
+            with open(self.home / name, "a", encoding="utf-8") as handle:
+                handle.write(_redact_log(line) + "\n")
+        except OSError:
+            pass
+
+    def _watchdog_log(self, message):
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self._epoch()))
+        line = f"{stamp} local: {message}"
+        self._append_home_log(PHONE_RUNNER_LOG_NAME, line)
+        self._append_home_log(BRIDGE_LOG_NAME, line)
+
+    def _load_watchdog_state(self):
+        state = {"restarts": [], "last": None, "gave_up_at": None}
+        try:
+            raw = (self.home / WATCHDOG_STATE_NAME).read_text(encoding="utf-8")
+            data = json.loads(raw)
+        except (OSError, json.JSONDecodeError):
+            return state
+        if not isinstance(data, dict):
+            return state
+        restarts = data.get("restarts")
+        if isinstance(restarts, list):
+            state["restarts"] = [float(item) for item in restarts if _is_number(item)]
+        last = data.get("last")
+        if isinstance(last, dict) and _is_number(last.get("at")):
+            state["last"] = {
+                "at": float(last["at"]),
+                "reason": str(last.get("reason") or ""),
+            }
+        if _is_number(data.get("gave_up_at")):
+            state["gave_up_at"] = float(data["gave_up_at"])
+        return state
+
+    def _save_watchdog_state(self, state):
+        try:
+            (self.home / WATCHDOG_STATE_NAME).write_text(
+                json.dumps(state),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+
+    def _watchdog_restart(self, worker_pid, worker_args, reason):
+        now = self._epoch()
+        state = self._load_watchdog_state()
+        restarts = [
+            float(item)
+            for item in state["restarts"]
+            if now - float(item) < BRIDGE_RESTART_WINDOW
+        ]
+        if len(restarts) >= BRIDGE_RESTART_LIMIT:
+            gave_up_at = state.get("gave_up_at")
+            if not _is_number(gave_up_at) or now - float(gave_up_at) >= BRIDGE_RESTART_WINDOW:
+                self._watchdog_log(
+                    f"bridge watchdog gave up after {len(restarts)} restarts in an hour; "
+                    "it will not restart the worker again for an hour"
+                )
+                state["restarts"] = restarts
+                state["gave_up_at"] = now
+                self._save_watchdog_state(state)
+            return None
+        if restarts and now - restarts[-1] < BRIDGE_RESTART_MIN_GAP:
+            return None
+        stopped_pid, _, _ = self._restart_bridge_worker(worker_pid, worker_args)
+        restarts.append(now)
+        state["restarts"] = restarts
+        state["last"] = {"at": now, "reason": reason}
+        state["gave_up_at"] = None
+        self._save_watchdog_state(state)
+        self._watchdog_log(
+            f"bridge watchdog restarted the worker (pid {stopped_pid if stopped_pid else 'none'}): "
+            f"{reason}"
+        )
+        return reason
+
+    def watchdog(self, stopped=None):
+        if stopped is None:
+            stopped = self.is_stopped()
+        if stopped:
+            return None
+        try:
+            worker_pid, worker_args = _bridge_worker_process(self.proc_root)
+            heartbeat = self._read_bridge_heartbeat(worker_args)
+            reason = self._bridge_restart_reason(worker_pid, heartbeat)
+            if reason is None:
+                return None
+            return self._watchdog_restart(worker_pid, worker_args, reason)
+        except Exception as error:
+            self.log(f"bridge watchdog failed: {self._safe_error(error)}")
+            return None
+
     def _bridge_pull(self, bridge_dir):
         status = self.run(["git", "-C", str(bridge_dir), "status", "--porcelain"])
         if status.returncode != 0:
@@ -1289,14 +1521,12 @@ class PhoneRunner:
         lines = [f"Bridge checkout updated: {old_commit} -> {new_commit}"]
         worker_pid, worker_args = _bridge_worker_process(self.proc_root)
         if worker_args:
-            self._stop_process(int(worker_pid))
             lines.append(f"Stopped bridge worker (pid {worker_pid}).")
         else:
-            worker_args = self._bridge_worker_start_argv()
             lines.append("No bridge worker was running; started it with the fixed command.")
 
         try:
-            process = self.spawn(worker_args, self.home / BRIDGE_LOG_NAME)
+            _, worker_args, process = self._restart_bridge_worker(worker_pid, worker_args)
         except OSError as error:
             lines.append(f"Bridge worker did not start: {self._safe_error(error)}")
             return "\n".join(lines)
@@ -1426,32 +1656,70 @@ class PhoneRunner:
             self._backoff(0)
         return merged
 
+    def _self_update_ready(self):
+        checkout_file = self.repos_dir / "Opencode-" / "phone" / "phone_runner.py"
+        try:
+            if self.runner_file.resolve() != checkout_file.resolve():
+                return None
+        except OSError:
+            return None
+        if not self.own_source_hash:
+            return None
+        current = _file_hash(checkout_file)
+        if current is None or current == self.own_source_hash:
+            return None
+        return checkout_file
+
+    def maybe_self_update(self):
+        if self._self_update_ready() is None:
+            return False
+        checkout_commit = _short_commit(self.repos_dir / "Opencode-", self.run)
+        stamp = _format_local_time(self._epoch())
+        self._append_home_log(
+            PHONE_RUNNER_LOG_NAME,
+            f"{stamp} local: runner update: the checkout's phone_runner.py "
+            f"({checkout_commit}) differs from the running code ({self.own_commit}); "
+            "re-executing the runner",
+        )
+        self.release_lock()
+        try:
+            self.re_exec(sys.executable, [sys.executable] + list(sys.argv))
+        except OSError as error:
+            self.log(f"runner update failed: {self._safe_error(error)}")
+            self.acquire_lock()
+            return False
+        return True
+
+    def poll(self):
+        self._github_ok = False
+        try:
+            if self.is_stopped():
+                self.log("STOP is set; waiting")
+            else:
+                now = self.clock()
+                if self._last_sweep is None or now - self._last_sweep >= self.sweep_seconds:
+                    self.sweep()
+                    self._last_sweep = self.clock()
+                job_result = self.process_next_job()
+                self.watchdog(stopped=False)
+                if job_result is None:
+                    self.maybe_self_update()
+        except GitHubError as error:
+            self.log(f"GitHub error: {self._safe_error(error)}; backing off")
+            self._backoff(0)
+            self.watchdog(stopped=False)
+        except Exception as error:
+            self.log(f"error: {self._safe_error(error)}; backing off")
+            self._backoff(0)
+        self.sleep(self.poll_seconds)
+
     def run_forever(self):
         if not self.acquire_lock():
             self.log("another phone runner is already running; stopping")
             return 1
-        last_sweep = None
         try:
             while True:
-                try:
-                    if self.is_stopped():
-                        self.log("STOP is set; waiting")
-                        self.sleep(self.poll_seconds)
-                        continue
-                    now = self.clock()
-                    if last_sweep is None or now - last_sweep >= self.sweep_seconds:
-                        self.sweep()
-                        last_sweep = self.clock()
-                    self.process_next_job()
-                    self.sleep(self.poll_seconds)
-                except GitHubError as error:
-                    self.log(f"GitHub error: {self._safe_error(error)}; backing off")
-                    self._backoff(0)
-                    self.sleep(self.poll_seconds)
-                except Exception as error:
-                    self.log(f"error: {self._safe_error(error)}; backing off")
-                    self._backoff(0)
-                    self.sleep(self.poll_seconds)
+                self.poll()
         finally:
             self.release_lock()
 

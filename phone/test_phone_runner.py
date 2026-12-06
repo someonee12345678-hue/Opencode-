@@ -1,8 +1,11 @@
 import json
 import os
 import signal
+import sys
 import tempfile
+import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1386,6 +1389,70 @@ class StatusJobTest(unittest.TestCase):
     def write_log(self, text):
         (self.home / "bridge.log").write_text(text, encoding="utf-8")
 
+    def write_heartbeat(self, **fields):
+        folder = self.home / "storage" / "shared" / "code_requests"
+        folder.mkdir(parents=True, exist_ok=True)
+        data = {
+            "updated_at": WATCHDOG_NOW - 120,
+            "last_ok_at": WATCHDOG_NOW - 300,
+            "failure_streak": 2,
+            "pid": 42,
+        }
+        data.update(fields)
+        (folder / "bridge-status.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def write_watchdog_state(self, **fields):
+        state = {
+            "restarts": [WATCHDOG_NOW - 600],
+            "last": {"at": WATCHDOG_NOW - 600, "reason": "heartbeat is stale (12m old)"},
+            "gave_up_at": None,
+        }
+        state.update(fields)
+        (self.home / "phone-runner-watchdog.json").write_text(
+            json.dumps(state),
+            encoding="utf-8",
+        )
+
+    def use_fixed_clock(self):
+        self.runner.now = lambda: datetime.fromtimestamp(WATCHDOG_NOW, timezone.utc)
+
+    def test_status_job_reports_the_heartbeat_age_and_streak(self):
+        self.use_fixed_clock()
+        self.add_process(42, "python3 /home/user/deepseek-github-bridge/bridge.py")
+        self.write_heartbeat()
+        result = self.runner.job_status({})
+        self.assertIn("Bridge heartbeat", result)
+        self.assertIn("2m", result)
+        self.assertIn("failure streak 2", result)
+
+    def test_status_job_reports_the_last_ok_time(self):
+        self.use_fixed_clock()
+        self.add_process(42, "python3 /home/user/deepseek-github-bridge/bridge.py")
+        self.write_heartbeat()
+        result = self.runner.job_status({})
+        last_ok = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(WATCHDOG_NOW - 300))
+        self.assertIn(last_ok, result)
+
+    def test_status_job_reports_no_heartbeat(self):
+        self.use_fixed_clock()
+        self.add_process(42, "python3 /home/user/deepseek-github-bridge/bridge.py")
+        result = self.runner.job_status({})
+        self.assertIn("Bridge heartbeat: none", result)
+
+    def test_status_job_reports_the_last_watchdog_restart(self):
+        self.use_fixed_clock()
+        self.write_watchdog_state()
+        result = self.runner.job_status({})
+        self.assertIn("Watchdog last restart", result)
+        self.assertIn("stale", result)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(WATCHDOG_NOW - 600))
+        self.assertIn(stamp, result)
+
+    def test_status_job_reports_no_watchdog_restart(self):
+        self.use_fixed_clock()
+        result = self.runner.job_status({})
+        self.assertIn("Watchdog last restart: none", result)
+
     def test_status_job_reports_running_bridge_worker(self):
         self.add_process(42, "python3 /home/user/deepseek-github-bridge/bridge.py")
         result = self.runner.job_status({})
@@ -1753,6 +1820,474 @@ class BridgeUpdateJobTest(unittest.TestCase):
         body = comments[0][comments[0].index("--body") + 1]
         self.assertEqual(body, result)
         self.assertEqual(len(self.fake.matching("gh", "issue", "close", "51")), 1)
+
+
+WATCHDOG_NOW = 1767225600
+HEARTBEAT_FOLDER = Path("storage") / "shared" / "code_requests"
+
+
+class BridgeWatchdogTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        self.proc = Path(self.temp.name) / "proc"
+        self.proc.mkdir()
+        self.fake = FakeRun()
+        self.events = []
+        self.spawns = []
+        self.signals = []
+        self.alive = set()
+        self.ignore_term = set()
+        self.now_epoch = WATCHDOG_NOW
+        self.runner = phone_runner.PhoneRunner(
+            run=self.fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=lambda: 0,
+            gh_retries=1,
+            base_backoff=0,
+            proc_root=self.proc,
+            own_commit="run5678",
+            spawn=self.fake_spawn,
+            kill=self.fake_kill,
+            now=lambda: datetime.fromtimestamp(self.now_epoch, timezone.utc),
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def fake_spawn(self, argv, log_path):
+        self.events.append(("spawn", list(argv)))
+        self.spawns.append((list(argv), Path(log_path)))
+        pid = 900 + len(self.spawns)
+        self.alive.add(pid)
+        self.add_process(pid, argv)
+        return SimpleNamespace(pid=pid, poll=lambda: None)
+
+    def fake_kill(self, pid, sig):
+        self.signals.append((pid, sig))
+        if sig == 0:
+            if pid in self.alive:
+                return
+            raise ProcessLookupError(pid)
+        if sig == signal.SIGKILL:
+            self.alive.discard(pid)
+            self.remove_process(pid)
+        elif sig == signal.SIGTERM and pid not in self.ignore_term:
+            self.alive.discard(pid)
+            self.remove_process(pid)
+
+    def remove_process(self, pid):
+        directory = self.proc / str(pid)
+        if directory.exists():
+            for child in directory.iterdir():
+                child.unlink()
+            directory.rmdir()
+
+    def add_process(self, pid, args, start_ticks=100):
+        directory = self.proc / str(pid)
+        directory.mkdir(exist_ok=True)
+        (directory / "cmdline").write_bytes(
+            b"".join(part.encode("utf-8") + b"\0" for part in args)
+        )
+        fields = ["0"] * 50
+        fields[0] = "S"
+        fields[19] = str(start_ticks)
+        (directory / "stat").write_text(
+            f"{pid} (bridge) " + " ".join(fields) + "\n",
+            encoding="utf-8",
+        )
+        self.alive.add(pid)
+
+    def worker_args(self, input_folder=None, extra=()):
+        if input_folder is None:
+            input_folder = str(self.home / HEARTBEAT_FOLDER)
+        return [
+            "python",
+            str(self.home / "deepseek-github-bridge" / "bridge.py"),
+            "--repo",
+            f"{OWNER}/deepseek-phone-bridge",
+            "--owner",
+            OWNER,
+            "--input",
+            input_folder,
+            *extra,
+        ]
+
+    def write_heartbeat(self, folder=None, **fields):
+        folder = folder or (self.home / HEARTBEAT_FOLDER)
+        folder.mkdir(parents=True, exist_ok=True)
+        data = {
+            "updated_at": self.now_epoch,
+            "last_ok_at": self.now_epoch,
+            "failure_streak": 0,
+            "pid": 42,
+        }
+        data.update(fields)
+        (folder / "bridge-status.json").write_text(
+            json.dumps(data),
+            encoding="utf-8",
+        )
+        return data
+
+    def test_heartbeat_path_comes_from_the_worker_input_folder(self):
+        path = self.runner._bridge_heartbeat_path(self.worker_args())
+        self.assertEqual(path, self.home / HEARTBEAT_FOLDER / "bridge-status.json")
+
+    def test_heartbeat_path_uses_the_default_input_folder(self):
+        args = [part for part in self.worker_args() if part != "--input"]
+        args = [part for part in args if part != str(self.home / HEARTBEAT_FOLDER)]
+        path = self.runner._bridge_heartbeat_path(args)
+        self.assertEqual(path, self.home / HEARTBEAT_FOLDER / "bridge-status.json")
+
+    def test_heartbeat_path_expands_a_tilde_input_folder(self):
+        args = self.worker_args(input_folder="~/storage/shared/code_requests")
+        path = self.runner._bridge_heartbeat_path(args)
+        self.assertEqual(path, self.home / HEARTBEAT_FOLDER / "bridge-status.json")
+
+    def test_heartbeat_path_accepts_an_equals_input_folder(self):
+        args = self.worker_args()
+        args[args.index("--input")] = "--input=" + str(self.home / HEARTBEAT_FOLDER)
+        path = self.runner._bridge_heartbeat_path(args)
+        self.assertEqual(path, self.home / HEARTBEAT_FOLDER / "bridge-status.json")
+
+    def test_missing_heartbeat_file_reads_as_none(self):
+        self.assertIsNone(self.runner._read_bridge_heartbeat(self.worker_args()))
+
+    def test_heartbeat_file_is_read(self):
+        written = self.write_heartbeat(failure_streak=2, pid=42)
+        heartbeat = self.runner._read_bridge_heartbeat(self.worker_args())
+        self.assertEqual(heartbeat, written)
+
+    def test_reason_says_the_worker_is_not_running(self):
+        reason = self.runner._bridge_restart_reason(None, None)
+        self.assertIn("not running", reason)
+
+    def test_no_reason_for_a_healthy_worker(self):
+        self.add_process(42, self.worker_args())
+        heartbeat = self.write_heartbeat()
+        self.assertIsNone(self.runner._bridge_restart_reason(42, heartbeat))
+
+    def test_reason_says_the_heartbeat_is_stale(self):
+        self.add_process(42, self.worker_args())
+        heartbeat = self.write_heartbeat(updated_at=self.now_epoch - 601)
+        reason = self.runner._bridge_restart_reason(42, heartbeat)
+        self.assertIn("stale", reason)
+
+    def test_reason_says_the_heartbeat_pid_is_not_running(self):
+        self.add_process(42, self.worker_args())
+        heartbeat = self.write_heartbeat(pid=999)
+        reason = self.runner._bridge_restart_reason(42, heartbeat)
+        self.assertIn("999", reason)
+
+    def test_reason_says_the_worker_is_stuck_when_the_network_worked(self):
+        self.add_process(42, self.worker_args())
+        heartbeat = self.write_heartbeat(
+            failure_streak=3,
+            last_ok_at=self.now_epoch - 601,
+        )
+        self.runner._github_ok = True
+        reason = self.runner._bridge_restart_reason(42, heartbeat)
+        self.assertIn("stuck", reason)
+
+    def test_no_reason_for_a_stuck_worker_when_the_network_did_not_work(self):
+        self.add_process(42, self.worker_args())
+        heartbeat = self.write_heartbeat(
+            failure_streak=3,
+            last_ok_at=self.now_epoch - 601,
+        )
+        self.runner._github_ok = False
+        self.assertIsNone(self.runner._bridge_restart_reason(42, heartbeat))
+
+    def test_no_reason_when_the_worker_runs_without_a_heartbeat(self):
+        self.add_process(42, self.worker_args())
+        self.assertIsNone(self.runner._bridge_restart_reason(42, None))
+
+    def fixed_start_command(self):
+        return [
+            "python",
+            str(self.home / "deepseek-github-bridge" / "bridge.py"),
+            "--repo",
+            f"{OWNER}/deepseek-phone-bridge",
+            "--owner",
+            OWNER,
+            "--enable-apk-build",
+        ]
+
+    def test_watchdog_starts_the_worker_when_it_is_not_running(self):
+        reason = self.runner.watchdog()
+        self.assertEqual(len(self.spawns), 1)
+        argv, log_path = self.spawns[0]
+        self.assertEqual(argv, self.fixed_start_command())
+        self.assertEqual(log_path, self.home / "bridge.log")
+        self.assertIn("not running", reason)
+
+    def test_watchdog_restarts_the_worker_with_the_same_arguments(self):
+        args = self.worker_args()
+        self.add_process(42, args)
+        self.write_heartbeat(updated_at=self.now_epoch - 601)
+        self.runner.watchdog()
+        self.assertIn((42, signal.SIGTERM), self.signals)
+        self.assertEqual(len(self.spawns), 1)
+        argv, _ = self.spawns[0]
+        self.assertEqual(argv, args)
+
+    def test_watchdog_kills_a_worker_that_ignores_sigterm(self):
+        self.add_process(42, self.worker_args())
+        self.write_heartbeat(updated_at=self.now_epoch - 601)
+        self.ignore_term.add(42)
+        self.runner.watchdog()
+        self.assertIn((42, signal.SIGTERM), self.signals)
+        self.assertIn((42, signal.SIGKILL), self.signals)
+
+    def test_watchdog_leaves_a_worker_without_a_heartbeat_alone(self):
+        self.add_process(42, self.worker_args())
+        self.runner.watchdog()
+        self.assertEqual(self.spawns, [])
+        self.assertEqual(self.signals, [])
+
+    def test_watchdog_never_pulls_the_bridge_checkout(self):
+        self.add_process(42, self.worker_args())
+        self.write_heartbeat(updated_at=self.now_epoch - 601)
+        self.runner.watchdog()
+        for args in self.fake.commands():
+            self.assertNotIn("fetch", args)
+            self.assertNotIn("merge", args)
+            self.assertNotIn("pull", args)
+
+    def test_watchdog_logs_the_restart_in_both_logs(self):
+        self.add_process(42, self.worker_args())
+        self.write_heartbeat(updated_at=self.now_epoch - 601)
+        self.runner.watchdog()
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(WATCHDOG_NOW))
+        for name in ("phone-runner.log", "bridge.log"):
+            text = (self.home / name).read_text(encoding="utf-8")
+            self.assertIn(stamp, text)
+            self.assertIn("stale", text)
+            self.assertIn("restart", text)
+
+    def test_watchdog_waits_ten_minutes_between_restarts(self):
+        self.add_process(42, self.worker_args())
+        self.write_heartbeat(updated_at=self.now_epoch - 601)
+        self.runner.watchdog()
+        self.now_epoch += 300
+        self.runner.watchdog()
+        self.assertEqual(len(self.spawns), 1)
+
+    def test_watchdog_restarts_again_after_ten_minutes(self):
+        self.add_process(42, self.worker_args())
+        self.write_heartbeat(updated_at=self.now_epoch - 601)
+        self.runner.watchdog()
+        self.now_epoch += 601
+        self.runner.watchdog()
+        self.assertEqual(len(self.spawns), 2)
+
+    def test_watchdog_gives_up_after_three_restarts_in_an_hour(self):
+        self.add_process(42, self.worker_args())
+        self.write_heartbeat(updated_at=self.now_epoch - 601)
+        for _ in range(3):
+            self.runner.watchdog()
+            self.now_epoch += 601
+        self.assertEqual(len(self.spawns), 3)
+        self.runner.watchdog()
+        self.assertEqual(len(self.spawns), 3)
+        for name in ("phone-runner.log", "bridge.log"):
+            text = (self.home / name).read_text(encoding="utf-8")
+            self.assertIn("gave up", text)
+
+    def test_watchdog_gives_up_only_once(self):
+        self.add_process(42, self.worker_args())
+        self.write_heartbeat(updated_at=self.now_epoch - 601)
+        for _ in range(3):
+            self.runner.watchdog()
+            self.now_epoch += 601
+        self.runner.watchdog()
+        self.runner.watchdog()
+        text = (self.home / "phone-runner.log").read_text(encoding="utf-8")
+        self.assertEqual(text.count("gave up"), 1)
+
+    def test_watchdog_restarts_again_after_the_hour_is_over(self):
+        self.add_process(42, self.worker_args())
+        self.write_heartbeat(updated_at=self.now_epoch - 601)
+        for _ in range(4):
+            self.runner.watchdog()
+            self.now_epoch += 601
+        self.assertEqual(len(self.spawns), 3)
+        self.now_epoch += 3601
+        self.runner.watchdog()
+        self.assertEqual(len(self.spawns), 4)
+
+    def test_watchdog_pauses_while_the_stop_file_exists(self):
+        (self.home / "STOP-phone-runner").write_text("", encoding="utf-8")
+        self.runner.watchdog()
+        self.assertEqual(self.spawns, [])
+
+    def test_watchdog_pauses_while_a_stop_issue_is_open(self):
+        self.fake.route(
+            contains("--search", "STOP in:title"),
+            json_result([{"title": "STOP the runner"}]),
+        )
+        self.runner.watchdog()
+        self.assertEqual(self.spawns, [])
+
+    def test_watchdog_starts_the_worker_when_no_stop_is_set(self):
+        self.fake.route(contains("--search", "STOP in:title"), json_result([]))
+        self.runner.watchdog()
+        self.assertEqual(len(self.spawns), 1)
+
+    def route_github_ok(self):
+        self.fake.route(contains("--search", "STOP in:title"), json_result([]))
+        self.fake.route(contains("--label", "phone-job"), json_result([]))
+
+    def route_github_down(self):
+        self.fake.route(
+            contains("--search", "STOP in:title"),
+            Result(returncode=1, stderr="network down"),
+        )
+
+    def test_poll_restarts_a_stuck_worker_when_the_github_call_worked(self):
+        self.route_github_ok()
+        self.add_process(42, self.worker_args())
+        self.write_heartbeat(failure_streak=3, last_ok_at=self.now_epoch - 601)
+        self.runner.poll()
+        self.assertEqual(len(self.spawns), 1)
+
+    def test_poll_does_not_restart_a_stuck_worker_when_the_github_call_failed(self):
+        self.route_github_down()
+        self.add_process(42, self.worker_args())
+        self.write_heartbeat(failure_streak=3, last_ok_at=self.now_epoch - 601)
+        self.runner.poll()
+        self.assertEqual(self.spawns, [])
+
+    def test_poll_does_not_start_the_worker_while_the_stop_file_exists(self):
+        self.route_github_ok()
+        (self.home / "STOP-phone-runner").write_text("", encoding="utf-8")
+        self.runner.poll()
+        self.assertEqual(self.spawns, [])
+
+    def test_poll_starts_the_worker_when_it_is_not_running(self):
+        self.route_github_ok()
+        self.runner.poll()
+        self.assertEqual(len(self.spawns), 1)
+
+    def test_poll_marks_the_github_call_as_worked(self):
+        self.route_github_ok()
+        self.runner.poll()
+        self.assertTrue(self.runner._github_ok)
+
+    def test_poll_marks_the_github_call_as_failed(self):
+        self.route_github_down()
+        self.runner.poll()
+        self.assertFalse(self.runner._github_ok)
+
+
+class RunnerSelfUpdateTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        self.checkout = self.home / "repos" / "Opencode-" / "phone"
+        self.checkout.mkdir(parents=True)
+        self.runner_file = self.checkout / "phone_runner.py"
+        self.runner_file.write_text("# the runner code\n", encoding="utf-8")
+        self.fake = FakeRun()
+        self.re_execs = []
+        self.spawns = []
+        self.runner = phone_runner.PhoneRunner(
+            run=self.fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=lambda: 0,
+            gh_retries=1,
+            base_backoff=0,
+            own_commit="run5678",
+            spawn=self.fake_spawn,
+            kill=self.fake_kill,
+            runner_file=self.runner_file,
+            re_exec=self.fake_re_exec,
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def fake_spawn(self, argv, log_path):
+        self.spawns.append((list(argv), Path(log_path)))
+        return SimpleNamespace(pid=999, poll=lambda: None)
+
+    def fake_kill(self, pid, sig):
+        raise ProcessLookupError(pid)
+
+    def fake_re_exec(self, path, args):
+        self.re_execs.append((path, list(args)))
+
+    def route_github_ok(self, jobs=()):
+        self.fake.route(contains("--search", "STOP in:title"), json_result([]))
+        self.fake.route(contains("--label", "phone-job"), json_result(list(jobs)))
+
+    def write_new_runner_code(self):
+        self.runner_file.write_text("# the new runner code\n", encoding="utf-8")
+
+    def test_runner_re_executes_when_the_checkout_differs(self):
+        self.write_new_runner_code()
+        self.assertTrue(self.runner.maybe_self_update())
+        self.assertEqual(len(self.re_execs), 1)
+        path, args = self.re_execs[0]
+        self.assertEqual(path, sys.executable)
+        self.assertEqual(args, [sys.executable] + list(sys.argv))
+
+    def test_runner_does_not_re_exec_when_the_checkout_is_the_same(self):
+        self.assertFalse(self.runner.maybe_self_update())
+        self.assertEqual(self.re_execs, [])
+
+    def test_runner_does_not_re_exec_when_it_does_not_run_from_the_checkout(self):
+        other = self.home / "phone" / "phone_runner.py"
+        other.parent.mkdir(parents=True)
+        other.write_text("# the runner code\n", encoding="utf-8")
+        runner = phone_runner.PhoneRunner(
+            run=self.fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            own_commit="run5678",
+            spawn=self.fake_spawn,
+            kill=self.fake_kill,
+            runner_file=other,
+            re_exec=self.fake_re_exec,
+        )
+        self.write_new_runner_code()
+        self.assertFalse(runner.maybe_self_update())
+        self.assertEqual(self.re_execs, [])
+
+    def test_runner_releases_the_lock_before_it_re_executes(self):
+        self.assertTrue(self.runner.acquire_lock())
+        self.write_new_runner_code()
+        self.runner.maybe_self_update()
+        self.assertFalse(self.runner.lock_file.exists())
+
+    def test_runner_logs_the_update(self):
+        self.write_new_runner_code()
+        self.runner.maybe_self_update()
+        text = (self.home / "phone-runner.log").read_text(encoding="utf-8")
+        self.assertIn("runner update", text)
+
+    def test_poll_re_executes_the_runner_when_no_job_is_running(self):
+        self.route_github_ok()
+        self.write_new_runner_code()
+        self.runner.poll()
+        self.assertEqual(len(self.re_execs), 1)
+
+    def test_poll_does_not_re_executes_while_a_job_is_running(self):
+        self.route_github_ok(
+            jobs=[
+                {
+                    "number": 61,
+                    "body": "JOB: status",
+                    "author": {"login": OWNER},
+                    "labels": [{"name": "phone-job"}],
+                }
+            ]
+        )
+        self.write_new_runner_code()
+        self.runner.poll()
+        self.assertEqual(self.re_execs, [])
 
 
 if __name__ == "__main__":
