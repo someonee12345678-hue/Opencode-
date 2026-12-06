@@ -17,9 +17,17 @@ WORKFLOWS = "workflows"
 ALLOWED_REPOS = ("apccs", "uclrcde", "workflows", "Opencode-", "deepseek-phone-bridge")
 APPLY_REPOS = ("apccs", "uclrcde", "workflows", "deepseek-phone-bridge")
 REPO_LOOKUP = {name.lower(): name for name in ALLOWED_REPOS}
+HARVEST_DIR = Path(__file__).resolve().parent / "harvest"
+if str(HARVEST_DIR) not in sys.path:
+    sys.path.insert(0, str(HARVEST_DIR))
+try:
+    import harvest as harvest_tool
+except Exception:  # pragma: no cover - only when the harvest tool is missing
+    harvest_tool = None
 OPENCODE_TEST_SCRIPT = (
     "python3 -m unittest discover -s research/library/tests"
     " && python3 phone/crush/test_install_text.py"
+    " && python3 -m unittest discover -s phone/harvest/tests"
     " && python3 phone/test_phone_runner.py"
 )
 TEST_COMMANDS = {
@@ -81,6 +89,15 @@ CARD_STALLED = "Card lane stalled"
 MAX_CARD_BATCHES_PER_DAY = 40
 CARD_RETRY_MINUTES = 90
 CARD_RUN_WORKFLOW = "opencode.yml"
+
+HARVEST_REPO = "Opencode-"
+HARVEST_PREFIX = "harvest/"
+HARVEST_SCRIPT = "phone/harvest/harvest.py"
+HARVEST_CHECK = "phone/harvest/check_harvest.py"
+HARVEST_CHECK_PASS = "Harvest check passed (check_harvest.py)."
+HARVEST_STATE_NAME = "harvest-state.json"
+HARVEST_JOB_LIMIT = 5
+HARVEST_MAX_LIMIT = 300
 
 
 class GitHubError(RuntimeError):
@@ -1153,6 +1170,175 @@ class PhoneRunner:
         self._close_card_issue(pr)
         return self.start_next_card_batch()
 
+    @staticmethod
+    def _is_harvest_branch(branch):
+        """True when a branch name is one of the harvest branches."""
+        return bool(branch) and str(branch).startswith(HARVEST_PREFIX)
+
+    @staticmethod
+    def _harvest_limit(value):
+        """Read the LIMIT field of a harvest job, with its bounds."""
+        try:
+            limit = int(str(value).strip())
+        except (TypeError, ValueError):
+            return HARVEST_JOB_LIMIT
+        if limit < 1:
+            return HARVEST_JOB_LIMIT
+        return min(limit, HARVEST_MAX_LIMIT)
+
+    def _harvest_state_path(self):
+        return self.home / HARVEST_STATE_NAME
+
+    def _load_harvest_state(self):
+        try:
+            data = json.loads(self._harvest_state_path().read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _save_harvest_state(self, state):
+        try:
+            self._harvest_state_path().write_text(
+                json.dumps(state), encoding="utf-8"
+            )
+        except OSError:
+            pass
+
+    def job_harvest(self, fields):
+        """Run the harvest on demand and return the summary."""
+        limit = self._harvest_limit(fields.get("LIMIT"))
+        if self.is_stopped():
+            return "STOP is set; the harvest job did not run."
+        try:
+            self.sync_repo(HARVEST_REPO)
+        except GitHubError as error:
+            return f"Sync failed for {HARVEST_REPO}: {self._safe_error(error)}"
+        destination = self.repos_dir / HARVEST_REPO
+        result = self.run(
+            ["python3", HARVEST_SCRIPT, "--limit", str(limit), "--force"],
+            cwd=destination,
+        )
+        output = ((result.stdout or "") + "\n" + (result.stderr or "")).strip()
+        header = "Harvest (limit %d): %s (exit %d)" % (
+            limit,
+            "done" if result.returncode == 0 else "failed",
+            result.returncode,
+        )
+        lines = [header]
+        if output:
+            lines.append("")
+            lines.extend(output.splitlines())
+        return "\n".join(lines[:MAX_SUMMARY_LINES])
+
+    def maybe_night_harvest(self):
+        """Start one harvest per night, between 01:00 and 06:00 in Vancouver."""
+        if harvest_tool is None:
+            return None
+        if self.is_stopped():
+            return None
+        local = harvest_tool.local_now(self.now())
+        if not (
+            harvest_tool.NIGHT_START_HOUR
+            <= local.hour
+            < harvest_tool.NIGHT_END_HOUR
+        ):
+            return None
+        night = local.date().isoformat()
+        state = self._load_harvest_state()
+        if state.get("last_night") == night:
+            return None
+        try:
+            self.sync_repo(HARVEST_REPO)
+        except GitHubError as error:
+            self.log(f"harvest: sync failed: {self._safe_error(error)}")
+            return None
+        destination = self.repos_dir / HARVEST_REPO
+        result = self.run(["python3", HARVEST_SCRIPT], cwd=destination)
+        if result.returncode != 0:
+            self.log("harvest: the night run did not finish; it will try again")
+            return None
+        state["last_night"] = night
+        self._save_harvest_state(state)
+        self.log(f"harvest: the night of {night} is done")
+        return night
+
+    def run_harvest_check(self, branch):
+        """Run check_harvest.py on a branch and return (passed, lines)."""
+        destination = self.repos_dir / HARVEST_REPO
+        try:
+            self.sync_repo(HARVEST_REPO)
+            try:
+                self._git(
+                    ["checkout", "-B", branch, f"origin/{branch}"],
+                    cwd=destination,
+                )
+                result = self.run(
+                    [
+                        "python3",
+                        HARVEST_CHECK,
+                        "--base",
+                        "origin/main",
+                        "--branch",
+                        "HEAD",
+                    ],
+                    cwd=destination,
+                )
+            finally:
+                self._git(["checkout", "main"], cwd=destination)
+        except GitHubError as error:
+            return False, [f"harvest check could not run: {self._safe_error(error)}"]
+        if result.returncode == 0:
+            return True, []
+        lines = [
+            line.strip()
+            for line in ((result.stdout or "") + "\n" + (result.stderr or "")).splitlines()
+            if line.strip()
+        ]
+        return False, lines or [f"check_harvest.py failed (exit {result.returncode})"]
+
+    def process_harvest_pull_request(self, repo, number, pr=None, branch=None):
+        """Check a harvest pull request and merge it when the check passes."""
+        if pr is None:
+            pr = self.pr_data(repo, number)
+        branch = str(pr.get("headRefName") or branch or "").strip()
+        if not branch:
+            self.log(f"harvest lane: pull request {repo}#{number} has no branch")
+            return False, pr
+        passed, lines = self.run_harvest_check(branch)
+        if not passed:
+            body = "\n".join(lines[:MAX_SUMMARY_LINES]).strip()
+            existing = {
+                str((comment or {}).get("body") or "").strip()
+                for comment in (pr.get("comments") or [])
+            }
+            if body and body not in existing:
+                self._gh(
+                    [
+                        "pr",
+                        "comment",
+                        str(number),
+                        "--repo",
+                        f"{OWNER}/{repo}",
+                        "--body",
+                        body,
+                    ]
+                )
+            return False, pr
+        if not self._pr_has_comment(pr, HARVEST_CHECK_PASS):
+            self._gh(
+                [
+                    "pr",
+                    "comment",
+                    str(number),
+                    "--repo",
+                    f"{OWNER}/{repo}",
+                    "--body",
+                    HARVEST_CHECK_PASS,
+                ]
+            )
+        self.merge_pr(repo, number)
+        return True, pr
+
     def check_card_lane(self):
         if self.is_stopped():
             return []
@@ -1222,7 +1408,7 @@ class PhoneRunner:
                 actions.append(("stalled", number))
         return actions
 
-    def check_merge_rules(self, repo, number, card=False):
+    def check_merge_rules(self, repo, number, card=False, harvest=False):
         repo = normalize_repo(repo)
         if not repo:
             return False, "repository not allowed"
@@ -1262,7 +1448,7 @@ class PhoneRunner:
         newest = self._newest_commit_time(pr)
         if newest is None:
             return False, "pull request has no commits"
-        if not card:
+        if not card and not harvest:
             if not self._has_ready_comment(pr, newest):
                 return False, "missing Ready to merge. comment from the owner"
 
@@ -1616,6 +1802,8 @@ class PhoneRunner:
             return self.job_bridge_build(fields)
         if job_type == "bridge-update":
             return self.job_bridge_update(fields)
+        if job_type == "harvest":
+            return self.job_harvest(fields)
         return UNKNOWN_JOB
 
     def process_job(self, issue):
@@ -1678,12 +1866,26 @@ class PhoneRunner:
                 continue
             for pull_request in sorted(pull_requests, key=lambda item: int(item.get("number", 0))):
                 number = pull_request.get("number")
+                branch = str(pull_request.get("headRefName") or "")
+                is_harvest = repo == HARVEST_REPO and self._is_harvest_branch(branch)
                 is_card = repo == CARD_REPO and self._is_card_only_files(
                     pull_request.get("files")
                 )
                 try:
-                    ok, reason = self.check_merge_rules(repo, number, card=is_card)
+                    ok, reason = self.check_merge_rules(
+                        repo, number, card=is_card, harvest=is_harvest
+                    )
                     if not ok:
+                        continue
+                    if is_harvest:
+                        harvest_merged, _pr = self.process_harvest_pull_request(
+                            repo,
+                            number,
+                            branch=branch,
+                        )
+                        if harvest_merged:
+                            merged.append((repo, number))
+                            self.log(f"sweep merged {repo}#{number}")
                         continue
                     if is_card:
                         card_merged, pr = self.process_card_pull_request(
@@ -1801,6 +2003,7 @@ class PhoneRunner:
                     self.sweep()
                     self._last_sweep = self.clock()
                 job_result = self.process_next_job()
+                self.maybe_night_harvest()
                 self.watchdog(stopped=False)
                 if job_result is None:
                     self.maybe_self_update()
