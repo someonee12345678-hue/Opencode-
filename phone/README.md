@@ -1,16 +1,16 @@
 # The phone runner
 
-This is a small program for your phone. It runs in Termux, asks GitHub for work every few minutes, and does only the jobs on a fixed list. It never runs commands written in an issue.
+This is a small program for your phone. It runs in Termux, asks GitHub for work every few minutes, and does the jobs on a fixed list. A `shell` job can run a command, but only for an account on the phone's allowlist, only in the private `workflows` repository, and only while shell is switched on in the Folder Agent app.
 
 ## What it does
 
-- It watches `someonee12345678-hue/workflows` for open issues labelled `phone-job` and opened by you.
+- It watches `someonee12345678-hue/workflows` for open issues labelled `phone-job`. Other jobs must be opened by you; a `shell` job may be opened by an account on the phone's allowlist.
 - The first line of the issue must be `JOB: <type>`, followed by `KEY: value` lines.
 - It does one job at a time, then comments the result and closes the issue.
-- The job types are `sync`, `test`, `status`, `merge`, `apply`, `bridge-build`, `bridge-update` and `harvest`. Anything else gets the comment `unknown job type` and is closed.
+- The job types are `sync`, `test`, `status`, `merge`, `apply`, `bridge-build`, `bridge-update`, `harvest` and `shell`. Anything else gets the comment `unknown job type` and is closed.
 - `sync` with `REPO` clones that repository into `~/repos/<name>`, or pulls it if it is already there.
 - `test` with `REPO` syncs first, then runs that repository's fixed test command. For `apccs` and `uclrcde` that is `python3 tools/run_all_tests.py`. For `Opencode-` that is `python3 -m unittest discover -s research/library/tests && python3 phone/crush/test_install_text.py && python3 -m unittest discover -s phone/harvest/tests && python3 phone/test_phone_runner.py`. That command is fixed: nothing written in the issue changes it. The comment is 40 lines or fewer.
-- `status` takes no other fields. It comments whether the DeepSeek bridge worker is running (a process whose command line holds `deepseek-github-bridge/bridge.py`), the short commit of `~/repos/Opencode-` and of the running runner's own code, the worker's heartbeat (its age, `failure_streak` and last OK time, read from `bridge-status.json` in the worker's `--input` folder, which is `~/storage/shared/code_requests` by default), the watchdog's last restart and its reason, and the last 20 lines of `~/bridge.log`. Apart from the heartbeat fields, it reads only `~/bridge.log`, and it redacts anything that looks like a secret: `ghp_…`, `gho_…`, `ghs_…`, `github_pat_…`, `nvapi-…`, `sk-…`, `Bearer …`, `token=…` and `key=…` values, and any run of 32 or more letters, digits, `_` or `-`. IP addresses become `[ip]`. It never prints environment variables, `auth.json`, any file other than `~/bridge.log` or the heartbeat fields. The comment is 40 lines or fewer.
+- `status` takes no other fields. It comments whether the DeepSeek bridge worker is running (a process whose command line holds `deepseek-github-bridge/bridge.py`), the short commit of `~/repos/Opencode-` and of the running runner's own code, the worker's heartbeat (its age, `failure_streak` and last OK time, read from `bridge-status.json` in the worker's `--input` folder, which is `~/storage/shared/code_requests` by default), the watchdog's last restart and its reason, and the last 20 lines of `~/bridge.log`. Apart from the heartbeat fields, it reads only `~/bridge.log`, and it redacts anything that looks like a secret: `ghp_…`, `gho_…`, `ghs_…`, `github_pat_…`, `nvapi-…`, `sk-…`, `Bearer …`, `token=…` and `key=…` values, and any run of 32 or more letters, digits, `_` or `-`. IP addresses become `[ip]`. It never prints environment variables or `auth.json`. Apart from the heartbeat fields, it reads only `~/bridge.log`, `~/phone-shell-audit.log` and `bot-access.json`. The comment is 40 lines or fewer.
 - `merge` with `REPO` and `PR` merges that one pull request if every merge rule passes.
 - `apply` with `REPO`, `PATCH`, `BRANCH` and `TITLE` delivers a patch that OpenCode wrote in `Opencode-` to one of `apccs`, `uclrcde`, `workflows` or `deepseek-phone-bridge`. It reads the patch from `Opencode-` `origin/main`, creates `phone/<BRANCH>` from the target's `origin/main`, applies and commits the patch, runs the target's tests when it has a fixed test command, pushes only that new branch and opens a normal pull request. It then comments the pull request link on the job issue and closes it.
 - `bridge-build` takes no other fields. It opens one issue in `deepseek-phone-bridge` titled exactly `[Build-APK]` with body exactly `PHONE-BRIDGE-BUILD-APK/1`, and refuses if an open `[Build-APK]` issue already exists. It then comments the new issue's link on the job issue and closes it.
@@ -20,6 +20,20 @@ This is a small program for your phone. It runs in Termux, asks GitHub for work 
 - When `~/repos/Opencode-/phone/phone_runner.py` differs from the code the runner started with and no job is running, the runner first checks the new code: it runs `python3 -m py_compile phone/phone_runner.py` and then `python3 phone/test_phone_runner.py` from the checkout, each with a 120 second timeout. Only when both pass does it log the change and re-execute itself, so a merged runner change takes effect without you restarting it. This only happens when the runner was started from that checkout. If the new code fails either check, the runner keeps running the old code, writes one line to `~/phone-runner.log` (`runner update skipped: new code failed its check at <commit>`), and never tries that same file again: it remembers the file's hash in `~/phone-runner-watchdog.json`.
 - Every 30 minutes it also checks every open pull request in `apccs`, `uclrcde`, `workflows`, `Opencode-` and `deepseek-phone-bridge`, oldest first, and merges each one that passes the merge rules. A `harvest/` pull request in `Opencode-` is merged the same way after `phone/harvest/check_harvest.py` passes, without waiting for a `Ready to merge.` comment. If GitHub reports a merge state of `UNKNOWN`, it waits 5 seconds and reads the pull request again, up to 3 times.
 - It only ever touches those five repositories.
+
+## The shell job
+
+A `shell` job lets an account Micah allows run a command in Termux. Access is controlled on the phone and recorded, not by trusting a bot to behave.
+
+- It is accepted only when the issue is in the private `someonee12345678-hue/workflows` repository, has the `phone-job` label, shell is switched on, and the issue author is on the allowlist. A shell job in the public `Opencode-` repository is always refused.
+- The on/off switch and the allowlist are set in the Folder Agent app, which writes `bot-access.json` into the shared folder the bridge uses (`~/storage/shared/code_requests/`, or the worker's `--input` folder). For example: `{"schema":1,"shell_enabled":true,"allowed_authors":["someonee12345678-hue"],"updated_at":"…","updated_by":"Folder Agent app"}`. The runner reads it before every shell job. If the file is missing, shell is on and only the owner may use it. If it is unreadable or invalid JSON, shell is off (fail safe) and the runner writes one log line. If `allowed_authors` is missing, only the owner may use it.
+- The body is `JOB: shell`, then optional `CWD` (default `~`), `TIMEOUT` (default 300 seconds, at most 1800), `BACKGROUND` (`yes` runs it detached with `nohup`), a required one-line `WHY` of at most 200 characters, and one fenced code block marked `sh` with the script. The script runs with `bash -lc`. A job with no `WHY` is refused, and the refusal is logged.
+- The result comment has the exit code, the duration and the last 60 KB of output. The full output is in `~/phone-shell-logs/<issue>.log`. Before the result is posted or written to that log, the runner redacts GitHub tokens (`gh*_` and `github_pat_`), the values of environment variables whose names contain `KEY`, `TOKEN` or `SECRET`, IPv4 and IPv6 addresses, and email addresses. A background command writes its own output straight to its log.
+- Every job adds a line to `~/phone-shell-audit.log`: local time, issue, author, the script's SHA-256, the working directory, the exit code and the duration. `status` shows the last 5 lines.
+- The runner also writes `bot-access-log.jsonl` in the same shared folder and keeps the last 1,000 lines. It records `granted` when a job starts (time, issue, author, why, cwd, script SHA-256 and the first 120 characters of the script, redacted), `finished` (time, issue, author, exit code and duration) and `refused` (time, issue, author and the reason: not allowed, shell off, no WHY, wrong repo or bad format). A background job records `granted` only, because the runner does not wait for it. The Folder Agent app shows these entries and can notify when a bot is granted access.
+- It runs one shell job at a time, behind the other jobs. A foreground job that passes its timeout is killed together with its whole process group.
+- `BACKGROUND: yes` starts the script detached with `nohup` and replies at once with the pid and the log path.
+- `shell_enabled: false` turns off only shell jobs; they get the comment `shell is switched off in the Folder Agent app`. The STOP file and a STOP issue still stop everything. There is no `~/SHELL-OFF` file and no allowlist file in the home folder.
 
 ## The card lane
 
@@ -79,13 +93,14 @@ To start it again after stopping, run the install line again. If you used the ST
 
 ## What it will never do
 
-- It will never run a command written in an issue. It only reads `JOB`, `REPO`, `PR`, `PATCH`, `BRANCH`, `TITLE`, `LIMIT` and `BUILD`.
+- It will never run a `shell` command unless the issue is in the private `workflows` repository, has the `phone-job` label, shell is switched on in the Folder Agent app and the author is on the phone's allowlist. Every other job still reads only `JOB`, `REPO`, `PR`, `PATCH`, `BRANCH`, `TITLE`, `LIMIT` and `BUILD`.
+- It will never accept a shell job from the public `Opencode-` repository.
 - It will never touch a repository outside the five named above.
 - It will never apply a patch to `Opencode-`, from anything other than a committed `patches/*.patch` on `Opencode-` `origin/main`, or from a patch that touches `.github/`, a path outside the repository, or a symlink.
 - It will never push `main`, force-push, or push anything except a new `phone/<BRANCH>` branch or the night harvest's `harvest/<date>` branch.
-- It will never print or log a token.
+- It will never print or log a token in a shell result, the audit log or the access log.
 - The night harvest will never write an email address, key or token into the repository, download a PDF, or fetch SSRN, CanLII, CORE or Google Scholar.
-- It will never print environment variables, `auth.json`, or any file other than `~/bridge.log` and the heartbeat fields named above.
+- It will never print environment variables, `auth.json`, or any file other than `~/bridge.log`, `~/phone-shell-audit.log`, `bot-access.json` and the heartbeat fields named above.
 - The bridge watchdog will never run `git pull`; only a `bridge-update` job updates the bridge checkout.
 - It will never merge a pull request unless every merge rule passes.
 - It will never merge a pull request from a fork, with a `hold` label, with unfinished or failed checks, or without your `Ready to merge.` comment.

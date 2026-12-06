@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import hashlib
+import ipaddress
 import os
 import posixpath
 import re
@@ -70,6 +71,18 @@ WATCHDOG_STATE_NAME = "phone-runner-watchdog.json"
 PHONE_RUNNER_LOG_NAME = "phone-runner.log"
 SELF_UPDATE_CHECK_TIMEOUT = 120
 
+SHELL_ACCESS_NAME = "bot-access.json"
+SHELL_ACCESS_LOG_NAME = "bot-access-log.jsonl"
+SHELL_ACCESS_LOG_MAX = 1000
+SHELL_AUDIT_NAME = "phone-shell-audit.log"
+SHELL_AUDIT_LINES = 5
+SHELL_LOG_DIR = "phone-shell-logs"
+SHELL_DEFAULT_TIMEOUT = 300
+SHELL_MAX_TIMEOUT = 1800
+SHELL_OUTPUT_BYTES = 60 * 1024
+SHELL_WHY_MAX = 200
+SHELL_PREVIEW_CHARS = 120
+
 CARD_REPO = "Opencode-"
 CARDS_PREFIX = "research/library/cards/"
 STATUS_CSV_PATH = "research/library/status.csv"
@@ -120,6 +133,47 @@ def _redact(text):
     text = re.sub(r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+", "[redacted]", text or "")
     text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "[redacted]", text)
     return text
+
+
+_SHELL_TOKEN_PATTERN = re.compile(r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+")
+_SHELL_NAMED_SECRET_PATTERN = re.compile(
+    r"\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET)[A-Z0-9_]*)"
+    r"(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|\S+)"
+)
+_SHELL_EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_SHELL_IPV4_PATTERN = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+_SHELL_IPV6_PATTERN = re.compile(
+    r"(?<![0-9A-Za-z:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Za-z:])"
+)
+
+
+def _redact_ipv6(match):
+    candidate = match.group(0)
+    try:
+        ipaddress.IPv6Address(candidate)
+    except ValueError:
+        return candidate
+    return "[redacted]"
+
+
+def _redact_shell(text):
+    redacted = text or ""
+    redacted = _SHELL_TOKEN_PATTERN.sub("[redacted]", redacted)
+    for name, value in os.environ.items():
+        if value and len(value) >= 4 and re.search(r"KEY|TOKEN|SECRET", name, re.I):
+            redacted = redacted.replace(value, "[redacted]")
+    redacted = _SHELL_NAMED_SECRET_PATTERN.sub(r"\1\2[redacted]", redacted)
+    redacted = _SHELL_EMAIL_PATTERN.sub("[redacted]", redacted)
+    redacted = _SHELL_IPV4_PATTERN.sub("[redacted]", redacted)
+    redacted = _SHELL_IPV6_PATTERN.sub(_redact_ipv6, redacted)
+    return redacted
+
+
+def _tail_text(text, limit):
+    raw = (text or "").encode("utf-8")
+    if len(raw) <= limit:
+        return text or ""
+    return raw[-limit:].decode("utf-8", "replace")
 
 
 _LOG_SECRET_PATTERNS = (
@@ -298,6 +352,54 @@ def parse_job(body):
     return job_type, fields
 
 
+def parse_shell_job(body):
+    lines = (body or "").splitlines()
+    if not lines:
+        return {}, "", "the body is empty"
+    first = lines[0].strip()
+    if not first.upper().startswith("JOB:"):
+        return {}, "", "the first line is not JOB: shell"
+    if first.split(":", 1)[1].strip().lower() != "shell":
+        return {}, "", "the job is not a shell job"
+
+    fields = {}
+    script_lines = []
+    state = "header"
+    problem = None
+    for line in lines[1:]:
+        stripped = line.strip()
+        if state == "header":
+            if stripped.startswith("```"):
+                state = "script"
+                continue
+            if ":" in line:
+                key, value = line.split(":", 1)
+                key = key.strip().upper()
+                if key:
+                    fields[key] = value.strip()
+            continue
+        if state == "script":
+            if stripped == "```":
+                state = "closed"
+                continue
+            script_lines.append(line)
+            continue
+        if stripped:
+            problem = problem or (
+                "only one fenced sh block is allowed"
+                if stripped.startswith("```")
+                else "unexpected text after the fenced sh block"
+            )
+    if state == "script":
+        problem = problem or "the fenced sh block is not closed"
+    if state == "header":
+        problem = problem or "missing a fenced sh block"
+    script = "\n".join(script_lines).strip("\n")
+    if not script.strip():
+        problem = problem or "the script is empty"
+    return fields, script, problem
+
+
 def normalize_repo(value):
     if not value:
         return None
@@ -418,6 +520,8 @@ class PhoneRunner:
         kill=None,
         runner_file=None,
         re_exec=None,
+        shell_popen=None,
+        shell_killpg=None,
     ):
         self.run = run or run_cmd
         self.home = Path(home) if home else Path.home()
@@ -443,6 +547,8 @@ class PhoneRunner:
         self.runner_file = Path(runner_file) if runner_file else Path(__file__).resolve()
         self.re_exec = re_exec or os.execv
         self.own_source_hash = _file_hash(self.runner_file)
+        self.shell_popen = shell_popen
+        self.shell_killpg = shell_killpg
         self._lock_owned = False
         self._github_ok = False
         self._last_sweep = None
@@ -572,8 +678,6 @@ class PhoneRunner:
                 "open",
                 "--label",
                 "phone-job",
-                "--author",
-                OWNER,
                 "--limit",
                 "100",
                 "--json",
@@ -587,7 +691,11 @@ class PhoneRunner:
                 str((label or {}).get("name", "")).lower()
                 for label in (issue.get("labels") or [])
             }
-            if author == OWNER.lower() and "phone-job" in labels:
+            if "phone-job" not in labels:
+                continue
+            job_type, _fields = parse_job(issue.get("body"))
+            if job_type == "shell" or author == OWNER.lower():
+                issue["repo"] = WORKFLOWS
                 jobs.append(issue)
         return sorted(jobs, key=lambda item: int(item.get("number", 0)))
 
@@ -649,10 +757,262 @@ class PhoneRunner:
         checkout = _short_commit(self.repos_dir / "Opencode-", self.run)
         lines.append(f"Opencode- checkout: {checkout}")
         lines.append(f"Running runner code: {self.own_commit}")
+        access = self._read_shell_access()
+        lines.append(f"Shell: {'on' if access['enabled'] else 'off'}")
+        accounts = ", ".join(sorted(access["allowed"])) or "(none)"
+        lines.append(f"Shell allowed accounts: {accounts}")
         lines.append("")
         lines.append(f"Last {BRIDGE_LOG_LINES} lines of ~/bridge.log:")
         lines.extend(self._read_bridge_log())
+        lines.append("")
+        lines.append(f"Last {SHELL_AUDIT_LINES} lines of ~/{SHELL_AUDIT_NAME}:")
+        lines.extend(self._read_shell_audit_tail())
         return "\n".join(lines[:MAX_SUMMARY_LINES])
+
+    def _access_folder(self):
+        _worker_pid, worker_args = _bridge_worker_process(self.proc_root)
+        return self._bridge_input_folder(worker_args)
+
+    def _read_shell_access(self):
+        path = self._access_folder() / SHELL_ACCESS_NAME
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return {"enabled": True, "allowed": {OWNER.lower()}, "valid": True, "error": None}
+        except OSError as error:
+            self.log(f"bot-access.json is unreadable: {self._safe_error(error)}; shell is off")
+            return {"enabled": False, "allowed": {OWNER.lower()}, "valid": False, "error": "unreadable"}
+        try:
+            data = json.loads(raw)
+        except ValueError as error:
+            self.log(f"bot-access.json is invalid: {self._safe_error(error)}; shell is off")
+            return {"enabled": False, "allowed": {OWNER.lower()}, "valid": False, "error": "invalid"}
+        if not isinstance(data, dict):
+            self.log("bot-access.json is invalid: it is not an object; shell is off")
+            return {"enabled": False, "allowed": {OWNER.lower()}, "valid": False, "error": "invalid"}
+        enabled = data.get("shell_enabled")
+        if not isinstance(enabled, bool):
+            self.log("bot-access.json is invalid: shell_enabled is not true or false; shell is off")
+            return {"enabled": False, "allowed": {OWNER.lower()}, "valid": False, "error": "invalid"}
+        allowed_raw = data.get("allowed_authors")
+        allowed = {OWNER.lower()}
+        if isinstance(allowed_raw, list):
+            allowed = {
+                str(item).strip().lower()
+                for item in allowed_raw
+                if isinstance(item, str) and str(item).strip()
+            }
+        return {"enabled": enabled, "allowed": allowed, "valid": True, "error": None}
+
+    @staticmethod
+    def _shell_timeout(value):
+        try:
+            timeout = int(str(value).strip())
+        except (TypeError, ValueError):
+            return SHELL_DEFAULT_TIMEOUT
+        if timeout <= 0:
+            return SHELL_DEFAULT_TIMEOUT
+        return min(timeout, SHELL_MAX_TIMEOUT)
+
+    def _expand_shell_cwd(self, value):
+        text = str(value or "~").strip() or "~"
+        if text == "~":
+            return self.home
+        if text.startswith("~/"):
+            return self.home / text[2:]
+        return Path(text)
+
+    def _shell_log_path(self, number):
+        name = str(number) if number is not None else "unknown"
+        return self.home / SHELL_LOG_DIR / f"{name}.log"
+
+    def _append_access_log(self, event):
+        path = self._access_folder() / SHELL_ACCESS_LOG_NAME
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            lines = []
+            if path.exists():
+                try:
+                    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                except OSError:
+                    lines = []
+            lines.append(json.dumps(event, ensure_ascii=False, sort_keys=True))
+            path.write_text("\n".join(lines[-SHELL_ACCESS_LOG_MAX:]) + "\n", encoding="utf-8")
+        except OSError as error:
+            self.log(f"could not write {SHELL_ACCESS_LOG_NAME}: {self._safe_error(error)}")
+
+    def _access_event(self, event, number, author, **extra):
+        payload = {
+            "event": event,
+            "time": self.now().isoformat(timespec="seconds"),
+            "issue": number,
+            "author": author,
+        }
+        payload.update(extra)
+        self._append_access_log(payload)
+
+    def _append_shell_audit(self, number, author, script_hash, cwd, exit_code, duration):
+        stamp = _format_local_time(self._epoch())
+        line = (
+            f"{stamp} local | issue={number} | author={author} | "
+            f"sha256={script_hash} | cwd={cwd} | exit={exit_code} | duration={duration:.2f}s"
+        )
+        try:
+            with open(self.home / SHELL_AUDIT_NAME, "a", encoding="utf-8") as handle:
+                handle.write(_redact_shell(line) + "\n")
+        except OSError as error:
+            self.log(f"could not write {SHELL_AUDIT_NAME}: {self._safe_error(error)}")
+
+    def _read_shell_audit_tail(self):
+        try:
+            lines = (self.home / SHELL_AUDIT_NAME).read_text(
+                encoding="utf-8", errors="replace"
+            ).splitlines()
+        except OSError:
+            return ["no ~/phone-shell-audit.log"]
+        if not lines:
+            return ["(empty)"]
+        return [_redact_shell(line) for line in lines[-SHELL_AUDIT_LINES:]]
+
+    def _shell_execute(self, script, cwd, timeout):
+        started = self.clock()
+        popen = self.shell_popen or subprocess.Popen
+        killpg = self.shell_killpg or os.killpg
+        process = popen(
+            ["bash", "-lc", script],
+            cwd=str(cwd),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            start_new_session=True,
+        )
+        timed_out = False
+        try:
+            output, _ = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            pid = getattr(process, "pid", None)
+            if pid is not None:
+                try:
+                    killpg(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            try:
+                output, _ = process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                output = ""
+        duration = self.clock() - started
+        return getattr(process, "returncode", None), output or "", duration, timed_out
+
+    def _shell_start_background(self, script, cwd, log_path):
+        popen = self.shell_popen or subprocess.Popen
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(log_path, "ab") as handle:
+            process = popen(
+                ["nohup", "bash", "-lc", script],
+                cwd=str(cwd),
+                stdin=subprocess.DEVNULL,
+                stdout=handle,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        return getattr(process, "pid", None)
+
+    def _shell_result_comment(self, cwd, exit_code, duration, timed_out, timeout, output, log_path):
+        exit_text = "unknown" if exit_code is None else str(exit_code)
+        if timed_out:
+            header = (
+                f"Shell job timed out after {timeout}s and was killed "
+                f"(exit {exit_text}, {duration:.1f}s)."
+            )
+        else:
+            header = f"Shell job finished: exit {exit_text}, {duration:.1f}s."
+        lines = [header, f"CWD: {cwd}", f"Log: {log_path}"]
+        tail = _tail_text(output, SHELL_OUTPUT_BYTES)
+        if tail.strip():
+            lines.append("")
+            lines.append(tail)
+        return "\n".join(lines)
+
+    def job_shell(self, issue):
+        number = issue.get("number")
+        author = ((issue.get("author") or {}).get("login") or "").strip()
+        author_key = author.lower()
+        repo = normalize_repo(issue.get("repo") or WORKFLOWS)
+
+        def refuse(reason, message):
+            self._access_event("refused", number, author, reason=reason)
+            return f"refused: {message}"
+
+        if repo != WORKFLOWS:
+            return refuse("wrong repo", f"shell jobs are only accepted in {OWNER}/{WORKFLOWS}")
+        if "labels" in issue:
+            labels = {
+                str((label or {}).get("name", "")).lower()
+                for label in (issue.get("labels") or [])
+            }
+            if "phone-job" not in labels:
+                return refuse("bad format", "shell jobs need the phone-job label")
+
+        access = self._read_shell_access()
+        if not access["enabled"]:
+            return refuse("shell off", "shell is switched off in the Folder Agent app")
+        if author_key not in access["allowed"]:
+            return refuse("not allowed", "this account is not allowed to run shell jobs")
+
+        fields, script, problem = parse_shell_job(issue.get("body"))
+        why = str(fields.get("WHY") or "").strip()
+        if not why:
+            return refuse("no WHY", "shell jobs need a one-line WHY")
+        if len(why) > SHELL_WHY_MAX:
+            return refuse("bad format", f"WHY must be {SHELL_WHY_MAX} characters or fewer")
+        if problem:
+            return refuse("bad format", f"bad format: {problem}")
+
+        timeout = self._shell_timeout(fields.get("TIMEOUT"))
+        cwd = self._expand_shell_cwd(fields.get("CWD"))
+        background = str(fields.get("BACKGROUND") or "").strip().lower() == "yes"
+        script_hash = hashlib.sha256(script.encode("utf-8")).hexdigest()
+        log_path = self._shell_log_path(number)
+
+        self._access_event(
+            "granted",
+            number,
+            author,
+            why=_redact_shell(why),
+            cwd=_redact_shell(str(cwd)),
+            sha256=script_hash,
+            script=_redact_shell(script[:SHELL_PREVIEW_CHARS]),
+        )
+
+        if background:
+            try:
+                pid = self._shell_start_background(script, cwd, log_path)
+            except OSError as error:
+                return f"Shell job could not start: {self._safe_error(error)}"
+            self._append_shell_audit(number, author, script_hash, cwd, "running", 0.0)
+            return (
+                f"Shell job started in the background: pid {pid}\n"
+                f"CWD: {cwd}\n"
+                f"Log: {log_path}"
+            )
+
+        try:
+            exit_code, output, duration, timed_out = self._shell_execute(script, cwd, timeout)
+        except OSError as error:
+            return f"Shell job could not start: {self._safe_error(error)}"
+        redacted = _redact_shell(output)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            log_path.write_text(redacted, encoding="utf-8")
+        except OSError as error:
+            self.log(f"could not write {log_path}: {self._safe_error(error)}")
+        self._append_shell_audit(number, author, script_hash, cwd, exit_code, duration)
+        self._access_event("finished", number, author, exit_code=exit_code, duration=round(duration, 2))
+        return self._shell_result_comment(
+            cwd, exit_code, duration, timed_out, timeout, redacted, log_path
+        )
 
     def _bridge_heartbeat_line(self, worker_args):
         heartbeat = self._read_bridge_heartbeat(worker_args)
@@ -1596,7 +1956,7 @@ class PhoneRunner:
             moment = moment.replace(tzinfo=timezone.utc)
         return moment.timestamp()
 
-    def _bridge_heartbeat_path(self, worker_args):
+    def _bridge_input_folder(self, worker_args):
         folder = None
         args = list(worker_args or [])
         for index, part in enumerate(args):
@@ -1612,7 +1972,10 @@ class PhoneRunner:
             folder = str(self.home) + folder[1:]
         elif folder == "~":
             folder = str(self.home)
-        return Path(folder) / BRIDGE_HEARTBEAT_NAME
+        return Path(folder)
+
+    def _bridge_heartbeat_path(self, worker_args):
+        return self._bridge_input_folder(worker_args) / BRIDGE_HEARTBEAT_NAME
 
     def _read_bridge_heartbeat(self, worker_args):
         try:
@@ -1865,6 +2228,8 @@ class PhoneRunner:
             return self.job_bridge_update(fields)
         if job_type == "harvest":
             return self.job_harvest(fields)
+        if job_type == "shell":
+            return self.job_shell(issue)
         return UNKNOWN_JOB
 
     def process_job(self, issue):

@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -11,6 +12,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import phone_runner
 
@@ -2962,6 +2964,458 @@ class RunnerSelfUpdateTest(unittest.TestCase):
         self.write_new_runner_code()
         self.runner.poll()
         self.assertEqual(self.re_execs, [])
+
+
+class ShellParseTest(unittest.TestCase):
+    def test_parse_shell_job_reads_the_fields_and_the_script(self):
+        fields, script, problem = phone_runner.parse_shell_job(
+            "JOB: shell\n"
+            "CWD: ~/repos/Opencode-\n"
+            "TIMEOUT: 60\n"
+            "BACKGROUND: yes\n"
+            "WHY: count the files\n"
+            "```sh\n"
+            "ls -1\n"
+            "```\n"
+        )
+        self.assertIsNone(problem)
+        self.assertEqual(fields["CWD"], "~/repos/Opencode-")
+        self.assertEqual(fields["TIMEOUT"], "60")
+        self.assertEqual(fields["BACKGROUND"], "yes")
+        self.assertEqual(fields["WHY"], "count the files")
+        self.assertEqual(script, "ls -1")
+
+    def test_parse_shell_job_ignores_field_lines_inside_the_script(self):
+        fields, script, problem = phone_runner.parse_shell_job(
+            "JOB: shell\n"
+            "CWD: /tmp\n"
+            "WHY: test the parser\n"
+            "```sh\n"
+            "CWD: /etc\n"
+            "WHY: not a field\n"
+            "```\n"
+        )
+        self.assertIsNone(problem)
+        self.assertEqual(fields["CWD"], "/tmp")
+        self.assertEqual(fields["WHY"], "test the parser")
+        self.assertIn("CWD: /etc", script)
+        self.assertIn("WHY: not a field", script)
+
+    def test_parse_shell_job_refuses_a_body_without_a_script(self):
+        _fields, _script, problem = phone_runner.parse_shell_job(
+            "JOB: shell\nWHY: run nothing\n"
+        )
+        self.assertIsNotNone(problem)
+
+    def test_parse_shell_job_refuses_an_unclosed_block(self):
+        _fields, _script, problem = phone_runner.parse_shell_job(
+            "JOB: shell\nWHY: run something\n```sh\nls\n"
+        )
+        self.assertIsNotNone(problem)
+
+    def test_parse_shell_job_refuses_a_second_block(self):
+        _fields, _script, problem = phone_runner.parse_shell_job(
+            "JOB: shell\nWHY: run something\n```sh\nls\n```\n```sh\nrm -rf /\n```\n"
+        )
+        self.assertIsNotNone(problem)
+
+    def test_parse_shell_job_refuses_a_body_that_is_not_a_shell_job(self):
+        _fields, _script, problem = phone_runner.parse_shell_job(
+            "JOB: sync\nREPO: apccs\n"
+        )
+        self.assertIsNotNone(problem)
+
+    def test_parse_shell_job_refuses_an_empty_script(self):
+        _fields, _script, problem = phone_runner.parse_shell_job(
+            "JOB: shell\nWHY: run nothing\n```sh\n\n```\n"
+        )
+        self.assertIsNotNone(problem)
+
+    def test_redact_shell_hides_tokens_environment_values_addresses_and_emails(self):
+        text = (
+            "token ghp_FakeTokenValue1234567890abcdefghij\n"
+            "pat github_pat_FakePatValue1234567890\n"
+            "secret MY_API_KEY=fakeKeyValue\n"
+            "other OPENAI_TOKEN: fakeTokenValue\n"
+            "address 10.1.2.3\n"
+            "address6 2001:0db8:85a3:0000:0000:8a2e:0370:7334\n"
+            "mail someone@example.com\n"
+        )
+        redacted = phone_runner._redact_shell(text)
+        for secret in (
+            "ghp_FakeTokenValue1234567890abcdefghij",
+            "github_pat_FakePatValue1234567890",
+            "fakeKeyValue",
+            "fakeTokenValue",
+            "10.1.2.3",
+            "2001:0db8:85a3:0000:0000:8a2e:0370:7334",
+            "someone@example.com",
+        ):
+            self.assertNotIn(secret, redacted)
+        self.assertIn("[redacted]", redacted)
+
+    def test_redact_shell_keeps_ordinary_output(self):
+        text = "built 3 files in 12.5s at 12:34:56\n"
+        self.assertEqual(phone_runner._redact_shell(text), text)
+
+
+class FakeShellProcess:
+    def __init__(self, output="", returncode=0, pid=4242, timeout_times=0):
+        self.output = output
+        self.returncode = returncode
+        self.pid = pid
+        self.timeout_times = timeout_times
+        self.timeouts = []
+        self.communicated = 0
+
+    def communicate(self, timeout=None):
+        self.timeouts.append(timeout)
+        self.communicated += 1
+        if self.timeout_times > 0:
+            self.timeout_times -= 1
+            raise subprocess.TimeoutExpired(cmd="bash", timeout=timeout)
+        return self.output, None
+
+
+class ShellJobTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        self.proc = Path(self.temp.name) / "proc"
+        self.proc.mkdir()
+        self.fake = FakeRun()
+        self.fixed_now = phone_runner._parse_time("2026-12-06T10:00:00Z")
+        self.access_folder = self.home / "storage" / "shared" / "code_requests"
+        self.access_folder.mkdir(parents=True)
+        self.next_processes = []
+        self.popen_calls = []
+        self.killpg_calls = []
+        self.clock_value = 0.0
+        self.runner = phone_runner.PhoneRunner(
+            run=self.fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=self.fake_clock,
+            now=lambda: self.fixed_now,
+            gh_retries=1,
+            base_backoff=0,
+            proc_root=self.proc,
+            shell_popen=self.fake_popen,
+            shell_killpg=self.fake_killpg,
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def fake_clock(self):
+        self.clock_value += 0.5
+        return self.clock_value
+
+    def fake_popen(self, args, **kwargs):
+        self.popen_calls.append((list(args), dict(kwargs)))
+        return self.next_processes.pop(0)
+
+    def fake_killpg(self, pgid, sig):
+        self.killpg_calls.append((pgid, sig))
+
+    def shell_body(self, script="echo hi", why="check the phone", cwd=None, timeout=None, background=None):
+        lines = ["JOB: shell"]
+        if cwd is not None:
+            lines.append(f"CWD: {cwd}")
+        if timeout is not None:
+            lines.append(f"TIMEOUT: {timeout}")
+        if background is not None:
+            lines.append(f"BACKGROUND: {background}")
+        if why is not None:
+            lines.append(f"WHY: {why}")
+        lines.append("```sh")
+        lines.append(script)
+        lines.append("```")
+        return "\n".join(lines) + "\n"
+
+    def shell_issue(self, body=None, number=12, author=OWNER, repo="workflows", labels=("phone-job",)):
+        return {
+            "number": number,
+            "body": self.shell_body() if body is None else body,
+            "author": {"login": author},
+            "repo": repo,
+            "labels": [{"name": name} for name in labels],
+        }
+
+    def write_access(self, **overrides):
+        payload = {
+            "schema": 1,
+            "shell_enabled": True,
+            "allowed_authors": [OWNER],
+            "updated_at": "2026-12-06T10:00:00Z",
+            "updated_by": "Folder Agent app",
+        }
+        payload.update(overrides)
+        (self.access_folder / "bot-access.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    def add_process(self, output="hello\n", returncode=0, pid=4242, timeout_times=0):
+        process = FakeShellProcess(output=output, returncode=returncode, pid=pid, timeout_times=timeout_times)
+        self.next_processes.append(process)
+        return process
+
+    def access_log(self):
+        path = self.access_folder / "bot-access-log.jsonl"
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def audit_log(self):
+        return (self.home / "phone-shell-audit.log").read_text(encoding="utf-8").splitlines()
+
+    def test_missing_access_file_means_on_and_owner_only(self):
+        access = self.runner._read_shell_access()
+        self.assertTrue(access["enabled"])
+        self.assertEqual(access["allowed"], {OWNER.lower()})
+
+    def test_invalid_access_file_turns_shell_off_and_logs_once(self):
+        (self.access_folder / "bot-access.json").write_text("not json", encoding="utf-8")
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            access = self.runner._read_shell_access()
+        self.assertFalse(access["enabled"])
+        self.assertIn("bot-access.json", stream.getvalue())
+        self.assertIn("off", stream.getvalue())
+
+    def test_unreadable_access_file_turns_shell_off(self):
+        (self.access_folder / "bot-access.json").mkdir()
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            access = self.runner._read_shell_access()
+        self.assertFalse(access["enabled"])
+        self.assertIn("off", stream.getvalue())
+
+    def test_missing_allowed_authors_falls_back_to_owner(self):
+        (self.access_folder / "bot-access.json").write_text(
+            json.dumps({"schema": 1, "shell_enabled": True}),
+            encoding="utf-8",
+        )
+        access = self.runner._read_shell_access()
+        self.assertTrue(access["enabled"])
+        self.assertEqual(access["allowed"], {OWNER.lower()})
+
+    def test_allowed_authors_is_read(self):
+        self.write_access(allowed_authors=["someone-else"])
+        access = self.runner._read_shell_access()
+        self.assertEqual(access["allowed"], {"someone-else"})
+
+    def test_shell_enabled_false_is_off(self):
+        self.write_access(shell_enabled=False)
+        access = self.runner._read_shell_access()
+        self.assertFalse(access["enabled"])
+
+    def test_shell_disabled_refuses_with_a_comment(self):
+        self.write_access(shell_enabled=False)
+        result = self.runner.job_shell(self.shell_issue())
+        self.assertIn("shell is switched off in the Folder Agent app", result)
+        self.assertEqual(self.popen_calls, [])
+        self.assertEqual(self.access_log()[-1]["event"], "refused")
+        self.assertEqual(self.access_log()[-1]["reason"], "shell off")
+
+    def test_shell_refuses_an_author_who_is_not_allowed(self):
+        self.write_access(allowed_authors=["someone-else"])
+        result = self.runner.job_shell(self.shell_issue(author="intruder"))
+        self.assertIn("not allowed", result)
+        self.assertEqual(self.popen_calls, [])
+        self.assertEqual(self.access_log()[-1]["reason"], "not allowed")
+
+    def test_shell_allows_an_author_on_the_list(self):
+        self.write_access(allowed_authors=["some-bot"])
+        self.add_process(output="ok\n")
+        result = self.runner.job_shell(self.shell_issue(author="some-bot"))
+        self.assertIn("exit 0", result)
+        self.assertEqual(len(self.popen_calls), 1)
+
+    def test_shell_refuses_the_public_repository(self):
+        result = self.runner.job_shell(self.shell_issue(repo="Opencode-"))
+        self.assertIn("workflows", result)
+        self.assertEqual(self.popen_calls, [])
+        self.assertEqual(self.access_log()[-1]["reason"], "wrong repo")
+
+    def test_shell_refuses_a_job_without_why(self):
+        result = self.runner.job_shell(self.shell_issue(body=self.shell_body(why=None)))
+        self.assertIn("WHY", result)
+        self.assertEqual(self.popen_calls, [])
+        self.assertEqual(self.access_log()[-1]["reason"], "no WHY")
+
+    def test_shell_refuses_a_job_without_a_script(self):
+        result = self.runner.job_shell(self.shell_issue(body="JOB: shell\nWHY: no script here\n"))
+        self.assertIn("bad format", result)
+        self.assertEqual(self.popen_calls, [])
+        self.assertEqual(self.access_log()[-1]["reason"], "bad format")
+
+    def test_list_jobs_requires_the_phone_job_label_for_shell(self):
+        self.fake.route(contains("--label", "phone-job"), json_result([
+            {"number": 1, "body": self.shell_body(), "author": {"login": "some-bot"}, "labels": [{"name": "phone-job"}]},
+            {"number": 2, "body": self.shell_body(), "author": {"login": "some-bot"}, "labels": []},
+        ]))
+        jobs = self.runner.list_jobs()
+        self.assertEqual([job["number"] for job in jobs], [1])
+
+    def test_list_jobs_includes_shell_from_another_author(self):
+        self.fake.route(contains("--label", "phone-job"), json_result([
+            {"number": 3, "body": self.shell_body(), "author": {"login": "some-bot"}, "labels": [{"name": "phone-job"}]},
+        ]))
+        jobs = self.runner.list_jobs()
+        self.assertEqual([job["number"] for job in jobs], [3])
+
+    def test_timeout_defaults_to_300_and_caps_at_1800(self):
+        self.assertEqual(phone_runner.PhoneRunner._shell_timeout(None), 300)
+        self.assertEqual(phone_runner.PhoneRunner._shell_timeout("lots"), 300)
+        self.assertEqual(phone_runner.PhoneRunner._shell_timeout("10"), 10)
+        self.assertEqual(phone_runner.PhoneRunner._shell_timeout("99999"), 1800)
+
+    def test_shell_runs_bash_login_with_the_script_and_cwd(self):
+        self.add_process()
+        result = self.runner.job_shell(self.shell_issue(
+            body=self.shell_body(script="echo hi", cwd="~/repos/Opencode-"),
+        ))
+        args, kwargs = self.popen_calls[0]
+        self.assertEqual(args, ["bash", "-lc", "echo hi"])
+        self.assertEqual(Path(kwargs["cwd"]), self.home / "repos" / "Opencode-")
+        self.assertIn("exit 0", result)
+
+    def test_shell_comment_has_exit_code_duration_and_output(self):
+        self.add_process(output="hello\n", returncode=3)
+        result = self.runner.job_shell(self.shell_issue())
+        self.assertIn("exit 3", result)
+        self.assertIn("0.5s", result)
+        self.assertIn("hello", result)
+
+    def test_shell_writes_the_full_output_to_the_log(self):
+        output = "first\n" + ("x" * 70000) + "\nlast\n"
+        self.add_process(output=output)
+        self.runner.job_shell(self.shell_issue(number=12))
+        log = (self.home / "phone-shell-logs" / "12.log").read_text(encoding="utf-8")
+        self.assertIn("first", log)
+        self.assertIn("last", log)
+        self.assertIn("x" * 70000, log)
+
+    def test_shell_comment_uses_only_the_last_60kb(self):
+        output = "HEAD-MARKER\n" + ("y" * 70000) + "\nTAIL-MARKER\n"
+        self.add_process(output=output)
+        result = self.runner.job_shell(self.shell_issue())
+        self.assertIn("TAIL-MARKER", result)
+        self.assertNotIn("HEAD-MARKER", result)
+
+    def test_timeout_kills_the_whole_process_group(self):
+        self.add_process(output="partial\n", returncode=-9, pid=777, timeout_times=1)
+        result = self.runner.job_shell(self.shell_issue(body=self.shell_body(timeout="5")))
+        self.assertEqual(self.killpg_calls, [(777, signal.SIGKILL)])
+        self.assertIn("timed out", result)
+        self.assertIn("partial", result)
+
+    def test_timeout_defaults_to_300_for_the_process(self):
+        process = self.add_process()
+        self.runner.job_shell(self.shell_issue())
+        self.assertEqual(process.timeouts, [300])
+
+    def test_timeout_field_is_capped_at_1800(self):
+        process = self.add_process()
+        self.runner.job_shell(self.shell_issue(body=self.shell_body(timeout="99999")))
+        self.assertEqual(process.timeouts, [1800])
+
+    def test_background_runs_nohup_and_replies_with_pid_and_log_path(self):
+        process = self.add_process(pid=555)
+        result = self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        args, _kwargs = self.popen_calls[0]
+        self.assertEqual(args[:3], ["nohup", "bash", "-lc"])
+        self.assertIn("555", result)
+        self.assertIn(str(self.home / "phone-shell-logs" / "21.log"), result)
+        self.assertEqual(process.timeouts, [])
+        self.assertIn("exit=running", self.audit_log()[-1])
+
+    def test_audit_line_has_the_job_details(self):
+        self.add_process(returncode=0)
+        self.runner.job_shell(self.shell_issue(number=12, author=OWNER))
+        line = self.audit_log()[-1]
+        self.assertIn("issue=12", line)
+        self.assertIn(f"author={OWNER}", line)
+        self.assertIn(hashlib.sha256(b"echo hi").hexdigest(), line)
+        self.assertIn("exit=0", line)
+        self.assertIn("duration=0.50s", line)
+
+    def test_access_log_granted_and_finished_events(self):
+        self.add_process(returncode=0)
+        self.runner.job_shell(self.shell_issue(number=12, author=OWNER, body=self.shell_body(why="look around")))
+        events = self.access_log()
+        self.assertEqual([event["event"] for event in events], ["granted", "finished"])
+        granted, finished = events
+        self.assertEqual(granted["issue"], 12)
+        self.assertEqual(granted["author"], OWNER)
+        self.assertEqual(granted["why"], "look around")
+        self.assertEqual(granted["sha256"], hashlib.sha256(b"echo hi").hexdigest())
+        self.assertIn("echo hi", granted["script"])
+        self.assertEqual(finished["exit_code"], 0)
+        self.assertIn("duration", finished)
+
+    def test_access_log_redacts_the_script_preview(self):
+        with mock.patch.dict(os.environ, {"MY_SECRET_TOKEN": "topsecretvalue"}):
+            self.add_process()
+            self.runner.job_shell(self.shell_issue(body=self.shell_body(script="echo topsecretvalue ghp_abcdef")))
+        granted = self.access_log()[0]
+        self.assertNotIn("topsecretvalue", granted["script"])
+        self.assertNotIn("ghp_abcdef", granted["script"])
+
+    def test_shell_output_redacts_tokens_env_ips_and_emails(self):
+        text = "ghp_abcdef github_pat_xyz topsecretvalue 10.1.2.3 2001:db8::1 user@example.com"
+        with mock.patch.dict(os.environ, {"MY_SECRET_TOKEN": "topsecretvalue"}):
+            self.add_process(output=text)
+            result = self.runner.job_shell(self.shell_issue())
+        for secret in ("ghp_abcdef", "github_pat_xyz", "topsecretvalue", "10.1.2.3", "2001:db8::1", "user@example.com"):
+            self.assertNotIn(secret, result)
+        self.assertIn("[redacted]", result)
+        log = (self.home / "phone-shell-logs" / "12.log").read_text(encoding="utf-8")
+        self.assertNotIn("topsecretvalue", log)
+
+    def test_access_log_keeps_the_last_1000_lines(self):
+        path = self.access_folder / "bot-access-log.jsonl"
+        path.write_text(
+            "".join(json.dumps({"event": "old", "n": n}) + "\n" for n in range(1005)),
+            encoding="utf-8",
+        )
+        self.runner._append_access_log({"event": "new"})
+        lines = path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 1000)
+        self.assertEqual(json.loads(lines[-1])["event"], "new")
+        self.assertNotIn('"n": 0', lines[0])
+
+    def test_status_shows_shell_state_and_allowed_accounts(self):
+        self.write_access(shell_enabled=True, allowed_authors=["some-bot"])
+        result = self.runner.job_status({})
+        self.assertIn("Shell: on", result)
+        self.assertIn("some-bot", result)
+
+    def test_status_shows_shell_off(self):
+        self.write_access(shell_enabled=False)
+        result = self.runner.job_status({})
+        self.assertIn("Shell: off", result)
+
+    def test_status_shows_the_last_five_audit_lines(self):
+        path = self.home / "phone-shell-audit.log"
+        path.write_text("".join(f"audit line {n}\n" for n in range(1, 7)), encoding="utf-8")
+        result = self.runner.job_status({})
+        self.assertIn("audit line 6", result)
+        self.assertIn("audit line 2", result)
+        self.assertNotIn("audit line 1", result)
+
+    def test_stop_file_prevents_a_shell_job(self):
+        (self.home / "STOP-phone-runner").write_text("stop", encoding="utf-8")
+        self.fake.route(contains("--label", "phone-job"), json_result([
+            {"number": 12, "body": self.shell_body(), "author": {"login": OWNER}, "labels": [{"name": "phone-job"}]},
+        ]))
+        self.assertIsNone(self.runner.process_next_job())
+        self.assertEqual(self.popen_calls, [])
+
+    def test_shell_job_comments_and_closes(self):
+        self.add_process(output="ok\n")
+        self.runner.process_job(self.shell_issue(number=12))
+        comments = self.fake.matching("gh", "issue", "comment", "12")
+        self.assertEqual(len(comments), 1)
+        self.assertIn("ok", comments[0][comments[0].index("--body") + 1])
+        self.assertEqual(len(self.fake.matching("gh", "issue", "close", "12")), 1)
 
 
 if __name__ == "__main__":
