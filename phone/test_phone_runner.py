@@ -1043,6 +1043,43 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(self.runner.sweep(), [])
         self.assertEqual(len(self.fake.matching("gh", "pr", "list")), 5)
 
+    def test_sweep_pulls_the_opencode_checkout_before_merges(self):
+        destination = self.home / "repos" / "Opencode-"
+        (destination / ".git").mkdir(parents=True)
+        self.route_stop_checks()
+        self.runner.sweep()
+        commands = self.fake.commands()
+        self.assertIn(["git", "fetch", "origin"], commands)
+        fetch_index = commands.index(["git", "fetch", "origin"])
+        pr_index = next(
+            index
+            for index, args in enumerate(commands)
+            if args[:3] == ["gh", "pr", "list"]
+        )
+        self.assertLess(fetch_index, pr_index)
+
+    def test_sweep_logs_a_failed_pull_and_still_merges(self):
+        destination = self.home / "repos" / "Opencode-"
+        (destination / ".git").mkdir(parents=True)
+        self.fake.route(
+            cmd("git", "fetch", "origin"),
+            Result(returncode=1, stderr="network down"),
+        )
+        for repo in phone_runner.ALLOWED_REPOS:
+            numbers = [7] if repo == "apccs" else []
+            self.fake.route(
+                lambda args, repo=repo, numbers=numbers: args[:3] == ["gh", "pr", "list"]
+                and f"{OWNER}/{repo}" in args,
+                json_result([{"number": number} for number in numbers]),
+            )
+        self.route_stop_checks()
+        self.route_pr_view("apccs", 7, passing_pr())
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            merged = self.runner.sweep()
+        self.assertIn(("apccs", 7), merged)
+        self.assertIn("could not pull Opencode-", stream.getvalue())
+
     def test_lock_stops_a_second_copy(self):
         self.assertTrue(self.runner.acquire_lock())
         second = phone_runner.PhoneRunner(run=self.fake, home=self.home, sleep=lambda seconds: None)
@@ -1587,6 +1624,202 @@ class CardLaneTest(unittest.TestCase):
         self.assertEqual(started, [True])
 
 
+class QueueDispatchTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        self.fake = FakeRun()
+        self.fixed_now = phone_runner._parse_time("2026-12-06T12:00:00Z")
+        self.runner = phone_runner.PhoneRunner(
+            run=self.fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=lambda: 0,
+            now=lambda: self.fixed_now,
+            gh_retries=1,
+            base_backoff=0,
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def route_stop_checks(self):
+        self.fake.route(contains("--search", "STOP in:title"), json_result([]))
+
+    def route_queue(self, issues):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "list"]
+            and "--label" in args
+            and "oc-queue" in args,
+            json_result(list(issues)),
+        )
+
+    def route_events(self, number, events):
+        self.fake.route(
+            lambda args, number=number: args[:2] == ["gh", "api"]
+            and f"/issues/{number}/events" in args[2],
+            json_result(list(events)),
+        )
+
+    def route_runs(self, in_progress=(), queued=()):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "run", "list"] and "in_progress" in args,
+            json_result(list(in_progress)),
+        )
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "run", "list"] and "queued" in args,
+            json_result(list(queued)),
+        )
+
+    def route_other_issue_lists(self):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "list"],
+            json_result([]),
+        )
+
+    def route_pr_lists(self):
+        for repo in phone_runner.ALLOWED_REPOS:
+            self.fake.route(
+                lambda args, repo=repo: args[:3] == ["gh", "pr", "list"]
+                and f"{OWNER}/{repo}" in args,
+                json_result([]),
+            )
+
+    def owner_labeled(self, number, actor=OWNER):
+        return {
+            "event": "labeled",
+            "label": {"name": "oc-queue"},
+            "actor": {"login": actor},
+        }
+
+    def queue_issue(self, number, title=None, position=None):
+        body = "A queued issue."
+        if position is not None:
+            body = f"Queue position: {position}\n{body}"
+        return {
+            "number": number,
+            "title": title or f"Queued issue {number}",
+            "body": body,
+            "author": {"login": OWNER},
+            "labels": [{"name": "oc-queue"}],
+        }
+
+    def comment_bodies(self, number):
+        return [
+            args[args.index("--body") + 1]
+            for args in self.fake.matching("gh", "issue", "comment", str(number))
+        ]
+
+    def make_repo(self):
+        destination = self.home / "repos" / "Opencode-"
+        (destination / ".git").mkdir(parents=True)
+        return destination
+
+    def test_queue_dispatch_order_uses_queue_position(self):
+        self.route_queue(
+            [
+                self.queue_issue(10, position=2),
+                self.queue_issue(11, position=1),
+                self.queue_issue(12),
+            ]
+        )
+        for number in (10, 11, 12):
+            self.route_events(number, [self.owner_labeled(number)])
+        queued = self.runner.list_queued_jobs()
+        self.assertEqual([item["number"] for item in queued], [11, 10, 12])
+
+    def test_queue_dispatch_takes_the_first_item_and_relabels_it(self):
+        self.route_queue(
+            [self.queue_issue(10, position=2), self.queue_issue(11, position=1)]
+        )
+        for number in (10, 11):
+            self.route_events(number, [self.owner_labeled(number)])
+        self.route_runs()
+        dispatched = self.runner.dispatch_next_queued_job()
+        self.assertEqual(dispatched["number"], 11)
+        self.assertEqual(self.comment_bodies(11), [phone_runner.QUEUE_PROMPT])
+        self.assertEqual(self.comment_bodies(10), [])
+        edits = self.fake.matching("gh", "issue", "edit", "11")
+        self.assertEqual(len(edits), 1)
+        args = edits[0]
+        self.assertIn("--remove-label", args)
+        self.assertIn("oc-queue", args)
+        self.assertIn("--add-label", args)
+        self.assertIn("oc-started", args)
+
+    def test_queue_ignores_a_label_added_by_someone_else(self):
+        self.route_queue([self.queue_issue(10)])
+        self.route_events(10, [self.owner_labeled(10, actor="someone-else")])
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.assertEqual(self.runner.list_queued_jobs(), [])
+            self.assertIsNone(self.runner.dispatch_next_queued_job())
+        self.assertIn("not added by", stream.getvalue())
+        self.assertEqual(self.comment_bodies(10), [])
+
+    def test_queue_does_not_dispatch_while_a_run_is_going(self):
+        self.route_queue([self.queue_issue(10)])
+        self.route_events(10, [self.owner_labeled(10)])
+        self.route_runs(in_progress=[{"databaseId": 123}])
+        self.assertIsNone(self.runner.dispatch_next_queued_job())
+        self.assertEqual(self.comment_bodies(10), [])
+        self.assertEqual(self.fake.matching("gh", "issue", "edit", "10"), [])
+
+    def test_stop_prevents_queue_dispatch(self):
+        self.route_queue([self.queue_issue(10)])
+        self.route_events(10, [self.owner_labeled(10)])
+        self.route_runs()
+        self.runner.stop_file.write_text("stop", encoding="utf-8")
+        self.assertIsNone(self.runner.dispatch_next_queued_job())
+        self.assertEqual(self.comment_bodies(10), [])
+
+    def test_queue_respects_the_daily_dispatch_limit(self):
+        self.route_queue([self.queue_issue(10)])
+        self.route_events(10, [self.owner_labeled(10)])
+        self.route_runs()
+        state = {
+            "dispatches": [self.fixed_now.timestamp()] * 12,
+            "last": None,
+        }
+        (self.home / phone_runner.QUEUE_STATE_NAME).write_text(
+            json.dumps(state), encoding="utf-8"
+        )
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.assertIsNone(self.runner.dispatch_next_queued_job())
+        self.assertIn("daily", stream.getvalue())
+        self.assertEqual(self.comment_bodies(10), [])
+
+    def test_sweep_dispatches_the_queue_before_a_card_batch(self):
+        destination = self.make_repo()
+        task_path = destination / phone_runner.CARD_BATCH_TASK_PATH
+        task_path.parent.mkdir(parents=True, exist_ok=True)
+        task_path.write_text("Fixed task body.\n", encoding="utf-8")
+        self.route_stop_checks()
+        self.route_queue([self.queue_issue(10)])
+        self.route_events(10, [self.owner_labeled(10)])
+        self.route_runs()
+        self.route_other_issue_lists()
+        self.route_pr_lists()
+        self.fake.route(
+            cmd("python3", "research/library/tools/next_batch.py"),
+            Result(stdout=PAPERS),
+        )
+        self.fake.route(
+            cmd("gh", "issue", "create"),
+            Result(stdout="https://github.com/%s/Opencode-/issues/77\n" % OWNER),
+        )
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.runner.sweep()
+        self.assertEqual(self.comment_bodies(10), [phone_runner.QUEUE_PROMPT])
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+        self.assertEqual(
+            self.fake.matching("python3", "research/library/tools/next_batch.py"), []
+        )
+        self.assertIn("dispatched", stream.getvalue())
+
+
 class HarvestLaneTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -2073,8 +2306,87 @@ class StatusJobTest(unittest.TestCase):
         self.assertIn("abc1234", result)
         self.assertIn("run5678", result)
         checkout = self.fake.matching("git", "-C")
-        self.assertEqual(len(checkout), 1)
+        self.assertEqual(len(checkout), 2)
         self.assertTrue(checkout[0][2].endswith("Opencode-"))
+        self.assertIn("origin/main", checkout[1])
+
+    def test_status_job_reports_the_github_main_commit(self):
+        result = self.runner.job_status({})
+        self.assertIn("Opencode- main on GitHub: abc1234", result)
+
+    def test_status_job_reports_no_runner_update_yet(self):
+        result = self.runner.job_status({})
+        self.assertIn("Runner updates: none yet", result)
+
+    def test_status_job_reports_the_last_runner_update(self):
+        (self.home / phone_runner.PHONE_RUNNER_LOG_NAME).write_text(
+            "2026-12-06 08:00:00 local: runner update skipped: "
+            "new code failed its check at aaa1111\n"
+            "2026-12-06 09:00:00 local: runner update: the checkout's "
+            "phone_runner.py (bbb2222) differs from the running code\n",
+            encoding="utf-8",
+        )
+        result = self.runner.job_status({})
+        self.assertIn("Runner updates: 2026-12-06 09:00:00 local: runner update:", result)
+        self.assertNotIn("08:00:00", result)
+
+    def test_status_job_lists_the_queue_and_the_last_dispatch(self):
+        issues = [
+            {
+                "number": 12,
+                "title": "Second job",
+                "body": "Queue position: 2\nA queued issue.",
+                "labels": [{"name": "oc-queue"}],
+            },
+            {
+                "number": 11,
+                "title": "First job",
+                "body": "Queue position: 1\nA queued issue.",
+                "labels": [{"name": "oc-queue"}],
+            },
+        ]
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "list"]
+            and "--label" in args
+            and "oc-queue" in args,
+            json_result(issues),
+        )
+        for number in (11, 12):
+            self.fake.route(
+                lambda args, number=number: args[:2] == ["gh", "api"]
+                and f"/issues/{number}/events" in args[2],
+                json_result(
+                    [
+                        {
+                            "event": "labeled",
+                            "label": {"name": "oc-queue"},
+                            "actor": {"login": OWNER},
+                        }
+                    ]
+                ),
+            )
+        (self.home / phone_runner.QUEUE_STATE_NAME).write_text(
+            json.dumps(
+                {
+                    "dispatches": [WATCHDOG_NOW],
+                    "last": {
+                        "at": WATCHDOG_NOW,
+                        "number": 9,
+                        "title": "Earlier job",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        result = self.runner.job_status({})
+        self.assertIn("1. #11 First job", result)
+        self.assertIn("2. #12 Second job", result)
+        self.assertIn("Last dispatch: #9 Earlier job", result)
+
+    def test_status_job_reports_an_empty_queue_and_no_dispatch(self):
+        result = self.runner.job_status({})
+        self.assertIn("Queue: none", result)
+        self.assertIn("Last dispatch: none yet", result)
 
     def test_status_job_never_reads_auth_json_or_the_environment(self):
         (self.home / "auth.json").write_text(
@@ -2945,6 +3257,25 @@ class RunnerSelfUpdateTest(unittest.TestCase):
     def test_poll_re_executes_the_runner_when_no_job_is_running(self):
         self.route_github_ok()
         self.write_new_runner_code()
+        self.runner.poll()
+        self.assertEqual(len(self.re_execs), 1)
+
+    def test_poll_self_updates_after_a_sweep_pulls_new_code(self):
+        self.runner.now = lambda: datetime(2026, 12, 6, 20, 0, tzinfo=timezone.utc)
+        self.route_github_ok()
+        for repo in phone_runner.ALLOWED_REPOS:
+            self.fake.route(
+                lambda args, repo=repo: args[:3] == ["gh", "pr", "list"]
+                and f"{OWNER}/{repo}" in args,
+                json_result([]),
+            )
+
+        def pull(repo):
+            if repo == "Opencode-":
+                self.write_new_runner_code()
+            return "ok"
+
+        self.runner.sync_repo = pull
         self.runner.poll()
         self.assertEqual(len(self.re_execs), 1)
 
