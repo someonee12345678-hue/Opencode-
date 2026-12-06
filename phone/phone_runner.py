@@ -60,6 +60,10 @@ BRIDGE_RESTART_WINDOW = 3600
 BRIDGE_RESTART_LIMIT = 3
 WATCHDOG_STATE_NAME = "phone-runner-watchdog.json"
 PHONE_RUNNER_LOG_NAME = "phone-runner.log"
+SELF_UPDATE_CHECK_TIMEOUT = 120
+SELF_UPDATE_TEST_SCRIPT = "phone/test_phone_runner.py"
+MAX_FAILED_RUNNER_HASHES = 20
+OPENCODE_WORKFLOW = "opencode.yml"
 
 CARD_REPO = "Opencode-"
 CARDS_PREFIX = "research/library/cards/"
@@ -85,7 +89,7 @@ class GitHubError(RuntimeError):
     pass
 
 
-def run_cmd(args, cwd=None, input_text=None):
+def run_cmd(args, cwd=None, input_text=None, timeout=None):
     return subprocess.run(
         args,
         cwd=str(cwd) if cwd else None,
@@ -93,6 +97,7 @@ def run_cmd(args, cwd=None, input_text=None):
         capture_output=True,
         text=True,
         check=False,
+        timeout=timeout,
     )
 
 
@@ -1053,10 +1058,44 @@ class PhoneRunner:
             self.close_issue(target, repo=CARD_REPO)
         return target
 
+    def _opencode_run_going(self):
+        for status in ("in_progress", "queued"):
+            runs = self._gh_json(
+                [
+                    "run",
+                    "list",
+                    "-R",
+                    f"{OWNER}/{CARD_REPO}",
+                    "--workflow",
+                    OPENCODE_WORKFLOW,
+                    "--status",
+                    status,
+                    "--json",
+                    "databaseId",
+                ]
+            )
+            if runs:
+                return status
+        return None
+
     def start_next_card_batch(self):
         if self.is_stopped():
             return None
         if self.list_auto_card_issues("open"):
+            return None
+        try:
+            busy = self._opencode_run_going()
+        except GitHubError as error:
+            self.log(
+                "card lane: could not check for a running Opencode- job "
+                f"({self._safe_error(error)}); not opening a new batch this sweep"
+            )
+            return None
+        if busy:
+            self.log(
+                f"card lane: an Opencode- run is {busy}; "
+                "not opening a new batch this sweep"
+            )
             return None
         now = self.now()
         today = now.date().isoformat()
@@ -1393,7 +1432,12 @@ class PhoneRunner:
         self._append_home_log(BRIDGE_LOG_NAME, line)
 
     def _load_watchdog_state(self):
-        state = {"restarts": [], "last": None, "gave_up_at": None}
+        state = {
+            "restarts": [],
+            "last": None,
+            "gave_up_at": None,
+            "failed_runner_hashes": [],
+        }
         try:
             raw = (self.home / WATCHDOG_STATE_NAME).read_text(encoding="utf-8")
             data = json.loads(raw)
@@ -1412,6 +1456,9 @@ class PhoneRunner:
             }
         if _is_number(data.get("gave_up_at")):
             state["gave_up_at"] = float(data["gave_up_at"])
+        hashes = data.get("failed_runner_hashes")
+        if isinstance(hashes, list):
+            state["failed_runner_hashes"] = [str(item) for item in hashes if item]
         return state
 
     def _save_watchdog_state(self, state):
@@ -1670,10 +1717,60 @@ class PhoneRunner:
             return None
         return checkout_file
 
+    def _runner_update_blocked(self, source_hash):
+        if not source_hash:
+            return False
+        state = self._load_watchdog_state()
+        return source_hash in state["failed_runner_hashes"]
+
+    def _remember_failed_runner_hash(self, source_hash):
+        if not source_hash:
+            return
+        state = self._load_watchdog_state()
+        hashes = [item for item in state["failed_runner_hashes"] if item != source_hash]
+        hashes.append(source_hash)
+        state["failed_runner_hashes"] = hashes[-MAX_FAILED_RUNNER_HASHES:]
+        self._save_watchdog_state(state)
+
+    def _run_update_check(self, args, cwd):
+        try:
+            return self.run(args, cwd=cwd, timeout=SELF_UPDATE_CHECK_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return None
+        except OSError:
+            return None
+
+    def _new_runner_code_passes(self, checkout_file):
+        checkout = self.repos_dir / "Opencode-"
+        compile_result = self._run_update_check(
+            ["python3", "-m", "py_compile", str(checkout_file)],
+            checkout,
+        )
+        if compile_result is None or compile_result.returncode != 0:
+            return False
+        test_result = self._run_update_check(
+            ["python3", SELF_UPDATE_TEST_SCRIPT],
+            checkout,
+        )
+        if test_result is None or test_result.returncode != 0:
+            return False
+        return True
+
     def maybe_self_update(self):
-        if self._self_update_ready() is None:
+        checkout_file = self._self_update_ready()
+        if checkout_file is None:
+            return False
+        new_hash = _file_hash(checkout_file)
+        if self._runner_update_blocked(new_hash):
             return False
         checkout_commit = _short_commit(self.repos_dir / "Opencode-", self.run)
+        if not self._new_runner_code_passes(checkout_file):
+            self._append_home_log(
+                PHONE_RUNNER_LOG_NAME,
+                f"runner update skipped: new code failed its check at {checkout_commit}",
+            )
+            self._remember_failed_runner_hash(new_hash)
+            return False
         stamp = _format_local_time(self._epoch())
         self._append_home_log(
             PHONE_RUNNER_LOG_NAME,

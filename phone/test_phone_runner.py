@@ -1,6 +1,10 @@
+import contextlib
+import hashlib
+import io
 import json
 import os
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -29,13 +33,15 @@ class FakeRun:
     def __init__(self):
         self.calls = []
         self.routes = []
+        self.timeouts = []
 
     def route(self, predicate, result):
         self.routes.append((predicate, result))
 
-    def __call__(self, args, cwd=None, input_text=None):
+    def __call__(self, args, cwd=None, input_text=None, timeout=None):
         args = list(args)
         self.calls.append((args, cwd))
+        self.timeouts.append(timeout)
         for predicate, result in self.routes:
             if predicate(args):
                 if callable(result):
@@ -55,9 +61,10 @@ class BranchAwareRun(FakeRun):
         super().__init__()
         self.branch = {}
 
-    def __call__(self, args, cwd=None, input_text=None):
+    def __call__(self, args, cwd=None, input_text=None, timeout=None):
         args = list(args)
         self.calls.append((args, cwd))
+        self.timeouts.append(timeout)
         key = str(cwd)
         if args[:2] == ["git", "checkout"]:
             if args[2] == "-B":
@@ -96,6 +103,17 @@ def contains(*parts):
 
 def json_result(data):
     return Result(stdout=json.dumps(data))
+
+
+def timeout_result(args):
+    raise subprocess.TimeoutExpired(list(args), 120)
+
+
+def find_call(fake, *parts):
+    for (args, cwd), timeout in zip(fake.calls, fake.timeouts):
+        if all(part in args for part in parts):
+            return args, cwd, timeout
+    return None
 
 
 def passing_pr(repo="apccs", number=7, **overrides):
@@ -1296,6 +1314,68 @@ class CardLaneTest(unittest.TestCase):
         self.assertIsNone(self.runner.start_next_card_batch())
         self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
 
+    def route_opencode_runs(self, status, runs):
+        self.fake.route(
+            lambda args, status=status: args[:3] == ["gh", "run", "list"]
+            and args[args.index("--status") + 1] == status,
+            json_result(runs),
+        )
+
+    def prepare_card_batch(self):
+        destination = self.make_repo()
+        task_path = destination / phone_runner.CARD_BATCH_TASK_PATH
+        task_path.parent.mkdir(parents=True, exist_ok=True)
+        task_path.write_text("Fixed task body.\n", encoding="utf-8")
+        self.route_issue_list("open", [])
+        self.route_issue_list("all", [])
+        self.fake.route(
+            cmd("python3", "research/library/tools/next_batch.py"),
+            Result(stdout="2611.00001\nA paper\nAn abstract.\n"),
+        )
+
+    def start_next_card_batch_quietly(self):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            title = self.runner.start_next_card_batch()
+        return title, buffer.getvalue()
+
+    def test_card_batch_is_not_opened_while_an_opencode_run_is_in_progress(self):
+        self.prepare_card_batch()
+        self.route_opencode_runs("in_progress", [{"databaseId": 7}])
+        title, output = self.start_next_card_batch_quietly()
+        self.assertIsNone(title)
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+        self.assertIn("not opening a new batch", output)
+
+    def test_card_batch_is_not_opened_while_an_opencode_run_is_queued(self):
+        self.prepare_card_batch()
+        self.route_opencode_runs("queued", [{"databaseId": 8}])
+        title, output = self.start_next_card_batch_quietly()
+        self.assertIsNone(title)
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+        self.assertIn("not opening a new batch", output)
+
+    def test_card_batch_is_not_opened_when_the_run_check_fails(self):
+        self.prepare_card_batch()
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "run", "list"],
+            Result(returncode=1, stderr="network down"),
+        )
+        title, output = self.start_next_card_batch_quietly()
+        self.assertIsNone(title)
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+        self.assertIn("not opening a new batch", output)
+
+    def test_card_batch_is_opened_when_no_opencode_run_is_going(self):
+        self.prepare_card_batch()
+        self.route_opencode_runs("in_progress", [])
+        self.route_opencode_runs("queued", [])
+        self.route_issue_create("https://github.com/%s/Opencode-/issues/77" % OWNER)
+        title, _output = self.start_next_card_batch_quietly()
+        self.assertIsNotNone(title)
+        self.assertEqual(len(self.fake.matching("gh", "issue", "create")), 1)
+        self.assertEqual(len(self.fake.matching("gh", "run", "list")), 2)
+
     def test_check_card_lane_retries_then_stalls_once(self):
         self.route_issue_list("open", [self.auto_issue()])
         self.fake.route(
@@ -2226,6 +2306,29 @@ class RunnerSelfUpdateTest(unittest.TestCase):
     def write_new_runner_code(self):
         self.runner_file.write_text("# the new runner code\n", encoding="utf-8")
 
+    def route_git_commit(self, commit="abc1234"):
+        self.fake.route(
+            lambda args: args[:2] == ["git", "-C"] and "rev-parse" in args,
+            Result(stdout=commit + "\n"),
+        )
+
+    def route_compile(self, result):
+        self.fake.route(cmd("python3", "-m", "py_compile"), result)
+
+    def route_runner_tests(self, result):
+        self.fake.route(cmd("python3", "phone/test_phone_runner.py"), result)
+
+    def runner_log(self):
+        return (self.home / "phone-runner.log").read_text(encoding="utf-8")
+
+    def watchdog_state(self):
+        return json.loads(
+            (self.home / "phone-runner-watchdog.json").read_text(encoding="utf-8")
+        )
+
+    def new_runner_hash(self):
+        return hashlib.sha256(self.runner_file.read_bytes()).hexdigest()
+
     def test_runner_re_executes_when_the_checkout_differs(self):
         self.write_new_runner_code()
         self.assertTrue(self.runner.maybe_self_update())
@@ -2233,6 +2336,77 @@ class RunnerSelfUpdateTest(unittest.TestCase):
         path, args = self.re_execs[0]
         self.assertEqual(path, sys.executable)
         self.assertEqual(args, [sys.executable] + list(sys.argv))
+
+    def test_runner_checks_the_new_code_before_it_re_executes(self):
+        self.route_git_commit("abc1234")
+        self.route_compile(Result())
+        self.route_runner_tests(Result())
+        self.write_new_runner_code()
+        self.assertTrue(self.runner.maybe_self_update())
+        self.assertEqual(len(self.re_execs), 1)
+        checkout = str(self.home / "repos" / "Opencode-")
+        args, cwd, timeout = find_call(self.fake, "py_compile")
+        self.assertEqual(args, ["python3", "-m", "py_compile", str(self.runner_file)])
+        self.assertEqual(str(cwd), checkout)
+        self.assertEqual(timeout, 120)
+        args, cwd, timeout = find_call(self.fake, "phone/test_phone_runner.py")
+        self.assertEqual(args, ["python3", "phone/test_phone_runner.py"])
+        self.assertEqual(str(cwd), checkout)
+        self.assertEqual(timeout, 120)
+
+    def test_runner_does_not_re_exec_when_the_new_code_does_not_compile(self):
+        self.route_git_commit("abc1234")
+        self.route_compile(Result(returncode=1, stderr="SyntaxError"))
+        self.write_new_runner_code()
+        self.assertFalse(self.runner.maybe_self_update())
+        self.assertEqual(self.re_execs, [])
+        self.assertEqual(
+            self.runner_log().strip(),
+            "runner update skipped: new code failed its check at abc1234",
+        )
+
+    def test_runner_does_not_re_exec_when_the_new_code_tests_fail(self):
+        self.route_git_commit("abc1234")
+        self.route_compile(Result())
+        self.route_runner_tests(Result(returncode=1, stdout="FAILED"))
+        self.write_new_runner_code()
+        self.assertFalse(self.runner.maybe_self_update())
+        self.assertEqual(self.re_execs, [])
+        self.assertEqual(
+            self.runner_log().strip(),
+            "runner update skipped: new code failed its check at abc1234",
+        )
+
+    def test_runner_does_not_re_exec_when_the_check_times_out(self):
+        self.route_git_commit("abc1234")
+        self.route_compile(timeout_result)
+        self.write_new_runner_code()
+        self.assertFalse(self.runner.maybe_self_update())
+        self.assertEqual(self.re_execs, [])
+        self.assertIn("runner update skipped", self.runner_log())
+
+    def test_runner_does_not_try_the_same_broken_file_again(self):
+        self.route_git_commit("abc1234")
+        self.route_compile(Result(returncode=1))
+        self.write_new_runner_code()
+        self.assertFalse(self.runner.maybe_self_update())
+        self.assertFalse(self.runner.maybe_self_update())
+        self.assertEqual(len(self.fake.matching("py_compile")), 1)
+        self.assertEqual(self.re_execs, [])
+        self.assertIn(self.new_runner_hash(), self.watchdog_state()["failed_runner_hashes"])
+
+    def test_runner_tries_again_when_the_checkout_file_changes(self):
+        self.route_git_commit("abc1234")
+        self.route_compile(Result(returncode=1))
+        self.write_new_runner_code()
+        self.assertFalse(self.runner.maybe_self_update())
+        self.fake.routes = []
+        self.route_git_commit("def5678")
+        self.route_compile(Result())
+        self.route_runner_tests(Result())
+        self.runner_file.write_text("# the fixed runner code\n", encoding="utf-8")
+        self.assertTrue(self.runner.maybe_self_update())
+        self.assertEqual(len(self.re_execs), 1)
 
     def test_runner_does_not_re_exec_when_the_checkout_is_the_same(self):
         self.assertFalse(self.runner.maybe_self_update())
