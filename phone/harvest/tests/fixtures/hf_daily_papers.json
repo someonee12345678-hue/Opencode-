@@ -1,0 +1,27 @@
+[
+  {
+    "paper": {
+      "id": "2612.02448",
+      "title": "Lost in the Middle: How Language Models Use Long Contexts",
+      "summary": "A short summary of the lost in the middle findings in long context models.",
+      "authors": [{"name": "Ada Lovelace"}],
+      "publishedAt": "2026-12-01T10:00:00.000Z",
+      "submittedOnDailyAt": "2026-12-04T00:00:00.000Z",
+      "upvotes": 42,
+      "githubRepo": "example/lost-middle"
+    },
+    "publishedAt": "2026-12-04T00:00:00.000Z"
+  },
+  {
+    "paper": {
+      "id": "2612.09999",
+      "title": "Evaluation guardrails for multi-agent orchestration",
+      "summary": "We evaluate guardrails and abstain decisions for multi-agent orchestration.",
+      "authors": [{"name": "Grace Hopper"}],
+      "publishedAt": "2026-12-03T10:00:00.000Z",
+      "submittedOnDailyAt": "2026-12-04T00:00:00.000Z",
+      "upvotes": 7
+    },
+    "publishedAt": "2026-12-04T00:00:00.000Z"
+  }
+]

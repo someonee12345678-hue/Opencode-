@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
+  <opensearch:totalResults>2</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <opensearch:itemsPerPage>2</opensearch:itemsPerPage>
+  <title>ArXiv Query</title>
+  <entry>
+    <id>http://arxiv.org/abs/2612.02448v1</id>
+    <updated>2026-12-02T00:00:00Z</updated>
+    <published>2026-12-01T17:59:59Z</published>
+    <title>Lost in the Middle: How Language Models Use Long Contexts</title>
+    <summary>  We study the lost in the middle problem in long context language models.
+  Context compression and attention sink behaviour shape the result.  </summary>
+    <author>
+      <name>Ada Lovelace</name>
+    </author>
+    <author>
+      <name>Alan Turing</name>
+    </author>
+    <link href="http://arxiv.org/abs/2612.02448v1" rel="alternate" type="text/html"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <arxiv:comment>Code at https://github.com/example/lost-middle</arxiv:comment>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.02446v2</id>
+    <updated>2026-12-03T00:00:00Z</updated>
+    <published>2026-12-02T09:00:00Z</published>
+    <title>On-device language models for mobile inference</title>
+    <summary>Quantization lets a small language model run on-device, so mobile inference
+  stays private. We measure latency for edge inference on a phone.</summary>
+    <author>
+      <name>Grace Hopper</name>
+    </author>
+    <link href="http://arxiv.org/abs/2612.02446v2" rel="alternate" type="text/html"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+</feed>

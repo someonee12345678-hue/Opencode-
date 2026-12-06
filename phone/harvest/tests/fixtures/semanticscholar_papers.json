@@ -1,0 +1,23 @@
+{
+  "total": 2,
+  "offset": 0,
+  "data": [
+    {
+      "paperId": "aaaa1111",
+      "externalIds": {"ArXiv": "2612.02446v1", "DOI": "10.48550/arXiv.2612.02446"},
+      "title": "On-device language models for mobile inference",
+      "abstract": "Quantization lets a small language model run on-device, so mobile inference stays private.",
+      "publicationDate": "2026-12-02",
+      "authors": [{"name": "Grace Hopper"}],
+      "venue": "arXiv"
+    },
+    {
+      "paperId": "bbbb2222",
+      "externalIds": {"DOI": "10.5555/journal.paper"},
+      "title": "Legal question answering over statute collections",
+      "abstract": "A benchmark for legal question answering and statute retrieval.",
+      "publicationDate": "2026-12-02",
+      "authors": [{"name": "Rosalind Franklin"}]
+    }
+  ]
+}

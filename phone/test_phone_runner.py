@@ -1341,6 +1341,230 @@ class CardLaneTest(unittest.TestCase):
         self.assertEqual(started, [True])
 
 
+class HarvestLaneTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        self.fake = FakeRun()
+        self.fixed_now = phone_runner._parse_time("2026-12-06T09:00:00Z")
+        self.runner = phone_runner.PhoneRunner(
+            run=self.fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=lambda: 0,
+            now=lambda: self.fixed_now,
+            gh_retries=1,
+            base_backoff=0,
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def route_stop_checks(self):
+        self.fake.route(contains("--search", "STOP in:title"), json_result([]))
+
+    def route_pr_view(self, repo, number, data):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "pr", "view"]
+            and str(number) in args
+            and f"{OWNER}/{repo}" in args,
+            json_result(data) if not callable(data) else data,
+        )
+
+    def make_repo(self, repo="Opencode-"):
+        destination = self.home / "repos" / repo
+        (destination / ".git").mkdir(parents=True)
+        return destination
+
+    def harvest_pr(self, number=8, **overrides):
+        data = passing_pr(
+            repo="Opencode-",
+            number=number,
+            headRefName="harvest/2026-12-06",
+            comments=[],
+            body="Night harvest 2026-12-06",
+        )
+        data.update(overrides)
+        return data
+
+    def harvest_calls(self):
+        return self.fake.matching("python3", phone_runner.HARVEST_SCRIPT)
+
+    def test_the_harvest_job_runs_the_fixed_command(self):
+        self.make_repo()
+        self.route_stop_checks()
+        self.fake.route(
+            cmd("python3", phone_runner.HARVEST_SCRIPT),
+            Result(stdout="Night harvest 2026-12-06\nNew papers: 3\n"),
+        )
+        text = self.runner.job_harvest({"LIMIT": "3"})
+        calls = self.harvest_calls()
+        self.assertEqual(len(calls), 1)
+        self.assertIn("--limit", calls[0])
+        self.assertEqual(calls[0][calls[0].index("--limit") + 1], "3")
+        self.assertIn("New papers: 3", text)
+
+    def test_the_harvest_job_takes_five_by_default(self):
+        self.make_repo()
+        self.route_stop_checks()
+        self.runner.job_harvest({})
+        calls = self.harvest_calls()
+        self.assertEqual(calls[0][calls[0].index("--limit") + 1], "5")
+
+    def test_a_bad_limit_falls_back_to_five(self):
+        self.make_repo()
+        self.route_stop_checks()
+        self.runner.job_harvest({"LIMIT": "lots"})
+        calls = self.harvest_calls()
+        self.assertEqual(calls[0][calls[0].index("--limit") + 1], "5")
+
+    def test_a_huge_limit_is_capped(self):
+        self.make_repo()
+        self.route_stop_checks()
+        self.runner.job_harvest({"LIMIT": "99999"})
+        calls = self.harvest_calls()
+        self.assertEqual(
+            calls[0][calls[0].index("--limit") + 1],
+            str(phone_runner.HARVEST_MAX_LIMIT),
+        )
+
+    def test_the_harvest_job_type_is_known(self):
+        self.assertEqual(
+            self.runner.run_job({"body": "JOB: harvest\nLIMIT: 2\n"}),
+            self.runner.job_harvest({"LIMIT": "2"}),
+        )
+
+    def test_harvest_merge_rules_skip_ready_and_review(self):
+        self.route_stop_checks()
+        self.route_pr_view(
+            "Opencode-",
+            8,
+            self.harvest_pr(body="Generated with [Claude Code]"),
+        )
+        ok, reason = self.runner.check_merge_rules("Opencode-", 8, harvest=True)
+        self.assertTrue(ok, reason)
+
+        self.fake.routes = []
+        self.route_stop_checks()
+        self.route_pr_view(
+            "Opencode-", 8, self.harvest_pr(labels=[{"name": "hold"}])
+        )
+        ok, reason = self.runner.check_merge_rules("Opencode-", 8, harvest=True)
+        self.assertFalse(ok)
+        self.assertIn("blocked label", reason)
+
+    def test_a_harvest_branch_is_recognised(self):
+        self.assertTrue(phone_runner.PhoneRunner._is_harvest_branch("harvest/2026-12-06"))
+        self.assertFalse(phone_runner.PhoneRunner._is_harvest_branch("opencode/cards"))
+        self.assertFalse(phone_runner.PhoneRunner._is_harvest_branch(""))
+
+    def test_process_harvest_pull_request_checks_out_runs_and_merges(self):
+        self.make_repo()
+        self.route_pr_view("Opencode-", 8, self.harvest_pr())
+        self.fake.route(cmd("python3", phone_runner.HARVEST_CHECK), Result())
+        merged, _pr = self.runner.process_harvest_pull_request("Opencode-", 8)
+        self.assertTrue(merged)
+        checks = self.fake.matching("python3", phone_runner.HARVEST_CHECK)
+        self.assertEqual(len(checks), 1)
+        checkout = self.fake.matching(
+            "git", "checkout", "-B", "harvest/2026-12-06", "origin/harvest/2026-12-06"
+        )
+        self.assertEqual(len(checkout), 1)
+        bodies = [
+            args[args.index("--body") + 1]
+            for args in self.fake.matching("gh", "pr", "comment", "8")
+        ]
+        self.assertIn(phone_runner.HARVEST_CHECK_PASS, bodies)
+        self.assertEqual(len(self.fake.matching("gh", "pr", "merge", "8", "--merge")), 1)
+
+    def test_process_harvest_pull_request_comments_failure_once(self):
+        self.make_repo()
+        pr = self.harvest_pr()
+        self.route_pr_view("Opencode-", 8, lambda _args: json_result(pr))
+        self.fake.route(
+            cmd("python3", phone_runner.HARVEST_CHECK),
+            Result(returncode=1, stdout="index.csv: row 2 was changed\n"),
+        )
+        merged, _pr = self.runner.process_harvest_pull_request("Opencode-", 8)
+        self.assertFalse(merged)
+        comments = self.fake.matching("gh", "pr", "comment", "8")
+        self.assertEqual(len(comments), 1)
+        self.assertEqual(self.fake.matching("gh", "pr", "merge", "8"), [])
+
+        pr["comments"] = [
+            {
+                "body": "index.csv: row 2 was changed",
+                "author": {"login": OWNER},
+            }
+        ]
+        merged, _pr = self.runner.process_harvest_pull_request("Opencode-", 8)
+        self.assertFalse(merged)
+        self.assertEqual(len(self.fake.matching("gh", "pr", "comment", "8")), 1)
+
+    def test_sweep_merges_a_harvest_pull_request(self):
+        self.make_repo()
+        for repo in phone_runner.ALLOWED_REPOS:
+            prs = [{"number": 8, "headRefName": "harvest/2026-12-06"}] if repo == "Opencode-" else []
+            self.fake.route(
+                lambda args, repo=repo, prs=prs: args[:3] == ["gh", "pr", "list"]
+                and f"{OWNER}/{repo}" in args,
+                json_result(prs),
+            )
+        self.route_stop_checks()
+        self.route_pr_view("Opencode-", 8, self.harvest_pr())
+        self.fake.route(cmd("python3", phone_runner.HARVEST_CHECK), Result())
+        self.fake.route(contains("--label", "phone-job"), json_result([]))
+        merged = self.runner.sweep()
+        self.assertIn(("Opencode-", 8), merged)
+
+    def test_the_night_harvest_runs_once_a_night(self):
+        self.make_repo()
+        self.route_stop_checks()
+        self.runner.maybe_night_harvest()
+        self.assertEqual(len(self.harvest_calls()), 1)
+        self.runner.maybe_night_harvest()
+        self.assertEqual(len(self.harvest_calls()), 1)
+        state = json.loads((self.home / phone_runner.HARVEST_STATE_NAME).read_text())
+        self.assertEqual(state["last_night"], "2026-12-06")
+
+    def test_the_night_harvest_does_not_run_in_the_day(self):
+        self.make_repo()
+        self.route_stop_checks()
+        self.runner.now = lambda: phone_runner._parse_time("2026-12-06T18:00:00Z")
+        self.assertIsNone(self.runner.maybe_night_harvest())
+        self.assertEqual(self.harvest_calls(), [])
+
+    def test_the_night_harvest_does_not_run_after_six(self):
+        self.make_repo()
+        self.route_stop_checks()
+        self.runner.now = lambda: phone_runner._parse_time("2026-12-06T14:00:00Z")
+        self.assertIsNone(self.runner.maybe_night_harvest())
+        self.assertEqual(self.harvest_calls(), [])
+
+    def test_the_night_harvest_is_skipped_when_the_stop_file_exists(self):
+        self.make_repo()
+        self.route_stop_checks()
+        (self.home / "STOP-phone-runner").write_text("", encoding="utf-8")
+        self.assertIsNone(self.runner.maybe_night_harvest())
+        self.assertEqual(self.harvest_calls(), [])
+
+    def test_a_failed_night_run_can_be_tried_again(self):
+        self.make_repo()
+        self.route_stop_checks()
+        self.fake.route(
+            cmd("python3", phone_runner.HARVEST_SCRIPT),
+            Result(returncode=1, stdout="stopped\n"),
+        )
+        self.assertIsNone(self.runner.maybe_night_harvest())
+        self.fake.routes = []
+        self.route_stop_checks()
+        self.runner.maybe_night_harvest()
+        self.assertEqual(len(self.harvest_calls()), 2)
+
+    def test_the_fixed_test_command_runs_the_harvest_tests(self):
+        self.assertIn("phone/harvest/tests", phone_runner.OPENCODE_TEST_SCRIPT)
+
+
 class StatusJobTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
