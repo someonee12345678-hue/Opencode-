@@ -1068,6 +1068,12 @@ CARD_FILES = [
     {"path": "research/library/status.csv"},
 ]
 
+PAPERS = (
+    "2611.00001\nA paper\nAn abstract.\n"
+    "\n"
+    "2611.00002\nAnother paper\nAnother abstract.\n"
+)
+
 
 class CardLaneTest(unittest.TestCase):
     def setUp(self):
@@ -1142,6 +1148,33 @@ class CardLaneTest(unittest.TestCase):
         )
         self.route_issue_create("https://github.com/%s/Opencode-/issues/77" % OWNER)
         return destination
+
+    def prepare_idle_card_lane(self, papers=PAPERS, open_issues=(), in_progress=()):
+        destination = self.make_repo()
+        task_path = destination / phone_runner.CARD_BATCH_TASK_PATH
+        task_path.parent.mkdir(parents=True, exist_ok=True)
+        task_path.write_text("Fixed task body.\n", encoding="utf-8")
+        self.route_stop_checks()
+        self.route_issue_list("open", list(open_issues))
+        self.route_issue_list("all", [])
+        for issue in open_issues:
+            self.route_issue_view(
+                issue["number"],
+                {"createdAt": issue["createdAt"], "comments": []},
+            )
+        self.route_runs(in_progress=in_progress)
+        self.fake.route(
+            cmd("python3", "research/library/tools/next_batch.py"),
+            Result(stdout=papers),
+        )
+        self.route_issue_create("https://github.com/%s/Opencode-/issues/77" % OWNER)
+        return destination
+
+    def sweep_log(self):
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.runner.sweep()
+        return stream.getvalue()
 
     def start_batch(self):
         stream = io.StringIO()
@@ -1404,13 +1437,30 @@ class CardLaneTest(unittest.TestCase):
         task_path = destination / phone_runner.CARD_BATCH_TASK_PATH
         task_path.parent.mkdir(parents=True, exist_ok=True)
         task_path.write_text("Fixed task body.\n", encoding="utf-8")
-        self.route_issue_list("open", [])
+        open_issues = []
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "list"]
+            and args[args.index("--state") + 1] == "open",
+            lambda _args: json_result(open_issues),
+        )
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "view"],
+            json_result({"createdAt": "2026-12-03T12:00:00Z", "comments": []}),
+        )
         self.route_issue_list("all", [])
         self.fake.route(
             cmd("python3", "research/library/tools/next_batch.py"),
             Result(stdout="2611.00001\nA paper\nAn abstract.\n"),
         )
-        self.route_issue_create("https://github.com/%s/Opencode-/issues/77" % OWNER)
+
+        def create_issue(_args):
+            open_issues.append(self.auto_issue(number=60))
+            return Result(stdout="https://github.com/%s/Opencode-/issues/77\n" % OWNER)
+
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "create"],
+            create_issue,
+        )
         runs = {"in_progress": [{"databaseId": 123}]}
         self.fake.route(
             lambda args: args[:3] == ["gh", "run", "list"] and "in_progress" in args,
@@ -1442,6 +1492,55 @@ class CardLaneTest(unittest.TestCase):
             args[args.index("--title") + 1],
             "Library: abstract cards, batch auto-2026-12-03-1 (25 papers)",
         )
+
+    def test_sweep_starts_the_card_lane_when_papers_are_waiting(self):
+        self.prepare_idle_card_lane()
+        log = self.sweep_log()
+        creates = self.fake.matching("gh", "issue", "create")
+        self.assertEqual(len(creates), 1)
+        args = creates[0]
+        self.assertEqual(
+            args[args.index("--title") + 1],
+            "Library: abstract cards, batch auto-2026-12-03-1 (25 papers)",
+        )
+        self.assertIn("card lane: restarted, 2 unread waiting", log)
+
+    def test_sweep_does_not_start_a_card_batch_when_one_is_open(self):
+        self.prepare_idle_card_lane(
+            open_issues=[self.auto_issue(created="2026-12-03T12:00:00Z")]
+        )
+        log = self.sweep_log()
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+        self.assertNotIn("card lane: restarted", log)
+
+    def test_sweep_does_not_start_a_card_batch_when_stopped(self):
+        self.prepare_idle_card_lane()
+        self.runner.stop_file.write_text("stop", encoding="utf-8")
+        log = self.sweep_log()
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+        self.assertNotIn("card lane: restarted", log)
+
+        self.runner.stop_file.unlink()
+        self.fake.routes = []
+        self.fake.route(
+            contains("--search", "STOP in:title"),
+            json_result([{"title": "STOP everything"}]),
+        )
+        log = self.sweep_log()
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+        self.assertNotIn("card lane: restarted", log)
+
+    def test_sweep_does_not_start_a_card_batch_while_a_run_is_going(self):
+        self.prepare_idle_card_lane(in_progress=[{"databaseId": 123}])
+        log = self.sweep_log()
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+        self.assertNotIn("card lane: restarted", log)
+
+    def test_sweep_does_not_start_a_card_batch_when_no_papers_wait(self):
+        self.prepare_idle_card_lane(papers="")
+        log = self.sweep_log()
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+        self.assertNotIn("card lane: restarted", log)
 
     def test_check_card_lane_retries_then_stalls_once(self):
         self.route_issue_list("open", [self.auto_issue()])
@@ -1536,6 +1635,63 @@ class HarvestLaneTest(unittest.TestCase):
 
     def harvest_calls(self):
         return self.fake.matching("python3", phone_runner.HARVEST_SCRIPT)
+
+    def prepare_card_batch_after_harvest(self):
+        destination = self.make_repo()
+        task_path = destination / phone_runner.CARD_BATCH_TASK_PATH
+        task_path.parent.mkdir(parents=True, exist_ok=True)
+        task_path.write_text("Fixed task body.\n", encoding="utf-8")
+        open_issues = []
+
+        def create_issue(_args):
+            open_issues.append(
+                {
+                    "number": 60,
+                    "title": phone_runner.CARD_BATCH_TITLE_PREFIX
+                    + "2026-12-06-1 (25 papers)",
+                    "createdAt": "2026-12-06T09:00:00Z",
+                }
+            )
+            return Result(stdout="https://github.com/%s/Opencode-/issues/77\n" % OWNER)
+
+        self.route_stop_checks()
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "list"]
+            and args[args.index("--state") + 1] == "open",
+            lambda _args: json_result(open_issues),
+        )
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "view"],
+            json_result({"createdAt": "2026-12-06T09:00:00Z", "comments": []}),
+        )
+        self.route_issue_list("all", [])
+        self.route_runs()
+        self.fake.route(
+            cmd("python3", "research/library/tools/next_batch.py"),
+            Result(stdout="2611.00001\nA paper\nAn abstract.\n"),
+        )
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "create"],
+            create_issue,
+        )
+        return destination
+
+    def route_issue_list(self, state, issues):
+        self.fake.route(
+            lambda args, state=state: args[:3] == ["gh", "issue", "list"]
+            and args[args.index("--state") + 1] == state,
+            json_result(issues),
+        )
+
+    def route_runs(self, in_progress=(), queued=()):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "run", "list"] and "in_progress" in args,
+            json_result(list(in_progress)),
+        )
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "run", "list"] and "queued" in args,
+            json_result(list(queued)),
+        )
 
     def test_the_harvest_job_runs_the_fixed_command(self):
         self.make_repo()
@@ -1663,6 +1819,31 @@ class HarvestLaneTest(unittest.TestCase):
         self.fake.route(contains("--label", "phone-job"), json_result([]))
         merged = self.runner.sweep()
         self.assertIn(("Opencode-", 8), merged)
+
+    def test_sweep_merges_a_harvest_pull_request_and_starts_the_card_lane(self):
+        self.prepare_card_batch_after_harvest()
+        for repo in phone_runner.ALLOWED_REPOS:
+            prs = [{"number": 8, "headRefName": "harvest/2026-12-06"}] if repo == "Opencode-" else []
+            self.fake.route(
+                lambda args, repo=repo, prs=prs: args[:3] == ["gh", "pr", "list"]
+                and f"{OWNER}/{repo}" in args,
+                json_result(prs),
+            )
+        self.route_pr_view("Opencode-", 8, self.harvest_pr())
+        self.fake.route(cmd("python3", phone_runner.HARVEST_CHECK), Result())
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            merged = self.runner.sweep()
+        log = stream.getvalue()
+        self.assertIn(("Opencode-", 8), merged)
+        creates = self.fake.matching("gh", "issue", "create")
+        self.assertEqual(len(creates), 1)
+        args = creates[0]
+        self.assertEqual(
+            args[args.index("--title") + 1],
+            "Library: abstract cards, batch auto-2026-12-06-1 (25 papers)",
+        )
+        self.assertIn("card lane: restarted after harvest", log)
 
     def test_the_night_harvest_runs_once_a_night(self):
         self.make_repo()

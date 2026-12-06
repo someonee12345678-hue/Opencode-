@@ -1094,7 +1094,28 @@ class PhoneRunner:
                 return True
         return False
 
-    def start_next_card_batch(self):
+    def _next_batch_papers(self):
+        """Count the papers that next_batch.py prints for the abstract tier."""
+        destination = self.repos_dir / CARD_REPO
+        result = self.run(
+            [
+                "python3",
+                "research/library/tools/next_batch.py",
+                "25",
+                "--tier",
+                "abstract",
+            ],
+            cwd=destination,
+        )
+        if result.returncode != 0:
+            return 0
+        blocks = [
+            block for block in (result.stdout or "").split("\n\n") if block.strip()
+        ]
+        return len(blocks)
+
+    def _card_batch_slot(self):
+        """Return (today, batch number) when a card batch may be opened."""
         if self.is_stopped():
             return None
         if self.list_auto_card_issues("open"):
@@ -1122,31 +1143,17 @@ class PhoneRunner:
             )
             self._card_batch_pending = True
             return None
-        try:
-            self.sync_repo(CARD_REPO)
-        except GitHubError as error:
-            self.log(f"card lane: sync failed: {self._safe_error(error)}")
-            return None
+        return today, len(todays) + 1
+
+    def _open_card_batch(self, today, number):
+        """Open the auto card issue for the next batch and comment the job."""
         destination = self.repos_dir / CARD_REPO
-        next_batch = self.run(
-            [
-                "python3",
-                "research/library/tools/next_batch.py",
-                "25",
-                "--tier",
-                "abstract",
-            ],
-            cwd=destination,
-        )
-        if next_batch.returncode != 0 or not (next_batch.stdout or "").strip():
-            self.log("card lane: no abstract papers left")
-            return None
         try:
             body = (destination / CARD_BATCH_TASK_PATH).read_text(encoding="utf-8")
         except OSError as error:
             self.log(f"card lane: could not read {CARD_BATCH_TASK_PATH}: {error}")
             return None
-        title = CARD_BATCH_TITLE.format(date=today, n=len(todays) + 1)
+        title = CARD_BATCH_TITLE.format(date=today, n=number)
         created = self._gh(
             [
                 "issue",
@@ -1166,9 +1173,63 @@ class PhoneRunner:
             self.comment_issue(int(match.group(1)), CARD_PROMPT, repo=CARD_REPO)
         return title
 
+    def _card_batch_ready(self):
+        """Return (slot, papers) after the guards pass, or None."""
+        slot = self._card_batch_slot()
+        if slot is None:
+            return None
+        try:
+            self.sync_repo(CARD_REPO)
+        except GitHubError as error:
+            self.log(f"card lane: sync failed: {self._safe_error(error)}")
+            return None
+        return slot, self._next_batch_papers()
+
+    def start_next_card_batch(self):
+        """Open the next card batch issue when every guard allows it."""
+        ready = self._card_batch_ready()
+        if ready is None:
+            return None
+        slot, papers = ready
+        if not papers:
+            self.log("card lane: no abstract papers left")
+            return None
+        return self._open_card_batch(*slot)
+
+    def _restart_card_lane(self, after_harvest=False):
+        """Start the card lane when no batch is open and papers are waiting."""
+        ready = self._card_batch_ready()
+        if ready is None:
+            return None
+        slot, papers = ready
+        if not papers:
+            return None
+        title = self._open_card_batch(*slot)
+        if title:
+            if after_harvest:
+                self.log("card lane: restarted after harvest")
+            else:
+                self.log(f"card lane: restarted, {papers} unread waiting")
+        return title
+
+    def restart_card_lane_if_idle(self):
+        """Start the card lane when a sweep finds no batch open and papers waiting."""
+        return self._restart_card_lane()
+
+    def restart_card_lane_after_harvest(self):
+        """Start the card lane when a sweep merges new harvest papers."""
+        return self._restart_card_lane(after_harvest=True)
+
     def after_card_merge(self, pr):
         self._close_card_issue(pr)
         return self.start_next_card_batch()
+
+    def after_harvest_merge(self):
+        """Start the card lane again after the harvest added unread papers."""
+        title = self.start_next_card_batch()
+        if title:
+            self.log("card lane: restarted after harvest")
+        return title
 
     @staticmethod
     def _is_harvest_branch(branch):
@@ -1886,6 +1947,13 @@ class PhoneRunner:
                         if harvest_merged:
                             merged.append((repo, number))
                             self.log(f"sweep merged {repo}#{number}")
+                            try:
+                                self.restart_card_lane_after_harvest()
+                            except GitHubError as error:
+                                self.log(
+                                    f"card lane restart failed: {self._safe_error(error)}"
+                                )
+                                self._backoff(0)
                         continue
                     if is_card:
                         card_merged, pr = self.process_card_pull_request(
@@ -1908,6 +1976,11 @@ class PhoneRunner:
             self.check_card_lane()
         except GitHubError as error:
             self.log(f"card lane check failed: {self._safe_error(error)}")
+            self._backoff(0)
+        try:
+            self.restart_card_lane_if_idle()
+        except GitHubError as error:
+            self.log(f"card lane restart failed: {self._safe_error(error)}")
             self._backoff(0)
         return merged
 
