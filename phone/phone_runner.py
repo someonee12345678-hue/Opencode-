@@ -60,6 +60,7 @@ BRIDGE_RESTART_WINDOW = 3600
 BRIDGE_RESTART_LIMIT = 3
 WATCHDOG_STATE_NAME = "phone-runner-watchdog.json"
 PHONE_RUNNER_LOG_NAME = "phone-runner.log"
+SELF_UPDATE_CHECK_TIMEOUT = 120
 
 CARD_REPO = "Opencode-"
 CARDS_PREFIX = "research/library/cards/"
@@ -79,13 +80,14 @@ CARD_PROMPT_RETRY = (
 CARD_STALLED = "Card lane stalled"
 MAX_CARD_BATCHES_PER_DAY = 40
 CARD_RETRY_MINUTES = 90
+CARD_RUN_WORKFLOW = "opencode.yml"
 
 
 class GitHubError(RuntimeError):
     pass
 
 
-def run_cmd(args, cwd=None, input_text=None):
+def run_cmd(args, cwd=None, input_text=None, timeout=None):
     return subprocess.run(
         args,
         cwd=str(cwd) if cwd else None,
@@ -93,6 +95,7 @@ def run_cmd(args, cwd=None, input_text=None):
         capture_output=True,
         text=True,
         check=False,
+        timeout=timeout,
     )
 
 
@@ -426,6 +429,7 @@ class PhoneRunner:
         self._lock_owned = False
         self._github_ok = False
         self._last_sweep = None
+        self._card_batch_pending = False
 
     def log(self, message):
         print(f"[phone-runner] {_redact(str(message))}", flush=True)
@@ -1053,6 +1057,26 @@ class PhoneRunner:
             self.close_issue(target, repo=CARD_REPO)
         return target
 
+    def _opencode_run_is_going(self):
+        for status in ("in_progress", "queued"):
+            runs = self._gh_json(
+                [
+                    "run",
+                    "list",
+                    "-R",
+                    f"{OWNER}/{CARD_REPO}",
+                    "--workflow",
+                    CARD_RUN_WORKFLOW,
+                    "--status",
+                    status,
+                    "--json",
+                    "databaseId",
+                ]
+            )
+            if runs:
+                return True
+        return False
+
     def start_next_card_batch(self):
         if self.is_stopped():
             return None
@@ -1067,6 +1091,19 @@ class PhoneRunner:
                 todays.append(issue)
         if len(todays) >= MAX_CARD_BATCHES_PER_DAY:
             self.log("card lane: daily batch limit reached")
+            return None
+        try:
+            run_is_going = self._opencode_run_is_going()
+        except GitHubError as error:
+            self.log(f"card lane: could not read the OpenCode runs: {self._safe_error(error)}")
+            self._card_batch_pending = True
+            return None
+        if run_is_going:
+            self.log(
+                "card lane: skipped the next batch because another OpenCode run is going; "
+                "the next sweep tries again"
+            )
+            self._card_batch_pending = True
             return None
         try:
             self.sync_repo(CARD_REPO)
@@ -1393,7 +1430,7 @@ class PhoneRunner:
         self._append_home_log(BRIDGE_LOG_NAME, line)
 
     def _load_watchdog_state(self):
-        state = {"restarts": [], "last": None, "gave_up_at": None}
+        state = {"restarts": [], "last": None, "gave_up_at": None, "skipped_updates": []}
         try:
             raw = (self.home / WATCHDOG_STATE_NAME).read_text(encoding="utf-8")
             data = json.loads(raw)
@@ -1412,6 +1449,9 @@ class PhoneRunner:
             }
         if _is_number(data.get("gave_up_at")):
             state["gave_up_at"] = float(data["gave_up_at"])
+        skipped = data.get("skipped_updates")
+        if isinstance(skipped, list):
+            state["skipped_updates"] = [str(item) for item in skipped if item]
         return state
 
     def _save_watchdog_state(self, state):
@@ -1599,9 +1639,22 @@ class PhoneRunner:
             return None
         return self.process_job(jobs[0])
 
+    def _retry_card_batch(self):
+        if not self._card_batch_pending:
+            return None
+        self._card_batch_pending = False
+        try:
+            return self.start_next_card_batch()
+        except GitHubError as error:
+            self.log(f"card lane: could not start the next batch: {self._safe_error(error)}")
+            self._card_batch_pending = True
+            self._backoff(0)
+            return None
+
     def sweep(self):
         if self.is_stopped():
             return []
+        self._retry_card_batch()
         merged = []
         for repo in ALLOWED_REPOS:
             try:
@@ -1670,11 +1723,58 @@ class PhoneRunner:
             return None
         return checkout_file
 
+    def _new_runner_code_passes(self):
+        checkout = self.repos_dir / "Opencode-"
+        checks = (
+            ["python3", "-m", "py_compile", "phone/phone_runner.py"],
+            ["python3", "phone/test_phone_runner.py"],
+        )
+        for command in checks:
+            try:
+                result = self.run(
+                    command,
+                    cwd=checkout,
+                    timeout=SELF_UPDATE_CHECK_TIMEOUT,
+                )
+            except (OSError, subprocess.SubprocessError):
+                return False
+            if result.returncode != 0:
+                return False
+        return True
+
+    def _skipped_update_hash(self, source_hash):
+        if not source_hash:
+            return False
+        return source_hash in self._load_watchdog_state()["skipped_updates"]
+
+    def _remember_skipped_update(self, source_hash):
+        if not source_hash:
+            return
+        state = self._load_watchdog_state()
+        skipped = state["skipped_updates"]
+        if source_hash in skipped:
+            return
+        skipped.append(source_hash)
+        state["skipped_updates"] = skipped
+        self._save_watchdog_state(state)
+
     def maybe_self_update(self):
-        if self._self_update_ready() is None:
+        checkout_file = self._self_update_ready()
+        if checkout_file is None:
+            return False
+        new_hash = _file_hash(checkout_file)
+        if self._skipped_update_hash(new_hash):
             return False
         checkout_commit = _short_commit(self.repos_dir / "Opencode-", self.run)
         stamp = _format_local_time(self._epoch())
+        if not self._new_runner_code_passes():
+            self._remember_skipped_update(new_hash)
+            self._append_home_log(
+                PHONE_RUNNER_LOG_NAME,
+                f"{stamp} local: runner update skipped: new code failed its check "
+                f"at {checkout_commit}",
+            )
+            return False
         self._append_home_log(
             PHONE_RUNNER_LOG_NAME,
             f"{stamp} local: runner update: the checkout's phone_runner.py "
