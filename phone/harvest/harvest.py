@@ -21,6 +21,7 @@ or reads a key from anywhere but the environment.
 import argparse
 import csv
 import datetime as dt
+import email.utils
 import hashlib
 import io
 import json
@@ -59,16 +60,32 @@ DEFAULT_DAYS = 7
 UNKNOWN_GUARD_TEXT = "battery/network unknown (Termux:API is not installed)"
 
 ARXIV_PAGE_SIZE = 50
-ARXIV_PAGES = 3
+ARXIV_PAGES = 25
 OPENALEX_PAGE_SIZE = 25
 S2_LIMIT = 20
+S2_GAP = 1.0
+S2_SHARED_GAP = 3.0
 HOST_GAPS = {
     "export.arxiv.org": 3.0,
     "api.semanticscholar.org": 1.0,
     "api.openalex.org": 0.5,
     "huggingface.co": 0.5,
 }
-USER_AGENT = "apccs-night-harvester/1.0"
+SOURCE_HOSTS = {
+    "arxiv": "export.arxiv.org",
+    "openalex": "api.openalex.org",
+    "s2": "api.semanticscholar.org",
+    "hf": "huggingface.co",
+}
+HOST_SOURCES = {host: source for source, host in SOURCE_HOSTS.items()}
+RATE_LIMIT_CODES = (429, 503)
+SERVER_CODES = (500, 502, 504)
+MAX_RETRIES = 3
+BACKOFF_SECONDS = (10.0, 30.0, 90.0)
+SERVER_BACKOFF_SECONDS = (3.0, 6.0)
+RETRY_AFTER_CAP = 120.0
+PROJECT_URL = "https://github.com/someonee12345678-hue/Opencode-"
+USER_AGENT = "opencode-night-harvester/1.0 (+%s)" % PROJECT_URL
 DEFAULT_REPO = "someonee12345678-hue/Opencode-"
 LOCAL_MODEL_URL = "http://127.0.0.1:8099"
 LOCAL_MODEL_TIMEOUT = 60
@@ -81,6 +98,14 @@ SHORTLIST_TAG_LIMIT = 20
 
 class HarvestError(RuntimeError):
     """Raised when a source cannot be reached or a command fails."""
+
+
+class RateLimitedError(HarvestError):
+    """Raised when a source stays rate-limited after all its retries."""
+
+    def __init__(self, source, message):
+        super().__init__(message)
+        self.source = source
 
 ARXIV_API = "https://export.arxiv.org/api/query"
 OPENALEX_API = "https://api.openalex.org/works"
@@ -594,34 +619,110 @@ def resume_state(state, night):
     return fresh_state(night)
 
 
+def source_of_host(host):
+    """Return the source name of a host, or the host itself."""
+    return HOST_SOURCES.get(host, host)
+
+
+def user_agent(mailto=""):
+    """Return the User-Agent, with the contact address only when there is one."""
+    if not mailto:
+        return USER_AGENT
+    return "%s; mailto:%s" % (USER_AGENT, mailto)
+
+
+def _utc_now():
+    """Return the current time in UTC."""
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def retry_after_seconds(headers, now=None):
+    """Return the wait the Retry-After header asks for, or None.
+
+    The header is either a number of seconds or an HTTP date. A date in the
+    past asks for no wait at all.
+    """
+    value = headers.get("Retry-After") if headers else None
+    if value is None:
+        return None
+    text = str(value).strip()
+    try:
+        return max(0.0, float(text))
+    except ValueError:
+        pass
+    try:
+        stamp = email.utils.parsedate_to_datetime(text)
+    except (TypeError, ValueError):
+        return None
+    if stamp is None:
+        return None
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=dt.timezone.utc)
+    moment = now or _utc_now()
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=dt.timezone.utc)
+    return max(0.0, (stamp - moment).total_seconds())
+
+
 class Fetcher:
     """Fetches URLs politely, counts the bytes and keeps the hosts apart."""
 
-    def __init__(self, sleeper=time.sleep, clock=time.monotonic, budget=None):
+    def __init__(
+        self,
+        sleeper=time.sleep,
+        clock=time.monotonic,
+        budget=None,
+        opener=None,
+        now=None,
+    ):
         self.sleeper = sleeper
         self.clock = clock
         self.budget = budget if budget is not None else ByteBudget()
+        self.opener = opener or urllib.request.urlopen
+        self.now = now or _utc_now
         self.requests = 0
+        self.gaps = dict(HOST_GAPS)
+        self.rate_limited = set()
         self._last = {}
 
+    def set_gap(self, host, seconds):
+        """Set the wait between two requests to one host."""
+        self.gaps[host] = float(seconds)
+
     def _wait(self, host):
-        gap = HOST_GAPS.get(host, 0.0)
+        gap = self.gaps.get(host, 0.0)
+        if gap <= 0:
+            return
         last = self._last.get(host)
-        if last is not None:
-            wait = gap - (self.clock() - last)
-            if wait > 0:
-                self.sleeper(wait)
+        if last is None:
+            self.sleeper(gap)
+            return
+        wait = gap - (self.clock() - last)
+        if wait > 0:
+            self.sleeper(wait)
+
+    def _retry_delay(self, error, attempt):
+        """Return the wait before the next try: the header, or the backoff."""
+        delay = retry_after_seconds(error.headers, self.now())
+        if delay is None:
+            return BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS) - 1)]
+        return min(delay, RETRY_AFTER_CAP)
 
     def get(self, url, headers=None):
         """Return the bytes at a URL, or raise HarvestError."""
         host = urllib.parse.urlparse(url).netloc
+        source = source_of_host(host)
+        if source in self.rate_limited:
+            raise RateLimitedError(
+                source, "%s is rate-limited for the rest of this run" % source
+            )
         request_headers = {"User-Agent": USER_AGENT}
         request_headers.update(headers or {})
-        for attempt in range(3):
+        for attempt in range(MAX_RETRIES + 1):
             self._wait(host)
             request = urllib.request.Request(url, headers=request_headers)
             try:
-                with urllib.request.urlopen(request, timeout=60) as response:
+                with self.opener(request, timeout=60) as response:
                     raw = response.read()
                 self.requests += 1
                 self._last[host] = self.clock()
@@ -629,19 +730,25 @@ class Fetcher:
                 return raw
             except urllib.error.HTTPError as error:
                 self._last[host] = self.clock()
-                if error.code in (429, 500, 502, 503, 504) and attempt < 2:
-                    retry_after = error.headers.get("Retry-After") if error.headers else None
-                    try:
-                        delay = float(retry_after)
-                    except (TypeError, ValueError):
-                        delay = 5.0 * (attempt + 1)
-                    self.sleeper(delay)
+                error.close()
+                if error.code in RATE_LIMIT_CODES:
+                    if attempt < MAX_RETRIES:
+                        self.sleeper(self._retry_delay(error, attempt))
+                        continue
+                    self.rate_limited.add(source)
+                    raise RateLimitedError(
+                        source,
+                        "%s returned HTTP %s and stays rate-limited"
+                        % (host, error.code),
+                    )
+                if error.code in SERVER_CODES and attempt < len(SERVER_BACKOFF_SECONDS):
+                    self.sleeper(SERVER_BACKOFF_SECONDS[attempt])
                     continue
                 raise HarvestError("%s returned HTTP %s" % (host, error.code))
             except (urllib.error.URLError, TimeoutError, OSError) as error:
                 self._last[host] = self.clock()
-                if attempt < 2:
-                    self.sleeper(3.0 * (attempt + 1))
+                if attempt < len(SERVER_BACKOFF_SECONDS):
+                    self.sleeper(SERVER_BACKOFF_SECONDS[attempt])
                     continue
                 raise HarvestError(
                     "%s could not be reached (%s)" % (host, type(error).__name__)
@@ -725,41 +832,51 @@ def _decode_json(raw, source):
 
 
 def collect_source(fetcher, source, start_date, end_date, mailto="", s2_key=""):
-    """Fetch one source and return its papers."""
+    """Fetch one source and return its papers.
+
+    A source that goes rate-limited stops there. The papers it gave before
+    that are kept, and the other sources carry on.
+    """
     papers = []
-    if source == "arxiv":
-        for page in range(ARXIV_PAGES):
-            url = arxiv_url(start_date, end_date, start=page * ARXIV_PAGE_SIZE)
-            raw = fetcher.get(url)
-            entries = parse_arxiv(raw)
-            papers.extend(entries)
-            if len(entries) < ARXIV_PAGE_SIZE:
-                break
+    try:
+        if source == "arxiv":
+            headers = {"User-Agent": user_agent(mailto)}
+            for page in range(ARXIV_PAGES):
+                url = arxiv_url(start_date, end_date, start=page * ARXIV_PAGE_SIZE)
+                raw = fetcher.get(url, headers=headers)
+                entries = parse_arxiv(raw)
+                papers.extend(entries)
+                if len(entries) < ARXIV_PAGE_SIZE:
+                    break
+            return papers
+        if source == "openalex":
+            for topic in sorted(recon.TOPICS):
+                url = openalex_url(topic, start_date, end_date, mailto)
+                raw = fetcher.get(url)
+                papers.extend(parse_openalex(_decode_json(raw, source)))
+            return papers
+        if source == "s2":
+            fetcher.set_gap(SOURCE_HOSTS["s2"], S2_GAP if s2_key else S2_SHARED_GAP)
+            headers = {"x-api-key": s2_key} if s2_key else None
+            for topic in sorted(recon.TOPICS):
+                url = s2_url(topic)
+                raw = fetcher.get(url, headers=headers)
+                papers.extend(parse_semanticscholar(_decode_json(raw, source)))
+            return papers
+        if source == "hf":
+            raw = fetcher.get(hf_url())
+            return parse_hf_daily(_decode_json(raw, source))
+        raise HarvestError("unknown source: %s" % source)
+    except RateLimitedError:
         return papers
-    if source == "openalex":
-        for topic in sorted(recon.TOPICS):
-            url = openalex_url(topic, start_date, end_date, mailto)
-            raw = fetcher.get(url)
-            papers.extend(parse_openalex(_decode_json(raw, source)))
-        return papers
-    if source == "s2":
-        headers = {"x-api-key": s2_key} if s2_key else None
-        for topic in sorted(recon.TOPICS):
-            url = s2_url(topic)
-            raw = fetcher.get(url, headers=headers)
-            papers.extend(parse_semanticscholar(_decode_json(raw, source)))
-        return papers
-    if source == "hf":
-        raw = fetcher.get(hf_url())
-        return parse_hf_daily(_decode_json(raw, source))
-    raise HarvestError("unknown source: %s" % source)
 
 
 def collect_papers(fetcher, sources, window, mailto="", s2_key="", on_source=None):
     """Fetch every source and return (papers, errors, by_source).
 
     One source failing does not stop the others; the failure is returned in
-    the errors list instead.
+    the errors list instead. A source that stays rate-limited is left for
+    the rest of the run and is not an error.
     """
     start_date, end_date = window
     papers = []
@@ -770,8 +887,14 @@ def collect_papers(fetcher, sources, window, mailto="", s2_key="", on_source=Non
             errors.append("%s: the night's download cap was reached" % source)
             by_source[source] = []
             continue
+        if source in fetcher.rate_limited:
+            by_source[source] = []
+            continue
         try:
             found = collect_source(fetcher, source, start_date, end_date, mailto, s2_key)
+        except RateLimitedError:
+            by_source[source] = []
+            continue
         except HarvestError as error:
             errors.append("%s: %s" % (source, error))
             by_source[source] = []
@@ -885,7 +1008,7 @@ def _format_counts(counts, order=None, separator=" "):
         if key in counts:
             parts.append("%s%s%d" % (key, separator, counts[key]))
     for key in sorted(counts):
-        if not order or key not in order:
+        if order and key not in order:
             parts.append("%s%s%d" % (key, separator, counts[key]))
     return ", ".join(parts)
 
@@ -910,6 +1033,13 @@ def summary_lines(result):
         "%s %d" % (reason, count) for reason, count in sorted(skipped.items())
     )
     lines.append("Skipped: %d (%s)" % (total_skipped, detail or "none"))
+    rate_limited = result.get("rate_limited") or []
+    if rate_limited:
+        lines.append("Rate-limited: %s" % ", ".join(rate_limited))
+    else:
+        lines.append("Rate-limited: none")
+    for note in result.get("notes") or []:
+        lines.append(note)
     errors = result.get("errors") or []
     if errors:
         lines.append("Errors:")
@@ -1083,6 +1213,8 @@ def harvest_night(args, fetcher=None, battery=None, network=None, now=None, tagg
         "counts_by_topic": {},
         "skipped": {},
         "errors": [],
+        "rate_limited": [],
+        "notes": [],
         "bytes": 0,
         "battery": battery,
         "network": network,
@@ -1116,15 +1248,19 @@ def harvest_night(args, fetcher=None, battery=None, network=None, now=None, tagg
         state["sources"][source] = {"done": True, "papers": found}
         save_checkpoint(args.checkpoint, state)
 
+    s2_key = os.environ.get("S2_API_KEY", "")
     papers, errors, by_source = collect_papers(
         fetcher,
         todo,
         (start, today),
         mailto=os.environ.get("HARVEST_MAILTO", ""),
-        s2_key=os.environ.get("S2_API_KEY", ""),
+        s2_key=s2_key,
         on_source=remember,
     )
     result["errors"].extend(errors)
+    result["rate_limited"] = sorted(fetcher.rate_limited)
+    if "s2" in todo and not s2_key:
+        result["notes"].append("Semantic Scholar: no key: shared pool")
     result["bytes"] = fetcher.budget.used
 
     seen, known_ids = read_library_state(root)

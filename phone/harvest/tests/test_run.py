@@ -40,6 +40,11 @@ class FakeFetcher:
         self.used = {}
         self.urls = []
         self.budget = harvest.ByteBudget()
+        self.gaps = {}
+        self.rate_limited = set()
+
+    def set_gap(self, host, seconds):
+        self.gaps[host] = seconds
 
     def get(self, url, headers=None):
         self.urls.append(url)
