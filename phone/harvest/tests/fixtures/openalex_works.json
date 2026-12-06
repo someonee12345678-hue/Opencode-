@@ -1,0 +1,52 @@
+{
+  "meta": {"count": 2, "page": 1, "per_page": 25},
+  "results": [
+    {
+      "id": "https://openalex.org/W100000001",
+      "doi": "https://doi.org/10.48550/arxiv.2612.02448",
+      "title": "Lost in the Middle: How Language Models Use Long Contexts",
+      "publication_date": "2026-12-01",
+      "authorships": [
+        {"author": {"display_name": "Ada Lovelace"}},
+        {"author": {"display_name": "Alan Turing"}}
+      ],
+      "abstract_inverted_index": {
+        "We": [0],
+        "study": [1],
+        "lost": [2],
+        "context": [3],
+        "problems": [4],
+        "in": [5],
+        "the": [6],
+        "middle": [7]
+      },
+      "primary_location": {
+        "landing_page_url": "https://arxiv.org/abs/2612.02448",
+        "source": {"display_name": "arXiv"}
+      },
+      "locations": []
+    },
+    {
+      "id": "https://openalex.org/W100000002",
+      "doi": "https://doi.org/10.1234/journal.paper",
+      "title": "Chunking and reranking for retrieval augmented generation",
+      "publication_date": "2026-12-02",
+      "authorships": [
+        {"author": {"display_name": "Grace Hopper"}}
+      ],
+      "abstract_inverted_index": {
+        "Chunking": [0],
+        "and": [1],
+        "reranking": [2],
+        "for": [3],
+        "hybrid": [4],
+        "retrieval": [5]
+      },
+      "primary_location": {
+        "landing_page_url": "https://example.org/paper",
+        "source": {"display_name": "Example Journal"}
+      },
+      "locations": []
+    }
+  ]
+}
