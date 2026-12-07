@@ -6,8 +6,10 @@ Usage:
 
 The dataset must obey these rules:
 
-* every price has a source URL, a short quote, and a date checked;
+* every price (input, output and cached input) has a source URL, a short
+  quote, and a date checked;
 * every unknown price is ``null`` *and* carries a written reason;
+* every model row records a context window;
 * tiers climb in one order (cheap, mid, top, top-plus) and prices do not fall
   as the tier climbs.
 
@@ -47,18 +49,23 @@ def _check_model(where, model, errors):
 
     has_input = model.get("input") is not None
     has_output = model.get("output") is not None
-    for field in ("input", "output"):
+    has_cached = model.get("cached_input") is not None
+    for field in ("input", "output", "cached_input"):
         value = model.get(field)
         if value is not None and not _is_price(value):
             errors.append("%s: %s must be a number or null, got %r"
                           % (where, field, value))
+
+    context = model.get("context")
+    if not isinstance(context, str) or not context.strip():
+        errors.append("%s: context is missing" % where)
 
     if "currency" in model and not (
             isinstance(model["currency"], str) and model["currency"].strip()):
         errors.append("%s: currency must be a non-empty string when present"
                       % where)
 
-    if has_input or has_output:
+    if has_input or has_output or has_cached:
         if not URL_RE.match(str(model.get("price_source") or "")):
             errors.append("%s: price_source must be an http(s) URL, got %r"
                           % (where, model.get("price_source")))
@@ -69,7 +76,7 @@ def _check_model(where, model, errors):
         if not isinstance(quote, str) or not quote.strip():
             errors.append("%s: price_quote is missing" % where)
 
-    if not has_input or not has_output:
+    if not has_input or not has_output or not has_cached:
         reason = model.get("unknown_reason")
         if not isinstance(reason, str) or not reason.strip():
             errors.append("%s: missing price needs a written unknown_reason"

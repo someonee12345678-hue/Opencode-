@@ -120,7 +120,7 @@
           "model": "Gemini 3.5 Flash-Lite",
           "input": 0.3,
           "output": 2.5,
-          "cached_input": null,
+          "cached_input": 0.03,
           "context": "1M in / 64K out",
           "price_source": "https://ai.google.dev/gemini-api/docs/pricing",
           "price_quote": "Gemini 3.5 Flash-Lite $0.30 input / $2.50 output per MTok",
@@ -132,24 +132,24 @@
           "model": "Gemini 3.8 Flash",
           "input": 0.75,
           "output": 3.75,
-          "cached_input": null,
+          "cached_input": 0.075,
           "context": "1M in / 64K out",
           "price_source": "https://ai.google.dev/gemini-api/docs/pricing",
           "price_quote": "Gemini 3.8 Flash $0.75 input / $3.75 output per MTok through 2026-12-31",
           "date_checked": "2026-12-06",
-          "unknown_reason": "cache read price not captured; caching is paid-tier only"
+          "unknown_reason": ""
         },
         {
           "tier": "top",
           "model": "Gemini 4 Carbon",
           "input": 4.0,
           "output": 20.0,
-          "cached_input": null,
+          "cached_input": 0.2,
           "context": "1M shared",
           "price_source": "https://ai.google.dev/gemini-api/docs/pricing",
           "price_quote": "Gemini 4 Carbon $4 input / $20 output per MTok",
           "date_checked": "2026-12-06",
-          "unknown_reason": "cache read price not captured; caching is paid-tier only"
+          "unknown_reason": ""
         }
       ]
     },
@@ -208,34 +208,34 @@
       "legal_score": 86.97,
       "legal_score_reason": "Hosts OpenAI models; GPT-5.6 Sol scores 86.97%, GPT-6 models unmeasured",
       "data_terms": "Prompts not available to OpenAI and not used to train without permission",
-      "canada_residency": "yes: Azure Canada regions",
+      "canada_residency": "not stated in cited source (blog lists Global, US and EU Data Zones only)",
       "product_api": "yes",
       "survival_risk": "low",
-      "notes": "Global deployment GPT-6 Astra $10/$50; Data Zone US +10%, EU +20%",
+      "notes": "Global Standard short context: Astra $10/$50, Sol $2/$10, Luna $0.10/$0.50; US Data Zone +10%, EU +20%. The cited blog lists Global, US and EU Data Zones, not Canada.",
       "models": [
         {
           "tier": "cheap",
           "model": "GPT-6 Luna (Azure)",
-          "input": null,
-          "output": null,
-          "cached_input": null,
-          "context": "1.05M / 128K",
-          "price_source": "",
-          "price_quote": "",
-          "date_checked": "",
-          "unknown_reason": "Azure per-token price for Luna not captured; only Astra pricing was quoted"
+          "input": 0.1,
+          "output": 0.5,
+          "cached_input": 0.01,
+          "context": "short / long context (token counts not stated in cited blog)",
+          "price_source": "https://azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/",
+          "price_quote": "GPT-6 Luna Global Standard short context $0.10 input / $0.50 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
         },
         {
           "tier": "mid",
           "model": "GPT-6 Sol (Azure)",
-          "input": null,
-          "output": null,
-          "cached_input": null,
-          "context": "1.05M / 128K",
-          "price_source": "",
-          "price_quote": "",
-          "date_checked": "",
-          "unknown_reason": "Azure per-token price for Sol not captured; only Astra pricing was quoted"
+          "input": 2.0,
+          "output": 10.0,
+          "cached_input": 0.2,
+          "context": "short / long context (token counts not stated in cited blog)",
+          "price_source": "https://azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/",
+          "price_quote": "GPT-6 Sol Global Standard short context $2.00 input / $10.00 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
         },
         {
           "tier": "top",
@@ -243,9 +243,9 @@
           "input": 10.0,
           "output": 50.0,
           "cached_input": 1.0,
-          "context": "short / long context",
+          "context": "short / long context (token counts not stated in cited blog)",
           "price_source": "https://azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/",
-          "price_quote": "GPT-6 Astra Global short-context $10 input / $50 output per MTok",
+          "price_quote": "GPT-6 Astra Global short context $10 input / $50 output per MTok",
           "date_checked": "2026-12-07",
           "unknown_reason": ""
         }
@@ -260,7 +260,7 @@
       "canada_residency": "yes: Bedrock ca-central-1",
       "product_api": "yes",
       "survival_risk": "low",
-      "notes": "Bedrock also hosts Llama, Mistral and Nemotron open models",
+      "notes": "Bedrock also hosts Llama, Mistral and Nemotron open models. Nova 2 Sonic (speech) is $0.33/$2.75 at 1M; Nova 2.5 Sonic is $0.33/$2.75 at 256K.",
       "models": [
         {
           "tier": "cheap",
@@ -287,16 +287,52 @@
           "unknown_reason": "cache read price not captured"
         },
         {
-          "tier": "top",
-          "model": "Amazon Nova Pro/ Premier",
-          "input": null,
-          "output": null,
+          "tier": "mid",
+          "model": "Amazon Nova 2 Lite",
+          "input": 0.3,
+          "output": 2.5,
           "cached_input": null,
-          "context": "not captured",
-          "price_source": "",
-          "price_quote": "",
-          "date_checked": "",
-          "unknown_reason": "Frontier Nova per-token price not captured in this sweep"
+          "context": "1M",
+          "price_source": "https://models.litellm.ai/providers/bedrock",
+          "price_quote": "Nova 2 Lite $0.30 / $2.50 per 1M tokens",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache read price not captured"
+        },
+        {
+          "tier": "top",
+          "model": "Amazon Nova Pro",
+          "input": 0.8,
+          "output": 3.2,
+          "cached_input": null,
+          "context": "300K",
+          "price_source": "https://models.litellm.ai/providers/bedrock",
+          "price_quote": "Nova Pro $0.80 / $3.20 per 1M tokens",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache read price not captured"
+        },
+        {
+          "tier": "top",
+          "model": "Amazon Nova 2 Pro Preview",
+          "input": 1.25,
+          "output": 10.0,
+          "cached_input": null,
+          "context": "1M",
+          "price_source": "https://models.litellm.ai/providers/bedrock",
+          "price_quote": "Nova 2 Pro Preview $1.25 / $10 per 1M tokens",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache read price not captured"
+        },
+        {
+          "tier": "top-plus",
+          "model": "Amazon Nova Premier",
+          "input": 2.5,
+          "output": 12.5,
+          "cached_input": null,
+          "context": "1M",
+          "price_source": "https://models.litellm.ai/providers/bedrock",
+          "price_quote": "Nova Premier $2.50 / $12.50 per 1M tokens",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache read price not captured"
         }
       ]
     },
@@ -309,43 +345,43 @@
       "canada_residency": "not stated in source (Canadian company)",
       "product_api": "yes (trial key non-production)",
       "survival_risk": "medium",
-      "notes": "Trial key limited to 1,000 calls/month and 20 chat requests/minute",
+      "notes": "Trial key limited to 1,000 calls/month and 20 chat requests/minute. Current Command per-token rates are not on cohere.com/pricing (Model Vault GPU pricing and legacy FAQ only).",
       "models": [
         {
           "tier": "cheap",
           "model": "Command R7B",
-          "input": 0.0375,
-          "output": 0.15,
+          "input": null,
+          "output": null,
           "cached_input": null,
           "context": "128K",
-          "price_source": "https://cohere.com/pricing",
-          "price_quote": "Command R7B $0.0375 input / $0.15 output per MTok",
-          "date_checked": "2026-12-07",
-          "unknown_reason": "cache price not published"
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "cohere.com/pricing now lists Model Vault GPU pricing and a legacy-model FAQ only; no current Command R7B per-token rate was published."
         },
         {
           "tier": "mid",
           "model": "Command R",
-          "input": 0.15,
-          "output": 0.6,
+          "input": null,
+          "output": null,
           "cached_input": null,
           "context": "128K",
-          "price_source": "https://cohere.com/pricing",
-          "price_quote": "Command R $0.15 input / $0.60 output per MTok",
-          "date_checked": "2026-12-07",
-          "unknown_reason": "cache price not published"
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "cohere.com/pricing now lists Model Vault GPU pricing and a legacy-model FAQ only; no current Command R per-token rate was published."
         },
         {
           "tier": "top",
           "model": "Command A",
-          "input": 2.5,
-          "output": 10.0,
+          "input": null,
+          "output": null,
           "cached_input": null,
           "context": "256K",
-          "price_source": "https://cohere.com/pricing",
-          "price_quote": "Command A $2.50 input / $10 output per MTok",
-          "date_checked": "2026-12-07",
-          "unknown_reason": "cache price not published"
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "cohere.com/pricing now lists Model Vault GPU pricing and a legacy-model FAQ only; no current Command A per-token rate was published."
         }
       ]
     },
@@ -365,24 +401,24 @@
           "model": "Ministral 3 3B",
           "input": 0.1,
           "output": 0.1,
-          "cached_input": 0.01,
+          "cached_input": null,
           "context": "128K",
           "price_source": "https://docs.mistral.ai/inference/pricing",
           "price_quote": "Ministral 3 3B $0.10 input / $0.10 output per MTok",
           "date_checked": "2026-12-07",
-          "unknown_reason": ""
+          "unknown_reason": "provider lists no cached-input price (dash in table)"
         },
         {
           "tier": "mid",
           "model": "Mistral Small 4",
           "input": 0.15,
           "output": 0.6,
-          "cached_input": 0.015,
+          "cached_input": null,
           "context": "128K",
           "price_source": "https://docs.mistral.ai/inference/pricing",
           "price_quote": "Mistral Small 4 $0.15 input / $0.60 output per MTok",
           "date_checked": "2026-12-07",
-          "unknown_reason": ""
+          "unknown_reason": "provider lists no cached-input price (dash in table)"
         },
         {
           "tier": "top",
@@ -407,43 +443,43 @@
       "canada_residency": "not stated",
       "product_api": "yes",
       "survival_risk": "medium",
-      "notes": "Prices are per 1M tokens; search and reasoning also carry per-request fees",
+      "notes": "docs.perplexity.ai/pricing now covers Orchestrator/Agent/Search/Context/Embeddings/Decisions APIs; it no longer lists Sonar per-token rates. See the Orchestrator model rate card at docs.perplexity.ai/docs/orchestrator/models.",
       "models": [
         {
           "tier": "cheap",
           "model": "Sonar",
-          "input": 1.0,
-          "output": 1.0,
+          "input": null,
+          "output": null,
           "cached_input": null,
           "context": "128K",
-          "price_source": "https://docs.perplexity.ai/pricing",
-          "price_quote": "Sonar $1 input / $1 output per MTok",
-          "date_checked": "2026-12-07",
-          "unknown_reason": "cache price not published"
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "docs.perplexity.ai/pricing no longer lists Sonar per-token rates; token rates now live on the Orchestrator/Agent model rate cards, where no Sonar model is listed."
         },
         {
           "tier": "mid",
           "model": "Sonar Reasoning Pro",
-          "input": 2.0,
-          "output": 8.0,
+          "input": null,
+          "output": null,
           "cached_input": null,
           "context": "128K",
-          "price_source": "https://docs.perplexity.ai/pricing",
-          "price_quote": "Sonar Reasoning Pro $2 input / $8 output per MTok",
-          "date_checked": "2026-12-07",
-          "unknown_reason": "cache price not published"
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "docs.perplexity.ai/pricing no longer lists Sonar Reasoning Pro per-token rates; token rates now live on the Orchestrator/Agent model rate cards, where no Sonar model is listed."
         },
         {
           "tier": "top",
           "model": "Sonar Pro",
-          "input": 3.0,
-          "output": 15.0,
+          "input": null,
+          "output": null,
           "cached_input": null,
           "context": "200K",
-          "price_source": "https://docs.perplexity.ai/pricing",
-          "price_quote": "Sonar Pro $3 input / $15 output per MTok",
-          "date_checked": "2026-12-07",
-          "unknown_reason": "cache price not published"
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "docs.perplexity.ai/pricing no longer lists Sonar Pro per-token rates; token rates now live on the Orchestrator/Agent model rate cards, where no Sonar model is listed."
         }
       ]
     },
@@ -666,31 +702,31 @@
       "canada_residency": "not stated",
       "product_api": "yes",
       "survival_risk": "high",
-      "notes": "Small on-device and edge models; audio models priced separately",
+      "notes": "Open-weight edge models. The LFM3 blog gives a 256K context window for the text model and publishes no per-token prices.",
       "models": [
         {
           "tier": "cheap",
           "model": "LFM3-1.7B",
-          "input": 0.08,
-          "output": 0.2,
-          "cached_input": 0.02,
-          "context": "128K",
-          "price_source": "https://www.liquid.ai/blog/lfm3",
-          "price_quote": "LFM3-1.7B $0.08 input / $0.20 output per MTok",
-          "date_checked": "2026-12-07",
-          "unknown_reason": ""
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "256K",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "The LFM3 blog announces open weights and a Liquid API but publishes no per-token price."
         },
         {
           "tier": "mid",
           "model": "LFM3-VL-2B",
-          "input": 0.1,
-          "output": 0.5,
-          "cached_input": 0.02,
-          "context": "128K",
-          "price_source": "https://www.liquid.ai/blog/lfm3",
-          "price_quote": "LFM3-VL-2B $0.10 input / $0.50 output per MTok",
-          "date_checked": "2026-12-07",
-          "unknown_reason": ""
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "not stated in cited blog (text model is 256K)",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "The LFM3 blog announces open weights and a Liquid API but publishes no per-token price."
         }
       ]
     },
@@ -711,7 +747,7 @@
           "input": 0.09,
           "output": 0.18,
           "cached_input": 0.018,
-          "context": "128K",
+          "context": "1024K",
           "price_source": "https://deepinfra.com/pricing",
           "price_quote": "DeepSeek V4-Flash $0.09 input / $0.18 output per MTok",
           "date_checked": "2026-12-07",
@@ -723,7 +759,7 @@
           "input": 0.2,
           "output": 0.6,
           "cached_input": 0.006,
-          "context": "128K",
+          "context": "1024K",
           "price_source": "https://deepinfra.com/pricing",
           "price_quote": "DeepSeek-V4.1-Flash $0.20 input / $0.60 output per MTok",
           "date_checked": "2026-12-07",
@@ -735,7 +771,7 @@
           "input": 1.3,
           "output": 2.6,
           "cached_input": 0.1,
-          "context": "128K",
+          "context": "1024K",
           "price_source": "https://deepinfra.com/pricing",
           "price_quote": "DeepSeek V4-Pro $1.30 input / $2.60 output per MTok",
           "date_checked": "2026-12-07",
@@ -899,17 +935,17 @@
       "canada_residency": "not stated",
       "product_api": "yes",
       "survival_risk": "medium",
-      "notes": "Fast inference; model list changes often",
+      "notes": "llama-3.1-8b-instant is now 'Llama 3.1 8B Enterprise' at Contact Sales; GPT OSS 120B is the priced cheap text model.",
       "models": [
         {
           "tier": "cheap",
-          "model": "llama-3.1-8b-instant",
-          "input": 0.05,
-          "output": 0.08,
+          "model": "openai/gpt-oss-120b",
+          "input": 0.33,
+          "output": 0.71,
           "cached_input": null,
-          "context": "128K",
+          "context": "131,072",
           "price_source": "https://console.groq.com/docs/models",
-          "price_quote": "llama-3.1-8b-instant $0.05 input / $0.08 output per MTok",
+          "price_quote": "GPT OSS 120B $0.33 input / $0.71 output per MTok",
           "date_checked": "2026-12-07",
           "unknown_reason": "cache price not published"
         }

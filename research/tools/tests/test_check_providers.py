@@ -23,7 +23,7 @@ import check_providers  # noqa: E402
 
 
 def model(tier="cheap", model="Made-up Cheap", input=0.1, output=0.5,
-          cached=None, context="128K", source="https://example.com/pricing",
+          cached=0.05, context="128K", source="https://example.com/pricing",
           quote="Made-up $0.10 per million", date="2026-12-07",
           unknown_reason=""):
     return {
@@ -74,15 +74,31 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(check_providers.validate(dataset()), [])
 
     def test_null_price_with_reason_is_allowed(self):
-        row = model(input=None, output=None, source="", quote="",
+        row = model(input=None, output=None, cached=None, source="", quote="",
                     date="", unknown_reason="no public per-token rate card")
         self.assertEqual(check_providers.validate(dataset([provider(models=[row])])), [])
 
     def test_null_price_without_reason_fails(self):
-        row = model(input=None, output=None, source="", quote="", date="",
-                    unknown_reason="")
+        row = model(input=None, output=None, cached=None, source="", quote="",
+                    date="", unknown_reason="")
         errors = check_providers.validate(dataset([provider(models=[row])]))
         self.assertTrue(any("unknown_reason" in error for error in errors))
+
+    def test_cached_price_without_source_fails(self):
+        row = model(input=None, output=None, cached=0.01, source="", quote="",
+                    date="", unknown_reason="input/output rates not published")
+        errors = check_providers.validate(dataset([provider(models=[row])]))
+        self.assertTrue(any("price_source" in error for error in errors))
+
+    def test_null_cached_price_without_reason_fails(self):
+        row = model(cached=None, unknown_reason="")
+        errors = check_providers.validate(dataset([provider(models=[row])]))
+        self.assertTrue(any("unknown_reason" in error for error in errors))
+
+    def test_missing_context_fails(self):
+        errors = check_providers.validate(
+            dataset([provider(models=[model(context="")])]))
+        self.assertTrue(any("context" in error.lower() for error in errors))
 
     def test_price_without_source_fails(self):
         errors = check_providers.validate(

@@ -15,8 +15,8 @@ This file builds on `CASELAW_COST_2026-12.md` and uses the **same pipeline, the 
 
 ## 0. METHOD AND RULES
 
-- **Every number** has a source URL, a short quote and a date checked. Verify each with one fetch. `price_source`, `price_quote` and `date_checked` are required whenever a price is present (enforced by `check_providers.py`).
-- **Unknown is written down.** A price we could not quote is `null` with a reason — never an estimate.
+- **Every number** has a source URL, a short quote and a date checked. Verify each with one fetch. `price_source`, `price_quote` and `date_checked` are required whenever a price is present, including a cached-input rate (enforced by `check_providers.py`). Every model row also records a context window.
+- **Unknown is written down.** A price we could not quote — input, output or cached input — is `null` with a reason, never an estimate.
 - **Dropped means dropped.** A provider with no callable product API is listed once, with a one-line reason, and not carried into the cost or shortlist work.
 - **Tier order** is `cheap → mid → top → top-plus`, listed cheapest first and enforced to be non-decreasing in the JSON.
 - **No paid keys, no sign-ups.** Everything here is from public pricing and policy pages.
@@ -33,23 +33,23 @@ Prices are **USD per 1M tokens, input/output**. `—` means not captured or not 
 | 2 | **OpenAI** | frontier | $0.10/$0.50 | $1/$5 | $8/$40 | 86.97% | — | yes | low |
 | 3 | **Google** | frontier | $0.30/$2.50 | $0.75/$3.75 | $4/$20 | 86.99% | — | yes | low |
 | 4 | **DeepSeek** | frontier | $0.15/$0.60 | $0.66/$1.98 | $1.32/$3.96 | 83.28% | — | yes | medium |
-| 5 | **Microsoft** (Azure/Foundry) | cloud | — | — | $10/$50 | 86.97% | yes | yes | low |
-| 6 | **Amazon** (Bedrock/Nova) | cloud | $0.035/$0.14 | $0.06/$0.24 | — | — | yes | yes | low |
-| 7 | **Cohere** | specialist | $0.0375/$0.15 | $0.15/$0.60 | $2.50/$10 | — | — | yes | medium |
+| 5 | **Microsoft** (Azure/Foundry) | cloud | $0.10/$0.50 | $2/$10 | $10/$50 | 86.97% | not stated | yes | low |
+| 6 | **Amazon** (Bedrock/Nova) | cloud | $0.035/$0.14 | $0.06/$0.24 | $0.80/$3.20 | — | yes | yes | low |
+| 7 | **Cohere** | specialist | — | — | — | — | — | yes | medium |
 | 8 | **Mistral** | specialist | $0.10/$0.10 | $0.15/$0.60 | $0.70/$2.10 | — | — | yes | medium |
-| 9 | **Perplexity** | specialist | $1/$1 | $2/$8 | $3/$15 | — | — | yes | medium |
+| 9 | **Perplexity** | specialist | — | — | — | — | — | yes | medium |
 | 10 | **xAI** | frontier | — | $1.25/$2.50 | $2/$6 | — | — | yes | medium |
 | 11 | **AI21 Labs** | specialist | $0.20/$0.40 | — | $2/$8 | — | — | yes | medium |
 | 12 | **Writer** | specialist | — | $0.60/$6 | $2/$8 | — | — | yes | high |
 | 13 | **Upstage** | specialist | $0.010/$0.040 | — | $0.30/$1.20 | — | — | yes | high |
 | 14 | **Reka** | specialist | $0.10/$0.10 | $0.10/$0.20 | — | — | — | yes | high |
 | 15 | **Aleph Alpha** | specialist | n/a | — | — | — | EU | yes | high |
-| 16 | **Liquid AI** | specialist | $0.08/$0.20 | $0.10/$0.50 | — | — | — | yes | high |
+| 16 | **Liquid AI** | specialist | — | — | — | — | — | yes | high |
 | 17 | **DeepInfra** | open-weight host | $0.09/$0.18 | $0.20/$0.60 | $1.30/$2.60 | — | — | yes | medium |
 | 18 | **Fireworks** | open-weight host | $0.30/$1.20 | $1.40/$4.40 | $3/$15 | — | — | yes | medium |
 | 19 | **Together AI** | open-weight host | $0.17/$0.25 | $1.40/$4.40 | $3/$15 | — | — | yes | medium |
 | 20 | **Cerebras** | open-weight host | $0.10/$0.10 | $0.40/$0.80 | $0.85/$1.20 | — | — | yes | medium |
-| 21 | **Groq** | open-weight host | $0.05/$0.08 | — | — | — | — | yes | medium |
+| 21 | **Groq** | open-weight host | $0.33/$0.71 | — | — | — | — | yes | medium |
 | 22 | **OpenRouter** | aggregator | n/a | — | — | — | — | yes | medium |
 | 23 | **IBM watsonx.ai** | cloud | n/a | — | — | — | — | yes | medium |
 | 24 | **NVIDIA NIM** | self-hosted | n/a | — | — | — | self | yes | medium |
@@ -64,7 +64,7 @@ Prices are **USD per 1M tokens, input/output**. `—` means not captured or not 
 | 33 | **Apple** (dropped) | dropped | — | — | — | — | on-device | **no** | low |
 | 34 | **GitHub Copilot** (dropped) | dropped | — | — | — | — | — | **no** | medium |
 
-The four original providers (1–4) are carried from `CASELAW_COST_2026-12.md` (2026-12-06) unchanged. Microsoft and Amazon are priced only where the sweep captured a figure; the rest is a written null, not a guess.
+The four original providers (1–4) are carried from `CASELAW_COST_2026-12.md` (2026-12-06) unchanged. Microsoft and Amazon are now fully priced from their cited pages; Cohere, Perplexity and Liquid AI no longer publish a per-token rate we could quote, so their cells are `—` with a written null in the JSON, not a guess.
 
 ---
 
@@ -82,9 +82,9 @@ Each ladder is cheapest-first. Full machine-readable rows (source, quote, date, 
 | OpenAI | cheap | GPT-6 Luna | $0.10 / $0.50 | $0.01 | 1.05M / 128K | platform.openai.com/docs/pricing |
 | OpenAI | mid | GPT-6.1 Terra | $1 / $5 | $0.05 | 1.05M / 128K | same |
 | OpenAI | top | GPT-6.2 Astra | $8 / $40 | $0.40 | 1.05M / 128K | same |
-| Google | cheap | Gemini 3.5 Flash-Lite | $0.30 / $2.50 | paid-tier only | 1M in / 64K out | ai.google.dev/gemini-api/docs/pricing |
-| Google | mid | Gemini 3.8 Flash | $0.75 / $3.75 | paid-tier only | 1M in / 64K out | same (doubles 2027-01-01) |
-| Google | top | Gemini 4 Carbon | $4 / $20 | paid-tier only | 1M shared | same |
+| Google | cheap | Gemini 3.5 Flash-Lite | $0.30 / $2.50 | $0.03 | 1M in / 64K out | ai.google.dev/gemini-api/docs/pricing |
+| Google | mid | Gemini 3.8 Flash | $0.75 / $3.75 | $0.075 | 1M in / 64K out | same (doubles 2027-01-01) |
+| Google | top | Gemini 4 Carbon | $4 / $20 | $0.20 | 1M shared | same |
 | DeepSeek | cheap | deepseek-flash | $0.15 / $0.60 | $0.003 | 1M / 384K | api-docs.deepseek.com/quick_start/pricing |
 | DeepSeek | mid | deepseek-v4-pro (off-peak) | $0.66 / $1.98 | $0.022 | 1M / 384K | same |
 | DeepSeek | top | deepseek-v4-pro (peak) | $1.32 / $3.96 | $0.044 | 1M / 384K | same |
@@ -95,29 +95,32 @@ Each ladder is cheapest-first. Full machine-readable rows (source, quote, date, 
 
 | Provider | Tier | Model | In / Out | Cache read | Context | Source |
 |---|---|---|---|---|---|---|
-| Microsoft | cheap | GPT-6 Luna (Azure) | n/a | — | 1.05M / 128K | (price not captured) |
-| Microsoft | mid | GPT-6 Sol (Azure) | n/a | — | 1.05M / 128K | (price not captured) |
-| Microsoft | top | GPT-6 Astra (Azure Global) | $10 / $50 | $1.00 | short/long | azure.microsoft.com blog, 2026-09-22 |
+| Microsoft | cheap | GPT-6 Luna (Azure) | $0.10 / $0.50 | $0.01 | short/long | azure.microsoft.com blog, 2026-09-22 |
+| Microsoft | mid | GPT-6 Sol (Azure) | $2 / $10 | $0.20 | short/long | same |
+| Microsoft | top | GPT-6 Astra (Azure Global) | $10 / $50 | $1.00 | short/long | same |
 | Amazon | cheap | Nova Micro | $0.035 / $0.14 | — | 128K | models.litellm.ai/providers/bedrock |
 | Amazon | mid | Nova Lite | $0.06 / $0.24 | — | 300K | same |
-| Amazon | top | Nova Pro/Premier | n/a | — | — | (price not captured) |
+| Amazon | mid | Nova 2 Lite | $0.30 / $2.50 | — | 1M | same |
+| Amazon | top | Nova Pro | $0.80 / $3.20 | — | 300K | same |
+| Amazon | top | Nova 2 Pro Preview | $1.25 / $10 | — | 1M | same |
+| Amazon | top-plus | Nova Premier | $2.50 / $12.50 | — | 1M | same |
 | IBM | cheap | watsonx model | n/a | — | varies | high-level pricing page only |
 
-Microsoft Data Zone deployment costs +10% (US) or +20% (EU) over Global. Bedrock also hosts Llama, Mistral and Nemotron open models at their own rates.
+Microsoft Data Zone deployment costs +10% (US) or +20% (EU) over Global; the cited blog lists Global, US and EU Data Zones, not Canada. Bedrock also hosts Llama, Mistral and Nemotron open models at their own rates, and Nova 2 Sonic (speech) at $0.33/$2.75.
 
 ### Specialists
 
 | Provider | Tier | Model | In / Out | Context | Source |
 |---|---|---|---|---|---|
-| Cohere | cheap | Command R7B | $0.0375 / $0.15 | 128K | cohere.com/pricing |
-| Cohere | mid | Command R | $0.15 / $0.60 | 128K | same |
-| Cohere | top | Command A | $2.50 / $10 | 256K | same |
+| Cohere | cheap | Command R7B | n/a | 128K | cohere.com/pricing (Model Vault GPU + legacy FAQ only) |
+| Cohere | mid | Command R | n/a | 128K | same |
+| Cohere | top | Command A | n/a | 256K | same |
 | Mistral | cheap | Ministral 3 3B | $0.10 / $0.10 | 128K | docs.mistral.ai/inference/pricing |
 | Mistral | mid | Mistral Small 4 | $0.15 / $0.60 | 128K | same |
 | Mistral | top | Mistral Large 4 | $0.70 / $2.10 | 128K | same |
-| Perplexity | cheap | Sonar | $1 / $1 | 128K | docs.perplexity.ai/pricing |
-| Perplexity | mid | Sonar Reasoning Pro | $2 / $8 | 128K | same |
-| Perplexity | top | Sonar Pro | $3 / $15 | 200K | same |
+| Perplexity | cheap | Sonar | n/a | 128K | docs.perplexity.ai/pricing |
+| Perplexity | mid | Sonar Reasoning Pro | n/a | 128K | same |
+| Perplexity | top | Sonar Pro | n/a | 200K | same |
 | AI21 | cheap | Jamba Mini 1.7 | $0.20 / $0.40 | 256K | models.litellm.ai/providers/ai21 |
 | AI21 | top | Jamba Large 1.7 | $2 / $8 | 256K | same |
 | Writer | mid | Palmyra X5 (deprecated 12-14) | $0.60 / $6 | 128K | dev.writer.com/home/pricing |
@@ -127,18 +130,18 @@ Microsoft Data Zone deployment costs +10% (US) or +20% (EU) over Global. Bedrock
 | Reka | cheap | Reka Edge | $0.10 / $0.10 | 16K | developer.reka.ai/pricing |
 | Reka | mid | Reka Flash 3 | $0.10 / $0.20 | 66K | same |
 | Aleph Alpha | cheap | Bienenelfe 1.1 | n/a | — | no public rate card; free on Opper |
-| Liquid AI | cheap | LFM3-1.7B | $0.08 / $0.20 | 128K | liquid.ai (2026-10-27) |
-| Liquid AI | mid | LFM3-VL-2B | $0.10 / $0.50 | 128K | same |
+| Liquid AI | cheap | LFM3-1.7B | n/a | 256K | liquid.ai/blog/lfm3 (2026-10-27) |
+| Liquid AI | mid | LFM3-VL-2B | n/a | not stated | same |
 
-Perplexity also charges per-request search/reasoning fees beyond the token price; Sonar Pro's token price is the highest of the cheap providers because search is bundled.
+Perplexity's pricing page now covers the Orchestrator, Agent, Search, Context, Embeddings and Decisions APIs and no longer lists Sonar per-token rates; the Orchestrator model rate card does not list Sonar either. Cohere's pricing page now shows Model Vault GPU pricing plus a legacy-model FAQ, so no current Command per-token rate is claimed.
 
 ### Open-weight hosts and aggregators
 
 | Provider | Tier | Model | In / Out | Context | Source |
 |---|---|---|---|---|---|
-| DeepInfra | cheap | DeepSeek V4-Flash | $0.09 / $0.18 | 128K | deepinfra.com/pricing |
-| DeepInfra | mid | DeepSeek V4.1 Flash | $0.20 / $0.60 | 128K | same |
-| DeepInfra | top | DeepSeek V4-Pro | $1.30 / $2.60 | 128K | same |
+| DeepInfra | cheap | DeepSeek V4-Flash | $0.09 / $0.18 | 1024K | deepinfra.com/pricing |
+| DeepInfra | mid | DeepSeek V4.1 Flash | $0.20 / $0.60 | 1024K | same |
+| DeepInfra | top | DeepSeek V4-Pro | $1.30 / $2.60 | 1024K | same |
 | Fireworks | cheap | DeepSeek V4.1 Flash | $0.30 / $1.20 | 1M | fireworks.ai/pricing |
 | Fireworks | mid | GLM 5.3 | $1.40 / $4.40 | 200K | same |
 | Fireworks | top | Kimi K3 | $3 / $15 | 256K | same |
@@ -148,7 +151,7 @@ Perplexity also charges per-request search/reasoning fees beyond the token price
 | Cerebras | cheap | Llama 3.1 8B | $0.10 / $0.10 | 128K | models.litellm.ai/providers/cerebras |
 | Cerebras | mid | Qwen3 32B | $0.40 / $0.80 | 128K | same |
 | Cerebras | top | Llama 3.3 70B | $0.85 / $1.20 | 128K | same |
-| Groq | cheap | llama-3.1-8b-instant | $0.05 / $0.08 | 128K | console.groq.com/docs/models |
+| Groq | cheap | openai/gpt-oss-120b | $0.33 / $0.71 | 131,072 | console.groq.com/docs/models |
 | OpenRouter | — | routed model | varies | varies | aggregator; 5.5% fee |
 | NVIDIA NIM | — | self-hosted | $4,500/GPU/year | varies | no per-token price |
 
@@ -189,11 +192,11 @@ Chosen for a callable API, a plausible cheap-to-top ladder, and a mix of price a
 | **Anthropic** | strongest published LegalBench (88.56% Fable 5); clear cheap/mid/top ladder; 1M context | priced 5.5 tiers unmeasured; tokenizer inflates counts ~30% |
 | **OpenAI** | best breadth; legal-tuned `gpt-6.2-astra-law` at same price; strong mid | GPT-6 tiers unmeasured; top tier is 8x the mid |
 | **Google** | cheapest strong *mid* (Gemini 3.8 Flash, 86.99% LegalBench); 1M context | mid price doubles 2027-01-01; top Carbon unmeasured |
-| **Microsoft** (Azure/Foundry) | low survival risk; Canada regions; enterprise data terms; OpenAI models | cheap/mid per-token prices not captured in this sweep |
-| **Amazon** (Bedrock) | low risk; Canada region; ZDR; cheap Nova tiers; many open models | no frontier Nova price captured; no LegalBench for Nova |
-| **Cohere** | Canadian company; documented data commitments; Command A as a cheap independent critic | no LegalBench score; small trial limits |
+| **Microsoft** (Azure/Foundry) | low survival risk; enterprise data terms; OpenAI models; Global/US/EU Data Zones priced | Canada residency not stated in the cited Azure blog; LegalBench is OpenAI's, not an Azure-specific score |
+| **Amazon** (Bedrock) | low risk; Canada region; ZDR; cheap Nova tiers up to Nova Premier; many open models | no LegalBench for Nova |
+| **Cohere** | Canadian company; documented data commitments; Command A as a cheap independent critic | current per-token price not published; no LegalBench score; small trial limits |
 | **Mistral** | cheap mid-tier; European option; ZDR available on stateless calls | no LegalBench; ZDR excludes agents/batch |
-| **Perplexity** | live web search built in; ZDR; useful as a search/verification layer | expensive per token; not a LegalBench model |
+| **Perplexity** | live web search built in; ZDR; useful as a search/verification layer | per-token Sonar price no longer published; not a LegalBench model |
 
 DeepSeek is the honourable cheap mention: 83.28% LegalBench at $0.15–$1.32 and a 1M window, but its open-platform training/retention terms are `NOT CHECKED`, so it is not on the safe-default list for private family-law text.
 
@@ -208,7 +211,7 @@ The critic must be a **different company** from the step-6 answer model, or the 
 | OpenAI GPT-6.2 Astra | **Anthropic Opus 5.5** or **Google Gemini 4 Carbon** | different vendor, top-tier reasoning, published legal strength |
 | Anthropic Opus 5.5 | **OpenAI GPT-6.2 Astra** or **Google Gemini 4 Carbon** | same logic, reversed |
 | Google Gemini 4 Carbon | **Anthropic Opus 5.5** or **OpenAI GPT-6.2 Astra** | same logic, reversed |
-| any of the above, on a budget | **Cohere Command A** | cheap ($2.50/$10), different vendor, documented data terms |
+| any of the above, on a budget | **Cohere Command A** | different vendor, documented data terms; current per-token price pending |
 | any of the above, cheapest check | **Mistral Small 4** or **Gemini 3.8 Flash** | ~$0.15/$0.60 and ~$0.75/$3.75, different vendor |
 
 **GitHub Copilot is not a valid critic.** It has **no public inference API** for a third-party product to call, the Copilot SDK only embeds its own agent runtime, and **GitHub Models was retired on 2026-07-30**. Its consumer Free/Pro plans also train on data unless you opt out. Do not design the pipeline around it. See §8.
@@ -228,13 +231,13 @@ Same formula and token sets as `CASELAW_COST_2026-12.md`: `(input × $/M + outpu
 | Anthropic | $0.0303 | $0.0814 | $0.5936 |
 | OpenAI | $0.0303 | $0.0538 | $0.4636 |
 | Google | $0.1085 | $0.1142 | $0.3048 |
-| Cohere | $0.0107 | $0.0131 | $0.0980 |
 | Mistral | $0.0233 | $0.0243 | $0.0521 |
-| Perplexity | $0.2335 | $0.2555 | $0.5605 |
-| Amazon | $0.0100 | $0.0102 | n/a (top price not captured) |
-| Microsoft | n/a (cheap/mid price not captured) | n/a | n/a |
+| Amazon | $0.0100 | $0.0102 | $0.0349 |
+| Microsoft | $0.0303 | $0.0814 | $0.7586 |
+| Cohere | pending price | pending price | pending price |
+| Perplexity | pending price | pending price | pending price |
 
-**Reading.** Cohere and Mistral are the cheapest credible ladders (Best under $0.10). Anthropic and OpenAI are ~$0.46–$0.59 on Best because step 5 reads 175k tokens on a mid model and step 6 answers on a top model. Perplexity is the most expensive because even its cheap Sonar input is $1/M. Google's Balanced at ~$0.11 is the best value among the frontier three. The mixed set-ups from the baseline still stand: quality-first ~$0.29, cost-first ~$0.16 per question.
+**Reading.** Mistral (Best ~$0.05) and Amazon (Best ~$0.03) are the cheapest credible ladders. Microsoft's Best is now the most expensive (~$0.76) because its top Astra is $10/$50, though its Budget matches Anthropic. Anthropic and OpenAI are ~$0.46–$0.59 on Best because step 5 reads 175k tokens on a mid model and step 6 answers on a top model. Google's Balanced at ~$0.11 is the best value among the frontier three. Cohere and Perplexity are pending price: neither currently publishes a per-token rate we could quote. The mixed set-ups from the baseline still stand: quality-first ~$0.29, cost-first ~$0.16 per question.
 
 Ranges widen 2–4x when step 5 is priced at its high end (400k in / 20k out) — see the baseline §4e. These are cents per question except the top-heavy set-ups.
 
@@ -281,7 +284,7 @@ Micah's worry — "not sure who survives six months" — is best answered by **n
 | Provider | Reason |
 |---|---|
 | **Apple (Foundation Models)** | Native Swift API for on-device and Private Cloud Compute; **no third-party server/cloud inference API** a product can call. |
-| **GitHub Copilot** | **No public inference API** for third-party products; the Copilot SDK (GA 2026-06-02) only embeds its own runtime; **GitHub Models retired 2026-07-30**; Free/Pro train by default. Useful as an editor, not as a pipeline model or critic. |
+| **GitHub Copilot** | **No public inference API** for third-party products; the Copilot SDK (public preview) only embeds its own runtime ([setup docs](https://docs.github.com/en/copilot/how-tos/copilot-sdk/setup/choosing-a-setup-path)); **GitHub Models was retired on 2026-07-30** ([changelog](https://github.blog/changelog/2026-07-30-github-models-is-now-retired/), [docs](https://docs.github.com/en/github-models)); Free/Pro train by default. Useful as an editor, not as a pipeline model or critic. |
 
 **Legal-AI research tools are not model APIs** and were not priced as providers: Alexi, Blue J (from $1,498/yr/user, AWS us-east-1), CoCounsel (Westlaw/Practical Law Canada), Lexis+ AI / Protégé, vLex Vincent (now Vincent by Clio), Harvey ("several hundred $/user/month"), Clio Manage (from $69 CAD/user/month; has an API, but practice management only). None publishes a per-token rate or a callable legal-research answer API in this sweep. They are competitors or complements, not building blocks.
 
@@ -305,16 +308,16 @@ Until #192 reports, treat quality-first (~$0.29/question) as the working estimat
 - OpenAI, Google, Anthropic, DeepSeek — see `CASELAW_COST_2026-12.md` (2026-12-06).
 - Microsoft Foundry GPT-6 — azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/
 - Amazon Bedrock/Nova — models.litellm.ai/providers/bedrock
-- Cohere — cohere.com/pricing ; cohere.com/enterprise-data-commitments
+- Cohere — cohere.com/pricing (Model Vault GPU pricing + legacy FAQ) ; cohere.com/enterprise-data-commitments
 - Mistral — docs.mistral.ai/inference/pricing ; help.mistral.ai/en/articles/347612
-- Perplexity — docs.perplexity.ai/pricing ; docs.perplexity.ai/guides/privacy-security
+- Perplexity — docs.perplexity.ai/pricing ; docs.perplexity.ai/docs/orchestrator/models ; docs.perplexity.ai/guides/privacy-security
 - xAI — docs.x.ai/developers/pricing
 - AI21 — models.litellm.ai/providers/ai21
 - Writer — dev.writer.com/home/pricing
 - Upstage — console.upstage.ai/docs/models/solar-pro-4
 - Reka — developer.reka.ai/pricing
 - Aleph Alpha — docs.aleph-alpha.com (no public rate card)
-- Liquid AI — liquid.ai (VentureBeat, 2026-10-27)
+- Liquid AI — liquid.ai/blog/lfm3 (2026-10-27)
 - DeepInfra — deepinfra.com/pricing
 - Fireworks — fireworks.ai/pricing
 - Together — together.ai/pricing
@@ -331,7 +334,7 @@ Until #192 reports, treat quality-first (~$0.29/question) as the working estimat
 - Baidu — intl.cloud.baidu.com/en/doc/qianfan/s/Jm8r1826a-intl-en
 - Tencent — limitdigest.com (citing TokenHub)
 - StepFun — platform.stepfun.com/docs/zh/guides/pricing/details
-- GitHub Copilot — docs.github.com/en/copilot/reference/ai-models/model-hosting
+- GitHub Copilot — docs.github.com/en/copilot/reference/ai-models/model-hosting ; docs.github.com/en/copilot/how-tos/copilot-sdk/setup/choosing-a-setup-path ; github.blog/changelog/2026-07-30-github-models-is-now-retired ; docs.github.com/en/github-models
 - Legal AI pricing — oathlamp.ca (2026-11-01)
 
 **WHAT YOU NEED TO DO NEXT:** Review this file and `providers_2026-12.json` in the draft PR, then tell #192 whether to certify the 8-provider shortlist with Balanced as the default. Nothing else is needed from you.
