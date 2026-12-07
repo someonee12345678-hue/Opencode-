@@ -214,6 +214,22 @@ Only what the five files actually say. "Not stated" means the files give no numb
 
 ---
 
+## 6 Dec additions
+
+From `TOOLS_F_2026-12-07_itsaplan-agentes-freehand.md` (checked 2026-12-07; nothing run). Verdicts: itsaplan **toolbox**, agentes.chat **toolbox**, Freehand **win — copy the idea**. None replaces the current stack.
+
+- **itsaplan — external-agent runner** — poll a run queue, run one of several coding CLIs (including opencode and GitHub Copilot CLI), report the result and keep the session → **APCCS** queue and panel.
+- **itsaplan — signed agent endpoint** — send each task to an HTTPS worker with an HMAC-SHA256 signature, so a cloud runner needs no polling → **APCCS** dispatch and #202.
+- **itsaplan — per-run cost ledger** — tokens and cost for every run, by agent, project and model, plus a small MCP tool catalog that cuts tool-definition tokens → **APCCS** cost caps.
+- **agentes.chat — budget before every call** — check an agent's monthly budget before the model call, not after → **APCCS** child-panel cost caps.
+- **agentes.chat — approval cards** — merge, deploy and sensitive actions wait for one person's approval and run once, exactly as approved → **APCCS** merge gate (#199).
+- **agentes.chat — router and event routines** — code picks up to four candidate agents (or none), and an agent can run on a GitHub PR event or a schedule → **APCCS** swarm and dispatch (#201).
+- **Freehand — disk-first document context** — convert PDFs to text on disk, grep only the needed lines, and keep the whole filing out of the prompt → **UCLRCDE** document and quote stages.
+- **Freehand — model-managed context, timeouts and meter** — let the model prune its own history, set each command's timeout, and see context, tokens, cost and time every turn → **APCCS** and **UCLRCDE** cost/context accounting.
+- **Freehand — harness, not a free-lane builder** — MIT and headless, but the paper says lower-tier models lose; treat it as an idea source and keep OpenCode primary on free models → **APCCS**.
+
+---
+
 ## How to read this on the phone
 
 - Start with section 1, then section 7. Those two are the product picture and the next moves.
