@@ -228,6 +228,13 @@ From `TOOLS_F_2026-12-07_itsaplan-agentes-freehand.md` (checked 2026-12-07; noth
 - **Freehand — model-managed context, timeouts and meter** — let the model prune its own history, set each command's timeout, and see context, tokens, cost and time every turn → **APCCS** and **UCLRCDE** cost/context accounting.
 - **Freehand — harness, not a free-lane builder** — MIT and headless, but the paper says lower-tier models lose; treat it as an idea source and keep OpenCode primary on free models → **APCCS**.
 
+**Post-transformer models** (from `research/models/POST_TRANSFORMER_2026-12.md`, checked 2026-12-07; nothing run). None replaces the stack; OLMo micro is the only one worth a reading trial.
+
+- **OLMo micro (Ai2)** — Apache-2.0 275M–2.7B hybrid (4:1 Gated DeltaNet:attention), 64K context, 1.55 GiB context memory at 64K, fully open data and 1,707 checkpoints → **UCLRCDE** cheap long-document reader trial and **APCCS** local server.
+- **NCM (Hazy Research)** — MIT coarse-to-fine parallel generation, 9–31× faster than diffusion baselines, but task-specific checkpoints with no long-context or instruction evidence → **toolbox idea** (parallel decoding), not a reader.
+- **Mamba / Mamba-2 (state-spaces)** — Apache-2.0 linear-time SSM, 5× throughput and fixed state, but documented **worse** at copying and recall from context → **toolbox idea** (cheap streaming), not exact quotes.
+- **Jamba / Titans / RetNet / Based / JRT** — relatives worth watching (Mamba+attention, neural memory, linear-time recall fixes); not trialled and no open checkpoint chosen yet → **APCCS/UCLRCDE** watch list.
+
 ---
 
 ## How to read this on the phone
