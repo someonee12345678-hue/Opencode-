@@ -1,0 +1,1385 @@
+{
+  "meta": {
+    "title": "Case-law search provider sweep 2026-12",
+    "date_checked": "2026-12-07",
+    "currency": "USD",
+    "notes": "Prices are USD per 1M tokens unless a model sets its own currency. Every non-null price carries a source URL, a short quote and a date checked. Null prices carry a written reason. Rows are listed cheapest tier first. CNY prices are quoted in CNY and not converted; the markdown report says so."
+  },
+  "providers": [
+    {
+      "provider": "Anthropic",
+      "group": "frontier",
+      "legal_score": 88.56,
+      "legal_score_reason": "Fable 5 scores 88.56% on LegalBench; the priced 5.5 tiers are unmeasured",
+      "data_terms": "No training on API data by default; inputs/outputs auto-deleted within 30 days",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "low",
+      "notes": "Claude 4.7+ tokenizer produces about 30% more tokens for the same text; measure per model",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Claude Haiku 5.5",
+          "input": 0.1,
+          "output": 0.5,
+          "cached_input": 0.01,
+          "context": "1M / 128K",
+          "price_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "price_quote": "Claude Haiku 5.5 $0.10 input / $0.50 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "Claude Sonnet 5.5",
+          "input": 2.0,
+          "output": 10.0,
+          "cached_input": 0.1,
+          "context": "1M / 128K",
+          "price_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "price_quote": "Claude Sonnet 5.5 $2 input / $10 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "Claude Opus 5.5",
+          "input": 4.0,
+          "output": 20.0,
+          "cached_input": 0.2,
+          "context": "1M / 128K",
+          "price_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "price_quote": "Claude Opus 5.5 $4 input / $20 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "OpenAI",
+      "group": "frontier",
+      "legal_score": 86.97,
+      "legal_score_reason": "GPT-5.6 Sol scores 86.97%; the priced GPT-6 models are unmeasured",
+      "data_terms": "No training on API data unless opt-in; abuse logs up to 30 days; ZDR on approval",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "low",
+      "notes": "Legal-tuned gpt-6.2-astra-law is the same price and untested on LegalBench",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "GPT-6 Luna",
+          "input": 0.1,
+          "output": 0.5,
+          "cached_input": 0.01,
+          "context": "1.05M / 128K",
+          "price_source": "https://platform.openai.com/docs/pricing",
+          "price_quote": "GPT-6 Luna $0.10 input / $0.50 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "GPT-6.1 Terra",
+          "input": 1.0,
+          "output": 5.0,
+          "cached_input": 0.05,
+          "context": "1.05M / 128K",
+          "price_source": "https://platform.openai.com/docs/pricing",
+          "price_quote": "GPT-6.1 Terra $1 input / $5 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "GPT-6.2 Astra",
+          "input": 8.0,
+          "output": 40.0,
+          "cached_input": 0.4,
+          "context": "1.05M / 128K",
+          "price_source": "https://platform.openai.com/docs/pricing",
+          "price_quote": "GPT-6.2 Astra $8 input / $40 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Google",
+      "group": "frontier",
+      "legal_score": 86.99,
+      "legal_score_reason": "Gemini 3.8 Flash scores 86.99%; Gemini 4 Carbon is unmeasured",
+      "data_terms": "Paid tier is not used to improve Google products; the free tier is used",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "low",
+      "notes": "Gemini 3.8 Flash is $0.75/$3.75 through 2026-12-31, then doubles on 2027-01-01",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Gemini 3.5 Flash-Lite",
+          "input": 0.3,
+          "output": 2.5,
+          "cached_input": null,
+          "context": "1M in / 64K out",
+          "price_source": "https://ai.google.dev/gemini-api/docs/pricing",
+          "price_quote": "Gemini 3.5 Flash-Lite $0.30 input / $2.50 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "Gemini 3.8 Flash",
+          "input": 0.75,
+          "output": 3.75,
+          "cached_input": null,
+          "context": "1M in / 64K out",
+          "price_source": "https://ai.google.dev/gemini-api/docs/pricing",
+          "price_quote": "Gemini 3.8 Flash $0.75 input / $3.75 output per MTok through 2026-12-31",
+          "date_checked": "2026-12-06",
+          "unknown_reason": "cache read price not captured; caching is paid-tier only"
+        },
+        {
+          "tier": "top",
+          "model": "Gemini 4 Carbon",
+          "input": 4.0,
+          "output": 20.0,
+          "cached_input": null,
+          "context": "1M shared",
+          "price_source": "https://ai.google.dev/gemini-api/docs/pricing",
+          "price_quote": "Gemini 4 Carbon $4 input / $20 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": "cache read price not captured; caching is paid-tier only"
+        }
+      ]
+    },
+    {
+      "provider": "DeepSeek",
+      "group": "frontier",
+      "legal_score": 83.28,
+      "legal_score_reason": "DeepSeek V4.1 Flash scores 83.28%; V4-Pro scores 82.36%",
+      "data_terms": "NOT CHECKED: open-platform training/retention terms not extracted",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Off-peak is half of peak; peak 01:00-04:00 and 06:00-10:00 UTC weekdays",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "deepseek-flash (V4.1-Flash-1017)",
+          "input": 0.15,
+          "output": 0.6,
+          "cached_input": 0.003,
+          "context": "1M / 384K",
+          "price_source": "https://api-docs.deepseek.com/quick_start/pricing",
+          "price_quote": "deepseek-flash off-peak $0.15 input / $0.60 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "deepseek-v4-pro (off-peak)",
+          "input": 0.66,
+          "output": 1.98,
+          "cached_input": 0.022,
+          "context": "1M / 384K",
+          "price_source": "https://api-docs.deepseek.com/quick_start/pricing",
+          "price_quote": "deepseek-v4-pro off-peak $0.66 input / $1.98 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "deepseek-v4-pro (peak)",
+          "input": 1.32,
+          "output": 3.96,
+          "cached_input": 0.044,
+          "context": "1M / 384K",
+          "price_source": "https://api-docs.deepseek.com/quick_start/pricing",
+          "price_quote": "deepseek-v4-pro peak $1.32 input / $3.96 output per MTok",
+          "date_checked": "2026-12-06",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Microsoft (Azure OpenAI / Foundry)",
+      "group": "cloud",
+      "legal_score": 86.97,
+      "legal_score_reason": "Hosts OpenAI models; GPT-5.6 Sol scores 86.97%, GPT-6 models unmeasured",
+      "data_terms": "Prompts not available to OpenAI and not used to train without permission",
+      "canada_residency": "yes: Azure Canada regions",
+      "product_api": "yes",
+      "survival_risk": "low",
+      "notes": "Global deployment GPT-6 Astra $10/$50; Data Zone US +10%, EU +20%",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "GPT-6 Luna (Azure)",
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "1.05M / 128K",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "Azure per-token price for Luna not captured; only Astra pricing was quoted"
+        },
+        {
+          "tier": "mid",
+          "model": "GPT-6 Sol (Azure)",
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "1.05M / 128K",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "Azure per-token price for Sol not captured; only Astra pricing was quoted"
+        },
+        {
+          "tier": "top",
+          "model": "GPT-6 Astra (Azure Global)",
+          "input": 10.0,
+          "output": 50.0,
+          "cached_input": 1.0,
+          "context": "short / long context",
+          "price_source": "https://azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/",
+          "price_quote": "GPT-6 Astra Global short-context $10 input / $50 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Amazon (Bedrock / Nova)",
+      "group": "cloud",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score published for the Nova family",
+      "data_terms": "Does not share prompts/outputs with model providers; does not train; supports ZDR",
+      "canada_residency": "yes: Bedrock ca-central-1",
+      "product_api": "yes",
+      "survival_risk": "low",
+      "notes": "Bedrock also hosts Llama, Mistral and Nemotron open models",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Amazon Nova Micro",
+          "input": 0.035,
+          "output": 0.14,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://models.litellm.ai/providers/bedrock",
+          "price_quote": "Nova Micro $0.035 input / $0.14 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache read price not captured"
+        },
+        {
+          "tier": "mid",
+          "model": "Amazon Nova Lite",
+          "input": 0.06,
+          "output": 0.24,
+          "cached_input": null,
+          "context": "300K",
+          "price_source": "https://models.litellm.ai/providers/bedrock",
+          "price_quote": "Nova Lite $0.06 input / $0.24 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache read price not captured"
+        },
+        {
+          "tier": "top",
+          "model": "Amazon Nova Pro/ Premier",
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "not captured",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "Frontier Nova per-token price not captured in this sweep"
+        }
+      ]
+    },
+    {
+      "provider": "Cohere",
+      "group": "specialist",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured for Command models",
+      "data_terms": "Opt out of training; logged prompts/generations deleted after 30 days; private deployment sees no inputs",
+      "canada_residency": "not stated in source (Canadian company)",
+      "product_api": "yes (trial key non-production)",
+      "survival_risk": "medium",
+      "notes": "Trial key limited to 1,000 calls/month and 20 chat requests/minute",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Command R7B",
+          "input": 0.0375,
+          "output": 0.15,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://cohere.com/pricing",
+          "price_quote": "Command R7B $0.0375 input / $0.15 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not published"
+        },
+        {
+          "tier": "mid",
+          "model": "Command R",
+          "input": 0.15,
+          "output": 0.6,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://cohere.com/pricing",
+          "price_quote": "Command R $0.15 input / $0.60 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not published"
+        },
+        {
+          "tier": "top",
+          "model": "Command A",
+          "input": 2.5,
+          "output": 10.0,
+          "cached_input": null,
+          "context": "256K",
+          "price_source": "https://cohere.com/pricing",
+          "price_quote": "Command A $2.50 input / $10 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not published"
+        }
+      ]
+    },
+    {
+      "provider": "Mistral",
+      "group": "specialist",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured for the Mistral lineup",
+      "data_terms": "ZDR only for pay-as-you-go stateless API calls; not for Vibe, Chat, agents or batch",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Also serves DeepSeek V4.1 Flash and GLM 5.3 through its inference API",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Ministral 3 3B",
+          "input": 0.1,
+          "output": 0.1,
+          "cached_input": 0.01,
+          "context": "128K",
+          "price_source": "https://docs.mistral.ai/inference/pricing",
+          "price_quote": "Ministral 3 3B $0.10 input / $0.10 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "Mistral Small 4",
+          "input": 0.15,
+          "output": 0.6,
+          "cached_input": 0.015,
+          "context": "128K",
+          "price_source": "https://docs.mistral.ai/inference/pricing",
+          "price_quote": "Mistral Small 4 $0.15 input / $0.60 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "Mistral Large 4",
+          "input": 0.7,
+          "output": 2.1,
+          "cached_input": 0.07,
+          "context": "128K",
+          "price_source": "https://docs.mistral.ai/inference/pricing",
+          "price_quote": "Mistral Large 4 $0.70 input / $2.10 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Perplexity",
+      "group": "specialist",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured for Sonar models",
+      "data_terms": "Zero Data Retention for Sonar API; no training; billing metadata only",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Prices are per 1M tokens; search and reasoning also carry per-request fees",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Sonar",
+          "input": 1.0,
+          "output": 1.0,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://docs.perplexity.ai/pricing",
+          "price_quote": "Sonar $1 input / $1 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not published"
+        },
+        {
+          "tier": "mid",
+          "model": "Sonar Reasoning Pro",
+          "input": 2.0,
+          "output": 8.0,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://docs.perplexity.ai/pricing",
+          "price_quote": "Sonar Reasoning Pro $2 input / $8 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not published"
+        },
+        {
+          "tier": "top",
+          "model": "Sonar Pro",
+          "input": 3.0,
+          "output": 15.0,
+          "cached_input": null,
+          "context": "200K",
+          "price_source": "https://docs.perplexity.ai/pricing",
+          "price_quote": "Sonar Pro $3 input / $15 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not published"
+        }
+      ]
+    },
+    {
+      "provider": "xAI",
+      "group": "frontier",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured for Grok models",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "US regional endpoint costs 1.1x the global price",
+      "models": [
+        {
+          "tier": "mid",
+          "model": "grok-4.3",
+          "input": 1.25,
+          "output": 2.5,
+          "cached_input": 0.2,
+          "context": "1M",
+          "price_source": "https://docs.x.ai/developers/pricing",
+          "price_quote": "grok-4.3 $1.25 input / $2.50 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "grok-4.7",
+          "input": 2.0,
+          "output": 6.0,
+          "cached_input": 0.5,
+          "context": "500K",
+          "price_source": "https://docs.x.ai/developers/pricing",
+          "price_quote": "grok-4.7 $2 input / $6 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "AI21 Labs",
+      "group": "specialist",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured for Jamba models",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "No prompt caching listed",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Jamba Mini 1.7",
+          "input": 0.2,
+          "output": 0.4,
+          "cached_input": null,
+          "context": "256K",
+          "price_source": "https://models.litellm.ai/providers/ai21",
+          "price_quote": "Jamba Mini 1.7 $0.20 input / $0.40 output per MTok",
+          "date_checked": "2026-12-05",
+          "unknown_reason": "no prompt caching offered"
+        },
+        {
+          "tier": "top",
+          "model": "Jamba Large 1.7",
+          "input": 2.0,
+          "output": 8.0,
+          "cached_input": null,
+          "context": "256K",
+          "price_source": "https://models.litellm.ai/providers/ai21",
+          "price_quote": "Jamba Large 1.7 $2 input / $8 output per MTok",
+          "date_checked": "2026-12-05",
+          "unknown_reason": "no prompt caching offered"
+        }
+      ]
+    },
+    {
+      "provider": "Writer",
+      "group": "specialist",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured for Palmyra models",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "high",
+      "notes": "Palmyra X5 and X4 are deprecated on 2026-12-14; X6 is the current model",
+      "models": [
+        {
+          "tier": "mid",
+          "model": "Palmyra X5",
+          "input": 0.6,
+          "output": 6.0,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://dev.writer.com/home/pricing",
+          "price_quote": "Palmyra X5 $0.60 input / $6 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not published"
+        },
+        {
+          "tier": "top",
+          "model": "Palmyra X6",
+          "input": 2.0,
+          "output": 8.0,
+          "cached_input": null,
+          "context": "1M",
+          "price_source": "https://dev.writer.com/home/pricing",
+          "price_quote": "Palmyra X6 $2 input / $8 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not published"
+        }
+      ]
+    },
+    {
+      "provider": "Upstage",
+      "group": "specialist",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured for Solar models",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "high",
+      "notes": "Solar Pro 4 is on promotion at $0.15/$0.60; list price shown here",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Solar Mini 4.5",
+          "input": 0.01,
+          "output": 0.04,
+          "cached_input": 0.001,
+          "context": "524K",
+          "price_source": "https://console.upstage.ai/docs/models/solar-pro-4",
+          "price_quote": "Solar Mini 4.5 $0.010 input / $0.040 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "Solar Pro 4",
+          "input": 0.3,
+          "output": 1.2,
+          "cached_input": 0.06,
+          "context": "512K",
+          "price_source": "https://console.upstage.ai/docs/models/solar-pro-4",
+          "price_quote": "Solar Pro 4 list $0.30 input / $1.20 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Reka",
+      "group": "specialist",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured for Reka models",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "high",
+      "notes": "Gateway also serves DeepSeek, GLM and Qwen models",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Reka Edge",
+          "input": 0.1,
+          "output": 0.1,
+          "cached_input": null,
+          "context": "16K",
+          "price_source": "https://developer.reka.ai/pricing",
+          "price_quote": "Reka Edge $0.10 input / $0.10 output per MTok",
+          "date_checked": "2026-12-02",
+          "unknown_reason": "cache price not published"
+        },
+        {
+          "tier": "mid",
+          "model": "Reka Flash 3",
+          "input": 0.1,
+          "output": 0.2,
+          "cached_input": null,
+          "context": "66K",
+          "price_source": "https://developer.reka.ai/pricing",
+          "price_quote": "Reka Flash 3 $0.10 input / $0.20 output per MTok",
+          "date_checked": "2026-12-02",
+          "unknown_reason": "cache price not published"
+        }
+      ]
+    },
+    {
+      "provider": "Aleph Alpha",
+      "group": "specialist",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "EU (Heidelberg); Canada not stated",
+      "product_api": "yes (Opper gateway)",
+      "survival_risk": "high",
+      "notes": "Bienenelfe 1.1 is Apache 2.0 and free on the Opper gateway; no public rate card",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Bienenelfe 1.1",
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "not captured",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "No public per-token rate card; third-party listings conflict; free on Opper"
+        }
+      ]
+    },
+    {
+      "provider": "Liquid AI",
+      "group": "specialist",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured for LFM models",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "high",
+      "notes": "Small on-device and edge models; audio models priced separately",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "LFM3-1.7B",
+          "input": 0.08,
+          "output": 0.2,
+          "cached_input": 0.02,
+          "context": "128K",
+          "price_source": "https://www.liquid.ai/blog/lfm3",
+          "price_quote": "LFM3-1.7B $0.08 input / $0.20 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "LFM3-VL-2B",
+          "input": 0.1,
+          "output": 0.5,
+          "cached_input": 0.02,
+          "context": "128K",
+          "price_source": "https://www.liquid.ai/blog/lfm3",
+          "price_quote": "LFM3-VL-2B $0.10 input / $0.50 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "DeepInfra",
+      "group": "open-weight host",
+      "legal_score": null,
+      "legal_score_reason": "Hosts third-party open models; score depends on the model chosen",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Open-weight host; prices move with promotions",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "DeepSeek V4-Flash",
+          "input": 0.09,
+          "output": 0.18,
+          "cached_input": 0.018,
+          "context": "128K",
+          "price_source": "https://deepinfra.com/pricing",
+          "price_quote": "DeepSeek V4-Flash $0.09 input / $0.18 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "DeepSeek V4.1 Flash",
+          "input": 0.2,
+          "output": 0.6,
+          "cached_input": 0.006,
+          "context": "128K",
+          "price_source": "https://deepinfra.com/pricing",
+          "price_quote": "DeepSeek-V4.1-Flash $0.20 input / $0.60 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "DeepSeek V4-Pro",
+          "input": 1.3,
+          "output": 2.6,
+          "cached_input": 0.1,
+          "context": "128K",
+          "price_source": "https://deepinfra.com/pricing",
+          "price_quote": "DeepSeek V4-Pro $1.30 input / $2.60 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Fireworks",
+      "group": "open-weight host",
+      "legal_score": null,
+      "legal_score_reason": "Hosts third-party open models; score depends on the model chosen",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Serverless and dedicated endpoints; cached input up to half price",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "DeepSeek V4.1 Flash",
+          "input": 0.3,
+          "output": 1.2,
+          "cached_input": 0.006,
+          "context": "1M",
+          "price_source": "https://fireworks.ai/pricing",
+          "price_quote": "DeepSeek V4.1 Flash $0.30 input / $1.20 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "GLM 5.3",
+          "input": 1.4,
+          "output": 4.4,
+          "cached_input": 0.26,
+          "context": "200K",
+          "price_source": "https://fireworks.ai/pricing",
+          "price_quote": "GLM 5.3 $1.40 input / $4.40 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "Kimi K3",
+          "input": 3.0,
+          "output": 15.0,
+          "cached_input": 0.3,
+          "context": "256K",
+          "price_source": "https://fireworks.ai/pricing",
+          "price_quote": "Kimi K3 $3 input / $15 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Together AI",
+      "group": "open-weight host",
+      "legal_score": null,
+      "legal_score_reason": "Hosts third-party open models; score depends on the model chosen",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Wide open-weight catalogue; prices quoted are current list prices",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Qwen3.5 9B",
+          "input": 0.17,
+          "output": 0.25,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://www.together.ai/pricing",
+          "price_quote": "Qwen3.5 9B $0.17 input / $0.25 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not captured"
+        },
+        {
+          "tier": "mid",
+          "model": "GLM-5.3",
+          "input": 1.4,
+          "output": 4.4,
+          "cached_input": 0.26,
+          "context": "200K",
+          "price_source": "https://www.together.ai/pricing",
+          "price_quote": "GLM-5.3 $1.40 input / $4.40 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "Kimi K3",
+          "input": 3.0,
+          "output": 15.0,
+          "cached_input": 0.3,
+          "context": "256K",
+          "price_source": "https://www.together.ai/pricing",
+          "price_quote": "Kimi K3 $3 input / $15 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Cerebras",
+      "group": "open-weight host",
+      "legal_score": null,
+      "legal_score_reason": "Hosts third-party open models; score depends on the model chosen",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Very fast inference on a smaller model catalogue",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Llama 3.1 8B",
+          "input": 0.1,
+          "output": 0.1,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://models.litellm.ai/providers/cerebras",
+          "price_quote": "Llama 3.1 8B $0.10 input / $0.10 output per MTok",
+          "date_checked": "2026-12-04",
+          "unknown_reason": "cache price not captured"
+        },
+        {
+          "tier": "mid",
+          "model": "Qwen3 32B",
+          "input": 0.4,
+          "output": 0.8,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://models.litellm.ai/providers/cerebras",
+          "price_quote": "Qwen3 32B $0.40 input / $0.80 output per MTok",
+          "date_checked": "2026-12-04",
+          "unknown_reason": "cache price not captured"
+        },
+        {
+          "tier": "top",
+          "model": "Llama 3.3 70B",
+          "input": 0.85,
+          "output": 1.2,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://models.litellm.ai/providers/cerebras",
+          "price_quote": "Llama 3.3 70B $0.85 input / $1.20 output per MTok",
+          "date_checked": "2026-12-04",
+          "unknown_reason": "cache price not captured"
+        }
+      ]
+    },
+    {
+      "provider": "Groq",
+      "group": "open-weight host",
+      "legal_score": null,
+      "legal_score_reason": "Hosts third-party open models; score depends on the model chosen",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Fast inference; model list changes often",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "llama-3.1-8b-instant",
+          "input": 0.05,
+          "output": 0.08,
+          "cached_input": null,
+          "context": "128K",
+          "price_source": "https://console.groq.com/docs/models",
+          "price_quote": "llama-3.1-8b-instant $0.05 input / $0.08 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not published"
+        }
+      ]
+    },
+    {
+      "provider": "OpenRouter",
+      "group": "aggregator",
+      "legal_score": null,
+      "legal_score_reason": "Aggregator; score depends on the routed model",
+      "data_terms": "Depends on the routed provider; standard fee 5.5%",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "One key for 700+ models; free models limited to 50 requests/day",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "routed model (varies)",
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "varies",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "Aggregator; per-model prices route upstream and cannot be quoted as one price"
+        }
+      ]
+    },
+    {
+      "provider": "IBM watsonx.ai",
+      "group": "cloud",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Pay-as-you-go per million tokens; exact model prices were truncated on the page",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "watsonx model (varies)",
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "varies",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "Per-model price table truncated on the public page; not captured in this sweep"
+        }
+      ]
+    },
+    {
+      "provider": "NVIDIA NIM",
+      "group": "self-hosted",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "self-hosted, so wherever you deploy",
+      "product_api": "yes (self-hosted / AI Enterprise)",
+      "survival_risk": "medium",
+      "notes": "Developer program free for prototyping; production AI Enterprise from $4,500/GPU/year",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "NIM microservice (varies)",
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "varies",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "No public per-token price; sold as AI Enterprise per GPU per year"
+        }
+      ]
+    },
+    {
+      "provider": "Alibaba Model Studio (Qwen)",
+      "group": "china",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Prices are CNY per MTok; cache hit is 10% of input; batch is 50% off",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "qwen-plus",
+          "input": 0.8,
+          "output": 2.0,
+          "cached_input": 0.08,
+          "context": "128K",
+          "currency": "CNY",
+          "price_source": "https://help.aliyun.com/zh/model-studio/model-pricing",
+          "price_quote": "qwen-plus 0.8 yuan input / 2 yuan output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Moonshot (Kimi)",
+      "group": "china",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "CNY per MTok; K2 series end-of-life at end of Dec 2026; new sign-ups closed 2026-10-31",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "kimi-k2.6",
+          "input": 6.5,
+          "output": 27.0,
+          "cached_input": 1.1,
+          "context": "256K",
+          "currency": "CNY",
+          "price_source": "https://platform.moonshot.cn/docs/pricing/chat",
+          "price_quote": "kimi-k2.6 6.50 yuan input / 27 yuan output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "kimi-k3.1-pro",
+          "input": 13.0,
+          "output": 68.0,
+          "cached_input": 1.3,
+          "context": "1M",
+          "currency": "CNY",
+          "price_source": "https://platform.moonshot.cn/docs/pricing/chat",
+          "price_quote": "kimi-k3.1-pro 13 yuan input / 68 yuan output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "kimi-k3",
+          "input": 20.0,
+          "output": 100.0,
+          "cached_input": 2.0,
+          "context": "1M",
+          "currency": "CNY",
+          "price_source": "https://platform.moonshot.cn/docs/pricing/chat",
+          "price_quote": "kimi-k3 20 yuan input / 100 yuan output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Zhipu / Z.ai",
+      "group": "china",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "GLM-4.7-Flash is free; web search costs $0.01 per use",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "GLM-4.7-FlashX",
+          "input": 0.07,
+          "output": 0.4,
+          "cached_input": 0.01,
+          "context": "200K",
+          "price_source": "https://docs.z.ai/guides/overview/pricing",
+          "price_quote": "GLM-4.7-FlashX $0.07 input / $0.40 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "GLM-5.3-Flash",
+          "input": 0.15,
+          "output": 0.5,
+          "cached_input": 0.03,
+          "context": "200K",
+          "price_source": "https://docs.z.ai/guides/overview/pricing",
+          "price_quote": "GLM-5.3-Flash $0.15 input / $0.50 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "GLM-5.3",
+          "input": 1.4,
+          "output": 4.4,
+          "cached_input": 0.26,
+          "context": "200K",
+          "price_source": "https://docs.z.ai/guides/overview/pricing",
+          "price_quote": "GLM-5.3 $1.40 input / $4.40 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "MiniMax",
+      "group": "china",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "M2.5 deprecated, migrate to M2.7; no shutdown date published",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "MiniMax M2.5",
+          "input": 0.3,
+          "output": 1.2,
+          "cached_input": 0.03,
+          "context": "204K",
+          "price_source": "https://www.minimax.io/platform",
+          "price_quote": "MiniMax M2.5 $0.30 input / $1.20 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "ByteDance Volcano (Doubao)",
+      "group": "china",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "CNY per MTok on the Volcano Engine console",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Doubao-Seed-2.1-turbo",
+          "input": 3.0,
+          "output": 15.0,
+          "cached_input": null,
+          "context": "256K",
+          "currency": "CNY",
+          "price_source": "https://www.volcengine.com/product/doubao",
+          "price_quote": "Doubao-Seed-2.1-turbo 3 yuan input / 15 yuan output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not captured"
+        },
+        {
+          "tier": "top",
+          "model": "Doubao-Seed-2.1-pro",
+          "input": 6.0,
+          "output": 30.0,
+          "cached_input": null,
+          "context": "256K",
+          "currency": "CNY",
+          "price_source": "https://www.volcengine.com/product/doubao",
+          "price_quote": "Doubao-Seed-2.1-pro 6 yuan input / 30 yuan output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not captured"
+        }
+      ]
+    },
+    {
+      "provider": "Baidu Qianfan (ERNIE)",
+      "group": "china",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "International console prices in USD per MTok",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "ERNIE-5.5-Flash",
+          "input": 0.28,
+          "output": 1.13,
+          "cached_input": 0.028,
+          "context": "128K",
+          "price_source": "https://intl.cloud.baidu.com/en/doc/qianfan/s/Jm8r1826a-intl-en",
+          "price_quote": "ERNIE-5.5-Flash $0.28 input / $1.13 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "ERNIE 5.1",
+          "input": 0.56,
+          "output": 2.53,
+          "cached_input": null,
+          "context": "32K-128K",
+          "price_source": "https://intl.cloud.baidu.com/en/doc/qianfan/s/Jm8r1826a-intl-en",
+          "price_quote": "ERNIE 5.1 $0.56 input / $2.53 output per MTok up to 32K",
+          "date_checked": "2026-12-07",
+          "unknown_reason": "cache price not captured"
+        },
+        {
+          "tier": "top",
+          "model": "ERNIE-Light-DT",
+          "input": 1.13,
+          "output": 3.94,
+          "cached_input": 0.113,
+          "context": "128K",
+          "price_source": "https://intl.cloud.baidu.com/en/doc/qianfan/s/Jm8r1826a-intl-en",
+          "price_quote": "ERNIE-Light-DT $1.13 input / $3.94 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Tencent (TokenHub)",
+      "group": "china",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "medium",
+      "notes": "Hy4 half-price to 2026-12-31, Hy4 Flash to 2026-11-30; Hy4 Preview being retired",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Hy4 Flash",
+          "input": 0.07,
+          "output": 0.281,
+          "cached_input": 0.003,
+          "context": "1M",
+          "price_source": "https://limitdigest.com/hunyuan-pricing-2026",
+          "price_quote": "Hy4 Flash $0.07 input / $0.281 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "Hy3",
+          "input": 0.132,
+          "output": 0.528,
+          "cached_input": 0.033,
+          "context": "256K",
+          "price_source": "https://limitdigest.com/hunyuan-pricing-2026",
+          "price_quote": "Hy3 $0.132 input / $0.528 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "Hy4",
+          "input": 0.834,
+          "output": 2.501,
+          "cached_input": 0.042,
+          "context": "1M",
+          "price_source": "https://limitdigest.com/hunyuan-pricing-2026",
+          "price_quote": "Hy4 $0.834 input / $2.501 output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "StepFun",
+      "group": "china",
+      "legal_score": null,
+      "legal_score_reason": "No LegalBench score captured",
+      "data_terms": "NOT CHECKED",
+      "canada_residency": "not stated",
+      "product_api": "yes",
+      "survival_risk": "high",
+      "notes": "CNY per MTok on the StepFun console",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "step-3.5-flash",
+          "input": 0.7,
+          "output": 2.1,
+          "cached_input": 0.14,
+          "context": "128K",
+          "currency": "CNY",
+          "price_source": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+          "price_quote": "step-3.5-flash 0.7 yuan input / 2.1 yuan output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "mid",
+          "model": "step-3.7-flash",
+          "input": 1.35,
+          "output": 8.1,
+          "cached_input": 0.27,
+          "context": "128K",
+          "currency": "CNY",
+          "price_source": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+          "price_quote": "step-3.7-flash 1.35 yuan input / 8.1 yuan output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        },
+        {
+          "tier": "top",
+          "model": "step-5",
+          "input": 7.0,
+          "output": 20.0,
+          "cached_input": 0.7,
+          "context": "256K",
+          "currency": "CNY",
+          "price_source": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+          "price_quote": "step-5 7 yuan input / 20 yuan output per MTok",
+          "date_checked": "2026-12-07",
+          "unknown_reason": ""
+        }
+      ]
+    },
+    {
+      "provider": "Apple (Foundation Models)",
+      "group": "dropped",
+      "legal_score": null,
+      "legal_score_reason": "No callable cloud model, so no LegalBench comparison",
+      "data_terms": "On-device and Private Cloud Compute",
+      "canada_residency": "on-device",
+      "product_api": "no: no third-party cloud inference API",
+      "survival_risk": "low",
+      "notes": "Dropped: Foundation Models is a native Swift API for apps, not a server API a product can call",
+      "models": [
+        {
+          "tier": "cheap",
+          "model": "Apple Foundation Models",
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "on-device",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "No third-party cloud inference API; runs on-device and Private Cloud Compute"
+        }
+      ]
+    },
+    {
+      "provider": "GitHub Copilot",
+      "group": "dropped",
+      "legal_score": null,
+      "legal_score_reason": "No callable model API, so no LegalBench comparison",
+      "data_terms": "Free/Pro trained unless opt out (Apr 24 2026); Business/Enterprise not trained; OpenAI ZDR",
+      "canada_residency": "not stated",
+      "product_api": "no: no public inference API for third-party products",
+      "survival_risk": "medium",
+      "notes": "Dropped as answer model and as critic: no public inference API; Copilot SDK embeds the runtime; GitHub Models retired 2026-07-30",
+      "models": [
+        {
+          "tier": "top",
+          "model": "GitHub Copilot hosted models",
+          "input": null,
+          "output": null,
+          "cached_input": null,
+          "context": "not applicable",
+          "price_source": "",
+          "price_quote": "",
+          "date_checked": "",
+          "unknown_reason": "No public inference API for third-party products; GitHub Models retired 2026-07-30"
+        }
+      ]
+    }
+  ]
+}
