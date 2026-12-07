@@ -106,6 +106,12 @@ MAX_CARD_BATCHES_PER_DAY = 40
 CARD_RETRY_MINUTES = 90
 CARD_RUN_WORKFLOW = "opencode.yml"
 
+QUEUE_LABEL = "oc-queue"
+QUEUE_STARTED_LABEL = "oc-started"
+QUEUE_PROMPT = "/oc Do what this issue says, following AGENTS.md. One pull request."
+MAX_QUEUE_DISPATCHES_PER_DAY = 12
+QUEUE_STATE_NAME = "phone-runner-queue.json"
+
 HARVEST_REPO = "Opencode-"
 HARVEST_PREFIX = "harvest/"
 HARVEST_SCRIPT = "phone/harvest/harvest.py"
@@ -230,9 +236,11 @@ def _redact_log(text):
     return _LOG_IP_PATTERN.sub("[ip]", redacted)
 
 
-def _short_commit(directory, run=None):
+def _short_commit(directory, run=None, ref="HEAD"):
     try:
-        result = (run or run_cmd)(["git", "-C", str(directory), "rev-parse", "--short", "HEAD"])
+        result = (run or run_cmd)(
+            ["git", "-C", str(directory), "rev-parse", "--short", ref]
+        )
     except OSError:
         return "unknown"
     if result.returncode != 0:
@@ -587,6 +595,7 @@ class PhoneRunner:
         self._github_ok = False
         self._last_sweep = None
         self._card_batch_pending = False
+        self._queue_dispatch_in_sweep = False
 
     def log(self, message):
         print(f"[phone-runner] {_redact(str(message))}", flush=True)
@@ -795,6 +804,14 @@ class PhoneRunner:
         checkout = _short_commit(self.repos_dir / "Opencode-", self.run)
         lines.append(f"Opencode- checkout: {checkout}")
         lines.append(f"Running runner code: {self.own_commit}")
+        github_main = _short_commit(
+            self.repos_dir / CARD_REPO, self.run, "origin/main"
+        )
+        lines.append(f"Opencode- main on GitHub: {github_main}")
+        update = self._last_runner_update_line()
+        lines.append(f"Runner updates: {update}" if update else "Runner updates: none yet")
+        lines.extend(self._queue_status_lines())
+        lines.append(self._last_dispatch_line())
         access = self._read_shell_access()
         lines.append(f"Shell: {'on' if access['enabled'] else 'off'}")
         accounts = ", ".join(sorted(access["allowed"])) or "(none)"
@@ -1693,6 +1710,195 @@ class PhoneRunner:
                 return True
         return False
 
+    def _queue_state_path(self):
+        return self.home / QUEUE_STATE_NAME
+
+    def _load_queue_state(self):
+        state = {"dispatches": [], "last": None}
+        try:
+            data = json.loads(self._queue_state_path().read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return state
+        if not isinstance(data, dict):
+            return state
+        dispatches = data.get("dispatches")
+        if isinstance(dispatches, list):
+            state["dispatches"] = [
+                float(item) for item in dispatches if _is_number(item)
+            ]
+        last = data.get("last")
+        if isinstance(last, dict) and _is_number(last.get("at")):
+            state["last"] = {
+                "at": float(last["at"]),
+                "number": int(last.get("number") or 0),
+                "title": str(last.get("title") or ""),
+            }
+        return state
+
+    def _save_queue_state(self, state):
+        try:
+            self._queue_state_path().write_text(
+                json.dumps(state), encoding="utf-8"
+            )
+        except OSError:
+            pass
+
+    @staticmethod
+    def _queue_position(body):
+        match = re.search(
+            r"(?im)^\s*Queue position:\s*(\d+)\s*$", str(body or "")
+        )
+        return int(match.group(1)) if match else None
+
+    def _queue_label_added_by_owner(self, number):
+        events = self._gh_json(
+            ["api", f"repos/{OWNER}/{CARD_REPO}/issues/{number}/events"]
+        )
+        if not isinstance(events, list):
+            return False
+        for event in events:
+            if str((event or {}).get("event") or "") != "labeled":
+                continue
+            label = event.get("label") or {}
+            if str(label.get("name") or "").lower() != QUEUE_LABEL:
+                continue
+            actor = (event.get("actor") or {}).get("login") or ""
+            if actor.lower() == OWNER.lower():
+                return True
+        return False
+
+    def list_queued_jobs(self):
+        """Return the owner-labelled queue issues in dispatch order."""
+        issues = self._gh_json(
+            [
+                "issue",
+                "list",
+                "--repo",
+                f"{OWNER}/{CARD_REPO}",
+                "--state",
+                "open",
+                "--label",
+                QUEUE_LABEL,
+                "--limit",
+                "1000",
+                "--json",
+                "number,title,body,labels",
+            ]
+        )
+        queued = []
+        for issue in issues:
+            labels = {
+                str((label or {}).get("name", "")).lower()
+                for label in (issue.get("labels") or [])
+            }
+            if QUEUE_LABEL not in labels:
+                continue
+            number = int(issue.get("number") or 0)
+            if not self._queue_label_added_by_owner(number):
+                self.log(
+                    f"queue: ignored {CARD_REPO}#{number}: "
+                    f"{QUEUE_LABEL} was not added by {OWNER}"
+                )
+                continue
+            position = self._queue_position(issue.get("body"))
+            queued.append(
+                {
+                    "number": number,
+                    "title": str(issue.get("title") or ""),
+                    "body": str(issue.get("body") or ""),
+                    "queue_position": position,
+                    "position": position if position is not None else number,
+                }
+            )
+        return sorted(queued, key=lambda item: (item["position"], item["number"]))
+
+    def _queue_dispatches_today(self):
+        today = self.now().date().isoformat()
+        count = 0
+        for at in self._load_queue_state()["dispatches"]:
+            try:
+                day = datetime.fromtimestamp(at, timezone.utc).date().isoformat()
+            except (OverflowError, OSError, ValueError):
+                continue
+            if day == today:
+                count += 1
+        return count
+
+    def _dispatch_queued_issue(self, issue):
+        number = issue["number"]
+        self.comment_issue(number, QUEUE_PROMPT, repo=CARD_REPO)
+        self._gh(
+            [
+                "issue",
+                "edit",
+                str(number),
+                "--repo",
+                f"{OWNER}/{CARD_REPO}",
+                "--remove-label",
+                QUEUE_LABEL,
+                "--add-label",
+                QUEUE_STARTED_LABEL,
+            ]
+        )
+        state = self._load_queue_state()
+        at = self._epoch()
+        state["dispatches"].append(at)
+        state["last"] = {
+            "at": at,
+            "number": number,
+            "title": issue["title"],
+        }
+        self._save_queue_state(state)
+        self.log(f"queue: dispatched {CARD_REPO}#{number} ({issue['title']})")
+        return issue
+
+    def dispatch_next_queued_job(self):
+        """Dispatch the first owner-labelled queue issue when the lane is free."""
+        if self.is_stopped():
+            return None
+        queued = self.list_queued_jobs()
+        if not queued:
+            return None
+        if self._opencode_run_is_going():
+            return None
+        if self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
+            self.log("queue: daily dispatch limit reached")
+            return None
+        return self._dispatch_queued_issue(queued[0])
+
+    def _last_runner_update_line(self):
+        try:
+            lines = (self.home / PHONE_RUNNER_LOG_NAME).read_text(
+                encoding="utf-8", errors="replace"
+            ).splitlines()
+        except OSError:
+            return None
+        for line in reversed(lines):
+            if "runner update" in line:
+                return _redact_log(line.strip())
+        return None
+
+    def _last_dispatch_line(self):
+        last = self._load_queue_state()["last"]
+        if not last:
+            return "Last dispatch: none yet"
+        stamp = _format_local_time(last["at"])
+        return f"Last dispatch: #{last['number']} {last['title']} ({stamp})".strip()
+
+    def _queue_status_lines(self):
+        try:
+            queued = self.list_queued_jobs()
+        except GitHubError as error:
+            return [f"Queue: could not read ({self._safe_error(error)})"]
+        if not queued:
+            return ["Queue: none"]
+        lines = ["Queue:"]
+        for item in queued:
+            lines.append(
+                f"  {item['position']}. #{item['number']} {item['title']}".rstrip()
+            )
+        return lines
+
     def _next_batch_papers(self):
         """Count the papers that next_batch.py prints for the abstract tier."""
         destination = self.repos_dir / CARD_REPO
@@ -1716,6 +1922,16 @@ class PhoneRunner:
     def _card_batch_slot(self):
         """Return (today, batch number) when a card batch may be opened."""
         if self.is_stopped():
+            return None
+        if getattr(self, "_queue_dispatch_in_sweep", False):
+            return None
+        try:
+            if self.list_queued_jobs():
+                return None
+        except GitHubError as error:
+            self.log(
+                f"card lane: could not read the queue: {self._safe_error(error)}"
+            )
             return None
         if self.list_auto_card_issues("open"):
             return None
@@ -2507,7 +2723,31 @@ class PhoneRunner:
     def sweep(self):
         if self.is_stopped():
             return []
-        self._retry_card_batch()
+        self._queue_dispatch_in_sweep = False
+        try:
+            self.sync_repo(CARD_REPO)
+        except (GitHubError, OSError) as error:
+            self.log(f"sweep could not pull {CARD_REPO}: {self._safe_error(error)}")
+        queue_empty = True
+        try:
+            queued = self.list_queued_jobs()
+        except GitHubError as error:
+            self.log(f"queue: could not read the queue: {self._safe_error(error)}")
+            self._backoff(0)
+            queued = []
+        if queued:
+            queue_empty = False
+            try:
+                if self._opencode_run_is_going():
+                    self.log("queue: waiting because an OpenCode run is going")
+                elif self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
+                    self.log("queue: daily dispatch limit reached")
+                else:
+                    self._dispatch_queued_issue(queued[0])
+                    self._queue_dispatch_in_sweep = True
+            except GitHubError as error:
+                self.log(f"queue: dispatch failed: {self._safe_error(error)}")
+                self._backoff(0)
         merged = []
         for repo in ALLOWED_REPOS:
             try:
@@ -2581,11 +2821,14 @@ class PhoneRunner:
         except GitHubError as error:
             self.log(f"card lane check failed: {self._safe_error(error)}")
             self._backoff(0)
-        try:
-            self.restart_card_lane_if_idle()
-        except GitHubError as error:
-            self.log(f"card lane restart failed: {self._safe_error(error)}")
-            self._backoff(0)
+        if queue_empty:
+            self._retry_card_batch()
+            try:
+                self.restart_card_lane_if_idle()
+            except GitHubError as error:
+                self.log(f"card lane restart failed: {self._safe_error(error)}")
+                self._backoff(0)
+        self._queue_dispatch_in_sweep = False
         return merged
 
     def _self_update_ready(self):
