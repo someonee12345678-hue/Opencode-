@@ -1,0 +1,285 @@
+{
+  "step": 3,
+  "items": [
+    {
+      "id": "s3-01",
+      "made_up": true,
+      "input": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "parenting time variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc parenting time variation"
+          }
+        ]
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "parenting time variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc parenting time variation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s3-02",
+      "made_up": true,
+      "input": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "child support variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc child support variation"
+          }
+        ]
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "child support variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc child support variation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s3-03",
+      "made_up": true,
+      "input": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "spousal support variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc spousal support variation"
+          }
+        ]
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "spousal support variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc spousal support variation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s3-04",
+      "made_up": true,
+      "input": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "relocation variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc relocation variation"
+          }
+        ]
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "relocation variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc relocation variation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s3-05",
+      "made_up": true,
+      "input": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "family violence variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc family violence variation"
+          }
+        ]
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "family violence variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc family violence variation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s3-06",
+      "made_up": true,
+      "input": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "property division variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc property division variation"
+          }
+        ]
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "property division variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc property division variation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s3-07",
+      "made_up": true,
+      "input": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "contact order variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc contact order variation"
+          }
+        ]
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "contact order variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc contact order variation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s3-08",
+      "made_up": true,
+      "input": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "guardianship variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc guardianship variation"
+          }
+        ]
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "guardianship variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc guardianship variation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s3-09",
+      "made_up": true,
+      "input": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "arrears variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc arrears variation"
+          }
+        ]
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "arrears variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc arrears variation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s3-10",
+      "made_up": true,
+      "input": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "disclosure variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc disclosure variation"
+          }
+        ]
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "disclosure variation"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc disclosure variation"
+          }
+        ]
+      }
+    }
+  ]
+}

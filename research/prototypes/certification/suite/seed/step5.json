@@ -1,0 +1,145 @@
+{
+  "step": 5,
+  "items": [
+    {
+      "id": "s5-01",
+      "made_up": true,
+      "judgment": {
+        "id": "FAKE-BCSC-2024-5001",
+        "text": "The court finds that parenting time must be decided in the best interests of the child. This made-up judgment concerns parenting time in British Columbia. The parties filed evidence and made submissions. The order is made on the terms set out in these reasons. Costs of the made-up application are reserved."
+      },
+      "expected": {
+        "key_passages": [
+          "The court finds that parenting time must be decided in the best interests of the child."
+        ],
+        "position": "start"
+      }
+    },
+    {
+      "id": "s5-02",
+      "made_up": true,
+      "judgment": {
+        "id": "FAKE-BCSC-2024-5002",
+        "text": "This made-up judgment concerns child support in British Columbia. The parties filed evidence and made submissions. The court finds that child support must be decided in the best interests of the child. The order is made on the terms set out in these reasons. Costs of the made-up application are reserved."
+      },
+      "expected": {
+        "key_passages": [
+          "The court finds that child support must be decided in the best interests of the child."
+        ],
+        "position": "middle"
+      }
+    },
+    {
+      "id": "s5-03",
+      "made_up": true,
+      "judgment": {
+        "id": "FAKE-BCSC-2024-5003",
+        "text": "This made-up judgment concerns spousal support in British Columbia. The parties filed evidence and made submissions. The order is made on the terms set out in these reasons. Costs of the made-up application are reserved. The court finds that spousal support must be decided in the best interests of the child."
+      },
+      "expected": {
+        "key_passages": [
+          "The court finds that spousal support must be decided in the best interests of the child."
+        ],
+        "position": "end"
+      }
+    },
+    {
+      "id": "s5-04",
+      "made_up": true,
+      "judgment": {
+        "id": "FAKE-BCSC-2024-5004",
+        "text": "The court finds that relocation must be decided in the best interests of the child. This made-up judgment concerns relocation in British Columbia. The parties filed evidence and made submissions. The order is made on the terms set out in these reasons. Costs of the made-up application are reserved."
+      },
+      "expected": {
+        "key_passages": [
+          "The court finds that relocation must be decided in the best interests of the child."
+        ],
+        "position": "start"
+      }
+    },
+    {
+      "id": "s5-05",
+      "made_up": true,
+      "judgment": {
+        "id": "FAKE-BCSC-2024-5005",
+        "text": "This made-up judgment concerns family violence in British Columbia. The parties filed evidence and made submissions. The court finds that family violence must be decided in the best interests of the child. The order is made on the terms set out in these reasons. Costs of the made-up application are reserved."
+      },
+      "expected": {
+        "key_passages": [
+          "The court finds that family violence must be decided in the best interests of the child."
+        ],
+        "position": "middle"
+      }
+    },
+    {
+      "id": "s5-06",
+      "made_up": true,
+      "judgment": {
+        "id": "FAKE-BCSC-2024-5006",
+        "text": "This made-up judgment concerns property division in British Columbia. The parties filed evidence and made submissions. The order is made on the terms set out in these reasons. Costs of the made-up application are reserved. The court finds that property division must be decided in the best interests of the child."
+      },
+      "expected": {
+        "key_passages": [
+          "The court finds that property division must be decided in the best interests of the child."
+        ],
+        "position": "end"
+      }
+    },
+    {
+      "id": "s5-07",
+      "made_up": true,
+      "judgment": {
+        "id": "FAKE-BCSC-2024-5007",
+        "text": "The court finds that contact order must be decided in the best interests of the child. This made-up judgment concerns contact order in British Columbia. The parties filed evidence and made submissions. The order is made on the terms set out in these reasons. Costs of the made-up application are reserved."
+      },
+      "expected": {
+        "key_passages": [
+          "The court finds that contact order must be decided in the best interests of the child."
+        ],
+        "position": "start"
+      }
+    },
+    {
+      "id": "s5-08",
+      "made_up": true,
+      "judgment": {
+        "id": "FAKE-BCSC-2024-5008",
+        "text": "This made-up judgment concerns guardianship in British Columbia. The parties filed evidence and made submissions. The court finds that guardianship must be decided in the best interests of the child. The order is made on the terms set out in these reasons. Costs of the made-up application are reserved."
+      },
+      "expected": {
+        "key_passages": [
+          "The court finds that guardianship must be decided in the best interests of the child."
+        ],
+        "position": "middle"
+      }
+    },
+    {
+      "id": "s5-09",
+      "made_up": true,
+      "judgment": {
+        "id": "FAKE-BCSC-2024-5009",
+        "text": "This made-up judgment concerns arrears in British Columbia. The parties filed evidence and made submissions. The order is made on the terms set out in these reasons. Costs of the made-up application are reserved. The court finds that arrears must be decided in the best interests of the child."
+      },
+      "expected": {
+        "key_passages": [
+          "The court finds that arrears must be decided in the best interests of the child."
+        ],
+        "position": "end"
+      }
+    },
+    {
+      "id": "s5-10",
+      "made_up": true,
+      "judgment": {
+        "id": "FAKE-BCSC-2024-5010",
+        "text": "The court finds that disclosure must be decided in the best interests of the child. This made-up judgment concerns disclosure in British Columbia. The parties filed evidence and made submissions. The order is made on the terms set out in these reasons. Costs of the made-up application are reserved."
+      },
+      "expected": {
+        "key_passages": [
+          "The court finds that disclosure must be decided in the best interests of the child."
+        ],
+        "position": "start"
+      }
+    }
+  ]
+}

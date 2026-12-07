@@ -1,0 +1,235 @@
+{
+  "step": 2,
+  "items": [
+    {
+      "id": "s2-01",
+      "made_up": true,
+      "input": {
+        "question": "Find made-up decisions about parenting time."
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "parenting time order"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc parenting time"
+          },
+          {
+            "site": "a2aj",
+            "query": "q=parenting time"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s2-02",
+      "made_up": true,
+      "input": {
+        "question": "Find made-up decisions about child support."
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "child support order"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc child support"
+          },
+          {
+            "site": "a2aj",
+            "query": "q=child support"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s2-03",
+      "made_up": true,
+      "input": {
+        "question": "Find made-up decisions about spousal support."
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "spousal support order"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc spousal support"
+          },
+          {
+            "site": "a2aj",
+            "query": "q=spousal support"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s2-04",
+      "made_up": true,
+      "input": {
+        "question": "Find made-up decisions about relocation."
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "relocation order"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc relocation"
+          },
+          {
+            "site": "a2aj",
+            "query": "q=relocation"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s2-05",
+      "made_up": true,
+      "input": {
+        "question": "Find made-up decisions about family violence."
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "family violence order"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc family violence"
+          },
+          {
+            "site": "a2aj",
+            "query": "q=family violence"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s2-06",
+      "made_up": true,
+      "input": {
+        "question": "Find made-up decisions about property division."
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "property division order"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc property division"
+          },
+          {
+            "site": "a2aj",
+            "query": "q=property division"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s2-07",
+      "made_up": true,
+      "input": {
+        "question": "Find made-up decisions about contact order."
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "contact order order"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc contact order"
+          },
+          {
+            "site": "a2aj",
+            "query": "q=contact order"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s2-08",
+      "made_up": true,
+      "input": {
+        "question": "Find made-up decisions about guardianship."
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "guardianship order"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc guardianship"
+          },
+          {
+            "site": "a2aj",
+            "query": "q=guardianship"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s2-09",
+      "made_up": true,
+      "input": {
+        "question": "Find made-up decisions about arrears."
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "arrears order"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc arrears"
+          },
+          {
+            "site": "a2aj",
+            "query": "q=arrears"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s2-10",
+      "made_up": true,
+      "input": {
+        "question": "Find made-up decisions about disclosure."
+      },
+      "expected": {
+        "queries": [
+          {
+            "site": "canlii",
+            "query": "disclosure order"
+          },
+          {
+            "site": "bcsc",
+            "query": "court:bcsc disclosure"
+          },
+          {
+            "site": "a2aj",
+            "query": "q=disclosure"
+          }
+        ]
+      }
+    }
+  ]
+}
