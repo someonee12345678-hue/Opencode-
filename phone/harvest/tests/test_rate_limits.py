@@ -284,6 +284,32 @@ class ArxivTest(unittest.TestCase):
         self.assertEqual(len(opener.calls), 25)
         self.assertIn("start=1200", opener.calls[-1]["url"])
 
+    def test_max_pages_caps_the_arxiv_page_requests(self):
+        clock = FakeClock()
+        opener = FakeOpener(clock, {"export.arxiv.org": [full_feed()]})
+        fetcher, _clock = self.fetcher(opener, clock)
+        harvest.collect_source(
+            fetcher,
+            "arxiv",
+            dt.date(2026, 11, 30),
+            dt.date(2026, 12, 6),
+            max_pages=1,
+        )
+        self.assertEqual(len(opener.calls), 1)
+        self.assertNotIn("start=50", opener.calls[-1]["url"])
+
+    def test_collect_papers_passes_the_page_cap_to_arxiv(self):
+        clock = FakeClock()
+        opener = FakeOpener(clock, {"export.arxiv.org": [full_feed()]})
+        fetcher, _clock = self.fetcher(opener, clock)
+        harvest.collect_papers(
+            fetcher,
+            ["arxiv"],
+            (dt.date(2026, 11, 30), dt.date(2026, 12, 6)),
+            max_pages=2,
+        )
+        self.assertEqual(len(opener.calls), 2)
+
     def test_the_arxiv_user_agent_names_the_project(self):
         clock = FakeClock()
         opener = FakeOpener(clock, {"export.arxiv.org": [fixture_bytes("arxiv_feed.xml")]})
