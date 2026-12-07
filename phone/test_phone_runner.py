@@ -3189,6 +3189,8 @@ class ShellJobTest(unittest.TestCase):
 
     def access_log(self):
         path = self.access_folder / "bot-access-log.jsonl"
+        if not path.exists():
+            return []
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     def audit_log(self):
@@ -3380,49 +3382,105 @@ class ShellJobTest(unittest.TestCase):
         self.assertIn("[redacted]", log)
 
     def test_background_job_is_recorded_with_its_pid_and_process_group(self):
-        self.add_process(pid=987654321)
+        pid = os.getpid()
+        self.add_process(pid=pid)
         self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
         jobs = self.background_jobs()
         self.assertEqual(len(jobs), 1)
-        self.assertEqual(jobs[0]["pid"], 987654321)
-        self.assertEqual(jobs[0]["pgid"], 987654321)
+        self.assertEqual(jobs[0]["pid"], pid)
+        self.assertEqual(jobs[0]["pgid"], os.getpgid(pid))
         self.assertEqual(jobs[0]["issue"], 21)
         self.assertEqual(jobs[0]["author"], OWNER)
 
     def test_background_group_is_killed_when_stop_is_set(self):
-        self.add_process(pid=987654321)
+        pid = os.getpid()
+        self.add_process(pid=pid)
         self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
         (self.home / "STOP-phone-runner").write_text("stop", encoding="utf-8")
         self.runner.poll()
-        self.assertEqual(self.killpg_calls, [(987654321, signal.SIGKILL)])
+        self.assertEqual(self.killpg_calls, [(os.getpgid(pid), signal.SIGKILL)])
         self.assertEqual(self.background_jobs(), [])
         events = self.access_log()
         self.assertEqual(events[-1]["event"], "finished")
         self.assertEqual(events[-1]["reason"], "stopped")
 
     def test_background_group_is_killed_when_shell_is_switched_off(self):
-        self.add_process(pid=987654321)
+        pid = os.getpid()
+        self.add_process(pid=pid)
         self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
         self.write_access(shell_enabled=False)
         result = self.runner.job_shell(self.shell_issue(number=22))
         self.assertIn("switched off", result)
-        self.assertEqual(self.killpg_calls, [(987654321, signal.SIGKILL)])
+        self.assertEqual(self.killpg_calls, [(os.getpgid(pid), signal.SIGKILL)])
         self.assertEqual(self.background_jobs(), [])
         events = self.access_log()
         self.assertEqual(events[-1]["event"], "finished")
         self.assertEqual(events[-1]["reason"], "stopped")
 
     def test_poll_kills_background_groups_when_the_app_switches_shell_off(self):
-        self.add_process(pid=987654321)
+        pid = os.getpid()
+        self.add_process(pid=pid)
         self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
         self.write_access(shell_enabled=False)
         self.fixed_now = phone_runner._parse_time("2026-12-06T20:00:00Z")
         self.runner.poll()
-        self.assertEqual(self.killpg_calls, [(987654321, signal.SIGKILL)])
+        self.assertEqual(self.killpg_calls, [(os.getpgid(pid), signal.SIGKILL)])
         self.assertEqual(self.background_jobs(), [])
 
-    def test_the_runner_kills_background_groups_when_it_exits(self):
+    def test_a_background_job_that_exits_on_its_own_is_pruned_and_not_reported_stopped(self):
         self.add_process(pid=987654321)
+        self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        self.wait_for_background_output()
+        self.assertEqual(self.background_jobs(), [])
+        (self.home / "STOP-phone-runner").write_text("stop", encoding="utf-8")
+        self.runner.poll()
+        self.assertEqual(self.killpg_calls, [])
+        self.assertFalse(
+            any(event.get("reason") == "stopped" for event in self.access_log())
+        )
+
+    def test_a_stale_background_entry_is_not_killed_or_reported_stopped(self):
+        self.runner._write_background_jobs([
+            {"pid": 987654321, "pgid": 987654321, "issue": 21, "author": OWNER},
+        ])
+        (self.home / "STOP-phone-runner").write_text("stop", encoding="utf-8")
+        self.runner.poll()
+        self.assertEqual(self.killpg_calls, [])
+        self.assertEqual(self.background_jobs(), [])
+        self.assertFalse(
+            any(event.get("reason") == "stopped" for event in self.access_log())
+        )
+
+    def test_background_output_reaps_the_process_before_pruning(self):
+        polled = []
+
+        class ReapingProcess(FakeShellProcess):
+            def poll(self):
+                polled.append(True)
+                return 0
+
+        self.runner._write_background_jobs([
+            {"pid": 987654321, "pgid": 987654321, "issue": 21, "author": OWNER},
+        ])
+        process = ReapingProcess(output="hi\n", pid=987654321)
+        self.runner._write_background_output(process, self.home / "phone-shell-logs" / "21.log")
+        self.assertTrue(polled)
+        self.assertEqual(self.background_jobs(), [])
+
+    def test_a_recycled_pid_in_a_different_group_is_not_killed(self):
+        pid = os.getpid()
+        self.runner._write_background_jobs([
+            {"pid": pid, "pgid": pid + 1, "issue": 21, "author": OWNER},
+        ])
+        with mock.patch.object(phone_runner.os, "getpgid", return_value=pid + 2):
+            self.runner._kill_background_jobs()
+        self.assertEqual(self.killpg_calls, [])
+        self.assertEqual(self.background_jobs(), [])
+        self.assertFalse(any(event.get("reason") == "stopped" for event in self.access_log()))
+
+    def test_the_runner_kills_background_groups_when_it_exits(self):
+        pid = os.getpid()
+        self.add_process(pid=pid)
         self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
         self.fixed_now = phone_runner._parse_time("2026-12-06T20:00:00Z")
 
@@ -3432,7 +3490,58 @@ class ShellJobTest(unittest.TestCase):
         self.runner.sleep = stop_the_runner
         with self.assertRaises(KeyboardInterrupt):
             self.runner.run_forever()
-        self.assertEqual(self.killpg_calls, [(987654321, signal.SIGKILL)])
+        self.assertEqual(self.killpg_calls, [(os.getpgid(pid), signal.SIGKILL)])
+        self.assertEqual(self.background_jobs(), [])
+
+    def test_sigterm_handler_kills_recorded_background_groups(self):
+        pid = os.getpid()
+        self.add_process(pid=pid)
+        self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        with self.assertRaises(SystemExit):
+            self.runner._handle_sigterm(signal.SIGTERM, None)
+        self.assertEqual(self.killpg_calls, [(os.getpgid(pid), signal.SIGKILL)])
+        self.assertEqual(self.background_jobs(), [])
+
+    def test_run_forever_installs_a_sigterm_handler(self):
+        calls = []
+
+        def fake_signal(signum, handler):
+            calls.append((signum, handler))
+            return None
+
+        def stop_the_runner(_seconds):
+            raise KeyboardInterrupt()
+
+        self.runner.sleep = stop_the_runner
+        with mock.patch.object(phone_runner.signal, "signal", side_effect=fake_signal):
+            with self.assertRaises(KeyboardInterrupt):
+                self.runner.run_forever()
+        self.assertTrue(
+            any(
+                signum == signal.SIGTERM and handler == self.runner._handle_sigterm
+                for signum, handler in calls
+            )
+        )
+
+    def test_invalid_access_file_turns_the_toggle_off(self):
+        (self.access_folder / "bot-access.json").write_text("not json", encoding="utf-8")
+        self.assertTrue(self.runner._shell_toggle_is_off())
+
+    def test_unreadable_access_file_turns_the_toggle_off(self):
+        (self.access_folder / "bot-access.json").mkdir()
+        self.assertTrue(self.runner._shell_toggle_is_off())
+
+    def test_missing_access_file_leaves_the_toggle_on(self):
+        self.assertFalse(self.runner._shell_toggle_is_off())
+
+    def test_poll_kills_background_groups_when_the_access_file_is_corrupt(self):
+        pid = os.getpid()
+        self.add_process(pid=pid)
+        self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
+        (self.access_folder / "bot-access.json").write_text("not json", encoding="utf-8")
+        self.fixed_now = phone_runner._parse_time("2026-12-06T20:00:00Z")
+        self.runner.poll()
+        self.assertEqual(self.killpg_calls, [(os.getpgid(pid), signal.SIGKILL)])
         self.assertEqual(self.background_jobs(), [])
 
     def test_audit_line_has_the_job_details(self):

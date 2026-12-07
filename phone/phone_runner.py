@@ -947,32 +947,71 @@ class PhoneRunner:
         )
         self._write_background_jobs(jobs)
 
+    def _background_entry_is_live(self, job):
+        try:
+            pid = int(job.get("pid"))
+            pgid = int(job.get("pgid") or job.get("pid"))
+        except (TypeError, ValueError):
+            return False
+        if not self._pid_alive(pid):
+            return False
+        try:
+            return os.getpgid(pid) == pgid
+        except OSError:
+            return False
+
+    def _prune_background_job(self, pid, process=None):
+        poller = getattr(process, "poll", None) if process is not None else None
+        if poller is not None:
+            try:
+                poller()
+            except OSError:
+                pass
+        try:
+            pid = int(pid)
+        except (TypeError, ValueError):
+            return
+        if self._pid_alive(pid):
+            return
+        jobs = self._read_background_jobs()
+        kept = [job for job in jobs if job.get("pid") != pid]
+        if len(kept) != len(jobs):
+            self._write_background_jobs(kept)
+
     def _kill_background_jobs(self):
         jobs = self._read_background_jobs()
         if not jobs:
             return
         killpg = self.shell_killpg or os.killpg
         for job in jobs:
-            pgid = job.get("pgid") or job.get("pid")
+            if not self._background_entry_is_live(job):
+                continue
+            pgid = int(job.get("pgid") or job.get("pid"))
             try:
-                pgid = int(pgid)
-            except (TypeError, ValueError):
-                pgid = None
-            if pgid is not None:
-                try:
-                    killpg(pgid, signal.SIGKILL)
-                except OSError:
-                    pass
+                killpg(pgid, signal.SIGKILL)
+            except OSError:
+                pass
             self._access_event("finished", job.get("issue"), job.get("author"), reason="stopped")
         self._write_background_jobs([])
 
     def _shell_toggle_is_off(self):
         path = self._access_folder() / SHELL_ACCESS_NAME
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            raw = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
             return False
-        return isinstance(data, dict) and data.get("shell_enabled") is False
+        except OSError:
+            return True
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return True
+        if not isinstance(data, dict):
+            return True
+        enabled = data.get("shell_enabled")
+        if not isinstance(enabled, bool):
+            return True
+        return enabled is False
 
     def _append_access_log(self, event):
         folder = self._access_folder()
@@ -1061,7 +1100,7 @@ class PhoneRunner:
         duration = self.clock() - started
         return getattr(process, "returncode", None), output or "", duration, timed_out
 
-    def _shell_start_background(self, script, cwd, log_path):
+    def _shell_start_background(self, script, cwd, log_path, number=None, author=None):
         popen = self.shell_popen or subprocess.Popen
         process = popen(
             ["nohup", "bash", "-lc", script],
@@ -1072,6 +1111,9 @@ class PhoneRunner:
             text=True,
             start_new_session=True,
         )
+        pid = getattr(process, "pid", None)
+        if number is not None:
+            self._record_background_job(pid, number, author)
         thread = threading.Thread(
             target=self._write_background_output,
             args=(process, log_path),
@@ -1079,18 +1121,22 @@ class PhoneRunner:
         )
         thread.start()
         self.background_threads.append(thread)
-        return getattr(process, "pid", None)
+        return pid
 
     def _write_background_output(self, process, log_path):
+        pid = getattr(process, "pid", None)
         stream = getattr(process, "stdout", None)
         if stream is None:
+            self._prune_background_job(pid, process)
             return
         relative = self._home_relative(log_path)
         if relative is None:
             self.log(f"refused to write {log_path}: it is not in the home folder")
+            self._prune_background_job(pid, process)
             return
         handle = self._open_for_append(log_path, self.home, relative, str(log_path))
         if handle is None:
+            self._prune_background_job(pid, process)
             return
         try:
             with handle:
@@ -1102,6 +1148,7 @@ class PhoneRunner:
                 stream.close()
             except OSError:
                 pass
+            self._prune_background_job(pid, process)
 
     def _shell_result_comment(self, cwd, exit_code, duration, timed_out, timeout, output, log_path):
         exit_text = "unknown" if exit_code is None else str(exit_code)
@@ -1184,10 +1231,9 @@ class PhoneRunner:
 
         if background:
             try:
-                pid = self._shell_start_background(script, cwd, log_path)
+                pid = self._shell_start_background(script, cwd, log_path, number, author)
             except OSError as error:
                 return f"Shell job could not start: {self._safe_error(error)}"
-            self._record_background_job(pid, number, author)
             self._append_shell_audit(number, author, script_hash, cwd, "running", 0.0)
             return (
                 f"Shell job started in the background: pid {pid}\n"
@@ -2649,16 +2695,24 @@ class PhoneRunner:
             self._backoff(0)
         self.sleep(self.poll_seconds)
 
+    def _handle_sigterm(self, signum, frame):
+        self._kill_background_jobs()
+        raise SystemExit(0)
+
     def run_forever(self):
         if not self.acquire_lock():
             self.log("another phone runner is already running; stopping")
             return 1
+        previous = None
         try:
+            previous = signal.signal(signal.SIGTERM, self._handle_sigterm)
             while True:
                 self.poll()
         finally:
             self._kill_background_jobs()
             self.release_lock()
+            if previous is not None:
+                signal.signal(signal.SIGTERM, previous)
 
 
 def main():
