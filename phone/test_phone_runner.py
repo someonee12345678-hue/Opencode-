@@ -1759,6 +1759,36 @@ class QueueDispatchTest(unittest.TestCase):
         self.assertIn("not added by", stream.getvalue())
         self.assertEqual(self.comment_bodies(10), [])
 
+    def test_queue_label_counts_only_when_the_latest_label_event_is_the_owner(self):
+        self.route_queue([self.queue_issue(10)])
+        self.route_events(
+            10,
+            [
+                self.owner_labeled(10),
+                self.owner_labeled(10, actor="someone-else"),
+            ],
+        )
+        self.assertEqual(self.runner.list_queued_jobs(), [])
+
+        self.fake.routes = []
+        self.route_queue([self.queue_issue(10)])
+        self.route_events(
+            10,
+            [
+                self.owner_labeled(10, actor="someone-else"),
+                self.owner_labeled(10),
+            ],
+        )
+        self.assertEqual([item["number"] for item in self.runner.list_queued_jobs()], [10])
+
+    def test_queue_reads_every_page_of_issue_events(self):
+        self.route_queue([self.queue_issue(10)])
+        self.route_events(10, [self.owner_labeled(10)])
+        self.runner.list_queued_jobs()
+        api_calls = self.fake.matching("gh", "api")
+        self.assertEqual(len(api_calls), 1)
+        self.assertIn("--paginate", api_calls[0])
+
     def test_queue_does_not_dispatch_while_a_run_is_going(self):
         self.route_queue([self.queue_issue(10)])
         self.route_events(10, [self.owner_labeled(10)])
@@ -4043,6 +4073,439 @@ class ShellJobTest(unittest.TestCase):
             self.runner.job_shell(self.shell_issue(number=21, body=self.shell_body(background="yes")))
         self.assertEqual(target.read_text(encoding="utf-8"), "original\n")
         self.assertIn("symlink", stream.getvalue())
+
+
+AUTO_BRANCH = "opencode/issue500-20261207120000"
+AUTO_COMMIT_TIME = "2026-12-07T10:00:00Z"
+AUTO_REVIEW_TIME = "2026-12-07T11:00:00Z"
+AUTO_NOW = phone_runner._parse_time("2026-12-07T12:00:00Z")
+
+
+class AutoMergeTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        self.proc = self.home / "proc"
+        self.proc.mkdir()
+        self.fake = FakeRun()
+        self.fake.route(
+            lambda args: args[:2] == ["git", "-C"],
+            Result(stdout="abc1234\n"),
+        )
+        self.runner = phone_runner.PhoneRunner(
+            run=self.fake,
+            home=self.home,
+            sleep=lambda seconds: None,
+            clock=lambda: 0,
+            now=lambda: AUTO_NOW,
+            gh_retries=1,
+            base_backoff=0,
+            proc_root=self.proc,
+            own_commit="run5678",
+        )
+        self.make_repo()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def make_repo(self):
+        destination = self.home / "repos" / "Opencode-"
+        (destination / ".git").mkdir(parents=True)
+
+    def route_stop_checks(self):
+        self.fake.route(contains("--search", "STOP in:title"), json_result([]))
+
+    def route_pr_list(self, items):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "pr", "list"]
+            and f"{OWNER}/Opencode-" in args,
+            json_result(list(items)),
+        )
+
+    def route_pr_view(self, number, data):
+        self.fake.route(
+            lambda args, number=number: args[:3] == ["gh", "pr", "view"]
+            and str(number) in args
+            and f"{OWNER}/Opencode-" in args,
+            json_result(data),
+        )
+
+    def route_runs(self, in_progress=(), queued=()):
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "run", "list"] and "in_progress" in args,
+            json_result(list(in_progress)),
+        )
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "run", "list"] and "queued" in args,
+            json_result(list(queued)),
+        )
+
+    def auto_pr(self, number=500, **overrides):
+        data = {
+            "number": number,
+            "title": "Auto merge me",
+            "body": "Fixes #500\n\nAuthor lane: nvidia",
+            "isDraft": False,
+            "isCrossRepository": False,
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
+            "labels": [],
+            "headRefName": AUTO_BRANCH,
+            "headRepository": {"name": "Opencode-"},
+            "headRepositoryOwner": {"login": OWNER},
+            "commits": [{"committedDate": AUTO_COMMIT_TIME}],
+            "statusCheckRollup": [
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                }
+            ],
+            "comments": [],
+            "reviews": [],
+            "files": [{"path": "phone/README.md"}],
+            "url": f"https://github.com/{OWNER}/Opencode-/pull/{number}",
+        }
+        data.update(overrides)
+        return data
+
+    def review_comment(self, verdict="PASS", author="nvidia", review="groq", created=AUTO_REVIEW_TIME):
+        return {
+            "author": {"login": "github-actions[bot]"},
+            "body": (
+                f"REVIEW VERDICT: {verdict}\n"
+                f"Author lane: {author}\n"
+                f"Review lane: {review}\n"
+                "Reviewer's list:\n- fix the thing"
+            ),
+            "createdAt": created,
+        }
+
+    def route_auto(self, pr, files=None):
+        files = files if files is not None else pr.get("files")
+        pr["files"] = files
+        self.route_stop_checks()
+        self.route_pr_list(
+            [
+                {
+                    "number": pr["number"],
+                    "headRefName": pr.get("headRefName", AUTO_BRANCH),
+                    "files": files,
+                    "body": pr.get("body"),
+                }
+            ]
+        )
+        self.route_pr_view(pr["number"], pr)
+        self.route_runs()
+
+    def merge_calls(self):
+        return self.fake.matching("gh", "pr", "merge")
+
+    def comment_bodies(self, number=500):
+        return [
+            args[args.index("--body") + 1]
+            for args in self.fake.matching("gh", "pr", "comment", str(number))
+        ]
+
+    def write_auto_state(self, merges):
+        (self.home / phone_runner.AUTO_MERGE_STATE_NAME).write_text(
+            json.dumps({"merges": merges}), encoding="utf-8"
+        )
+
+    def test_auto_merges_when_every_rule_passes(self):
+        pr = self.auto_pr(comments=[self.review_comment()])
+        self.route_auto(pr)
+        merged = self.runner.sweep()
+        self.assertIn(("Opencode-", 500), merged)
+        self.assertEqual(len(self.merge_calls()), 1)
+        bodies = self.comment_bodies()
+        self.assertTrue(any("To undo: tap Revert" in body for body in bodies), bodies)
+        self.assertTrue(any("Author lane: nvidia" in body for body in bodies), bodies)
+        self.assertTrue(any("Review lane: groq" in body for body in bodies), bodies)
+        log = (self.home / phone_runner.AUTO_MERGE_LOG_NAME).read_text(encoding="utf-8")
+        self.assertIn("#500", log)
+
+    def test_skips_each_protected_path(self):
+        protected = [
+            ".github/workflows/ci.yml",
+            "runner/pr-tests.yml",
+            "AGENTS.md",
+            "TASK.md",
+            "opencode.json",
+            "phone/phone_runner.py",
+            "bot-access.json",
+            "some/secret.txt",
+            "some/token.txt",
+            "some/auth.json",
+        ]
+        for path in protected:
+            with self.subTest(path=path):
+                self.fake.routes = []
+                self.fake.calls = []
+                pr = self.auto_pr(comments=[self.review_comment()])
+                self.route_auto(pr, files=[{"path": path}])
+                self.runner.sweep()
+                self.assertEqual(self.merge_calls(), [], path)
+                bodies = self.comment_bodies()
+                self.assertTrue(
+                    any(phone_runner.PROTECTED_COMMENT in body for body in bodies),
+                    bodies,
+                )
+
+    def test_protected_comment_is_posted_once(self):
+        pr = self.auto_pr(
+            comments=[
+                self.review_comment(),
+                {
+                    "author": {"login": "github-actions[bot]"},
+                    "body": phone_runner.PROTECTED_COMMENT,
+                    "createdAt": AUTO_REVIEW_TIME,
+                },
+            ]
+        )
+        self.route_auto(pr, files=[{"path": "AGENTS.md"}])
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        self.assertEqual(self.comment_bodies(), [])
+
+    def test_skips_claude_marked_pull_requests(self):
+        pr = self.auto_pr(
+            body="Fixes #500\n\nGenerated with [Claude Code]",
+            comments=[self.review_comment()],
+        )
+        self.route_auto(pr)
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+
+    def test_skips_when_there_are_no_ci_checks(self):
+        pr = self.auto_pr(
+            comments=[self.review_comment()],
+            statusCheckRollup=[],
+        )
+        self.route_auto(pr)
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        self.assertFalse(any("/oc" in body for body in self.comment_bodies()))
+
+    def test_skips_a_review_older_than_the_newest_commit(self):
+        pr = self.auto_pr(
+            comments=[self.review_comment(created="2026-12-07T09:00:00Z")]
+        )
+        self.route_auto(pr)
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        self.assertTrue(
+            any("AUTO-MERGE REVIEW REQUEST" in body for body in self.comment_bodies())
+        )
+
+    def test_skips_when_the_author_and_review_lanes_match(self):
+        pr = self.auto_pr(
+            comments=[self.review_comment(author="nvidia", review="nvidia")]
+        )
+        self.route_auto(pr)
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        self.assertFalse(any("/oc" in body for body in self.comment_bodies()))
+
+    def test_skips_when_the_file_list_is_empty(self):
+        pr = self.auto_pr(comments=[self.review_comment()])
+        self.route_auto(pr, files=[])
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+
+    def test_skips_when_a_lane_is_unknown(self):
+        pr = self.auto_pr(
+            comments=[
+                self.review_comment(
+                    author="(read the authoring run)", review="groq"
+                )
+            ]
+        )
+        self.route_auto(pr)
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+
+    def test_a_fail_verdict_posts_one_fix_round(self):
+        pr = self.auto_pr(comments=[self.review_comment(verdict="FAIL")])
+        self.route_auto(pr)
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        bodies = self.comment_bodies()
+        fixes = [body for body in bodies if phone_runner.AUTO_MERGE_FIX_MARKER in body]
+        self.assertEqual(len(fixes), 1)
+        self.assertIn("/oc", fixes[0])
+        self.assertIn("fix the thing", fixes[0])
+
+    def test_a_second_fail_hands_the_pull_request_to_micah(self):
+        fix = {
+            "author": {"login": "github-actions[bot]"},
+            "body": phone_runner.AUTO_MERGE_FIX_MARKER + "\n/oc fix it",
+            "createdAt": AUTO_REVIEW_TIME,
+        }
+        pr = self.auto_pr(comments=[fix, self.review_comment(verdict="FAIL")])
+        self.route_auto(pr)
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        bodies = self.comment_bodies()
+        handoffs = [
+            body for body in bodies if phone_runner.AUTO_MERGE_HANDOFF_MARKER in body
+        ]
+        self.assertEqual(len(handoffs), 1)
+        self.assertIn("Micah", handoffs[0])
+
+    def test_the_daily_cap_skips_the_merge(self):
+        merges = [
+            {
+                "at": AUTO_NOW.timestamp(),
+                "repo": "Opencode-",
+                "number": 400 + index,
+                "title": f"Earlier {index}",
+                "author_lane": "nvidia",
+                "review_lane": "groq",
+            }
+            for index in range(8)
+        ]
+        self.write_auto_state(merges)
+        pr = self.auto_pr(comments=[self.review_comment()])
+        self.route_auto(pr)
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+
+    def test_no_review_starts_while_a_run_is_in_progress(self):
+        pr = self.auto_pr(comments=[])
+        self.route_stop_checks()
+        self.route_pr_list(
+            [{"number": 500, "headRefName": AUTO_BRANCH, "files": pr["files"]}]
+        )
+        self.route_pr_view(500, pr)
+        self.route_runs(in_progress=[{"databaseId": 1}])
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        self.assertEqual(self.comment_bodies(), [])
+
+    def test_no_review_starts_while_a_run_is_queued(self):
+        pr = self.auto_pr(comments=[])
+        self.route_stop_checks()
+        self.route_pr_list(
+            [{"number": 500, "headRefName": AUTO_BRANCH, "files": pr["files"]}]
+        )
+        self.route_pr_view(500, pr)
+        self.route_runs(queued=[{"databaseId": 2}])
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        self.assertEqual(self.comment_bodies(), [])
+
+    def test_the_sweep_starts_the_review_when_ci_is_green_and_none_exists(self):
+        pr = self.auto_pr(comments=[])
+        self.route_auto(pr)
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        bodies = self.comment_bodies()
+        self.assertEqual(len(bodies), 1)
+        self.assertIn("AUTO-MERGE REVIEW REQUEST", bodies[0])
+        self.assertIn("/oc", bodies[0])
+        self.assertIn("Author lane: nvidia", bodies[0])
+        self.assertIn("Review lane: groq", bodies[0])
+        self.assertIn("Do not push", bodies[0])
+
+    def test_card_files_on_an_opencode_branch_still_use_the_card_lane(self):
+        pr = self.auto_pr(comments=[])
+        files = [{"path": "research/library/cards/2611.00001.md"}]
+        self.route_stop_checks()
+        self.route_pr_list(
+            [
+                {
+                    "number": 500,
+                    "headRefName": AUTO_BRANCH,
+                    "files": files,
+                    "body": pr["body"],
+                }
+            ]
+        )
+        self.route_pr_view(500, pr)
+        self.fake.route(
+            cmd("python3", "research/library/tools/check_cards.py"),
+            Result(),
+        )
+        merged = self.runner.sweep()
+        self.assertIn(("Opencode-", 500), merged)
+        self.assertTrue(
+            any(
+                phone_runner.CARD_CHECK_PASS in body
+                for body in self.comment_bodies()
+            )
+        )
+
+    def test_status_lists_auto_merges_in_the_last_24_hours(self):
+        self.write_auto_state(
+            [
+                {
+                    "at": AUTO_NOW.timestamp() - 3600,
+                    "repo": "Opencode-",
+                    "number": 501,
+                    "title": "Recent auto",
+                    "author_lane": "nvidia",
+                    "review_lane": "groq",
+                },
+                {
+                    "at": AUTO_NOW.timestamp() - 25 * 3600,
+                    "repo": "Opencode-",
+                    "number": 502,
+                    "title": "Old auto",
+                    "author_lane": "nvidia",
+                    "review_lane": "groq",
+                },
+            ]
+        )
+        result = self.runner.job_status({})
+        self.assertIn("#501", result)
+        self.assertIn("Recent auto", result)
+        self.assertNotIn("Old auto", result)
+
+    def test_status_with_ten_queued_items_keeps_the_audit_lines(self):
+        issues = []
+        for number in range(600, 610):
+            issues.append(
+                {
+                    "number": number,
+                    "title": f"Queued {number}",
+                    "body": "A queued issue.",
+                    "labels": [{"name": "oc-queue"}],
+                }
+            )
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "list"]
+            and "--label" in args
+            and "oc-queue" in args,
+            json_result(issues),
+        )
+        for number in range(600, 610):
+            self.fake.route(
+                lambda args, number=number: args[:2] == ["gh", "api"]
+                and f"/issues/{number}/events" in " ".join(args),
+                json_result(
+                    [
+                        {
+                            "event": "labeled",
+                            "label": {"name": "oc-queue"},
+                            "actor": {"login": OWNER},
+                        }
+                    ]
+                ),
+            )
+        (self.home / "bridge.log").write_text(
+            "".join(f"log line {number:03d}\n" for number in range(1, 51)),
+            encoding="utf-8",
+        )
+        (self.home / phone_runner.SHELL_AUDIT_NAME).write_text(
+            "".join(f"audit line {number:03d}\n" for number in range(1, 21)),
+            encoding="utf-8",
+        )
+        result = self.runner.job_status({})
+        self.assertLessEqual(len(result.splitlines()), 40)
+        self.assertIn("and 5 more", result)
+        self.assertIn("audit line 020", result)
 
 
 if __name__ == "__main__":
