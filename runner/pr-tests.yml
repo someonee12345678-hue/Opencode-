@@ -1,0 +1,31 @@
+name: PR tests
+
+# Real CI for pull requests. The phone runner only auto-merges when a test
+# workflow like this one has run on the newest commit, so a bot's own claim
+# is never enough.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Library tests
+        run: python3 -m unittest discover -s research/library/tests
+      - name: Install-text tests
+        run: python3 phone/crush/test_install_text.py
+      - name: Harvest tests
+        run: python3 -m unittest discover -s phone/harvest/tests
+      - name: Phone runner tests
+        run: python3 phone/test_phone_runner.py
