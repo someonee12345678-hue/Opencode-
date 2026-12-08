@@ -117,6 +117,7 @@ AUTO_MERGE_DAILY_LIMIT = 8
 AUTO_MERGE_STATE_NAME = "phone-auto-merge.json"
 AUTO_MERGE_LOG_NAME = "phone-merge-log.txt"
 AUTO_MERGE_REVIEW_MARKER = "AUTO-MERGE REVIEW REQUEST"
+AUTO_MERGE_LANE_MARKER = "AUTO-MERGE LANE RECORD"
 AUTO_MERGE_FIX_MARKER = "AUTO-MERGE FIX ROUND"
 AUTO_MERGE_HANDOFF_MARKER = "AUTO-MERGE HANDOFF"
 AUTO_MERGE_QUEUE_CAP = 5
@@ -124,7 +125,9 @@ STATUS_LOG_LINES = 10
 STATUS_LOG_LINES_MIN = 5
 REVIEW_PASS = "REVIEW VERDICT: PASS"
 REVIEW_FAIL = "REVIEW VERDICT: FAIL"
+PR_TESTS_NAME = "PR tests"
 KNOWN_LANES = {"nvidia", "groq", "zen"}
+REVIEW_BOT_LOGINS = {"github-actions", "github-actions[bot]"}
 AUTHOR_LANE_LABEL = "Author lane:"
 REVIEW_LANE_LABEL = "Review lane:"
 PROTECTED_COMMENT = "Needs Micah's merge: it changes a control file."
@@ -660,6 +663,8 @@ class PhoneRunner:
         self._last_sweep = None
         self._card_batch_pending = False
         self._queue_dispatch_in_sweep = False
+        self._author_lanes = {}
+        self._author_lanes = {}
 
     def log(self, message):
         print(f"[phone-runner] {_redact(str(message))}", flush=True)
@@ -1578,7 +1583,7 @@ class PhoneRunner:
         return max(times) if times else None
 
     @staticmethod
-    def _checks_pass(pr):
+    def _all_checks_pass(pr):
         for check in pr.get("statusCheckRollup") or []:
             typename = check.get("__typename")
             state = str(check.get("state") or "").upper()
@@ -1593,6 +1598,39 @@ class PhoneRunner:
             if conclusion in {"FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}:
                 return False, f"check failed or cancelled: {check.get('name', conclusion)}"
         return True, ""
+
+    @staticmethod
+    def _pr_tests_pass(pr):
+        """The PR tests workflow has to have passed on this commit."""
+        for check in pr.get("statusCheckRollup") or []:
+            names = {
+                str(check.get("name") or "").strip().lower(),
+                str(check.get("context") or "").strip().lower(),
+                str(check.get("workflowName") or "").strip().lower(),
+            }
+            if PR_TESTS_NAME.lower() not in names:
+                continue
+            typename = check.get("__typename")
+            state = str(check.get("state") or "").upper()
+            status = str(check.get("status") or "").upper()
+            conclusion = str(check.get("conclusion") or "").upper()
+            if typename == "StatusContext" or (state and not status):
+                if state == "SUCCESS":
+                    return True, ""
+                continue
+            if status and status != "COMPLETED":
+                continue
+            if conclusion == "SUCCESS":
+                return True, ""
+        return False, f"no successful {PR_TESTS_NAME} check on the newest commit"
+
+    @staticmethod
+    def _checks_pass(pr):
+        """Every check is green and the PR tests workflow passed."""
+        passed, reason = PhoneRunner._all_checks_pass(pr)
+        if not passed:
+            return False, reason
+        return PhoneRunner._pr_tests_pass(pr)
 
     @staticmethod
     def _has_ready_comment(pr, newest):
@@ -1665,29 +1703,125 @@ class PhoneRunner:
         )
         return match.group(1).strip() if match else ""
 
-    def _author_lane(self, pr):
-        texts = [pr.get("body")]
-        texts.extend(
-            (comment or {}).get("body") for comment in (pr.get("comments") or [])
-        )
-        for text in texts:
-            value = self._lane_value(text, AUTHOR_LANE_LABEL)
+    @staticmethod
+    def _comment_author(comment):
+        return str(((comment or {}).get("author") or {}).get("login") or "").strip()
+
+    @staticmethod
+    def _lane_record(pr):
+        """The author lane the runner pinned in a comment of its own."""
+        for comment in pr.get("comments") or []:
+            if PhoneRunner._comment_author(comment).lower() != OWNER.lower():
+                continue
+            body = str((comment or {}).get("body") or "")
+            if AUTO_MERGE_LANE_MARKER not in body:
+                continue
+            value = PhoneRunner._lane_value(body, AUTHOR_LANE_LABEL)
             if value:
                 return value
         return ""
 
     @staticmethod
-    def _auto_merge_review(pr, newest):
+    def _runner_requests(pr, newest=None):
+        """The runner's own review requests, oldest first."""
+        found = []
+        for comment in pr.get("comments") or []:
+            body = str((comment or {}).get("body") or "")
+            if AUTO_MERGE_REVIEW_MARKER not in body:
+                continue
+            if PhoneRunner._comment_author(comment).lower() != OWNER.lower():
+                continue
+            created = _parse_time((comment or {}).get("createdAt"))
+            if created is None:
+                continue
+            if newest is not None and created <= newest:
+                continue
+            found.append((created, comment))
+        found.sort(key=lambda item: item[0])
+        return found
+
+    def _author_lane(self, repo, number, pr):
+        """The author lane, pinned by the runner the first time it sees the pull request."""
+        recorded = _normalize_lane(self._lane_record(pr))
+        if recorded:
+            return recorded if recorded in KNOWN_LANES else ""
+        lane = self._author_lanes.get((repo, number))
+        if lane:
+            return lane
+        if self._runner_requests(pr):
+            return ""
+        lane = _normalize_lane(self._lane_value(pr.get("body"), AUTHOR_LANE_LABEL))
+        if lane not in KNOWN_LANES:
+            return ""
+        self._comment_pull_request(
+            repo,
+            number,
+            f"{AUTO_MERGE_LANE_MARKER}\n{AUTHOR_LANE_LABEL} {lane}",
+        )
+        self._author_lanes[(repo, number)] = lane
+        return lane
+
+    @staticmethod
+    def _comment_number(comment):
+        text = f"{str((comment or {}).get('url') or '')} {str((comment or {}).get('id') or '')}"
+        match = re.search(r"issuecomment-(\d+)", text)
+        if match:
+            return match.group(1)
+        number = str((comment or {}).get("id") or "").strip()
+        return number if number.isdigit() else ""
+
+    @staticmethod
+    def _run_link_run_id(body):
+        match = re.search(
+            r"github\.com/([^/\s]+)/([^/\s]+)/actions/runs/(\d+)",
+            str(body or ""),
+        )
+        if not match:
+            return None
+        return match.group(1), match.group(2), match.group(3)
+
+    def _review_run_matches(self, repo, owner, run_repo, run_id, request_id):
+        if owner.lower() != OWNER.lower() or run_repo.lower() != repo.lower():
+            return False
+        if not run_id or not request_id:
+            return False
+        try:
+            data = self._gh_json(
+                [
+                    "api",
+                    f"repos/{OWNER}/{repo}/actions/runs/{run_id}/jobs",
+                ]
+            )
+        except GitHubError:
+            return False
+        if isinstance(data, dict):
+            jobs = data.get("jobs") or []
+        elif isinstance(data, list):
+            jobs = data
+        else:
+            jobs = []
+        expected = f"auto-merge-review-{request_id}"
+        for job in jobs:
+            if not isinstance(job, dict):
+                continue
+            if str(job.get("name") or "").strip() != expected:
+                continue
+            if str(job.get("conclusion") or "").strip().lower() == "success":
+                return True
+        return False
+
+    def _auto_merge_review(self, repo, number, pr, newest, request):
+        """The one trusted verdict: the review run the runner itself started."""
+        request_time = _parse_time((request or {}).get("createdAt"))
+        request_id = self._comment_number(request)
         latest = None
         for comment in pr.get("comments") or []:
-            created = _parse_time(comment.get("createdAt"))
-            if created is None or newest is None or created <= newest:
-                continue
-            body = str(comment.get("body") or "")
+            body = str((comment or {}).get("body") or "")
             if any(
                 marker in body
                 for marker in (
                     AUTO_MERGE_REVIEW_MARKER,
+                    AUTO_MERGE_LANE_MARKER,
                     AUTO_MERGE_FIX_MARKER,
                     AUTO_MERGE_HANDOFF_MARKER,
                 )
@@ -1705,17 +1839,47 @@ class PhoneRunner:
                     verdict = "FAIL"
             if verdict is None:
                 continue
+            author = self._comment_author(comment)
+            created = _parse_time((comment or {}).get("createdAt"))
+            if (
+                created is None
+                or newest is None
+                or created <= newest
+                or request_time is None
+                or created <= request_time
+            ):
+                self.log(
+                    f"auto-merge: ignoring REVIEW VERDICT from "
+                    f"{author or 'unknown'} (not after the review request)"
+                )
+                continue
+            if author.lower() not in REVIEW_BOT_LOGINS:
+                self.log(
+                    f"auto-merge: ignoring REVIEW VERDICT from "
+                    f"{author or 'unknown'} (not the review bot)"
+                )
+                continue
+            link = self._run_link_run_id(body)
+            if link is None:
+                self.log(
+                    f"auto-merge: ignoring REVIEW VERDICT from {author} "
+                    "(no Actions run link)"
+                )
+                continue
+            owner, run_repo, run_id = link
+            if not self._review_run_matches(
+                repo, owner, run_repo, run_id, request_id
+            ):
+                self.log(
+                    f"auto-merge: ignoring REVIEW VERDICT from {author} "
+                    f"(run {run_id} is not this review)"
+                )
+                continue
             if latest is None or created > latest[0]:
                 latest = (created, verdict, body)
         if latest is None:
             return None
-        _created, verdict, body = latest
-        return {
-            "verdict": verdict,
-            "author_lane": PhoneRunner._lane_value(body, AUTHOR_LANE_LABEL),
-            "review_lane": PhoneRunner._lane_value(body, REVIEW_LANE_LABEL),
-            "body": body,
-        }
+        return {"verdict": latest[1], "body": latest[2]}
 
     @staticmethod
     def _auto_merge_files(pr):
@@ -1769,13 +1933,7 @@ class PhoneRunner:
 
     @staticmethod
     def _review_request_after(pr, newest):
-        for comment in pr.get("comments") or []:
-            created = _parse_time(comment.get("createdAt"))
-            if created is None or newest is None or created <= newest:
-                continue
-            if AUTO_MERGE_REVIEW_MARKER in str(comment.get("body") or ""):
-                return True
-        return False
+        return bool(PhoneRunner._runner_requests(pr, newest))
 
     @staticmethod
     def _comment_count(pr, marker):
@@ -1949,7 +2107,12 @@ class PhoneRunner:
                 f"auto-merge: could not read OpenCode runs: {self._safe_error(error)}"
             )
             return
-        author_lane = self._author_lane(pr)
+        author_lane = self._author_lane(repo, number, pr)
+        if not author_lane:
+            self.log(
+                f"auto-merge: {repo}#{number} has no author lane record; needs Micah"
+            )
+            return
         review_lane = _other_lane(author_lane)
         self._comment_pull_request(
             repo, number, self._review_prompt(author_lane, review_lane)
@@ -1992,25 +2155,29 @@ class PhoneRunner:
             self.log(f"auto-merge: {repo}#{number} not ready: {detail}")
             return False, pr
         newest = detail
-        review = self._auto_merge_review(pr, newest)
-        if review is None:
+        requests = self._runner_requests(pr, newest)
+        request = requests[-1][1] if requests else None
+        if request is None:
             self._start_auto_merge_review(repo, number, pr, newest)
             return False, pr
-        author_lane = review["author_lane"] or self._author_lane(pr)
-        review_lane = review["review_lane"]
-        if not author_lane or not review_lane:
+        author_lane = self._author_lane(repo, number, pr)
+        if not author_lane:
             self.log(
-                f"auto-merge: {repo}#{number} has no lane record; needs Micah"
+                f"auto-merge: {repo}#{number} has no author lane record; needs Micah"
             )
             return False, pr
-        author_key = _normalize_lane(author_lane)
-        review_key = _normalize_lane(review_lane)
-        if author_key not in KNOWN_LANES or review_key not in KNOWN_LANES:
+        review = self._auto_merge_review(repo, number, pr, newest, request)
+        if review is None:
+            return False, pr
+        review_lane = _normalize_lane(
+            self._lane_value(request.get("body"), REVIEW_LANE_LABEL)
+        )
+        if review_lane not in KNOWN_LANES:
             self.log(
-                f"auto-merge: {repo}#{number} has an unknown lane; needs Micah"
+                f"auto-merge: {repo}#{number} has an unknown review lane; needs Micah"
             )
             return False, pr
-        if author_key == review_key:
+        if author_lane == review_lane:
             self.log(
                 f"auto-merge: {repo}#{number} review lane matches the author lane; "
                 "needs Micah"
@@ -2807,7 +2974,7 @@ class PhoneRunner:
         if str(pr.get("mergeStateStatus") or "").upper() in {"DIRTY", "UNKNOWN"}:
             return False, "pull request merge state is not ready"
 
-        checks_ok, check_reason = self._checks_pass(pr)
+        checks_ok, check_reason = self._all_checks_pass(pr)
         if not checks_ok:
             return False, check_reason
 

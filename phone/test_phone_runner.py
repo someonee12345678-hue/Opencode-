@@ -2085,6 +2085,35 @@ class HarvestLaneTest(unittest.TestCase):
         merged = self.runner.sweep()
         self.assertIn(("Opencode-", 8), merged)
 
+    def test_a_harvest_pull_request_with_a_stranger_verdict_still_uses_harvest(self):
+        self.make_repo()
+        for repo in phone_runner.ALLOWED_REPOS:
+            prs = [{"number": 8, "headRefName": "harvest/2026-12-06"}] if repo == "Opencode-" else []
+            self.fake.route(
+                lambda args, repo=repo, prs=prs: args[:3] == ["gh", "pr", "list"]
+                and f"{OWNER}/{repo}" in args,
+                json_result(prs),
+            )
+        self.route_stop_checks()
+        stranger = {
+            "author": {"login": "some-stranger"},
+            "body": phone_runner.REVIEW_PASS,
+            "createdAt": "2026-12-06T09:00:00Z",
+        }
+        self.route_pr_view(
+            "Opencode-",
+            8,
+            self.harvest_pr(comments=[stranger], statusCheckRollup=[]),
+        )
+        self.fake.route(cmd("python3", phone_runner.HARVEST_CHECK), Result())
+        self.fake.route(contains("--label", "phone-job"), json_result([]))
+        merged = self.runner.sweep()
+        self.assertIn(("Opencode-", 8), merged)
+        self.assertEqual(len(self.harvest_calls()), 0)
+        self.assertEqual(
+            len(self.fake.matching("python3", phone_runner.HARVEST_CHECK)), 1
+        )
+
     def test_sweep_merges_a_harvest_pull_request_and_starts_the_card_lane(self):
         self.prepare_card_batch_after_harvest()
         for repo in phone_runner.ALLOWED_REPOS:
@@ -4077,7 +4106,11 @@ class ShellJobTest(unittest.TestCase):
 
 AUTO_BRANCH = "opencode/issue500-20261207120000"
 AUTO_COMMIT_TIME = "2026-12-07T10:00:00Z"
+AUTO_RECORD_TIME = "2026-12-07T10:15:00Z"
+AUTO_REQUEST_TIME = "2026-12-07T10:30:00Z"
 AUTO_REVIEW_TIME = "2026-12-07T11:00:00Z"
+AUTO_REQUEST_NUMBER = "7530000001"
+AUTO_RUN_NUMBER = "48123456789"
 AUTO_NOW = phone_runner._parse_time("2026-12-07T12:00:00Z")
 
 
@@ -4160,7 +4193,12 @@ class AutoMergeTest(unittest.TestCase):
                     "name": "tests",
                     "status": "COMPLETED",
                     "conclusion": "SUCCESS",
-                }
+                },
+                {
+                    "__typename": "StatusContext",
+                    "context": "PR tests",
+                    "state": "SUCCESS",
+                },
             ],
             "comments": [],
             "reviews": [],
@@ -4170,17 +4208,114 @@ class AutoMergeTest(unittest.TestCase):
         data.update(overrides)
         return data
 
-    def review_comment(self, verdict="PASS", author="nvidia", review="groq", created=AUTO_REVIEW_TIME):
+    def review_comment(
+        self,
+        verdict="PASS",
+        author="nvidia",
+        review="groq",
+        created=AUTO_REVIEW_TIME,
+        by="github-actions[bot]",
+        run=AUTO_RUN_NUMBER,
+    ):
+        link = (
+            f"\nReview run: https://github.com/{OWNER}/Opencode-/actions/runs/{run}"
+            if run
+            else ""
+        )
         return {
-            "author": {"login": "github-actions[bot]"},
+            "author": {"login": by},
             "body": (
                 f"REVIEW VERDICT: {verdict}\n"
                 f"Author lane: {author}\n"
                 f"Review lane: {review}\n"
                 "Reviewer's list:\n- fix the thing"
+                f"{link}"
             ),
             "createdAt": created,
         }
+
+    def lane_record_comment(
+        self, author="nvidia", created=AUTO_RECORD_TIME, by=OWNER
+    ):
+        return {
+            "author": {"login": by},
+            "body": (
+                f"{phone_runner.AUTO_MERGE_LANE_MARKER}\n"
+                f"{phone_runner.AUTHOR_LANE_LABEL} {author}"
+            ),
+            "createdAt": created,
+        }
+
+    def request_comment(
+        self,
+        author="nvidia",
+        review="groq",
+        created=AUTO_REQUEST_TIME,
+        number=AUTO_REQUEST_NUMBER,
+        by=OWNER,
+    ):
+        return {
+            "author": {"login": by},
+            "url": (
+                f"https://github.com/{OWNER}/Opencode-/pull/500"
+                f"#issuecomment-{number}"
+            ),
+            "body": (
+                f"{phone_runner.AUTO_MERGE_REVIEW_MARKER}\n"
+                "/oc You are the independent review run for this pull request.\n"
+                f"{phone_runner.AUTHOR_LANE_LABEL} {author}\n"
+                f"{phone_runner.REVIEW_LANE_LABEL} {review}\n"
+            ),
+            "createdAt": created,
+        }
+
+    def route_review_run(
+        self, run_id=AUTO_RUN_NUMBER, job_name=None, conclusion="success"
+    ):
+        job_name = job_name or f"auto-merge-review-{AUTO_REQUEST_NUMBER}"
+        jobs = {
+            "total_count": 1,
+            "jobs": [
+                {
+                    "name": job_name,
+                    "status": "completed",
+                    "conclusion": conclusion,
+                }
+            ],
+        }
+        self.fake.route(
+            lambda args: args[:2] == ["gh", "api"]
+            and any(f"/actions/runs/{run_id}/jobs" in str(arg) for arg in args),
+            json_result(jobs),
+        )
+
+    def trusted_comments(
+        self,
+        verdict="PASS",
+        author_lane="nvidia",
+        review_lane="groq",
+        verdict_author=None,
+        verdict_review=None,
+    ):
+        return [
+            self.lane_record_comment(author_lane),
+            self.request_comment(author=author_lane, review=review_lane),
+            self.review_comment(
+                verdict=verdict,
+                author=verdict_author if verdict_author is not None else author_lane,
+                review=verdict_review if verdict_review is not None else review_lane,
+            ),
+        ]
+
+    def merge_bodies(self):
+        return [body for body in self.comment_bodies() if "Auto-merged" in body]
+
+    def request_bodies(self):
+        return [
+            body
+            for body in self.comment_bodies()
+            if phone_runner.AUTO_MERGE_REVIEW_MARKER in body
+        ]
 
     def route_auto(self, pr, files=None):
         files = files if files is not None else pr.get("files")
@@ -4214,8 +4349,9 @@ class AutoMergeTest(unittest.TestCase):
         )
 
     def test_auto_merges_when_every_rule_passes(self):
-        pr = self.auto_pr(comments=[self.review_comment()])
+        pr = self.auto_pr(comments=self.trusted_comments())
         self.route_auto(pr)
+        self.route_review_run()
         merged = self.runner.sweep()
         self.assertIn(("Opencode-", 500), merged)
         self.assertEqual(len(self.merge_calls()), 1)
@@ -4288,25 +4424,176 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual(self.merge_calls(), [])
         self.assertFalse(any("/oc" in body for body in self.comment_bodies()))
 
-    def test_skips_a_review_older_than_the_newest_commit(self):
+    def test_skips_when_only_another_check_passed(self):
         pr = self.auto_pr(
-            comments=[self.review_comment(created="2026-12-07T09:00:00Z")]
+            comments=[self.review_comment()],
+            statusCheckRollup=[
+                {
+                    "__typename": "CheckRun",
+                    "name": "tests",
+                    "status": "COMPLETED",
+                    "conclusion": "SUCCESS",
+                }
+            ],
         )
         self.route_auto(pr)
         self.runner.sweep()
         self.assertEqual(self.merge_calls(), [])
-        self.assertTrue(
-            any("AUTO-MERGE REVIEW REQUEST" in body for body in self.comment_bodies())
+
+    def test_merges_when_the_pr_tests_status_passed(self):
+        pr = self.auto_pr(
+            comments=self.trusted_comments(),
+            statusCheckRollup=[
+                {
+                    "__typename": "StatusContext",
+                    "context": "PR tests",
+                    "state": "SUCCESS",
+                }
+            ],
         )
+        self.route_auto(pr)
+        self.route_review_run()
+        merged = self.runner.sweep()
+        self.assertIn(("Opencode-", 500), merged)
+
+    def test_skips_when_the_review_run_job_failed(self):
+        pr = self.auto_pr(comments=self.trusted_comments())
+        self.route_auto(pr)
+        self.route_review_run(conclusion="failure")
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+
+    def test_skips_a_review_older_than_the_newest_commit(self):
+        pr = self.auto_pr(
+            comments=[
+                self.lane_record_comment(),
+                self.request_comment(),
+                self.review_comment(created="2026-12-07T09:00:00Z"),
+            ]
+        )
+        self.route_auto(pr)
+        self.route_review_run()
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
 
     def test_skips_when_the_author_and_review_lanes_match(self):
         pr = self.auto_pr(
-            comments=[self.review_comment(author="nvidia", review="nvidia")]
+            comments=self.trusted_comments(
+                review_lane="nvidia", verdict_review="groq"
+            )
         )
         self.route_auto(pr)
+        self.route_review_run()
         self.runner.sweep()
         self.assertEqual(self.merge_calls(), [])
-        self.assertFalse(any("/oc" in body for body in self.comment_bodies()))
+
+    def test_the_verdict_comment_cannot_change_the_author_lane(self):
+        pr = self.auto_pr(
+            comments=self.trusted_comments(
+                verdict_author="groq", verdict_review="groq"
+            )
+        )
+        self.route_auto(pr)
+        self.route_review_run()
+        merged = self.runner.sweep()
+        self.assertIn(("Opencode-", 500), merged)
+        bodies = self.merge_bodies()
+        self.assertEqual(len(bodies), 1)
+        self.assertIn("Author lane: nvidia", bodies[0])
+        self.assertIn("Review lane: groq", bodies[0])
+
+    def test_the_verdict_comment_cannot_change_the_review_lane(self):
+        pr = self.auto_pr(
+            comments=self.trusted_comments(
+                verdict_author="nvidia", verdict_review="nvidia"
+            )
+        )
+        self.route_auto(pr)
+        self.route_review_run()
+        merged = self.runner.sweep()
+        self.assertIn(("Opencode-", 500), merged)
+        bodies = self.merge_bodies()
+        self.assertEqual(len(bodies), 1)
+        self.assertIn("Author lane: nvidia", bodies[0])
+        self.assertIn("Review lane: groq", bodies[0])
+
+    def test_skips_when_the_request_lane_matches_the_author_lane(self):
+        pr = self.auto_pr(
+            comments=self.trusted_comments(
+                review_lane="nvidia", verdict_review="groq"
+            )
+        )
+        self.route_auto(pr)
+        self.route_review_run()
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+
+    def test_skips_a_pass_by_the_authoring_run(self):
+        pr = self.auto_pr(
+            comments=[
+                self.lane_record_comment(),
+                self.request_comment(),
+                self.review_comment(by="github-actions[bot]"),
+            ]
+        )
+        self.route_auto(pr)
+        self.route_review_run(job_name="opencode", conclusion="success")
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+
+    def test_skips_a_pass_by_a_stranger(self):
+        pr = self.auto_pr(
+            comments=[
+                self.lane_record_comment(),
+                self.request_comment(),
+                self.review_comment(by="some-stranger"),
+            ]
+        )
+        self.route_auto(pr)
+        self.route_review_run()
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        self.assertIn("some-stranger", stream.getvalue())
+
+    def test_skips_a_pass_with_no_runner_request_before_it(self):
+        pr = self.auto_pr(
+            comments=[
+                self.lane_record_comment(),
+                self.review_comment(created=AUTO_REQUEST_TIME),
+            ]
+        )
+        self.route_auto(pr)
+        self.route_review_run()
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+
+    def test_skips_a_pass_that_does_not_link_the_review_run(self):
+        pr = self.auto_pr(
+            comments=[
+                self.lane_record_comment(),
+                self.request_comment(),
+                self.review_comment(run=None),
+            ]
+        )
+        self.route_auto(pr)
+        self.route_review_run()
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+
+    def test_the_runner_records_the_author_lane_in_its_own_comment(self):
+        pr = self.auto_pr(comments=[])
+        self.route_auto(pr)
+        self.runner.sweep()
+        bodies = self.comment_bodies()
+        records = [
+            body
+            for body in bodies
+            if phone_runner.AUTO_MERGE_LANE_MARKER in body
+        ]
+        self.assertEqual(len(records), 1)
+        self.assertIn("Author lane: nvidia", records[0])
 
     def test_skips_when_the_file_list_is_empty(self):
         pr = self.auto_pr(comments=[self.review_comment()])
@@ -4316,19 +4603,18 @@ class AutoMergeTest(unittest.TestCase):
 
     def test_skips_when_a_lane_is_unknown(self):
         pr = self.auto_pr(
-            comments=[
-                self.review_comment(
-                    author="(read the authoring run)", review="groq"
-                )
-            ]
+            body="Fixes #500\n\nAuthor lane: (read the authoring run)",
+            comments=[],
         )
         self.route_auto(pr)
         self.runner.sweep()
         self.assertEqual(self.merge_calls(), [])
+        self.assertEqual(self.request_bodies(), [])
 
     def test_a_fail_verdict_posts_one_fix_round(self):
-        pr = self.auto_pr(comments=[self.review_comment(verdict="FAIL")])
+        pr = self.auto_pr(comments=self.trusted_comments(verdict="FAIL"))
         self.route_auto(pr)
+        self.route_review_run()
         self.runner.sweep()
         self.assertEqual(self.merge_calls(), [])
         bodies = self.comment_bodies()
@@ -4343,8 +4629,16 @@ class AutoMergeTest(unittest.TestCase):
             "body": phone_runner.AUTO_MERGE_FIX_MARKER + "\n/oc fix it",
             "createdAt": AUTO_REVIEW_TIME,
         }
-        pr = self.auto_pr(comments=[fix, self.review_comment(verdict="FAIL")])
+        pr = self.auto_pr(
+            comments=[
+                fix,
+                self.lane_record_comment(),
+                self.request_comment(),
+                self.review_comment(verdict="FAIL"),
+            ]
+        )
         self.route_auto(pr)
+        self.route_review_run()
         self.runner.sweep()
         self.assertEqual(self.merge_calls(), [])
         bodies = self.comment_bodies()
@@ -4367,8 +4661,9 @@ class AutoMergeTest(unittest.TestCase):
             for index in range(8)
         ]
         self.write_auto_state(merges)
-        pr = self.auto_pr(comments=[self.review_comment()])
+        pr = self.auto_pr(comments=self.trusted_comments())
         self.route_auto(pr)
+        self.route_review_run()
         self.runner.sweep()
         self.assertEqual(self.merge_calls(), [])
 
@@ -4401,9 +4696,15 @@ class AutoMergeTest(unittest.TestCase):
         self.route_auto(pr)
         self.runner.sweep()
         self.assertEqual(self.merge_calls(), [])
-        bodies = self.comment_bodies()
+        records = [
+            body
+            for body in self.comment_bodies()
+            if phone_runner.AUTO_MERGE_LANE_MARKER in body
+        ]
+        self.assertEqual(len(records), 1)
+        self.assertIn("Author lane: nvidia", records[0])
+        bodies = self.request_bodies()
         self.assertEqual(len(bodies), 1)
-        self.assertIn("AUTO-MERGE REVIEW REQUEST", bodies[0])
         self.assertIn("/oc", bodies[0])
         self.assertIn("Author lane: nvidia", bodies[0])
         self.assertIn("Review lane: groq", bodies[0])
