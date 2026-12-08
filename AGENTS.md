@@ -2,7 +2,7 @@
 
 The same rules as Micah's apccs and uclrcde repositories (apccs plan/RULEBOOK.md), plus these:
 
-1. **Micah merges every change.** No AI merges, pushes to `main`, or approves its own work. The one exception is the first commit, which created `main` in the empty repository so OpenCode could start.
+1. **Micah merges every change, except the auto-merge path.** No AI pushes to `main` or approves its own work. Two things merge without Micah: the first commit that created `main`; and, on `Opencode-` only, a pull request from an `opencode/issue*` branch that does not say `Generated with [Claude Code]`, touches no control file (`.github/workflows/`, `runner/`, `AGENTS.md`, `TASK.md`, `opencode.json`, `phone/phone_runner.py`, `bot-access*`, `JOB: shell` code, or any file whose name contains `secret`, `token` or `auth`), passes CI, and has an independent second-bot `REVIEW VERDICT: PASS` from a different model/provider lane. At most 8 such merges a day; one fix round after a FAIL, then it comes to Micah. Card-only and `harvest/` pull requests keep their existing paths. Every control file still needs Micah.
 2. **Never print, echo, log or commit a secret.** That includes secret values, auth.json, tokens and IP addresses.
 3. **This repository is public, and stays public only while it stays secure** (Micah, 4 Dec 2026). Public is what keeps GitHub Actions minutes and public-repo tools free. So nothing private ever lands here:
    - no secret, key, token, auth file or IP address;

@@ -112,6 +112,31 @@ QUEUE_PROMPT = "/oc Do what this issue says, following AGENTS.md. One pull reque
 MAX_QUEUE_DISPATCHES_PER_DAY = 12
 QUEUE_STATE_NAME = "phone-runner-queue.json"
 
+AUTO_MERGE_BRANCH_PREFIX = "opencode/issue"
+AUTO_MERGE_DAILY_LIMIT = 8
+AUTO_MERGE_STATE_NAME = "phone-auto-merge.json"
+AUTO_MERGE_LOG_NAME = "phone-merge-log.txt"
+AUTO_MERGE_REVIEW_MARKER = "AUTO-MERGE REVIEW REQUEST"
+AUTO_MERGE_FIX_MARKER = "AUTO-MERGE FIX ROUND"
+AUTO_MERGE_HANDOFF_MARKER = "AUTO-MERGE HANDOFF"
+AUTO_MERGE_QUEUE_CAP = 5
+STATUS_LOG_LINES = 10
+STATUS_LOG_LINES_MIN = 5
+REVIEW_PASS = "REVIEW VERDICT: PASS"
+REVIEW_FAIL = "REVIEW VERDICT: FAIL"
+KNOWN_LANES = {"nvidia", "groq", "zen"}
+AUTHOR_LANE_LABEL = "Author lane:"
+REVIEW_LANE_LABEL = "Review lane:"
+PROTECTED_COMMENT = "Needs Micah's merge: it changes a control file."
+PROTECTED_EXACT = {
+    "AGENTS.md",
+    "TASK.md",
+    "opencode.json",
+    "phone/phone_runner.py",
+}
+PROTECTED_PREFIXES = (".github/workflows/", "runner/")
+PROTECTED_NAME_PARTS = ("secret", "token", "auth")
+
 HARVEST_REPO = "Opencode-"
 HARVEST_PREFIX = "harvest/"
 HARVEST_SCRIPT = "phone/harvest/harvest.py"
@@ -120,6 +145,45 @@ HARVEST_CHECK_PASS = "Harvest check passed (check_harvest.py)."
 HARVEST_STATE_NAME = "harvest-state.json"
 HARVEST_JOB_LIMIT = 5
 HARVEST_MAX_LIMIT = 300
+
+
+def _is_protected_path(path):
+    text = str(path or "").strip().replace("\\", "/")
+    if text.startswith("./"):
+        text = text[2:]
+    text = text.lstrip("/")
+    if not text:
+        return False
+    if text in PROTECTED_EXACT:
+        return True
+    if any(text.startswith(prefix) for prefix in PROTECTED_PREFIXES):
+        return True
+    name = posixpath.basename(text).lower()
+    if name.startswith("bot-access"):
+        return True
+    return any(part in name for part in PROTECTED_NAME_PARTS)
+
+
+def _normalize_lane(value):
+    text = str(value or "").strip().lower()
+    if "nvidia" in text:
+        return "nvidia"
+    if "groq" in text:
+        return "groq"
+    if "zen" in text or "opencode" in text or "deepseek" in text:
+        return "zen"
+    return text
+
+
+def _other_lane(author_lane):
+    author = _normalize_lane(author_lane)
+    if author == "nvidia":
+        return "groq"
+    if author == "groq":
+        return "zen"
+    if author == "zen":
+        return "nvidia"
+    return "groq"
 
 
 class GitHubError(RuntimeError):
@@ -779,7 +843,7 @@ class PhoneRunner:
             return f"refused: repository not allowed: {fields.get('REPO', '')}".strip()
         return self.sync_repo(repo)
 
-    def _read_bridge_log(self):
+    def _read_bridge_log(self, limit=BRIDGE_LOG_LINES):
         path = self.home / BRIDGE_LOG_NAME
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
@@ -788,9 +852,9 @@ class PhoneRunner:
         entries = text.splitlines()
         if not entries:
             return ["(empty)"]
-        return [_redact_log(entry) for entry in entries[-BRIDGE_LOG_LINES:]]
+        return [_redact_log(entry) for entry in entries[-limit:]]
 
-    def job_status(self, fields):
+    def _status_lines(self, queue_limit=None, log_limit=BRIDGE_LOG_LINES, auto_limit=None):
         lines = []
         worker_pid, worker_args = _bridge_worker_process(self.proc_root)
         if worker_pid:
@@ -810,18 +874,34 @@ class PhoneRunner:
         lines.append(f"Opencode- main on GitHub: {github_main}")
         update = self._last_runner_update_line()
         lines.append(f"Runner updates: {update}" if update else "Runner updates: none yet")
-        lines.extend(self._queue_status_lines())
+        lines.extend(self._queue_status_lines(queue_limit))
         lines.append(self._last_dispatch_line())
+        lines.extend(self._auto_merge_status_lines(auto_limit))
         access = self._read_shell_access()
         lines.append(f"Shell: {'on' if access['enabled'] else 'off'}")
         accounts = ", ".join(sorted(access["allowed"])) or "(none)"
         lines.append(f"Shell allowed accounts: {accounts}")
         lines.append("")
-        lines.append(f"Last {BRIDGE_LOG_LINES} lines of ~/bridge.log:")
-        lines.extend(self._read_bridge_log())
+        lines.append(f"Last {log_limit} lines of ~/bridge.log:")
+        lines.extend(self._read_bridge_log(log_limit))
         lines.append("")
         lines.append(f"Last {SHELL_AUDIT_LINES} lines of ~/{SHELL_AUDIT_NAME}:")
         lines.extend(self._read_shell_audit_tail())
+        return lines
+
+    def job_status(self, fields):
+        lines = self._status_lines()
+        if len(lines) > MAX_SUMMARY_LINES:
+            lines = self._status_lines(
+                queue_limit=AUTO_MERGE_QUEUE_CAP,
+                log_limit=STATUS_LOG_LINES,
+            )
+        if len(lines) > MAX_SUMMARY_LINES:
+            lines = self._status_lines(
+                queue_limit=AUTO_MERGE_QUEUE_CAP,
+                log_limit=STATUS_LOG_LINES_MIN,
+                auto_limit=AUTO_MERGE_QUEUE_CAP,
+            )
         return "\n".join(lines[:MAX_SUMMARY_LINES])
 
     def _access_folder(self):
@@ -1482,7 +1562,7 @@ class PhoneRunner:
                 "--json",
                 "number,title,body,isDraft,isCrossRepository,mergeable,mergeStateStatus,"
                 "labels,headRefName,headRepository,headRepositoryOwner,commits,"
-                "statusCheckRollup,comments,reviews",
+                "statusCheckRollup,comments,reviews,files,url",
             ],
             default={},
         )
@@ -1575,6 +1655,400 @@ class PhoneRunner:
             marker in str((comment or {}).get("body") or "")
             for comment in (pr.get("comments") or [])
         )
+
+    @staticmethod
+    def _lane_value(body, label):
+        name = re.escape(label.rstrip(":"))
+        match = re.search(
+            rf"(?im)^[ \t*]*{name}[ \t*]*:[ \t]*(.+?)[ \t*]*$",
+            str(body or ""),
+        )
+        return match.group(1).strip() if match else ""
+
+    def _author_lane(self, pr):
+        texts = [pr.get("body")]
+        texts.extend(
+            (comment or {}).get("body") for comment in (pr.get("comments") or [])
+        )
+        for text in texts:
+            value = self._lane_value(text, AUTHOR_LANE_LABEL)
+            if value:
+                return value
+        return ""
+
+    @staticmethod
+    def _auto_merge_review(pr, newest):
+        latest = None
+        for comment in pr.get("comments") or []:
+            created = _parse_time(comment.get("createdAt"))
+            if created is None or newest is None or created <= newest:
+                continue
+            body = str(comment.get("body") or "")
+            if any(
+                marker in body
+                for marker in (
+                    AUTO_MERGE_REVIEW_MARKER,
+                    AUTO_MERGE_FIX_MARKER,
+                    AUTO_MERGE_HANDOFF_MARKER,
+                )
+            ):
+                continue
+            verdict = None
+            for match in re.finditer(
+                r"(?im)^\s*REVIEW VERDICT:\s*(PASS|FAIL)\s*$", body
+            ):
+                verdict = match.group(1).upper()
+            if verdict is None:
+                if REVIEW_PASS in body:
+                    verdict = "PASS"
+                elif REVIEW_FAIL in body:
+                    verdict = "FAIL"
+            if verdict is None:
+                continue
+            if latest is None or created > latest[0]:
+                latest = (created, verdict, body)
+        if latest is None:
+            return None
+        _created, verdict, body = latest
+        return {
+            "verdict": verdict,
+            "author_lane": PhoneRunner._lane_value(body, AUTHOR_LANE_LABEL),
+            "review_lane": PhoneRunner._lane_value(body, REVIEW_LANE_LABEL),
+            "body": body,
+        }
+
+    @staticmethod
+    def _auto_merge_files(pr):
+        files = []
+        for item in pr.get("files") or []:
+            item = item or {}
+            files.append(str(item.get("path") or item.get("filename") or ""))
+        return files
+
+    def _auto_merge_protected(self, pr):
+        return [path for path in self._auto_merge_files(pr) if _is_protected_path(path)]
+
+    def _auto_merge_stopped(self, repo):
+        if self.stop_file.exists():
+            return True
+        if self.repo_has_stop(WORKFLOWS):
+            return True
+        return repo != WORKFLOWS and self.repo_has_stop(repo)
+
+    def _auto_merge_common_checks(self, repo, pr):
+        if pr.get("isDraft"):
+            return False, "pull request is a draft"
+        labels = {
+            str((label or {}).get("name", "")).strip().lower()
+            for label in (pr.get("labels") or [])
+        }
+        blocked = labels & STOP_LABELS
+        if blocked:
+            return False, f"blocked label: {sorted(blocked)[0]}"
+        head_owner = ((pr.get("headRepositoryOwner") or {}).get("login") or "").lower()
+        head_repo = ((pr.get("headRepository") or {}).get("name") or "").lower()
+        if (
+            pr.get("isCrossRepository")
+            or head_owner != OWNER.lower()
+            or head_repo != repo.lower()
+        ):
+            return False, "pull request comes from a fork"
+        if str(pr.get("mergeable") or "").upper() != "MERGEABLE":
+            return False, "pull request does not merge cleanly"
+        if str(pr.get("mergeStateStatus") or "").upper() in {"DIRTY", "UNKNOWN"}:
+            return False, "pull request merge state is not ready"
+        if not (pr.get("statusCheckRollup") or []):
+            return False, "no CI checks on the newest commit"
+        checks_ok, check_reason = self._checks_pass(pr)
+        if not checks_ok:
+            return False, check_reason
+        newest = self._newest_commit_time(pr)
+        if newest is None:
+            return False, "pull request has no commits"
+        return True, newest
+
+    @staticmethod
+    def _review_request_after(pr, newest):
+        for comment in pr.get("comments") or []:
+            created = _parse_time(comment.get("createdAt"))
+            if created is None or newest is None or created <= newest:
+                continue
+            if AUTO_MERGE_REVIEW_MARKER in str(comment.get("body") or ""):
+                return True
+        return False
+
+    @staticmethod
+    def _comment_count(pr, marker):
+        return sum(
+            1
+            for comment in (pr.get("comments") or [])
+            if marker in str((comment or {}).get("body") or "")
+        )
+
+    @staticmethod
+    def _review_prompt(author_lane, review_lane):
+        return (
+            f"{AUTO_MERGE_REVIEW_MARKER}\n"
+            "/oc You are the independent review run for this pull request. "
+            "Do not push to the branch. Read the issue and the diff, run the tests, "
+            "and check each numbered requirement of the issue. One line each: "
+            "met / not met.\n"
+            f"{AUTHOR_LANE_LABEL} {author_lane or '(read the authoring run)'}\n"
+            f"{REVIEW_LANE_LABEL} {review_lane}\n"
+            "Reply with both lane lines and exactly one verdict line: "
+            f"{REVIEW_PASS} or {REVIEW_FAIL}. If FAIL, list the problems under "
+            "\"Reviewer's list:\"."
+        )
+
+    @staticmethod
+    def _fix_prompt(review_body):
+        return (
+            f"{AUTO_MERGE_FIX_MARKER}\n"
+            "/oc Fix these review findings, following AGENTS.md. One pull request update.\n"
+            f"{review_body}"
+        )
+
+    @staticmethod
+    def _handoff_comment():
+        return (
+            f"{AUTO_MERGE_HANDOFF_MARKER}\n"
+            "Auto-merge stopped: the review failed twice. Micah, this needs your merge."
+        )
+
+    def _comment_pull_request(self, repo, number, body):
+        self._gh(
+            [
+                "pr",
+                "comment",
+                str(number),
+                "--repo",
+                f"{OWNER}/{repo}",
+                "--body",
+                body,
+            ]
+        )
+
+    def _auto_merge_state_path(self):
+        return self.home / AUTO_MERGE_STATE_NAME
+
+    def _load_auto_merge_state(self):
+        try:
+            data = json.loads(
+                self._auto_merge_state_path().read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            return {"merges": []}
+        if not isinstance(data, dict):
+            return {"merges": []}
+        merges = data.get("merges")
+        if not isinstance(merges, list):
+            merges = []
+        return {
+            "merges": [
+                item
+                for item in merges
+                if isinstance(item, dict) and _is_number(item.get("at"))
+            ]
+        }
+
+    def _save_auto_merge_state(self, state):
+        try:
+            self._auto_merge_state_path().write_text(
+                json.dumps(state), encoding="utf-8"
+            )
+        except OSError:
+            pass
+
+    def _auto_merges_today(self):
+        today = self.now().date().isoformat()
+        count = 0
+        for item in self._load_auto_merge_state()["merges"]:
+            try:
+                day = datetime.fromtimestamp(
+                    float(item["at"]), timezone.utc
+                ).date().isoformat()
+            except (KeyError, OverflowError, OSError, ValueError):
+                continue
+            if day == today:
+                count += 1
+        return count
+
+    def _auto_merges_last_24h(self):
+        cutoff = self._epoch() - 86400
+        return [
+            item
+            for item in self._load_auto_merge_state()["merges"]
+            if float(item["at"]) >= cutoff
+        ]
+
+    def _record_auto_merge(self, repo, number, title, author_lane, review_lane):
+        state = self._load_auto_merge_state()
+        at = self._epoch()
+        state["merges"].append(
+            {
+                "at": at,
+                "repo": repo,
+                "number": number,
+                "title": title,
+                "author_lane": author_lane,
+                "review_lane": review_lane,
+            }
+        )
+        self._save_auto_merge_state(state)
+        line = (
+            f"{_format_local_time(at)}: auto-merged {repo}#{number} {title} "
+            f"(author lane {author_lane}, review lane {review_lane})\n"
+        )
+        try:
+            with (self.home / AUTO_MERGE_LOG_NAME).open(
+                "a", encoding="utf-8"
+            ) as handle:
+                handle.write(line)
+        except OSError:
+            pass
+
+    def _auto_merge_comment(self, repo, number, pr, author_lane, review_lane):
+        link = f"https://github.com/{OWNER}/{repo}/pull/{number}"
+        return (
+            f"Auto-merged {repo}#{number}: {pr.get('title') or ''}\n"
+            f"{AUTHOR_LANE_LABEL} {author_lane}\n"
+            f"{REVIEW_LANE_LABEL} {review_lane}\n"
+            f"To undo: tap Revert on this PR: {link}"
+        )
+
+    def _auto_merge_status_lines(self, max_items=None):
+        merges = self._auto_merges_last_24h()
+        if not merges:
+            return []
+        merges = sorted(merges, key=lambda entry: float(entry["at"]))
+        lines = ["Auto-merges (24h):"]
+        shown = merges if max_items is None else merges[:max_items]
+        for item in shown:
+            stamp = _format_local_time(item["at"])
+            title = str(item.get("title") or "")
+            lines.append(f"  #{item.get('number')} {title} ({stamp})".rstrip())
+        if max_items is not None and len(merges) > max_items:
+            lines.append(f"  and {len(merges) - max_items} more")
+        return lines
+
+    def _start_auto_merge_review(self, repo, number, pr, newest):
+        if getattr(self, "_review_started_in_sweep", False):
+            return
+        if getattr(self, "_queue_dispatch_in_sweep", False):
+            return
+        if self._review_request_after(pr, newest):
+            return
+        try:
+            if self._opencode_run_is_going():
+                self.log(
+                    "auto-merge: waiting because an OpenCode run is going"
+                )
+                return
+        except GitHubError as error:
+            self.log(
+                f"auto-merge: could not read OpenCode runs: {self._safe_error(error)}"
+            )
+            return
+        author_lane = self._author_lane(pr)
+        review_lane = _other_lane(author_lane)
+        self._comment_pull_request(
+            repo, number, self._review_prompt(author_lane, review_lane)
+        )
+        self._review_started_in_sweep = True
+        self.log(f"auto-merge: started the review for {repo}#{number}")
+
+    def _handle_auto_merge_fail(self, repo, number, pr, review_body):
+        if self._comment_count(pr, AUTO_MERGE_FIX_MARKER) == 0:
+            self._comment_pull_request(repo, number, self._fix_prompt(review_body))
+            self._review_started_in_sweep = True
+            self.log(f"auto-merge: posted one fix round for {repo}#{number}")
+        elif self._comment_count(pr, AUTO_MERGE_HANDOFF_MARKER) == 0:
+            self._comment_pull_request(repo, number, self._handoff_comment())
+            self.log(
+                f"auto-merge: handed {repo}#{number} to Micah after a second FAIL"
+            )
+
+    def process_auto_merge_pull_request(self, repo, number, pr):
+        if self._auto_merge_stopped(repo):
+            return False, pr
+        if CLAUDE_MARKER in str(pr.get("body") or ""):
+            return False, pr
+        files = self._auto_merge_files(pr)
+        if not files:
+            self.log(
+                f"auto-merge: {repo}#{number} has no file list; needs Micah"
+            )
+            return False, pr
+        protected = self._auto_merge_protected(pr)
+        if protected:
+            if not self._pr_has_comment(pr, PROTECTED_COMMENT):
+                self._comment_pull_request(repo, number, PROTECTED_COMMENT)
+            self.log(
+                f"auto-merge: {repo}#{number} changes a control file ({protected[0]})"
+            )
+            return False, pr
+        ok, detail = self._auto_merge_common_checks(repo, pr)
+        if not ok:
+            self.log(f"auto-merge: {repo}#{number} not ready: {detail}")
+            return False, pr
+        newest = detail
+        review = self._auto_merge_review(pr, newest)
+        if review is None:
+            self._start_auto_merge_review(repo, number, pr, newest)
+            return False, pr
+        author_lane = review["author_lane"] or self._author_lane(pr)
+        review_lane = review["review_lane"]
+        if not author_lane or not review_lane:
+            self.log(
+                f"auto-merge: {repo}#{number} has no lane record; needs Micah"
+            )
+            return False, pr
+        author_key = _normalize_lane(author_lane)
+        review_key = _normalize_lane(review_lane)
+        if author_key not in KNOWN_LANES or review_key not in KNOWN_LANES:
+            self.log(
+                f"auto-merge: {repo}#{number} has an unknown lane; needs Micah"
+            )
+            return False, pr
+        if author_key == review_key:
+            self.log(
+                f"auto-merge: {repo}#{number} review lane matches the author lane; "
+                "needs Micah"
+            )
+            return False, pr
+        if review["verdict"] == "FAIL":
+            self._handle_auto_merge_fail(repo, number, pr, review["body"])
+            return False, pr
+        if self._auto_merges_today() >= AUTO_MERGE_DAILY_LIMIT:
+            self.log("auto-merge: daily limit reached")
+            return False, pr
+        try:
+            self._gh(
+                [
+                    "pr",
+                    "merge",
+                    str(number),
+                    "--repo",
+                    f"{OWNER}/{repo}",
+                    "--merge",
+                ],
+                retries=1,
+            )
+        except GitHubError as error:
+            self.log(
+                f"auto-merge: merge failed for {repo}#{number}: "
+                f"{self._safe_error(error)}"
+            )
+            return False, pr
+        title = str(pr.get("title") or "")
+        self._record_auto_merge(repo, number, title, author_lane, review_lane)
+        self._comment_pull_request(
+            repo,
+            number,
+            self._auto_merge_comment(repo, number, pr, author_lane, review_lane),
+        )
+        self.log(f"auto-merge: merged {repo}#{number}")
+        return True, pr
 
     def list_auto_card_issues(self, state="open"):
         issues = self._gh_json(
@@ -1750,22 +2224,35 @@ class PhoneRunner:
         )
         return int(match.group(1)) if match else None
 
+    @staticmethod
+    def _flatten_event_pages(data):
+        if not isinstance(data, list) or not data:
+            return []
+        if all(isinstance(page, list) for page in data):
+            return [event for page in data for event in page]
+        return [event for event in data if isinstance(event, dict)]
+
     def _queue_label_added_by_owner(self, number):
         events = self._gh_json(
-            ["api", f"repos/{OWNER}/{CARD_REPO}/issues/{number}/events"]
+            [
+                "api",
+                f"repos/{OWNER}/{CARD_REPO}/issues/{number}/events?per_page=100",
+                "--paginate",
+                "--slurp",
+            ]
         )
-        if not isinstance(events, list):
-            return False
-        for event in events:
+        latest = None
+        for event in self._flatten_event_pages(events):
             if str((event or {}).get("event") or "") != "labeled":
                 continue
             label = event.get("label") or {}
             if str(label.get("name") or "").lower() != QUEUE_LABEL:
                 continue
-            actor = (event.get("actor") or {}).get("login") or ""
-            if actor.lower() == OWNER.lower():
-                return True
-        return False
+            latest = event
+        if latest is None:
+            return False
+        actor = (latest.get("actor") or {}).get("login") or ""
+        return actor.lower() == OWNER.lower()
 
     def list_queued_jobs(self):
         """Return the owner-labelled queue issues in dispatch order."""
@@ -1885,7 +2372,7 @@ class PhoneRunner:
         stamp = _format_local_time(last["at"])
         return f"Last dispatch: #{last['number']} {last['title']} ({stamp})".strip()
 
-    def _queue_status_lines(self):
+    def _queue_status_lines(self, max_items=None):
         try:
             queued = self.list_queued_jobs()
         except GitHubError as error:
@@ -1893,10 +2380,13 @@ class PhoneRunner:
         if not queued:
             return ["Queue: none"]
         lines = ["Queue:"]
-        for item in queued:
+        shown = queued if max_items is None else queued[:max_items]
+        for item in shown:
             lines.append(
                 f"  {item['position']}. #{item['number']} {item['title']}".rstrip()
             )
+        if max_items is not None and len(queued) > max_items:
+            lines.append(f"  and {len(queued) - max_items} more")
         return lines
 
     def _next_batch_papers(self):
@@ -2724,6 +3214,7 @@ class PhoneRunner:
         if self.is_stopped():
             return []
         self._queue_dispatch_in_sweep = False
+        self._review_started_in_sweep = False
         try:
             self.sync_repo(CARD_REPO)
         except (GitHubError, OSError) as error:
@@ -2762,7 +3253,7 @@ class PhoneRunner:
                         "--limit",
                         "1000",
                         "--json",
-                        "number,title,headRefName,files",
+                        "number,title,headRefName,files,body",
                     ]
                 )
             except GitHubError as error:
@@ -2776,7 +3267,24 @@ class PhoneRunner:
                 is_card = repo == CARD_REPO and self._is_card_only_files(
                     pull_request.get("files")
                 )
+                is_auto_candidate = (
+                    repo == CARD_REPO
+                    and branch.startswith(AUTO_MERGE_BRANCH_PREFIX)
+                    and not is_card
+                    and not is_harvest
+                    and CLAUDE_MARKER
+                    not in str(pull_request.get("body") or "")
+                )
                 try:
+                    if is_auto_candidate:
+                        pr = self.pr_data(repo, number)
+                        auto_merged, _pr = self.process_auto_merge_pull_request(
+                            repo, number, pr
+                        )
+                        if auto_merged:
+                            merged.append((repo, number))
+                            self.log(f"sweep merged {repo}#{number}")
+                            continue
                     ok, reason = self.check_merge_rules(
                         repo, number, card=is_card, harvest=is_harvest
                     )
