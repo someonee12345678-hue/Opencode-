@@ -1,0 +1,23 @@
+{
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"keep\":[\"2020 BCCA 001\",\"2021 BCSC 002\",\"2022 BCCA 003\"],\"reasons\":{\"2020 BCCA 001\":\"states the best-interests test\",\"2021 BCSC 002\":\"discusses changing a settled arrangement\",\"2022 BCCA 003\":\"discusses the test on appeal\"}}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 512,
+    "completion_tokens": 96,
+    "total_tokens": 608
+  },
+  "_recorded": {
+    "provider": "nvidia",
+    "model": "minimaxai/minimax-m3.1-flash",
+    "tier": "cheap",
+    "date": "2026-12-08"
+  }
+}

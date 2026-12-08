@@ -1,0 +1,23 @@
+{
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"quotes\":[{\"text\":\"The best interests of the child are the guiding consideration.\",\"paragraph\":\"3\"},{\"text\":\"The court must always prefer the parent who earns more money.\",\"paragraph\":\"9\"}]}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2200,
+    "completion_tokens": 120,
+    "total_tokens": 2320
+  },
+  "_recorded": {
+    "provider": "nvidia",
+    "model": "minimaxai/minimax-m3.1-flash",
+    "tier": "cheap",
+    "date": "2026-12-08"
+  }
+}

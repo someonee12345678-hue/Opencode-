@@ -1,0 +1,171 @@
+"""Call the free model lanes.
+
+Both NVIDIA NIM and Groq speak the OpenAI chat-completions shape, so one
+client serves both. The key is read from the environment at call time and
+never stored on the object, printed or written to a file.
+
+The escalation ladder is: retry the cheap model, try the better model on
+the same provider, try the other provider, then stop with `UC-M1`.
+"""
+
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+
+from errors import PipelineError
+from models import ladder, provider_by_name
+
+RETRY_BACKOFF = (5, 15)
+RATE_LIMIT_BACKOFF = (30, 60)
+
+_ANALYSIS_BLOCK = re.compile(r"<(analysis|think|thinking)>.*?</\1>", re.DOTALL | re.IGNORECASE)
+_CODE_FENCE = re.compile(r"^```[A-Za-z0-9_+.-]*\s*\n?(.*?)\n?```$", re.DOTALL)
+
+
+class ModelResult:
+    """What one model call returned, and what it cost."""
+
+    def __init__(self, provider, model, tier, content, tokens_in, tokens_out,
+                 seconds):
+        self.provider = provider
+        self.model = model
+        self.tier = tier
+        self.content = content
+        self.tokens_in = tokens_in
+        self.tokens_out = tokens_out
+        self.seconds = seconds
+
+    def label(self):
+        return f"{self.provider}/{self.model} ({self.tier})"
+
+
+def clean_content(text):
+    """Drop reasoning blocks and code fences from a model answer."""
+    if not text:
+        return ""
+    cleaned = _ANALYSIS_BLOCK.sub("", text)
+    fenced = _CODE_FENCE.match(cleaned.strip())
+    if fenced:
+        cleaned = fenced.group(1)
+    return cleaned.strip()
+
+
+def parse_json_object(text):
+    """Read a JSON object out of a model answer, or fail with `UC-P1`."""
+    cleaned = clean_content(text)
+    if not cleaned:
+        raise PipelineError("UC-P1", "the model returned nothing")
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        data = None
+    if not isinstance(data, dict):
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start == -1 or end <= start:
+            raise PipelineError("UC-P1", "the model answer was not a JSON object")
+        try:
+            data = json.loads(cleaned[start:end + 1])
+        except json.JSONDecodeError:
+            raise PipelineError("UC-P1", "the model answer was not a JSON object")
+    if not isinstance(data, dict):
+        raise PipelineError("UC-P1", "the model answer was not a JSON object")
+    return data
+
+
+class LLMClient:
+    """One client for the free lanes, with the escalation ladder inside."""
+
+    def __init__(self, opener=None, timeout=120, sleep=None, key_lookup=None,
+                 clock=None):
+        self.opener = opener or urllib.request.urlopen
+        self.timeout = timeout
+        self.sleep = sleep or time.sleep
+        self.key_lookup = key_lookup or (lambda env: os.environ.get(env, ""))
+        self.clock = clock or time.monotonic
+        self.prompts = []
+
+    def _key(self, env):
+        return self.key_lookup(env) or ""
+
+    def _body(self, model, prompt, max_tokens, temperature):
+        body = {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if "gpt-oss" in model:
+            body["max_completion_tokens"] = max_tokens
+        else:
+            body["max_tokens"] = max_tokens
+            if temperature is not None:
+                body["temperature"] = temperature
+        return json.dumps(body).encode("utf-8")
+
+    def _once(self, provider, model, prompt, max_tokens, temperature):
+        """Send one request. Returns (payload, transient, status)."""
+        url = provider.base_url.rstrip("/") + "/chat/completions"
+        request = urllib.request.Request(
+            url,
+            data=self._body(model, prompt, max_tokens, temperature),
+            headers={
+                "Authorization": "Bearer " + self._key(provider.key_env),
+                "Content-Type": "application/json",
+                "User-Agent": "UCLRCDE-caselaw-v0/0.1",
+            },
+            method="POST",
+        )
+        try:
+            with self.opener(request, timeout=self.timeout) as response:
+                body = response.read().decode("utf-8")
+            return json.loads(body), False, 200
+        except urllib.error.HTTPError as exc:
+            transient = exc.code == 429 or exc.code >= 500
+            return None, transient, exc.code
+        except (urllib.error.URLError, TimeoutError, OSError):
+            return None, True, 0
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return None, True, 0
+
+    def call(self, step, prompt, provider_order=("nvidia", "groq"),
+             max_retries=2, max_tokens=2000, temperature=0):
+        """Run the ladder until one rung answers."""
+        self.prompts.append(prompt)
+        attempts = ladder(step, provider_order)
+        for attempt in attempts:
+            provider = provider_by_name(attempt.provider)
+            if not self._key(provider.key_env):
+                continue
+            for retry in range(max_retries + 1):
+                started = self.clock()
+                payload, transient, status = self._once(
+                    provider, attempt.model, prompt, max_tokens, temperature)
+                seconds = self.clock() - started
+                if payload is not None:
+                    return self._result(attempt, payload, seconds)
+                if not transient:
+                    break
+                if retry < max_retries:
+                    backoff = (RATE_LIMIT_BACKOFF if status == 429
+                               else RETRY_BACKOFF)
+                    self.sleep(backoff[min(retry, len(backoff) - 1)])
+        raise PipelineError("UC-M1", f"no free model answered step {step}")
+
+    def _result(self, attempt, payload, seconds):
+        choices = payload.get("choices") or []
+        message = {}
+        if choices and isinstance(choices[0], dict):
+            message = choices[0].get("message") or {}
+        content = clean_content(message.get("content") or "")
+        usage = payload.get("usage") or {}
+        return ModelResult(
+            attempt.provider,
+            attempt.model,
+            attempt.tier,
+            content,
+            int(usage.get("prompt_tokens") or 0),
+            int(usage.get("completion_tokens") or 0),
+            seconds,
+        )

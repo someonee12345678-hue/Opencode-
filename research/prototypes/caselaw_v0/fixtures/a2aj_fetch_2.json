@@ -1,0 +1,15 @@
+{
+  "results": [
+    {
+      "dataset": "BCSC",
+      "citation_en": "2021 BCSC 002",
+      "name_en": "Another Made Up v. Case",
+      "document_date_en": "2021-03-04T00:00:00",
+      "url_en": "https://example.invalid/made-up/2021BCSC002.htm",
+      "scraped_timestamp_en": "2026-12-08T00:00:00.000000",
+      "unofficial_text_en": "2021 BCSC 002\nAnother Made Up v. Case\nSUPREME COURT OF BRITISH COLUMBIA (MADE-UP TEST CASE)\nCitation:\nAnother Made Up v. Case,\n2021 BCSC 002\nDate: 20210304\nBefore: The Honourable Justice Test\n\n[1] This is a made-up judgment written for a test. It is not real law and it decides nothing.\n[2] A parenting arrangement that has worked well for years is not disturbed lightly. The court approaches a request to change it with caution.\n[3] Where a child has a meaningful relationship with both parents, a request to change the pattern of that relationship must be considered on its merits.\n[4] The court in this made-up case declines to change the parenting arrangement and the application is dismissed.",
+      "citing_cases_count": 2,
+      "upstream_license": "Made-up test fixture. Not a real document."
+    }
+  ]
+}

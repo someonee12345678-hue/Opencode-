@@ -1,0 +1,15 @@
+{
+  "results": [
+    {
+      "dataset": "BCCA",
+      "citation_en": "2020 BCCA 001",
+      "name_en": "Made Up v. Example",
+      "document_date_en": "2020-01-02T00:00:00",
+      "url_en": "https://example.invalid/made-up/2020BCCA001.htm",
+      "scraped_timestamp_en": "2026-12-08T00:00:00.000000",
+      "unofficial_text_en": "2020 BCCA 001\nMade Up v. Example\nCOURT OF APPEAL FOR BRITISH COLUMBIA (MADE-UP TEST CASE)\nCitation:\nMade Up v. Example,\n2020 BCCA 001\nDate: 20200102\nBefore: The Honourable Justice Test\nOn appeal from: The Supreme Court of British Columbia\n\n[1] This is a made-up judgment written for a test. It is not real law and it decides nothing.\n[2] The question on this appeal is whether the court should grant an order that permits a child to relocate to another city with the non-custodial parent.\n[3] The best interests of the child are the guiding consideration. The court must consider the wishes of the child, the stability of the child's home, and the effect of a change in residence on the child.\n[4] A relocation request is not decided by the length of the road. The court asks whether the proposed move serves the child's best interests.\n[5] In this made-up case the appeal is allowed and the relocation order is set aside.",
+      "citing_cases_count": 4,
+      "upstream_license": "Made-up test fixture. Not a real document."
+    }
+  ]
+}

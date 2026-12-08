@@ -1,0 +1,93 @@
+# UCLRCDE v0 — case-law engine prototype
+
+A plain-Python, seven-step case-law engine that turns a made-up family-law
+scenario into an answer built only from A2AJ judgment quotations, with a
+word-for-word code check and a second-model critic. It uses only the free
+NVIDIA NIM and Groq lanes. It makes no new paid calls.
+
+> **Made-up test facts only. Not legal advice.** Everything in the fixtures
+> is invented; no real case text is stored in this folder.
+
+## The seven steps
+
+1. **Understand** — a model turns the scenario into issues, key facts and
+   legal tests.
+2. **Search terms** — the query builder writes A2AJ queries, one document
+   per issue, with dates and numbers removed.
+3. **Search** — at most **12** polite requests to `api.a2aj.ca` (BCCA and
+   BCSC), with a five-second gap and back-off on HTTP 429.
+4. **Keep or drop** — a model ranks the hits from titles and snippets and
+   keeps the top **5**.
+5. **Read** — each kept judgment is fetched once; **one model call per
+   judgment** pulls exact quotations.
+6. **Answer** — a model writes the answer only from those quotations and
+   cites each one.
+7. **Verify** — code checks every quotation word for word (whitespace and
+   curly quotes normalised). A miss raises **UC-Q1**, drops the quote and
+   redoes step 6 once. A critic model from the other provider flags
+   unsupported claims.
+
+Every step logs its model, tokens in/out, seconds and an error code. The
+ladder is **retry → better model → other provider → stop with an error
+code** (`UC-M1`).
+
+## Free lanes
+
+| Lane | Key (environment variable) | Base URL |
+|---|---|---|
+| NVIDIA NIM | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` |
+| Groq | `GROQ_API_KEY` | `https://api.groq.com/openai/v1` |
+
+Keys are read from the environment at call time. They are never printed,
+logged, written to a file or put in an exception message. A lane whose key
+is missing is skipped silently.
+
+## Safety
+
+- The banner **Made-up test facts only. Not legal advice.** is on every
+  report.
+- Input over **20,000 characters** is refused with `UC-U1`.
+- Only the scenario text, the A2AJ response text, and artifacts derived
+  from them (issues, queries, snippets, quotations, the draft answer)
+  are sent to a model. No files, paths, environment or keys.
+- Search terms never contain dates, ages, section numbers or other
+  numbers; `/search` never receives `start_date` or `end_date`.
+- At most 12 searches and 5 judgment fetches per question.
+
+## Run it
+
+Live (needs the two free keys in the environment):
+
+```sh
+cd research/prototypes/caselaw_v0
+python3 cli.py "Made-up test scenario ..."
+```
+
+Offline, replaying the recorded fixtures (no network, no keys):
+
+```sh
+cd research/prototypes/caselaw_v0
+python3 -m unittest discover -s tests
+```
+
+The offline replay is exposed as `engine.run_offline(scenario)` for tests.
+It deliberately uses the fixture with one fabricated quote so the `UC-Q1`
+drop-and-redo path is exercised.
+
+## Report
+
+`engine.run(scenario)` returns Markdown with:
+
+- the answer and its quoted support;
+- the cases used;
+- one row per step (model, tokens, seconds, error code);
+- the paid-model cost estimate from
+  `research/tools/CASELAW_COST_2026-12.md` §4b;
+- the verification result, including any dropped quotes.
+
+## What the follow-up workflow still has to add
+
+This prototype adds no workflow file. A follow-up job should run the
+offline tests in CI and, separately, a key-gated live smoke run. Live runs
+must stay on made-up text until the privacy rules in the repository's
+`AGENTS.md` allow otherwise.

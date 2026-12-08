@@ -4,3 +4,4 @@ research/library/library.db-wal
 research/library/library.db-shm
 __pycache__/
 *.pyc
+.superpowers/

@@ -1,0 +1,23 @@
+{
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"unsupported\": [], \"notes\": \"Each substantive proposition in the draft is supported: the best-interests guiding consideration by 2020 BCCA 001; the proposition that a well-functioning parenting arrangement is not disturbed lightly by 2021 BCSC 002; and the proposition that applying the wrong test to a relocation request is an error of law regardless of outcome by 2022 BCCA 003. The draft's meta-claims about the quotations are also accurate: the quotations do not state whether the parties' arrangement has worked well, do not set out criteria or factors for assessing relocation, and therefore cannot determine the outcome of Rowan's request on their own. One caveat (not a substantive claim): the invented case names and the paragraph pin cites (para. 3, para. 2) are not verifiable from the quotations, which provide only neutral citations (2020 BCCA 001, 2021 BCSC 002, 2022 BCCA 003).\"}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 607,
+    "completion_tokens": 1741,
+    "total_tokens": 2348
+  },
+  "_recorded": {
+    "provider": "nvidia",
+    "model": "minimaxai/minimax-m3.1-flash",
+    "tier": "cheap",
+    "date": "2026-12-08"
+  }
+}

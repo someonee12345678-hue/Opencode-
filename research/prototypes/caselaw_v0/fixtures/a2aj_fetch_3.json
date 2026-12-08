@@ -1,0 +1,15 @@
+{
+  "results": [
+    {
+      "dataset": "BCCA",
+      "citation_en": "2022 BCCA 003",
+      "name_en": "Third Made Up v. Parties",
+      "document_date_en": "2022-06-07T00:00:00",
+      "url_en": "https://example.invalid/made-up/2022BCCA003.htm",
+      "scraped_timestamp_en": "2026-12-08T00:00:00.000000",
+      "unofficial_text_en": "2022 BCCA 003\nThird Made Up v. Parties\nCOURT OF APPEAL FOR BRITISH COLUMBIA (MADE-UP TEST CASE)\nCitation:\nThird Made Up v. Parties,\n2022 BCCA 003\nDate: 20220607\nBefore: The Honourable Justice Test\n\n[1] This is a made-up judgment written for a test. It is not real law and it decides nothing.\n[2] A judge who applies the wrong test to a relocation request commits an error of law, whatever the result would have been.\n[3] The court in this made-up case finds an error and returns the application to the trial judge for a fresh hearing.",
+      "citing_cases_count": 0,
+      "upstream_license": "Made-up test fixture. Not a real document."
+    }
+  ]
+}

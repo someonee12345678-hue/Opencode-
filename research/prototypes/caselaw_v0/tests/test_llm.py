@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Offline tests for the free-lane model client and the escalation ladder."""
+
+import io
+import json
+import sys
+import unittest
+import urllib.error
+from pathlib import Path
+
+CASE_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(CASE_DIR))
+
+import errors  # noqa: E402
+import llm  # noqa: E402
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self._body = json.dumps(payload).encode("utf-8")
+        self.status = 200
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+def http_error(code, message):
+    """An HTTPError that does not leave a ResourceWarning behind."""
+    error = urllib.error.HTTPError("u", code, message, {}, io.BytesIO(b""))
+    error.close()
+    return error
+
+
+def payload(content="OK", prompt_tokens=10, completion_tokens=2):
+    return {
+        "choices": [{"message": {"content": content}}],
+        "usage": {"prompt_tokens": prompt_tokens,
+                  "completion_tokens": completion_tokens},
+    }
+
+
+class LadderTests(unittest.TestCase):
+    def test_rate_limit_is_retried_on_the_same_model(self):
+        calls = []
+
+        def opener(request, timeout=None):
+            calls.append(request.full_url)
+            if len(calls) == 1:
+                raise http_error(429, "rate limited")
+            return FakeResponse(payload())
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        result = client.call("answer", "hello")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result.tokens_in, 10)
+        self.assertEqual(result.tokens_out, 2)
+        self.assertEqual(result.tier, "cheap")
+        self.assertEqual(result.provider, "nvidia")
+
+    def test_a_broken_cheap_model_escalates_to_the_better_model(self):
+        calls = []
+
+        def opener(request, timeout=None):
+            calls.append(request.data)
+            body = json.loads(request.data)
+            if "minimax" in body["model"]:
+                raise http_error(404, "no such model")
+            return FakeResponse(payload("better"))
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        result = client.call("answer", "hello")
+        self.assertEqual(result.tier, "better")
+        self.assertEqual(result.content, "better")
+
+    def test_the_ladder_falls_through_to_the_other_provider(self):
+        calls = []
+
+        def opener(request, timeout=None):
+            calls.append(request.full_url)
+            if "nvidia" in request.full_url:
+                raise http_error(500, "boom")
+            return FakeResponse(payload("groq says hi"))
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        result = client.call("answer", "hello")
+        self.assertEqual(result.provider, "groq")
+        self.assertEqual(result.content, "groq says hi")
+
+    def test_every_rung_failing_raises_uc_m1(self):
+        def opener(request, timeout=None):
+            raise http_error(500, "boom")
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        with self.assertRaises(errors.PipelineError) as caught:
+            client.call("answer", "hello")
+        self.assertEqual(caught.exception.code, errors.UC_M1)
+
+    def test_a_provider_without_a_key_is_skipped(self):
+        calls = []
+
+        def opener(request, timeout=None):
+            calls.append(request.full_url)
+            return FakeResponse(payload())
+
+        def key_lookup(env):
+            return "" if env == "NVIDIA_API_KEY" else "test-key"
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=key_lookup)
+        result = client.call("answer", "hello")
+        self.assertEqual(result.provider, "groq")
+        self.assertTrue(all("nvidia" not in call for call in calls))
+
+    def test_no_provider_has_a_key_raises_uc_m1(self):
+        client = llm.LLMClient(opener=lambda r, timeout=None: None,
+                               sleep=lambda s: None, key_lookup=lambda env: "")
+        with self.assertRaises(errors.PipelineError) as caught:
+            client.call("answer", "hello")
+        self.assertEqual(caught.exception.code, errors.UC_M1)
+
+
+class KeySafetyTests(unittest.TestCase):
+    def test_the_key_is_never_in_the_error_message(self):
+        secret = "super-secret-key-value"
+
+        def opener(request, timeout=None):
+            raise http_error(500, f"failed with {secret}")
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: secret)
+        with self.assertRaises(errors.PipelineError) as caught:
+            client.call("answer", "hello")
+        self.assertNotIn(secret, str(caught.exception))
+
+    def test_the_key_is_sent_in_the_header_only(self):
+        seen = {}
+
+        def opener(request, timeout=None):
+            seen["headers"] = dict(request.header_items())
+            seen["body"] = request.data.decode("utf-8")
+            return FakeResponse(payload())
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        client.call("answer", "hello")
+        self.assertIn("test-key", seen["headers"].get("Authorization", ""))
+        self.assertNotIn("test-key", seen["body"])
+
+
+class ContentTests(unittest.TestCase):
+    def test_reasoning_blocks_are_stripped(self):
+        text = "<analysis>secret thoughts</analysis>\n{\"issues\": []}"
+        self.assertEqual(llm.clean_content(text), "{\"issues\": []}")
+
+    def test_code_fences_are_stripped(self):
+        self.assertEqual(llm.clean_content("```json\n{\"a\": 1}\n```"), "{\"a\": 1}")
+
+    def test_json_is_parsed_from_a_fenced_answer(self):
+        self.assertEqual(llm.parse_json_object('```json\n{"issues": ["a"]}\n```'),
+                         {"issues": ["a"]})
+
+    def test_bad_json_raises_uc_p1(self):
+        with self.assertRaises(errors.PipelineError) as caught:
+            llm.parse_json_object("not json at all")
+        self.assertEqual(caught.exception.code, errors.UC_P1)
+
+    def test_json_inside_surrounding_text_is_parsed(self):
+        self.assertEqual(llm.parse_json_object('Here you go: {"ok": true} thanks'),
+                         {"ok": True})
+
+    def test_a_list_is_not_an_object(self):
+        with self.assertRaises(errors.PipelineError):
+            llm.parse_json_object("[1, 2, 3]")
+
+
+class PromptAuditTests(unittest.TestCase):
+    def test_every_prompt_sent_is_recorded(self):
+        def opener(request, timeout=None):
+            return FakeResponse(payload())
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        client.call("answer", "the scenario text")
+        self.assertEqual(client.prompts, ["the scenario text"])
+
+
+if __name__ == "__main__":
+    unittest.main()
