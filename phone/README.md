@@ -44,6 +44,7 @@ This part runs before the card lane, so Claude's queued work starts as soon as a
 - Open issues in `Opencode-` labelled `oc-queue` are the queue. The label only counts when your account added it: the runner reads the issue's `labeled` events and ignores a label added by anyone else, with one log line.
 - Order comes from the number on a `Queue position: N` line in the issue body. Without that line, the issue number is the position.
 - On each sweep, when no `opencode.yml` run is `in_progress` or `queued`, it takes the first item, comments `/oc Do what this issue says, following AGENTS.md. One pull request.`, removes `oc-queue`, adds `oc-started`, and logs one line.
+- **Reviews go first.** Each sweep checks open pull requests before the queue. If a sweep starts an auto-merge review, the queue waits for the next free slot (`queue: waiting because a review started in this sweep`), so finished work is reviewed and merged before new work starts.
 - The card lane opens no batch while the queue has an item, so the queue always goes first.
 - STOP stops dispatch. There are at most 12 dispatches a day; the count and the last dispatch are kept in `~/phone-runner-queue.json`.
 - `JOB: status` lists the queue and the last dispatch.

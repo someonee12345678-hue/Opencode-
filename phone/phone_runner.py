@@ -3386,26 +3386,6 @@ class PhoneRunner:
             self.sync_repo(CARD_REPO)
         except (GitHubError, OSError) as error:
             self.log(f"sweep could not pull {CARD_REPO}: {self._safe_error(error)}")
-        queue_empty = True
-        try:
-            queued = self.list_queued_jobs()
-        except GitHubError as error:
-            self.log(f"queue: could not read the queue: {self._safe_error(error)}")
-            self._backoff(0)
-            queued = []
-        if queued:
-            queue_empty = False
-            try:
-                if self._opencode_run_is_going():
-                    self.log("queue: waiting because an OpenCode run is going")
-                elif self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
-                    self.log("queue: daily dispatch limit reached")
-                else:
-                    self._dispatch_queued_issue(queued[0])
-                    self._queue_dispatch_in_sweep = True
-            except GitHubError as error:
-                self.log(f"queue: dispatch failed: {self._safe_error(error)}")
-                self._backoff(0)
         merged = []
         for repo in ALLOWED_REPOS:
             try:
@@ -3491,6 +3471,30 @@ class PhoneRunner:
                 except GitHubError as error:
                     self.log(f"sweep could not check {repo}#{number}: {self._safe_error(error)}")
                     self._backoff(0)
+        queue_empty = True
+        try:
+            queued = self.list_queued_jobs()
+        except GitHubError as error:
+            self.log(f"queue: could not read the queue: {self._safe_error(error)}")
+            self._backoff(0)
+            queued = []
+        if queued:
+            queue_empty = False
+            try:
+                if self._review_started_in_sweep:
+                    # Finish work before starting new work: a review started in this
+                    # sweep takes the free slot, and the queue waits (9 Dec 2026).
+                    self.log("queue: waiting because a review started in this sweep")
+                elif self._opencode_run_is_going():
+                    self.log("queue: waiting because an OpenCode run is going")
+                elif self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
+                    self.log("queue: daily dispatch limit reached")
+                else:
+                    self._dispatch_queued_issue(queued[0])
+                    self._queue_dispatch_in_sweep = True
+            except GitHubError as error:
+                self.log(f"queue: dispatch failed: {self._safe_error(error)}")
+                self._backoff(0)
         try:
             self.check_card_lane()
         except GitHubError as error:

@@ -4710,6 +4710,31 @@ class AutoMergeTest(unittest.TestCase):
         self.assertIn("Review lane: groq", bodies[0])
         self.assertIn("Do not push", bodies[0])
 
+    def test_a_review_goes_before_a_new_queue_dispatch(self):
+        # 9 Dec 2026: the queue dispatcher used to take every free slot first, so
+        # reviews never started while the queue had items. Reviews now go first.
+        pr = self.auto_pr(comments=[])
+        self.route_auto(pr)
+        dispatched = []
+        self.runner.list_queued_jobs = lambda: [{"number": 900, "title": "queued job"}]
+        self.runner._dispatch_queued_issue = lambda issue: dispatched.append(issue)
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            self.runner.sweep()
+        self.assertEqual(len(self.request_bodies()), 1)
+        self.assertEqual(dispatched, [])
+        self.assertIn("queue: waiting because a review started in this sweep", stream.getvalue())
+
+    def test_the_queue_still_dispatches_when_no_review_is_needed(self):
+        self.route_stop_checks()
+        self.route_pr_list([])
+        self.route_runs()
+        dispatched = []
+        self.runner.list_queued_jobs = lambda: [{"number": 901, "title": "queued job"}]
+        self.runner._dispatch_queued_issue = lambda issue: dispatched.append(issue)
+        self.runner.sweep()
+        self.assertEqual([issue["number"] for issue in dispatched], [901])
+
     def test_card_files_on_an_opencode_branch_still_use_the_card_lane(self):
         pr = self.auto_pr(comments=[])
         files = [{"path": "research/library/cards/2611.00001.md"}]
