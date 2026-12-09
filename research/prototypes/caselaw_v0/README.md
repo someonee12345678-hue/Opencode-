@@ -73,6 +73,7 @@ python3 -m unittest discover -s tests
 The offline replay is exposed as `engine.run_offline(scenario)` for tests.
 It deliberately uses the fixture with one fabricated quote so the `UC-Q1`
 drop-and-redo path is exercised.
+The request caps count real HTTP attempts, retries included.
 
 ## Report
 

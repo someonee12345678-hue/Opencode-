@@ -121,7 +121,7 @@ class ClientTests(unittest.TestCase):
             sleep=slept.append, min_interval=0)
         client.search({"query": "x"})
         self.assertTrue(slept)
-        self.assertEqual(client.search_count, 1)
+        self.assertEqual(client.search_count, 2)
 
     def test_a_failure_after_the_retries_raises_uc_s1(self):
         client = a2aj.A2ajClient(
@@ -147,9 +147,52 @@ class ClientTests(unittest.TestCase):
         self.assertTrue(slept)
         self.assertGreaterEqual(slept[0], 4.0)
 
-    def test_the_caps_are_the_documented_ones(self):
-        self.assertEqual(a2aj.MAX_SEARCH_REQUESTS, 12)
-        self.assertEqual(a2aj.MAX_FETCH_REQUESTS, 5)
+    def test_the_thirteenth_search_is_refused(self):
+        calls = []
+
+        def transport(url, params):
+            calls.append((url, params))
+            return 200, {"results": []}
+
+        client = a2aj.A2ajClient(
+            transport=transport, sleep=lambda s: None, min_interval=0)
+        for _ in range(a2aj.MAX_SEARCH_REQUESTS):
+            client.search({"query": "relocation"})
+        with self.assertRaises(errors.PipelineError) as caught:
+            client.search({"query": "relocation"})
+        self.assertEqual(caught.exception.code, errors.UC_S2)
+        self.assertEqual(len(calls), a2aj.MAX_SEARCH_REQUESTS)
+
+    def test_the_sixth_fetched_document_is_refused(self):
+        calls = []
+
+        def transport(url, params):
+            calls.append((url, params))
+            return 200, FETCH_PAYLOAD
+
+        client = a2aj.A2ajClient(
+            transport=transport, sleep=lambda s: None, min_interval=0)
+        for _ in range(a2aj.MAX_FETCH_REQUESTS):
+            client.fetch("2020 BCCA 001")
+        with self.assertRaises(errors.PipelineError):
+            client.fetch("2020 BCCA 001")
+        self.assertEqual(len(calls), a2aj.MAX_FETCH_REQUESTS)
+
+    def test_the_search_cap_counts_retries_and_stops_at_twelve(self):
+        calls = []
+
+        def transport(url, params):
+            calls.append((url, params))
+            return 500, {"error": "boom"}
+
+        client = a2aj.A2ajClient(
+            transport=transport, sleep=lambda s: None, min_interval=0,
+            max_retries=20)
+        with self.assertRaises(errors.PipelineError) as caught:
+            client.search({"query": "relocation"})
+        self.assertEqual(len(calls), a2aj.MAX_SEARCH_REQUESTS)
+        self.assertEqual(client.search_count, a2aj.MAX_SEARCH_REQUESTS)
+        self.assertEqual(caught.exception.code, errors.UC_S2)
 
 
 if __name__ == "__main__":

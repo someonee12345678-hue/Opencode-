@@ -168,11 +168,19 @@ class A2ajClient:
         if elapsed < self.min_interval:
             self.sleep(self.min_interval - elapsed)
 
-    def _request(self, url, params):
+    def _request(self, url, params, kind):
         self._wait_for_the_gap()
         status = 0
         payload = None
         for attempt in range(self.max_retries + 1):
+            if kind == "search":
+                if self.search_count >= MAX_SEARCH_REQUESTS:
+                    raise PipelineError("UC-S2", "the search request cap was reached")
+                self.search_count += 1
+            else:
+                if self.fetch_count >= MAX_FETCH_REQUESTS:
+                    raise PipelineError("UC-S3", "the fetch request cap was reached")
+                self.fetch_count += 1
             status, payload = self.transport(url, params)
             self.last_request_at = self.clock()
             if status == 200:
@@ -185,11 +193,9 @@ class A2ajClient:
         raise PipelineError("UC-S1", f"A2AJ answered HTTP {status}")
 
     def search(self, params):
-        """One search. Counts against the search-request cap."""
-        self.search_count += 1
-        return self._request(SEARCH_URL, params)
+        """One search. Counts every HTTP attempt against the cap."""
+        return self._request(SEARCH_URL, params, "search")
 
     def fetch(self, citation):
-        """One judgment. Counts against the fetch cap."""
-        self.fetch_count += 1
-        return self._request(FETCH_URL, fetch_params(citation))
+        """One judgment. Counts every HTTP attempt against the cap."""
+        return self._request(FETCH_URL, fetch_params(citation), "fetch")
