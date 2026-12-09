@@ -120,6 +120,18 @@ AUTO_MERGE_REVIEW_MARKER = "AUTO-MERGE REVIEW REQUEST"
 AUTO_MERGE_LANE_MARKER = "AUTO-MERGE LANE RECORD"
 AUTO_MERGE_FIX_MARKER = "AUTO-MERGE FIX ROUND"
 AUTO_MERGE_HANDOFF_MARKER = "AUTO-MERGE HANDOFF"
+# Review lanes (9 Dec 2026). Groq's free tier allows 8,000 tokens a minute and one
+# OpenCode request is about 9,300 tokens, so a Groq review fails with 413/429.
+# Reviews use NVIDIA or Zen only.
+REVIEW_LANES = ("nvidia", "zen")
+# A review run that ends without a trusted verdict (free-lane limits, timeouts) is
+# asked for again after a wait, on the other review lane when there is one, up to
+# this many times per commit. Then Micah gets the pull request.
+REVIEW_RETRY_LIMIT = 3
+REVIEW_RETRY_WAIT_SECONDS = 90 * 60
+REVIEW_RUN_LINE = re.compile(
+    r"Review run:\s*https://github\.com/([^/\s]+)/([^/\s]+)/actions/runs/(\d+)"
+)
 AUTO_MERGE_QUEUE_CAP = 5
 STATUS_LOG_LINES = 10
 STATUS_LOG_LINES_MIN = 5
@@ -180,13 +192,25 @@ def _normalize_lane(value):
 
 def _other_lane(author_lane):
     author = _normalize_lane(author_lane)
-    if author == "nvidia":
-        return "groq"
-    if author == "groq":
-        return "zen"
-    if author == "zen":
-        return "nvidia"
-    return "groq"
+    for lane in REVIEW_LANES:
+        if lane != author:
+            return lane
+    return REVIEW_LANES[0]
+
+
+def _retry_lane(author_lane, tried_lanes):
+    """The lane for a repeat review: a review lane that isn't the author's,
+    preferring one not tried yet for this commit."""
+    author = _normalize_lane(author_lane)
+    options = [lane for lane in REVIEW_LANES if lane != author] or list(REVIEW_LANES)
+    for lane in options:
+        if lane not in tried_lanes:
+            return lane
+    last = tried_lanes[-1] if tried_lanes else None
+    for lane in options:
+        if lane != last:
+            return lane
+    return options[0]
 
 
 class GitHubError(RuntimeError):
@@ -2120,6 +2144,72 @@ class PhoneRunner:
         self._review_started_in_sweep = True
         self.log(f"auto-merge: started the review for {repo}#{number}")
 
+    def _retry_failed_review(self, repo, number, pr, requests, author_lane):
+        """Ask again when the last review run ended without a trusted verdict.
+
+        The review job links its run in the request comment ("Review run: ...")
+        even when it fails. Before 9 Dec 2026 a failed run left the pull request
+        waiting forever (free-lane limits stopped #229's review)."""
+        request = requests[-1][1]
+        match = REVIEW_RUN_LINE.search(str((request or {}).get("body") or ""))
+        if not match:
+            return
+        owner, run_repo, run_id = match.groups()
+        if owner.lower() != OWNER.lower() or run_repo.lower() != repo.lower():
+            return
+        try:
+            run = self._gh_json(["api", f"repos/{OWNER}/{repo}/actions/runs/{run_id}"])
+        except GitHubError as error:
+            self.log(
+                f"auto-merge: could not read review run {run_id}: {self._safe_error(error)}"
+            )
+            return
+        if not isinstance(run, dict) or str(run.get("status") or "") != "completed":
+            return
+        finished = _parse_time(run.get("updated_at"))
+        if finished is None:
+            return
+        if (self.now() - finished).total_seconds() < REVIEW_RETRY_WAIT_SECONDS:
+            return
+        if len(requests) > REVIEW_RETRY_LIMIT:
+            if self._comment_count(pr, AUTO_MERGE_HANDOFF_MARKER) == 0:
+                self._comment_pull_request(
+                    repo, number, self._review_runs_failed_comment(len(requests))
+                )
+                self.log(
+                    f"auto-merge: handed {repo}#{number} to Micah after "
+                    f"{len(requests)} review runs without a verdict"
+                )
+            return
+        try:
+            if self._opencode_run_is_going():
+                self.log("auto-merge: waiting because an OpenCode run is going")
+                return
+        except GitHubError as error:
+            self.log(
+                f"auto-merge: could not read OpenCode runs: {self._safe_error(error)}"
+            )
+            return
+        tried = [
+            _normalize_lane(self._lane_value((comment or {}).get("body"), REVIEW_LANE_LABEL))
+            for _, comment in requests
+        ]
+        lane = _retry_lane(author_lane, tried)
+        self._comment_pull_request(repo, number, self._review_prompt(author_lane, lane))
+        self._review_started_in_sweep = True
+        self.log(
+            f"auto-merge: review run {run_id} for {repo}#{number} ended without a "
+            f"verdict ({run.get('conclusion') or 'no conclusion'}); asked again on {lane}"
+        )
+
+    @staticmethod
+    def _review_runs_failed_comment(count):
+        return (
+            f"{AUTO_MERGE_HANDOFF_MARKER}\n"
+            f"Auto-merge stopped: {count} review runs ended without a verdict "
+            "(free-lane limits or timeouts). Micah, this needs your merge."
+        )
+
     def _handle_auto_merge_fail(self, repo, number, pr, review_body):
         if self._comment_count(pr, AUTO_MERGE_FIX_MARKER) == 0:
             self._comment_pull_request(repo, number, self._fix_prompt(review_body))
@@ -2168,6 +2258,7 @@ class PhoneRunner:
             return False, pr
         review = self._auto_merge_review(repo, number, pr, newest, request)
         if review is None:
+            self._retry_failed_review(repo, number, pr, requests, author_lane)
             return False, pr
         review_lane = _normalize_lane(
             self._lane_value(request.get("body"), REVIEW_LANE_LABEL)

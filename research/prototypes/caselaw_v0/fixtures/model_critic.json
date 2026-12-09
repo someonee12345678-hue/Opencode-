@@ -15,7 +15,7 @@
     "total_tokens": 2348
   },
   "_recorded": {
-    "provider": "nvidia",
+    "provider": "groq",
     "model": "minimaxai/minimax-m3.1-flash",
     "tier": "cheap",
     "date": "2026-12-08"

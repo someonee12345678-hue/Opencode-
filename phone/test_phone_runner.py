@@ -4707,7 +4707,7 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual(len(bodies), 1)
         self.assertIn("/oc", bodies[0])
         self.assertIn("Author lane: nvidia", bodies[0])
-        self.assertIn("Review lane: groq", bodies[0])
+        self.assertIn("Review lane: zen", bodies[0])
         self.assertIn("Do not push", bodies[0])
 
     def test_a_review_goes_before_a_new_queue_dispatch(self):
@@ -4734,6 +4734,88 @@ class AutoMergeTest(unittest.TestCase):
         self.runner._dispatch_queued_issue = lambda issue: dispatched.append(issue)
         self.runner.sweep()
         self.assertEqual([issue["number"] for issue in dispatched], [901])
+
+    def failed_review_pr(self, author="groq", lanes=("nvidia",)):
+        comments = [self.lane_record_comment(author=author)]
+        for index, lane in enumerate(lanes):
+            request = self.request_comment(
+                author=author,
+                review=lane,
+                created=f"2026-12-07T10:{30 + index:02d}:00Z",
+                number=str(int(AUTO_REQUEST_NUMBER) + index),
+            )
+            request["body"] += (
+                f"\n\nReview run: https://github.com/{OWNER}/Opencode-/actions/runs/"
+                f"{int(AUTO_RUN_NUMBER) + index}"
+            )
+            comments.append(request)
+        return self.auto_pr(comments=comments)
+
+    def route_run_state(self, run_id, status="completed", conclusion="failure",
+                        updated="2026-12-07T10:25:00Z"):
+        self.fake.route(
+            lambda args, run_id=str(run_id): args[:2] == ["gh", "api"]
+            and str(args[-1]).endswith(f"/actions/runs/{run_id}"),
+            json_result({"status": status, "conclusion": conclusion, "updated_at": updated}),
+        )
+
+    def test_reviews_never_use_groq(self):
+        # 9 Dec 2026: Groq's free tier allows 8,000 tokens a minute; one OpenCode
+        # request is about 9,300, so Groq reviews always fail.
+        self.assertEqual(phone_runner._other_lane("nvidia"), "zen")
+        self.assertEqual(phone_runner._other_lane("zen"), "nvidia")
+        self.assertEqual(phone_runner._other_lane("groq"), "nvidia")
+        self.assertEqual(phone_runner._retry_lane("groq", ["nvidia"]), "zen")
+        self.assertEqual(phone_runner._retry_lane("nvidia", ["zen"]), "zen")
+
+    def test_a_failed_review_run_is_asked_again_on_another_lane(self):
+        pr = self.failed_review_pr(author="groq", lanes=("nvidia",))
+        self.route_auto(pr)
+        self.route_runs()
+        self.route_run_state(AUTO_RUN_NUMBER)
+        self.runner.sweep()
+        self.assertEqual(self.merge_calls(), [])
+        bodies = self.request_bodies()
+        self.assertEqual(len(bodies), 1)
+        self.assertIn("Review lane: zen", bodies[0])
+        self.assertIn("Author lane: groq", bodies[0])
+
+    def test_a_review_run_that_failed_recently_waits_before_asking_again(self):
+        pr = self.failed_review_pr()
+        self.route_auto(pr)
+        self.route_runs()
+        self.route_run_state(AUTO_RUN_NUMBER, updated="2026-12-07T11:50:00Z")
+        self.runner.sweep()
+        self.assertEqual(self.request_bodies(), [])
+
+    def test_a_review_run_still_going_is_not_asked_again(self):
+        pr = self.failed_review_pr()
+        self.route_auto(pr)
+        self.route_runs()
+        self.route_run_state(AUTO_RUN_NUMBER, status="in_progress", conclusion=None)
+        self.runner.sweep()
+        self.assertEqual(self.request_bodies(), [])
+
+    def test_no_new_review_while_another_opencode_run_is_going(self):
+        pr = self.failed_review_pr()
+        self.route_runs(in_progress=[{"databaseId": 1}])
+        self.route_auto(pr)
+        self.route_run_state(AUTO_RUN_NUMBER)
+        self.runner.sweep()
+        self.assertEqual(self.request_bodies(), [])
+
+    def test_micah_gets_the_pr_after_the_review_retry_limit(self):
+        lanes = ("nvidia", "zen", "nvidia", "zen")
+        pr = self.failed_review_pr(author="groq", lanes=lanes)
+        self.route_auto(pr)
+        self.route_runs()
+        self.route_run_state(int(AUTO_RUN_NUMBER) + len(lanes) - 1)
+        self.runner.sweep()
+        self.assertEqual(self.request_bodies(), [])
+        handoffs = [b for b in self.comment_bodies()
+                    if phone_runner.AUTO_MERGE_HANDOFF_MARKER in b]
+        self.assertEqual(len(handoffs), 1)
+        self.assertIn("4 review runs ended without a verdict", handoffs[0])
 
     def test_card_files_on_an_opencode_branch_still_use_the_card_lane(self):
         pr = self.auto_pr(comments=[])
