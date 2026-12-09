@@ -3686,7 +3686,10 @@ class PhoneRunner:
             return False
         checkout_commit = _short_commit(self.repos_dir / "Opencode-", self.run)
         stamp = _format_local_time(self._epoch())
-        if not self._new_runner_code_passes():
+        # Check twice before skipping. A flaky test kept #276 from loading on 9 Dec
+        # 2026 (the phone then passed all 321 tests), and a skipped hash is never
+        # checked again.
+        if not self._new_runner_code_passes() and not self._new_runner_code_passes():
             self._remember_skipped_update(new_hash)
             self._append_home_log(
                 PHONE_RUNNER_LOG_NAME,

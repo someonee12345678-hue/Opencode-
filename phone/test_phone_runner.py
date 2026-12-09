@@ -3232,6 +3232,15 @@ class RunnerSelfUpdateTest(unittest.TestCase):
             self.runner_log(),
         )
 
+    def test_runner_checks_the_new_code_twice_before_skipping_it(self):
+        self.route_checkout_commit()
+        self.write_new_runner_code()
+        results = [False, True]
+        self.runner._new_runner_code_passes = lambda: results.pop(0)
+        self.runner.maybe_self_update()
+        self.assertEqual(len(self.re_execs), 1)
+        self.assertNotIn("runner update skipped", self.runner_log())
+
     def test_runner_does_not_re_exec_when_the_new_code_check_times_out(self):
         self.route_checkout_commit()
         self.fake.route(
@@ -3259,7 +3268,8 @@ class RunnerSelfUpdateTest(unittest.TestCase):
         self.write_broken_runner_code()
         self.assertFalse(self.runner.maybe_self_update())
         self.assertFalse(self.runner.maybe_self_update())
-        self.assertEqual(len(self.fake.matching("python3", "-m", "py_compile")), 1)
+        # Checked twice in the first sweep (9 Dec), never again after that.
+        self.assertEqual(len(self.fake.matching("python3", "-m", "py_compile")), 2)
         self.assertEqual(self.re_execs, [])
 
     def test_runner_remembers_the_broken_file_hash(self):
@@ -3279,7 +3289,8 @@ class RunnerSelfUpdateTest(unittest.TestCase):
         self.write_new_runner_code()
         self.assertTrue(self.runner.maybe_self_update())
         self.assertEqual(len(self.re_execs), 1)
-        self.assertEqual(len(self.fake.matching("python3", "-m", "py_compile")), 2)
+        # Two checks of the broken file, then one of the new file.
+        self.assertEqual(len(self.fake.matching("python3", "-m", "py_compile")), 3)
 
     def test_runner_does_not_re_exec_when_the_checkout_is_the_same(self):
         self.assertFalse(self.runner.maybe_self_update())
@@ -3524,6 +3535,10 @@ class ShellJobTest(unittest.TestCase):
         self.runner.spawn = lambda args, log_path: SimpleNamespace(pid=None)
 
     def tearDown(self):
+        # Let background output threads finish before the folder goes, or they
+        # race the cleanup ("Directory not empty", about 1 run in 6 on 9 Dec).
+        for thread in list(getattr(self.runner, "background_threads", [])):
+            thread.join(timeout=10)
         self.temp.cleanup()
 
     def fake_clock(self):
