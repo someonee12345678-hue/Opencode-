@@ -148,6 +148,38 @@ class CostPerQuestionTests(unittest.TestCase):
         self.assertGreater(entry["blended_cost_per_question"], entry["cost_per_question"])
 
 
+class StrictExpectedValueTests(unittest.TestCase):
+    def test_strict_expected_value_is_price_plus_rate_times_the_gap(self):
+        self.assertAlmostEqual(
+            economics.strict_expected_value(
+                price=0.10, escalation_rate=0.05, next_tier_cost=2.0
+            ),
+            0.10 + 0.05 * (2.0 - 0.10),
+        )
+
+    def test_cost_report_reports_the_strict_value_beside_the_blended_index(self):
+        steps = [{"step": 1, "cost": 0.10, "next_tier_cost": 2.0}]
+        report = economics.cost_report(steps, escalation_rate=0.05)
+        self.assertAlmostEqual(report["strict"], 0.10 + 0.05 * (2.0 - 0.10))
+        self.assertAlmostEqual(report["blended"], 0.10 * (1 + 0.05 * 2.0))
+
+    def test_the_provider_table_reports_the_strict_value(self):
+        rows = [
+            {
+                "provider": "made-up-a",
+                "step": 1,
+                "certified_minimum": "cheap",
+                "cost": 0.10,
+                "next_tier_cost": 2.0,
+            }
+        ]
+        table = economics.provider_table(rows, escalation_rate=0.05)
+        self.assertAlmostEqual(
+            table["made-up-a"]["strict_cost_per_question"],
+            0.10 + 0.05 * (2.0 - 0.10),
+        )
+
+
 class PromotionTests(unittest.TestCase):
     def test_a_tier_is_promoted_when_the_gap_to_the_next_tier_is_small(self):
         decision = economics.should_promote_default(

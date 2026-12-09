@@ -382,6 +382,7 @@ def _score_step6(items, outputs):
 def _score_step7(items, outputs):
     planted = []
     clean = []
+    missed_codes = []
     for item in items:
         output = outputs.get(item["id"])
         expected = item["expected"]
@@ -395,11 +396,14 @@ def _score_step7(items, outputs):
             expected_code = expected.get("error_code")
             caught = flagged and (expected_code is None or code == expected_code)
             planted.append(caught)
+            if not caught and expected_code:
+                missed_codes.append(expected_code)
         else:
             clean.append(1.0 if flagged else 0.0)
     result = {
         "planted_error_detection_rate": round(_fraction(planted, bool), 6),
         "false_alarm_rate": round(_mean(clean), 6),
+        "missed_error_codes": sorted(set(missed_codes)),
     }
     result.update(_common(7, items, outputs))
     return result
@@ -490,6 +494,14 @@ def _error_codes(steps, failures=None):
         add("UC-J1")
     if steps["6"]["metrics"].get("supported_claim_rate", 1.0) < 1.0:
         add("UC-S1")
+    for step in ("6", "7"):
+        step_metrics = steps.get(step, {}).get("metrics", {})
+        if step_metrics.get("quote_verbatim_rate", 1.0) < 1.0:
+            add("UC-Q1")
+        if step_metrics.get("invented_citation_rate", 0.0) > 0.0:
+            add("UC-C1")
+        for code in step_metrics.get("missed_error_codes") or ():
+            add(code)
     return seen
 
 

@@ -142,20 +142,39 @@ def cusum(series, baseline, threshold=0.05, slack=0.5):
     }
 
 
-def monitor_metric(observations, baseline, sample_size, method="p_chart"):
+def _two_consecutive_crossings(values, limits):
+    """Return True when two adjacent points both sit outside the limits."""
+    previous = False
+    for value in values:
+        current = crossed_control_limit(value, limits)
+        if previous and current:
+            return True
+        previous = current
+    return False
+
+
+def monitor_metric(
+    observations, baseline, sample_size, method="p_chart", canary_failed=False
+):
     """Check a live metric against its control limits.
 
     ``observations`` is the recent series of measured rates for one metric of
     one model at one step. Returns the drift verdict and the error code.
+
+    A single control-limit crossing is watched, not acted on. Drift is
+    confirmed only by a canary failure or two consecutive crossings; this is
+    the rule in §14.1 and §14.3.
     """
     values = [float(value) for value in observations or ()]
     limits = p_chart_limits(baseline, sample_size)
     if method == "cusum":
         result = cusum(values, baseline=baseline)
-        drift = result["signalled"]
+        drift = bool(result["signalled"] or canary_failed)
         detail = {
             "method": "cusum",
             "cusum": result,
+            "canary_failed": bool(canary_failed),
+            "watched": False,
             "limits": limits,
         }
     else:
@@ -163,12 +182,16 @@ def monitor_metric(observations, baseline, sample_size, method="p_chart"):
         crossings = [
             value for value in recent if crossed_control_limit(value, limits)
         ]
+        consecutive = _two_consecutive_crossings(recent, limits)
         rate = sum(recent) / len(recent) if recent else None
-        drift = bool(crossings)
+        drift = bool(consecutive or canary_failed)
         detail = {
             "method": "p_chart",
             "rate": round(rate, 6) if rate is not None else None,
             "crossings": len(crossings),
+            "consecutive_crossings": consecutive,
+            "canary_failed": bool(canary_failed),
+            "watched": bool(crossings) and not drift,
             "limits": limits,
         }
     return {

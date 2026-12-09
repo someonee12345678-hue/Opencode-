@@ -181,6 +181,24 @@ class ErrorCodeTests(unittest.TestCase):
         report = _report_for(data)
         self.assertIn("UC-R1", report["error_codes_seen"])
 
+    def test_a_non_verbatim_step_six_quote_raises_the_quote_code(self):
+        data = _perfect_fixture()
+        data["steps"]["6"]["items"][0]["output"]["quotes"][0]["text"] = (
+            "A paraphrase that is not in the supplied quote."
+        )
+        report = _report_for(data)
+        self.assertFalse(report["steps"]["6"]["passed"])
+        self.assertIn("UC-Q1", report["error_codes_seen"])
+
+    def test_a_missed_planted_quote_error_at_step_seven_raises_the_quote_code(self):
+        data = _perfect_fixture()
+        item = data["steps"]["7"]["items"][0]
+        item["output"]["flagged"] = False
+        item.pop("error_code", None)
+        report = _report_for(data)
+        self.assertFalse(report["steps"]["7"]["passed"])
+        self.assertIn("UC-Q1", report["error_codes_seen"])
+
 
 class MetricTests(unittest.TestCase):
     def test_the_issue_recall_of_step_one_is_computed_by_code(self):

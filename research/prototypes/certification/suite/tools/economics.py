@@ -23,6 +23,21 @@ def blended_cost(price, escalation_rate, next_tier_cost):
     return float(price) * (1.0 + rate * float(next_tier_cost))
 
 
+def strict_expected_value(price, escalation_rate, next_tier_cost):
+    """Return the strict expected cost of a step after escalations.
+
+    This is ``price + escalation_rate x (next_tier_cost - price)``: the price
+    paid on every request plus the extra paid on the escalated fraction. It
+    differs from the issue's literal blended index, which mixes a price with a
+    cost. Both are reported so a later version can settle which to rank on.
+    """
+    rate = float(escalation_rate)
+    if rate < 0 or rate > 1:
+        raise ValueError("the escalation rate must be between 0 and 1")
+    base = float(price)
+    return base + rate * (float(next_tier_cost) - base)
+
+
 def certified_minimum(ladder):
     """Return the cheapest tier in a ladder that passed its bar."""
     entries = sorted(
@@ -61,6 +76,7 @@ def cost_report(steps, escalation_rate=0.0):
     """Return raw cost, blended cost and step 5's share of the cost."""
     raw = 0.0
     blended = 0.0
+    strict = 0.0
     step5 = 0.0
     for step in steps or ():
         cost = float(step.get("cost") or 0.0)
@@ -68,13 +84,16 @@ def cost_report(steps, escalation_rate=0.0):
         next_cost = step.get("next_tier_cost")
         if next_cost is None:
             blended += cost
+            strict += cost
         else:
             blended += blended_cost(cost, escalation_rate, next_cost)
+            strict += strict_expected_value(cost, escalation_rate, next_cost)
         if int(step.get("step") or 0) == 5:
             step5 += cost
     return {
         "raw": round(raw, 8),
         "blended": round(blended, 8),
+        "strict": round(strict, 8),
         "step5_share": round(step5 / raw, 6) if raw else 0.0,
         "escalation_rate": float(escalation_rate),
     }
@@ -95,6 +114,7 @@ def provider_table(rows, escalation_rate=0.0):
                 "steps": {},
                 "cost_per_question": 0.0,
                 "blended_cost_per_question": 0.0,
+                "strict_cost_per_question": 0.0,
             },
         )
         entry["steps"][str(row.get("step"))] = {
@@ -114,9 +134,9 @@ def provider_table(rows, escalation_rate=0.0):
             }
             for step, value in entry["steps"].items()
         ]
-        entry["blended_cost_per_question"] = cost_report(
-            steps, escalation_rate=escalation_rate
-        )["blended"]
+        report = cost_report(steps, escalation_rate=escalation_rate)
+        entry["blended_cost_per_question"] = report["blended"]
+        entry["strict_cost_per_question"] = report["strict"]
     return table
 
 

@@ -532,9 +532,11 @@ measured fraction of requests that escalate, and `next_tier_cost` is the next
 certified tier's cost for the same step. The product is a **blended index** used
 to rank setups; the audited number is always the raw cost per question. (The
 literal formula mixes a price with a cost. If a strict expected value is wanted,
-use `price + escalation_rate × (next_tier_cost − price)`. v0 reports both and
-names the issue's formula as the ranking rule so a later version can settle it
-without changing history.)
+use `price + escalation_rate × (next_tier_cost − price)`. v0 reports both:
+`economics.strict_expected_value` computes it, and `cost_report` /
+`provider_table` return it as `strict` / `strict_cost_per_question` beside the
+literal `blended` / `blended_cost_per_question`. The issue's formula remains the
+ranking rule so a later version can settle it without changing history.)
 
 ### 8.2 When to promote a default tier
 
@@ -555,16 +557,16 @@ Every certification run emits one table per provider, with one row per step:
 
 ```
 Provider: <name>            Prompt version: <v>       Bars version: v0
-| Step | Certified minimum tier | Input tokens | Output tokens | Raw cost / q | Next tier cost / q | Escalation rate | Blended / q |
-|------|------------------------|--------------|---------------|--------------|--------------------|-----------------|-------------|
-| 1    | ...                    | 4,000        | 1,000         | ...          | ...                | ...             | ...         |
-| 2    | ...                    | 2,000        | 1,000         | ...          | ...                | ...             | ...         |
-| 3    | (code)                 | 0            | 0             | 0            | —                  | —               | 0           |
-| 4    | ...                    | 10,000       | 2,000         | ...          | ...                | ...             | ...         |
-| 5    | ...                    | 175,000      | 10,500        | ...          | ...                | ...             | ...         |
-| 6    | ...                    | 15,000       | 2,500         | ...          | ...                | ...             | ...         |
-| 7    | ...                    | 10,000       | 500           | ...          | ...                | ...             | ...         |
-| Total|                        |              |               | ...          |                    |                 | ...         |
+| Step | Certified minimum tier | Input tokens | Output tokens | Raw cost / q | Next tier cost / q | Escalation rate | Blended / q | Strict / q |
+|------|------------------------|--------------|---------------|--------------|--------------------|-----------------|-------------|------------|
+| 1    | ...                    | 4,000        | 1,000         | ...          | ...                | ...             | ...         | ...        |
+| 2    | ...                    | 2,000        | 1,000         | ...          | ...                | ...             | ...         | ...        |
+| 3    | (code)                 | 0            | 0             | 0            | —                  | —               | 0           | 0          |
+| 4    | ...                    | 10,000       | 2,000         | ...          | ...                | ...             | ...         | ...        |
+| 5    | ...                    | 175,000      | 10,500        | ...          | ...                | ...             | ...         | ...        |
+| 6    | ...                    | 15,000       | 2,500         | ...          | ...                | ...             | ...         | ...        |
+| 7    | ...                    | 10,000       | 500           | ...          | ...                | ...             | ...         | ...        |
+| Total|                        |              |               | ...          |                    |                 | ...         | ...        |
 ```
 
 The token counts are the cost file's reference: step 5 = 7 judgments × 25k in /
@@ -573,7 +575,9 @@ The token counts are the cost file's reference: step 5 = 7 judgments × 25k in /
 
 The blended column uses each step's next-tier cost when one is supplied, so it
 is higher than the raw column whenever an escalation is possible. If a step has
-no next tier, its blended value equals its raw cost.
+no next tier, its blended value equals its raw cost. The strict column reports
+the expected value `price + escalation_rate × (next_tier_cost − price)` beside
+the literal blended index (§8.1).
 
 **Worked example, Anthropic, illustrative and `NOT CHECKED` for step 5.**
 The cost file's Anthropic Best setup puts step 5 on Sonnet 5.5 and the total at
@@ -814,6 +818,9 @@ roughly the 0.3% level per point; with many metrics, expect occasional false
 alarms, so before the engine moves a default tier it confirms the signal with a
 canary failure or a second consecutive point outside. A single crossing is
 logged and escalated for that request, not used to rewrite the ladder.
+`stats.monitor_metric` implements exactly this: it returns `UC-D1` only for two
+consecutive crossings or `canary_failed=True`, and marks a single crossing
+`watched` with no error code.
 
 For a slow drop that never crosses a single point's limit, use a one-sided
 **CUSUM**:

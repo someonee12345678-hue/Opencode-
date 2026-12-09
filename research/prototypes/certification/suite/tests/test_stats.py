@@ -124,6 +124,33 @@ class DriftTests(unittest.TestCase):
         result = stats.monitor_metric(observations=[0.9] * 40, baseline=0.9, sample_size=40)
         self.assertIsNone(result["error_code"])
 
+    def test_a_single_crossing_is_watched_not_drift(self):
+        observations = [0.9] * 40 + [0.6]
+        result = stats.monitor_metric(
+            observations=observations, baseline=0.9, sample_size=41
+        )
+        self.assertFalse(result["drift"])
+        self.assertIsNone(result["error_code"])
+        self.assertTrue(result["watched"])
+
+    def test_two_consecutive_crossings_are_drift(self):
+        observations = [0.9] * 40 + [0.6, 0.6]
+        result = stats.monitor_metric(
+            observations=observations, baseline=0.9, sample_size=42
+        )
+        self.assertTrue(result["drift"])
+        self.assertEqual(result["error_code"], "UC-D1")
+
+    def test_a_canary_failure_is_drift_without_a_crossing(self):
+        result = stats.monitor_metric(
+            observations=[0.9] * 40,
+            baseline=0.9,
+            sample_size=40,
+            canary_failed=True,
+        )
+        self.assertTrue(result["drift"])
+        self.assertEqual(result["error_code"], "UC-D1")
+
 
 if __name__ == "__main__":
     unittest.main()
