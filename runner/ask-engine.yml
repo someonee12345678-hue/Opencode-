@@ -1,0 +1,76 @@
+name: Ask the case-law engine
+
+# Try UCLRCDE from a phone: open an issue with a made-up family-law
+# scenario, add the `ask-engine` label, and the engine replies in a comment.
+# Only the repository owner can start it, so a public repository cannot be
+# used to spend Micah's free-lane keys. Claude moves this file into
+# .github/workflows/ in a reviewed pull request (AGENTS rule 6).
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "A made-up family-law scenario (20,000 characters at most)"
+        required: true
+        type: string
+
+# Least privilege: read the code, write the answer. Nothing else.
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ask-engine-${{ github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  answer:
+    name: Answer the scenario
+    # The label must be `ask-engine`, and the owner must be the one who added
+    # it (the event sender). Manual dispatch is limited by GitHub to people
+    # with write access to this repository.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'ask-engine' &&
+      github.event.sender.login == 'someonee12345678-hue')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the engine
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Run the engine
+        id: engine
+        env:
+          # Free-lane keys live only in GitHub secrets. The NVIDIA key may be
+          # saved under either name, as in the other workflows here.
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.CLAUDE }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          # The scenario is an environment variable, never text pasted into
+          # this script, so issue text cannot inject shell commands.
+          SCENARIO: ${{ github.event.issue.body || github.event.inputs.scenario }}
+        run: |
+          report="$RUNNER_TEMP/case-law-engine-report.md"
+          python3 research/prototypes/caselaw_v0/cli.py "$SCENARIO" > "$report" || true
+          if [ ! -s "$report" ]; then
+            printf '%s\n' "The engine produced no report." > "$report"
+          fi
+          echo "report=$report" >> "$GITHUB_OUTPUT"
+
+      - name: Post the report on the issue
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          REPORT: ${{ steps.engine.outputs.report }}
+        run: gh issue comment "$NUMBER" --repo "$REPO" --body-file "$REPORT"
+
+      - name: Put the report in the run summary
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REPORT: ${{ steps.engine.outputs.report }}
+        run: cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
