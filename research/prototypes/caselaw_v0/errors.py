@@ -22,3 +22,4 @@ UC_J1 = "UC-J1"   # a judgment could not be fetched or read
 UC_Q1 = "UC-Q1"   # a quote was not found word for word in the judgment
 UC_C1 = "UC-C1"   # the critic found claims the quotes do not support
 UC_P1 = "UC-P1"   # a model answer could not be read as JSON
+UC_T1 = "UC-T1"   # the run's time budget ran out before a model call

@@ -166,6 +166,40 @@ class LadderTests(unittest.TestCase):
             sleep=lambda s: None, key_lookup=lambda env: "test-key")
         self.assertEqual(client.call("answer", "hello").content, "plain words")
 
+    def test_a_rung_gets_at_most_two_unusable_answers(self):
+        calls = []
+
+        def opener(request, timeout=None):
+            calls.append(json.loads(request.data)["model"])
+            return FakeResponse(payload("not json"))
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        with self.assertRaises(errors.PipelineError):
+            client.call("understand", "hello", max_retries=5,
+                        accept=llm.is_json_object)
+        for model in set(calls):
+            self.assertLessEqual(calls.count(model), 2)
+
+    def test_the_time_budget_stops_the_ladder_with_uc_t1(self):
+        now = [0.0]
+
+        def opener(request, timeout=None):
+            now[0] += 100
+            return FakeResponse(payload("not json"))
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key",
+                               clock=lambda: now[0], time_budget=250)
+        with self.assertRaises(errors.PipelineError) as caught:
+            client.call("understand", "hello", accept=llm.is_json_object)
+        self.assertEqual(caught.exception.code, errors.UC_T1)
+        self.assertIn("understand", caught.exception.message)
+
+    def test_no_time_budget_means_no_deadline(self):
+        client = llm.LLMClient(key_lookup=lambda env: "", time_budget=0)
+        self.assertIsNone(client.deadline)
+
     def test_every_rung_failing_raises_uc_m1(self):
         def opener(request, timeout=None):
             raise http_error(500, "boom")

@@ -91,12 +91,22 @@ class LLMClient:
     """One client for the free lanes, with the escalation ladder inside."""
 
     def __init__(self, opener=None, timeout=120, sleep=None, key_lookup=None,
-                 clock=None):
+                 clock=None, time_budget=None):
         self.opener = opener or urllib.request.urlopen
         self.timeout = timeout
         self.sleep = sleep or time.sleep
         self.key_lookup = key_lookup or (lambda env: os.environ.get(env, ""))
         self.clock = clock or time.monotonic
+        # Third live run (#285, 9 Dec) hit the workflow's 20-minute limit and was
+        # cancelled with no report. With a time budget (seconds; from
+        # CASELAW_TIME_BUDGET_SECONDS when not given) the engine stops itself with
+        # UC-T1 first, so a report with the Steps table is always posted.
+        if time_budget is None:
+            try:
+                time_budget = float(os.environ.get("CASELAW_TIME_BUDGET_SECONDS") or 0)
+            except ValueError:
+                time_budget = 0
+        self.deadline = self.clock() + time_budget if time_budget else None
         self.prompts = []
         # Answers the ladder turned down: (step, provider, model, why, first 160 characters).
         self.rejected = []
@@ -156,7 +166,11 @@ class LLMClient:
             if not self._key(provider.key_env):
                 continue
             budget = max_tokens
+            bad_answers = 0
             for retry in range(max_retries + 1):
+                if self.deadline is not None and self.clock() >= self.deadline:
+                    raise PipelineError(
+                        "UC-T1", f"the time budget ran out before step {step}")
                 started = self.clock()
                 payload, transient, status = self._once(
                     provider, attempt.model, prompt, budget, temperature)
@@ -175,6 +189,11 @@ class LLMClient:
                     # first live run stopped with "UC-P1: the model returned nothing"). A
                     # reasoning model can spend its whole budget thinking, so ask once more
                     # with double the budget, then move on to the next rung.
+                    # At most two answers per rung: a slow rung (NVIDIA, 1-4 min a call)
+                    # must not eat the run's time on a third.
+                    bad_answers += 1
+                    if bad_answers >= 2:
+                        break
                     budget = min(budget * 2, MAX_TOKEN_BUDGET)
                     continue
                 if not transient:

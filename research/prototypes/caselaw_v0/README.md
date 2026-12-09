@@ -77,7 +77,7 @@ The request caps count real HTTP attempts, retries included.
 
 ## Report
 
-A run that stops prints its error code and then the Steps table for the steps it got through, so the report says which step and which model stopped it. An empty answer, or one a step can't use (most steps need a JSON object), counts as a failed try: the same model gets one more try with double the token budget (at most 8000), then the ladder moves to the next model. If no model gives a usable answer, `UC-M1` names the last answer's model and its first 160 characters.
+A run that stops prints its error code and then the Steps table for the steps it got through, so the report says which step and which model stopped it. An empty answer, or one a step can't use (most steps need a JSON object), counts as a failed try: the same model gets one more try with double the token budget (at most 8000), then the ladder moves to the next model. If no model gives a usable answer, `UC-M1` names the last answer's model and its first 160 characters. A rung gets at most two answers. With a time budget (`CASELAW_TIME_BUDGET_SECONDS`; the workflow sets 40 minutes inside its 50-minute limit) the engine stops itself with `UC-T1` before a model call once the budget is used, so a report with the Steps table is always posted.
 
 `engine.run(scenario)` returns Markdown with:
 
