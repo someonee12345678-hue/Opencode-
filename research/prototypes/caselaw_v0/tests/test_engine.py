@@ -41,6 +41,46 @@ class InputGuardTests(unittest.TestCase):
             engine.Context = original_context
 
 
+class FailedRunTests(unittest.TestCase):
+    """A run that stops still says which step and model stopped it (#285)."""
+
+    class NoAnswerLLM:
+        def call(self, step, prompt, **_):
+            raise errors.PipelineError(
+                errors.UC_M1, f"no free model answered step {step}")
+
+    def test_a_failed_run_carries_the_steps_so_far(self):
+        ctx = engine.Context(llm_client=self.NoAnswerLLM(), a2aj_client=object())
+        with self.assertRaises(errors.PipelineError) as caught:
+            engine.run("A made-up scenario.", ctx=ctx)
+        logs = caught.exception.logs
+        self.assertEqual([log.step for log in logs], ["understand"])
+        self.assertEqual(logs[0].error_code, errors.UC_M1)
+
+    def test_the_cli_prints_the_step_table_after_the_error(self):
+        import contextlib
+        import io
+        import cli
+
+        original = engine.Context
+
+        def failing_context(*args, **kwargs):
+            return original(llm_client=self.NoAnswerLLM(), a2aj_client=object())
+
+        engine.Context = failing_context
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                code = cli.main(["A made-up scenario."])
+        finally:
+            engine.Context = original
+        text = out.getvalue()
+        self.assertEqual(code, 2)
+        self.assertTrue(text.startswith("UC-M1: no free model answered step understand"))
+        self.assertIn("## Steps before the stop", text)
+        self.assertIn("| understand |", text)
+
+
 class OfflineRunTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

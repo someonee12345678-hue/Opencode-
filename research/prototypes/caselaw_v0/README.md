@@ -77,6 +77,8 @@ The request caps count real HTTP attempts, retries included.
 
 ## Report
 
+A run that stops prints its error code and then the Steps table for the steps it got through, so the report says which step and which model stopped it. An empty answer, or one a step can't use (most steps need a JSON object), counts as a failed try: the same model gets one more try with double the token budget (at most 8000), then the ladder moves to the next model. If no model gives a usable answer, `UC-M1` names the last answer's model and its first 160 characters.
+
 `engine.run(scenario)` returns Markdown with:
 
 - the answer and its quoted support;
