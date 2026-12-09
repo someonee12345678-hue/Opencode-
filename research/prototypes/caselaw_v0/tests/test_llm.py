@@ -95,6 +95,42 @@ class LadderTests(unittest.TestCase):
         self.assertEqual(result.provider, "groq")
         self.assertEqual(result.content, "groq says hi")
 
+    def test_an_empty_answer_is_retried_with_a_bigger_budget(self):
+        budgets = []
+
+        def opener(request, timeout=None):
+            body = json.loads(request.data)
+            budgets.append(body.get("max_tokens") or body.get("max_completion_tokens"))
+            return FakeResponse(payload("" if len(budgets) == 1 else '{"ok": true}'))
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        result = client.call("answer", "hello", max_tokens=2000)
+        self.assertEqual(result.content, '{"ok": true}')
+        self.assertEqual(budgets, [2000, 4000])
+
+    def test_empty_answers_on_every_rung_raise_uc_m1(self):
+        client = llm.LLMClient(opener=lambda r, timeout=None: FakeResponse(payload("")),
+                               sleep=lambda s: None, key_lookup=lambda env: "test-key")
+        with self.assertRaises(errors.PipelineError) as caught:
+            client.call("answer", "hello")
+        self.assertEqual(caught.exception.code, "UC-M1")
+
+    def test_an_answer_that_is_only_reasoning_moves_to_the_next_rung(self):
+        calls = []
+
+        def opener(request, timeout=None):
+            calls.append(json.loads(request.data)["model"])
+            if "minimax" in calls[-1]:
+                return FakeResponse(payload("<think>still thinking</think>"))
+            return FakeResponse(payload("answer"))
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        result = client.call("answer", "hello", max_retries=1)
+        self.assertEqual(result.content, "answer")
+        self.assertNotIn("minimax", result.model)
+
     def test_every_rung_failing_raises_uc_m1(self):
         def opener(request, timeout=None):
             raise http_error(500, "boom")

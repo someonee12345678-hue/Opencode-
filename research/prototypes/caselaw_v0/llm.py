@@ -18,6 +18,8 @@ import urllib.request
 from errors import PipelineError
 from models import ladder, provider_by_name
 
+# The most an empty-answer retry may ask for (see LLMClient.call).
+MAX_TOKEN_BUDGET = 8000
 RETRY_BACKOFF = (5, 15)
 RATE_LIMIT_BACKOFF = (30, 60)
 
@@ -138,13 +140,22 @@ class LLMClient:
             provider = provider_by_name(attempt.provider)
             if not self._key(provider.key_env):
                 continue
+            budget = max_tokens
             for retry in range(max_retries + 1):
                 started = self.clock()
                 payload, transient, status = self._once(
-                    provider, attempt.model, prompt, max_tokens, temperature)
+                    provider, attempt.model, prompt, budget, temperature)
                 seconds = self.clock() - started
                 if payload is not None:
-                    return self._result(attempt, payload, seconds)
+                    result = self._result(attempt, payload, seconds)
+                    if result.content:
+                        return result
+                    # An empty answer counts as a failed rung (9 Dec 2026, Opencode- #285: the
+                    # first live run stopped with "UC-P1: the model returned nothing"). A
+                    # reasoning model can spend its whole budget thinking, so ask once more
+                    # with double the budget, then move on to the next rung.
+                    budget = min(budget * 2, MAX_TOKEN_BUDGET)
+                    continue
                 if not transient:
                     break
                 if retry < max_retries:
