@@ -77,7 +77,14 @@ class ReportTests(unittest.TestCase):
         self.assertIn("minimax", text)
         self.assertIn("100", text)
         self.assertIn("0.5", text)
-        self.assertIn("UC-Q1", text) if "UC-Q1" in text else None
+        self.logs.append(engine.StepLog(
+            "read", "nvidia", "minimax",
+            tokens_in=0, tokens_out=0, seconds=0.0, error_code="UC-J1"))
+        text = self.build()
+        rows = [line for line in text.splitlines()
+                if line.startswith("| read |")]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("UC-J1", rows[0])
 
     def test_dropped_quote_is_shown_in_verification(self):
         verification = sample_verification(ok=False, dropped=["a fake quote"])

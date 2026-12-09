@@ -25,7 +25,20 @@ class InputGuardTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, errors.UC_U1)
 
     def test_twenty_thousand_characters_is_allowed_past_the_guard(self):
-        self.assertEqual(engine.MAX_INPUT_CHARS, 20000)
+        class GuardPassed(Exception):
+            pass
+
+        original_context = engine.Context
+
+        def stop_after_the_guard(*args, **kwargs):
+            raise GuardPassed
+
+        engine.Context = stop_after_the_guard
+        try:
+            with self.assertRaises(GuardPassed):
+                engine.run("x" * engine.MAX_INPUT_CHARS)
+        finally:
+            engine.Context = original_context
 
 
 class OfflineRunTests(unittest.TestCase):
