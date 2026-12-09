@@ -26,9 +26,10 @@ jobs:
     # Review requests are handled by the read-only "review" job below, never here.
     if: contains(github.event.comment.body, '/oc') && github.event.comment.user.login == 'someonee12345678-hue' && !contains(github.event.comment.body, 'AUTO-MERGE REVIEW REQUEST')
     runs-on: ubuntu-latest
-    # Three lanes: NVIDIA 35 + Groq 15 + Zen 20 + about 3 minutes of setup. Opencode- is public, so
-    # Actions minutes are free; raised from 60 on 2026-12-03 when the Groq lane was added.
-    timeout-minutes: 75
+    # Lanes: NVIDIA 45 + Zen 60 + about 5 minutes of setup and hand-over. Opencode- is public, so
+    # Actions minutes are free. Raised from 75 on 2026-12-09: #261 timed out on every lane
+    # (NVIDIA took 1-4 minutes per model call; Zen was working well when its 20 minutes ran out).
+    timeout-minutes: 120
     permissions:
       contents: write
       pull-requests: write
@@ -62,7 +63,7 @@ jobs:
       - name: Run OpenCode (NVIDIA, fast)
         id: nvidia
         continue-on-error: true
-        timeout-minutes: 35
+        timeout-minutes: 45
         run: opencode github run
         env:
           MODEL: nvidia/minimaxai/minimax-m3.1-flash
@@ -86,9 +87,11 @@ jobs:
       # Fallback: the free OpenCode Zen model (name confirmed by OpenCode's own error message on 2026-12-02).
       # Second lane: Groq's free API (fast; Micah's own key in the GROQ_API_KEY secret, added 2026-12-03).
       # If the key is missing or Groq refuses, this fails quickly and the Zen lane runs.
+      # Off since 2026-12-09: Groq's free tier allows 8,000 tokens a minute and every OpenCode request
+      # is about 9,300-10,000 tokens, so each call fails with 413 (runs 48291693709, 48245112268).
       - name: Run OpenCode (Groq, fast)
         id: groq
-        if: steps.nvidia.outcome != 'success'
+        if: false && steps.nvidia.outcome != 'success'
         continue-on-error: true
         timeout-minutes: 15
         run: opencode github run
@@ -109,7 +112,7 @@ jobs:
       - name: Run OpenCode (fallback, OpenCode Zen free)
         id: zen
         if: steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success'
-        timeout-minutes: 20
+        timeout-minutes: 60
         run: opencode github run
         env:
           MODEL: opencode/deepseek-v4.1-flash-free
