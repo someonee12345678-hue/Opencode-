@@ -498,6 +498,16 @@ class ArgumentTest(unittest.TestCase):
     def test_the_limit_defaults_to_the_night_cap(self):
         self.assertEqual(harvest.parse_args([]).limit, harvest.MAX_NEW_PAPERS)
 
+    def test_the_page_cap_defaults_to_the_arxiv_cap(self):
+        self.assertEqual(harvest.parse_args([]).max_pages, harvest.ARXIV_PAGES)
+
+    def test_the_page_cap_is_read_from_the_command_line(self):
+        self.assertEqual(harvest.parse_args(["--max-pages", "1"]).max_pages, 1)
+
+    def test_a_page_cap_below_one_is_refused(self):
+        with self.assertRaises(SystemExit):
+            harvest.parse_args(["--max-pages", "0"])
+
 
 if __name__ == "__main__":
     unittest.main()

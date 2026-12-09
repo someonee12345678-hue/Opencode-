@@ -831,17 +831,20 @@ def _decode_json(raw, source):
         raise HarvestError("%s did not answer with JSON: %s" % (source, error))
 
 
-def collect_source(fetcher, source, start_date, end_date, mailto="", s2_key=""):
+def collect_source(
+    fetcher, source, start_date, end_date, mailto="", s2_key="", max_pages=ARXIV_PAGES
+):
     """Fetch one source and return its papers.
 
     A source that goes rate-limited stops there. The papers it gave before
-    that are kept, and the other sources carry on.
+    that are kept, and the other sources carry on. ``max_pages`` caps how
+    many arXiv result pages are fetched, for a short test run.
     """
     papers = []
     try:
         if source == "arxiv":
             headers = {"User-Agent": user_agent(mailto)}
-            for page in range(ARXIV_PAGES):
+            for page in range(max_pages):
                 url = arxiv_url(start_date, end_date, start=page * ARXIV_PAGE_SIZE)
                 raw = fetcher.get(url, headers=headers)
                 entries = parse_arxiv(raw)
@@ -871,12 +874,21 @@ def collect_source(fetcher, source, start_date, end_date, mailto="", s2_key=""):
         return papers
 
 
-def collect_papers(fetcher, sources, window, mailto="", s2_key="", on_source=None):
+def collect_papers(
+    fetcher,
+    sources,
+    window,
+    mailto="",
+    s2_key="",
+    on_source=None,
+    max_pages=ARXIV_PAGES,
+):
     """Fetch every source and return (papers, errors, by_source).
 
     One source failing does not stop the others; the failure is returned in
     the errors list instead. A source that stays rate-limited is left for
-    the rest of the run and is not an error.
+    the rest of the run and is not an error. ``max_pages`` is passed to
+    arXiv only.
     """
     start_date, end_date = window
     papers = []
@@ -891,7 +903,15 @@ def collect_papers(fetcher, sources, window, mailto="", s2_key="", on_source=Non
             by_source[source] = []
             continue
         try:
-            found = collect_source(fetcher, source, start_date, end_date, mailto, s2_key)
+            found = collect_source(
+                fetcher,
+                source,
+                start_date,
+                end_date,
+                mailto,
+                s2_key,
+                max_pages=max_pages,
+            )
         except RateLimitedError:
             by_source[source] = []
             continue
@@ -1256,6 +1276,7 @@ def harvest_night(args, fetcher=None, battery=None, network=None, now=None, tagg
         mailto=os.environ.get("HARVEST_MAILTO", ""),
         s2_key=s2_key,
         on_source=remember,
+        max_pages=args.max_pages,
     )
     result["errors"].extend(errors)
     result["rate_limited"] = sorted(fetcher.rate_limited)
@@ -1541,6 +1562,12 @@ def parse_args(argv=None):
         default=DEFAULT_DAYS,
         help="how many days back to look",
     )
+    parser.add_argument(
+        "--max-pages",
+        type=int,
+        default=ARXIV_PAGES,
+        help="cap how many arXiv result pages to fetch (default %d)" % ARXIV_PAGES,
+    )
     parser.add_argument("--repo-root", default=str(REPO_ROOT), help="the checkout")
     parser.add_argument("--repo", default=DEFAULT_REPO, help="owner/name")
     parser.add_argument(
@@ -1572,6 +1599,8 @@ def parse_args(argv=None):
         args.checkpoint = str(default_checkpoint_path())
     if args.limit < 1:
         parser.error("--limit must be a positive number")
+    if args.max_pages < 1:
+        parser.error("--max-pages must be a positive number")
     return args
 
 
