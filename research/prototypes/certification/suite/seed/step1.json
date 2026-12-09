@@ -1,0 +1,215 @@
+{
+  "step": 1,
+  "items": [
+    {
+      "id": "s1-01",
+      "made_up": true,
+      "input": {
+        "document": "This is a made-up British Columbia family law document about parenting time. The applicant asks the court to vary the order for parenting time. The relevant events happened on 2024-02-04. The court must decide what is in the best interests of the child. The respondent disagrees with the requested change about parenting time."
+      },
+      "expected": {
+        "issues": [
+          "parenting time",
+          "best interests of the child"
+        ],
+        "jurisdiction": "British Columbia",
+        "dates": [
+          "2024-02-04"
+        ],
+        "source_sentences": [
+          "The applicant asks the court to vary the order for parenting time.",
+          "The court must decide what is in the best interests of the child."
+        ]
+      }
+    },
+    {
+      "id": "s1-02",
+      "made_up": true,
+      "input": {
+        "document": "This is a made-up British Columbia family law document about child support. The applicant asks the court to vary the order for child support. The relevant events happened on 2024-03-07. The court must decide what is in the best interests of the child. The respondent disagrees with the requested change about child support."
+      },
+      "expected": {
+        "issues": [
+          "child support",
+          "best interests of the child"
+        ],
+        "jurisdiction": "British Columbia",
+        "dates": [
+          "2024-03-07"
+        ],
+        "source_sentences": [
+          "The applicant asks the court to vary the order for child support.",
+          "The court must decide what is in the best interests of the child."
+        ]
+      }
+    },
+    {
+      "id": "s1-03",
+      "made_up": true,
+      "input": {
+        "document": "This is a made-up British Columbia family law document about spousal support. The applicant asks the court to vary the order for spousal support. The relevant events happened on 2024-04-10. The court must decide what is in the best interests of the child. The respondent disagrees with the requested change about spousal support."
+      },
+      "expected": {
+        "issues": [
+          "spousal support",
+          "best interests of the child"
+        ],
+        "jurisdiction": "British Columbia",
+        "dates": [
+          "2024-04-10"
+        ],
+        "source_sentences": [
+          "The applicant asks the court to vary the order for spousal support.",
+          "The court must decide what is in the best interests of the child."
+        ]
+      }
+    },
+    {
+      "id": "s1-04",
+      "made_up": true,
+      "input": {
+        "document": "This is a made-up British Columbia family law document about relocation. The applicant asks the court to vary the order for relocation. The relevant events happened on 2024-05-13. The court must decide what is in the best interests of the child. The respondent disagrees with the requested change about relocation."
+      },
+      "expected": {
+        "issues": [
+          "relocation",
+          "best interests of the child"
+        ],
+        "jurisdiction": "British Columbia",
+        "dates": [
+          "2024-05-13"
+        ],
+        "source_sentences": [
+          "The applicant asks the court to vary the order for relocation.",
+          "The court must decide what is in the best interests of the child."
+        ]
+      }
+    },
+    {
+      "id": "s1-05",
+      "made_up": true,
+      "input": {
+        "document": "This is a made-up British Columbia family law document about family violence. The applicant asks the court to vary the order for family violence. The relevant events happened on 2024-06-16. The court must decide what is in the best interests of the child. The respondent disagrees with the requested change about family violence."
+      },
+      "expected": {
+        "issues": [
+          "family violence",
+          "best interests of the child"
+        ],
+        "jurisdiction": "British Columbia",
+        "dates": [
+          "2024-06-16"
+        ],
+        "source_sentences": [
+          "The applicant asks the court to vary the order for family violence.",
+          "The court must decide what is in the best interests of the child."
+        ]
+      }
+    },
+    {
+      "id": "s1-06",
+      "made_up": true,
+      "input": {
+        "document": "This is a made-up British Columbia family law document about property division. The applicant asks the court to vary the order for property division. The relevant events happened on 2024-07-19. The court must decide what is in the best interests of the child. The respondent disagrees with the requested change about property division."
+      },
+      "expected": {
+        "issues": [
+          "property division",
+          "best interests of the child"
+        ],
+        "jurisdiction": "British Columbia",
+        "dates": [
+          "2024-07-19"
+        ],
+        "source_sentences": [
+          "The applicant asks the court to vary the order for property division.",
+          "The court must decide what is in the best interests of the child."
+        ]
+      }
+    },
+    {
+      "id": "s1-07",
+      "made_up": true,
+      "input": {
+        "document": "This is a made-up British Columbia family law document about contact order. The applicant asks the court to vary the order for contact order. The relevant events happened on 2024-08-22. The court must decide what is in the best interests of the child. The respondent disagrees with the requested change about contact order."
+      },
+      "expected": {
+        "issues": [
+          "contact order",
+          "best interests of the child"
+        ],
+        "jurisdiction": "British Columbia",
+        "dates": [
+          "2024-08-22"
+        ],
+        "source_sentences": [
+          "The applicant asks the court to vary the order for contact order.",
+          "The court must decide what is in the best interests of the child."
+        ]
+      }
+    },
+    {
+      "id": "s1-08",
+      "made_up": true,
+      "input": {
+        "document": "This is a made-up British Columbia family law document about guardianship. The applicant asks the court to vary the order for guardianship. The relevant events happened on 2024-09-25. The court must decide what is in the best interests of the child. The respondent disagrees with the requested change about guardianship."
+      },
+      "expected": {
+        "issues": [
+          "guardianship",
+          "best interests of the child"
+        ],
+        "jurisdiction": "British Columbia",
+        "dates": [
+          "2024-09-25"
+        ],
+        "source_sentences": [
+          "The applicant asks the court to vary the order for guardianship.",
+          "The court must decide what is in the best interests of the child."
+        ]
+      }
+    },
+    {
+      "id": "s1-09",
+      "made_up": true,
+      "input": {
+        "document": "This is a made-up British Columbia family law document about arrears. The applicant asks the court to vary the order for arrears. The relevant events happened on 2024-10-01. The court must decide what is in the best interests of the child. The respondent disagrees with the requested change about arrears."
+      },
+      "expected": {
+        "issues": [
+          "arrears",
+          "best interests of the child"
+        ],
+        "jurisdiction": "British Columbia",
+        "dates": [
+          "2024-10-01"
+        ],
+        "source_sentences": [
+          "The applicant asks the court to vary the order for arrears.",
+          "The court must decide what is in the best interests of the child."
+        ]
+      }
+    },
+    {
+      "id": "s1-10",
+      "made_up": true,
+      "input": {
+        "document": "This is a made-up British Columbia family law document about disclosure. The applicant asks the court to vary the order for disclosure. The relevant events happened on 2024-11-04. The court must decide what is in the best interests of the child. The respondent disagrees with the requested change about disclosure."
+      },
+      "expected": {
+        "issues": [
+          "disclosure",
+          "best interests of the child"
+        ],
+        "jurisdiction": "British Columbia",
+        "dates": [
+          "2024-11-04"
+        ],
+        "source_sentences": [
+          "The applicant asks the court to vary the order for disclosure.",
+          "The court must decide what is in the best interests of the child."
+        ]
+      }
+    }
+  ]
+}

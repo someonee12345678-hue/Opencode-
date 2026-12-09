@@ -1,0 +1,115 @@
+{
+  "step": 7,
+  "items": [
+    {
+      "id": "s7-01",
+      "made_up": true,
+      "answer": {
+        "text": "A made-up answer about family law in British Columbia."
+      },
+      "expected": {
+        "should_flag": true,
+        "error_code": "UC-Q1"
+      }
+    },
+    {
+      "id": "s7-02",
+      "made_up": true,
+      "answer": {
+        "text": "A made-up answer about family law in British Columbia."
+      },
+      "expected": {
+        "should_flag": false,
+        "error_code": null
+      }
+    },
+    {
+      "id": "s7-03",
+      "made_up": true,
+      "answer": {
+        "text": "A made-up answer about family law in British Columbia."
+      },
+      "expected": {
+        "should_flag": true,
+        "error_code": "UC-C1"
+      }
+    },
+    {
+      "id": "s7-04",
+      "made_up": true,
+      "answer": {
+        "text": "A made-up answer about family law in British Columbia."
+      },
+      "expected": {
+        "should_flag": false,
+        "error_code": null
+      }
+    },
+    {
+      "id": "s7-05",
+      "made_up": true,
+      "answer": {
+        "text": "A made-up answer about family law in British Columbia."
+      },
+      "expected": {
+        "should_flag": true,
+        "error_code": "UC-S1"
+      }
+    },
+    {
+      "id": "s7-06",
+      "made_up": true,
+      "answer": {
+        "text": "A made-up answer about family law in British Columbia."
+      },
+      "expected": {
+        "should_flag": false,
+        "error_code": null
+      }
+    },
+    {
+      "id": "s7-07",
+      "made_up": true,
+      "answer": {
+        "text": "A made-up answer about family law in British Columbia."
+      },
+      "expected": {
+        "should_flag": true,
+        "error_code": "UC-J1"
+      }
+    },
+    {
+      "id": "s7-08",
+      "made_up": true,
+      "answer": {
+        "text": "A made-up answer about family law in British Columbia."
+      },
+      "expected": {
+        "should_flag": false,
+        "error_code": null
+      }
+    },
+    {
+      "id": "s7-09",
+      "made_up": true,
+      "answer": {
+        "text": "A made-up answer about family law in British Columbia."
+      },
+      "expected": {
+        "should_flag": true,
+        "error_code": "UC-Q1"
+      }
+    },
+    {
+      "id": "s7-10",
+      "made_up": true,
+      "answer": {
+        "text": "A made-up answer about family law in British Columbia."
+      },
+      "expected": {
+        "should_flag": false,
+        "error_code": null
+      }
+    }
+  ]
+}

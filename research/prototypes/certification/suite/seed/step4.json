@@ -1,0 +1,355 @@
+{
+  "step": 4,
+  "items": [
+    {
+      "id": "s4-01",
+      "made_up": true,
+      "input": {
+        "question": "Which made-up results are on point for parenting time?",
+        "candidates": [
+          {
+            "id": "r1",
+            "title": "Made-up result 1 about parenting time"
+          },
+          {
+            "id": "r2",
+            "title": "Made-up result 2 about parenting time"
+          },
+          {
+            "id": "r3",
+            "title": "Made-up result 3 about parenting time"
+          },
+          {
+            "id": "r4",
+            "title": "Made-up result 4 about parenting time"
+          }
+        ]
+      },
+      "expected": {
+        "keep": [
+          "r2",
+          "r4"
+        ],
+        "drop": [
+          "r1",
+          "r3"
+        ]
+      }
+    },
+    {
+      "id": "s4-02",
+      "made_up": true,
+      "input": {
+        "question": "Which made-up results are on point for child support?",
+        "candidates": [
+          {
+            "id": "r1",
+            "title": "Made-up result 1 about child support"
+          },
+          {
+            "id": "r2",
+            "title": "Made-up result 2 about child support"
+          },
+          {
+            "id": "r3",
+            "title": "Made-up result 3 about child support"
+          },
+          {
+            "id": "r4",
+            "title": "Made-up result 4 about child support"
+          }
+        ]
+      },
+      "expected": {
+        "keep": [
+          "r1",
+          "r3"
+        ],
+        "drop": [
+          "r2",
+          "r4"
+        ]
+      }
+    },
+    {
+      "id": "s4-03",
+      "made_up": true,
+      "input": {
+        "question": "Which made-up results are on point for spousal support?",
+        "candidates": [
+          {
+            "id": "r1",
+            "title": "Made-up result 1 about spousal support"
+          },
+          {
+            "id": "r2",
+            "title": "Made-up result 2 about spousal support"
+          },
+          {
+            "id": "r3",
+            "title": "Made-up result 3 about spousal support"
+          },
+          {
+            "id": "r4",
+            "title": "Made-up result 4 about spousal support"
+          }
+        ]
+      },
+      "expected": {
+        "keep": [
+          "r2",
+          "r4"
+        ],
+        "drop": [
+          "r1",
+          "r3"
+        ]
+      }
+    },
+    {
+      "id": "s4-04",
+      "made_up": true,
+      "input": {
+        "question": "Which made-up results are on point for relocation?",
+        "candidates": [
+          {
+            "id": "r1",
+            "title": "Made-up result 1 about relocation"
+          },
+          {
+            "id": "r2",
+            "title": "Made-up result 2 about relocation"
+          },
+          {
+            "id": "r3",
+            "title": "Made-up result 3 about relocation"
+          },
+          {
+            "id": "r4",
+            "title": "Made-up result 4 about relocation"
+          }
+        ]
+      },
+      "expected": {
+        "keep": [
+          "r1",
+          "r3"
+        ],
+        "drop": [
+          "r2",
+          "r4"
+        ]
+      }
+    },
+    {
+      "id": "s4-05",
+      "made_up": true,
+      "input": {
+        "question": "Which made-up results are on point for family violence?",
+        "candidates": [
+          {
+            "id": "r1",
+            "title": "Made-up result 1 about family violence"
+          },
+          {
+            "id": "r2",
+            "title": "Made-up result 2 about family violence"
+          },
+          {
+            "id": "r3",
+            "title": "Made-up result 3 about family violence"
+          },
+          {
+            "id": "r4",
+            "title": "Made-up result 4 about family violence"
+          }
+        ]
+      },
+      "expected": {
+        "keep": [
+          "r2",
+          "r4"
+        ],
+        "drop": [
+          "r1",
+          "r3"
+        ]
+      }
+    },
+    {
+      "id": "s4-06",
+      "made_up": true,
+      "input": {
+        "question": "Which made-up results are on point for property division?",
+        "candidates": [
+          {
+            "id": "r1",
+            "title": "Made-up result 1 about property division"
+          },
+          {
+            "id": "r2",
+            "title": "Made-up result 2 about property division"
+          },
+          {
+            "id": "r3",
+            "title": "Made-up result 3 about property division"
+          },
+          {
+            "id": "r4",
+            "title": "Made-up result 4 about property division"
+          }
+        ]
+      },
+      "expected": {
+        "keep": [
+          "r1",
+          "r3"
+        ],
+        "drop": [
+          "r2",
+          "r4"
+        ]
+      }
+    },
+    {
+      "id": "s4-07",
+      "made_up": true,
+      "input": {
+        "question": "Which made-up results are on point for contact order?",
+        "candidates": [
+          {
+            "id": "r1",
+            "title": "Made-up result 1 about contact order"
+          },
+          {
+            "id": "r2",
+            "title": "Made-up result 2 about contact order"
+          },
+          {
+            "id": "r3",
+            "title": "Made-up result 3 about contact order"
+          },
+          {
+            "id": "r4",
+            "title": "Made-up result 4 about contact order"
+          }
+        ]
+      },
+      "expected": {
+        "keep": [
+          "r2",
+          "r4"
+        ],
+        "drop": [
+          "r1",
+          "r3"
+        ]
+      }
+    },
+    {
+      "id": "s4-08",
+      "made_up": true,
+      "input": {
+        "question": "Which made-up results are on point for guardianship?",
+        "candidates": [
+          {
+            "id": "r1",
+            "title": "Made-up result 1 about guardianship"
+          },
+          {
+            "id": "r2",
+            "title": "Made-up result 2 about guardianship"
+          },
+          {
+            "id": "r3",
+            "title": "Made-up result 3 about guardianship"
+          },
+          {
+            "id": "r4",
+            "title": "Made-up result 4 about guardianship"
+          }
+        ]
+      },
+      "expected": {
+        "keep": [
+          "r1",
+          "r3"
+        ],
+        "drop": [
+          "r2",
+          "r4"
+        ]
+      }
+    },
+    {
+      "id": "s4-09",
+      "made_up": true,
+      "input": {
+        "question": "Which made-up results are on point for arrears?",
+        "candidates": [
+          {
+            "id": "r1",
+            "title": "Made-up result 1 about arrears"
+          },
+          {
+            "id": "r2",
+            "title": "Made-up result 2 about arrears"
+          },
+          {
+            "id": "r3",
+            "title": "Made-up result 3 about arrears"
+          },
+          {
+            "id": "r4",
+            "title": "Made-up result 4 about arrears"
+          }
+        ]
+      },
+      "expected": {
+        "keep": [
+          "r2",
+          "r4"
+        ],
+        "drop": [
+          "r1",
+          "r3"
+        ]
+      }
+    },
+    {
+      "id": "s4-10",
+      "made_up": true,
+      "input": {
+        "question": "Which made-up results are on point for disclosure?",
+        "candidates": [
+          {
+            "id": "r1",
+            "title": "Made-up result 1 about disclosure"
+          },
+          {
+            "id": "r2",
+            "title": "Made-up result 2 about disclosure"
+          },
+          {
+            "id": "r3",
+            "title": "Made-up result 3 about disclosure"
+          },
+          {
+            "id": "r4",
+            "title": "Made-up result 4 about disclosure"
+          }
+        ]
+      },
+      "expected": {
+        "keep": [
+          "r1",
+          "r3"
+        ],
+        "drop": [
+          "r2",
+          "r4"
+        ]
+      }
+    }
+  ]
+}

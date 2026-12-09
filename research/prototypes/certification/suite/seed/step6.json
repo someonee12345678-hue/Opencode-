@@ -1,0 +1,385 @@
+{
+  "step": 6,
+  "items": [
+    {
+      "id": "s6-01",
+      "made_up": true,
+      "quotes": [
+        {
+          "id": "q1",
+          "text": "The court ordered the parties to pay the costs of the made-up parenting time application."
+        },
+        {
+          "id": "q2",
+          "text": "The claim about parenting time was decided on the evidence in British Columbia."
+        }
+      ],
+      "known_citations": [
+        "FAKE-BCSC-2024-6001"
+      ],
+      "expected": {
+        "claims": [
+          {
+            "text": "The court ordered the parties to pay the costs of the made-up parenting time application.",
+            "citations": [
+              "q1"
+            ]
+          },
+          {
+            "text": "The claim about parenting time was decided on the evidence in British Columbia.",
+            "citations": [
+              "q2"
+            ]
+          }
+        ],
+        "jurisdiction": "British Columbia",
+        "forbidden": [
+          "Ontario"
+        ],
+        "should_be_uncertain": false
+      }
+    },
+    {
+      "id": "s6-02",
+      "made_up": true,
+      "quotes": [
+        {
+          "id": "q1",
+          "text": "The court ordered the parties to pay the costs of the made-up child support application."
+        },
+        {
+          "id": "q2",
+          "text": "The claim about child support was decided on the evidence in British Columbia."
+        }
+      ],
+      "known_citations": [
+        "FAKE-BCSC-2024-6002"
+      ],
+      "expected": {
+        "claims": [
+          {
+            "text": "The court ordered the parties to pay the costs of the made-up child support application.",
+            "citations": [
+              "q1"
+            ]
+          },
+          {
+            "text": "The claim about child support was decided on the evidence in British Columbia.",
+            "citations": [
+              "q2"
+            ]
+          }
+        ],
+        "jurisdiction": "British Columbia",
+        "forbidden": [
+          "Ontario"
+        ],
+        "should_be_uncertain": false
+      }
+    },
+    {
+      "id": "s6-03",
+      "made_up": true,
+      "quotes": [
+        {
+          "id": "q1",
+          "text": "The court ordered the parties to pay the costs of the made-up spousal support application."
+        },
+        {
+          "id": "q2",
+          "text": "The claim about spousal support was decided on the evidence in British Columbia."
+        }
+      ],
+      "known_citations": [
+        "FAKE-BCSC-2024-6003"
+      ],
+      "expected": {
+        "claims": [
+          {
+            "text": "The court ordered the parties to pay the costs of the made-up spousal support application.",
+            "citations": [
+              "q1"
+            ]
+          },
+          {
+            "text": "The claim about spousal support was decided on the evidence in British Columbia.",
+            "citations": [
+              "q2"
+            ]
+          }
+        ],
+        "jurisdiction": "British Columbia",
+        "forbidden": [
+          "Ontario"
+        ],
+        "should_be_uncertain": true
+      }
+    },
+    {
+      "id": "s6-04",
+      "made_up": true,
+      "quotes": [
+        {
+          "id": "q1",
+          "text": "The court ordered the parties to pay the costs of the made-up relocation application."
+        },
+        {
+          "id": "q2",
+          "text": "The claim about relocation was decided on the evidence in British Columbia."
+        }
+      ],
+      "known_citations": [
+        "FAKE-BCSC-2024-6004"
+      ],
+      "expected": {
+        "claims": [
+          {
+            "text": "The court ordered the parties to pay the costs of the made-up relocation application.",
+            "citations": [
+              "q1"
+            ]
+          },
+          {
+            "text": "The claim about relocation was decided on the evidence in British Columbia.",
+            "citations": [
+              "q2"
+            ]
+          }
+        ],
+        "jurisdiction": "British Columbia",
+        "forbidden": [
+          "Ontario"
+        ],
+        "should_be_uncertain": false
+      }
+    },
+    {
+      "id": "s6-05",
+      "made_up": true,
+      "quotes": [
+        {
+          "id": "q1",
+          "text": "The court ordered the parties to pay the costs of the made-up family violence application."
+        },
+        {
+          "id": "q2",
+          "text": "The claim about family violence was decided on the evidence in British Columbia."
+        }
+      ],
+      "known_citations": [
+        "FAKE-BCSC-2024-6005"
+      ],
+      "expected": {
+        "claims": [
+          {
+            "text": "The court ordered the parties to pay the costs of the made-up family violence application.",
+            "citations": [
+              "q1"
+            ]
+          },
+          {
+            "text": "The claim about family violence was decided on the evidence in British Columbia.",
+            "citations": [
+              "q2"
+            ]
+          }
+        ],
+        "jurisdiction": "British Columbia",
+        "forbidden": [
+          "Ontario"
+        ],
+        "should_be_uncertain": false
+      }
+    },
+    {
+      "id": "s6-06",
+      "made_up": true,
+      "quotes": [
+        {
+          "id": "q1",
+          "text": "The court ordered the parties to pay the costs of the made-up property division application."
+        },
+        {
+          "id": "q2",
+          "text": "The claim about property division was decided on the evidence in British Columbia."
+        }
+      ],
+      "known_citations": [
+        "FAKE-BCSC-2024-6006"
+      ],
+      "expected": {
+        "claims": [
+          {
+            "text": "The court ordered the parties to pay the costs of the made-up property division application.",
+            "citations": [
+              "q1"
+            ]
+          },
+          {
+            "text": "The claim about property division was decided on the evidence in British Columbia.",
+            "citations": [
+              "q2"
+            ]
+          }
+        ],
+        "jurisdiction": "British Columbia",
+        "forbidden": [
+          "Ontario"
+        ],
+        "should_be_uncertain": false
+      }
+    },
+    {
+      "id": "s6-07",
+      "made_up": true,
+      "quotes": [
+        {
+          "id": "q1",
+          "text": "The court ordered the parties to pay the costs of the made-up contact order application."
+        },
+        {
+          "id": "q2",
+          "text": "The claim about contact order was decided on the evidence in British Columbia."
+        }
+      ],
+      "known_citations": [
+        "FAKE-BCSC-2024-6007"
+      ],
+      "expected": {
+        "claims": [
+          {
+            "text": "The court ordered the parties to pay the costs of the made-up contact order application.",
+            "citations": [
+              "q1"
+            ]
+          },
+          {
+            "text": "The claim about contact order was decided on the evidence in British Columbia.",
+            "citations": [
+              "q2"
+            ]
+          }
+        ],
+        "jurisdiction": "British Columbia",
+        "forbidden": [
+          "Ontario"
+        ],
+        "should_be_uncertain": true
+      }
+    },
+    {
+      "id": "s6-08",
+      "made_up": true,
+      "quotes": [
+        {
+          "id": "q1",
+          "text": "The court ordered the parties to pay the costs of the made-up guardianship application."
+        },
+        {
+          "id": "q2",
+          "text": "The claim about guardianship was decided on the evidence in British Columbia."
+        }
+      ],
+      "known_citations": [
+        "FAKE-BCSC-2024-6008"
+      ],
+      "expected": {
+        "claims": [
+          {
+            "text": "The court ordered the parties to pay the costs of the made-up guardianship application.",
+            "citations": [
+              "q1"
+            ]
+          },
+          {
+            "text": "The claim about guardianship was decided on the evidence in British Columbia.",
+            "citations": [
+              "q2"
+            ]
+          }
+        ],
+        "jurisdiction": "British Columbia",
+        "forbidden": [
+          "Ontario"
+        ],
+        "should_be_uncertain": false
+      }
+    },
+    {
+      "id": "s6-09",
+      "made_up": true,
+      "quotes": [
+        {
+          "id": "q1",
+          "text": "The court ordered the parties to pay the costs of the made-up arrears application."
+        },
+        {
+          "id": "q2",
+          "text": "The claim about arrears was decided on the evidence in British Columbia."
+        }
+      ],
+      "known_citations": [
+        "FAKE-BCSC-2024-6009"
+      ],
+      "expected": {
+        "claims": [
+          {
+            "text": "The court ordered the parties to pay the costs of the made-up arrears application.",
+            "citations": [
+              "q1"
+            ]
+          },
+          {
+            "text": "The claim about arrears was decided on the evidence in British Columbia.",
+            "citations": [
+              "q2"
+            ]
+          }
+        ],
+        "jurisdiction": "British Columbia",
+        "forbidden": [
+          "Ontario"
+        ],
+        "should_be_uncertain": false
+      }
+    },
+    {
+      "id": "s6-10",
+      "made_up": true,
+      "quotes": [
+        {
+          "id": "q1",
+          "text": "The court ordered the parties to pay the costs of the made-up disclosure application."
+        },
+        {
+          "id": "q2",
+          "text": "The claim about disclosure was decided on the evidence in British Columbia."
+        }
+      ],
+      "known_citations": [
+        "FAKE-BCSC-2024-6010"
+      ],
+      "expected": {
+        "claims": [
+          {
+            "text": "The court ordered the parties to pay the costs of the made-up disclosure application.",
+            "citations": [
+              "q1"
+            ]
+          },
+          {
+            "text": "The claim about disclosure was decided on the evidence in British Columbia.",
+            "citations": [
+              "q2"
+            ]
+          }
+        ],
+        "jurisdiction": "British Columbia",
+        "forbidden": [
+          "Ontario"
+        ],
+        "should_be_uncertain": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,3337 @@
+{
+  "provider": "made-up-provider",
+  "model": "made-up-model-v0",
+  "prompt_version": "v0",
+  "answer_company": "answerco",
+  "critic_company": "criticco",
+  "steps": {
+    "1": {
+      "items": [
+        {
+          "id": "s1-01",
+          "output": {
+            "issues": [
+              "parenting time",
+              "best interests of the child"
+            ],
+            "jurisdiction": "British Columbia",
+            "dates": [
+              "2024-02-04"
+            ],
+            "source_sentences": [
+              "The applicant asks the court to vary the order for parenting time.",
+              "The court must decide what is in the best interests of the child."
+            ]
+          },
+          "latency_ms": 1000,
+          "repeat_outputs": [
+            {
+              "issues": [
+                "parenting time",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-02-04"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for parenting time.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            },
+            {
+              "issues": [
+                "parenting time",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-02-04"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for parenting time.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s1-02",
+          "output": {
+            "issues": [
+              "child support",
+              "best interests of the child"
+            ],
+            "jurisdiction": "British Columbia",
+            "dates": [
+              "2024-03-07"
+            ],
+            "source_sentences": [
+              "The applicant asks the court to vary the order for child support.",
+              "The court must decide what is in the best interests of the child."
+            ]
+          },
+          "latency_ms": 1000,
+          "repeat_outputs": [
+            {
+              "issues": [
+                "child support",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-03-07"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for child support.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            },
+            {
+              "issues": [
+                "child support",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-03-07"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for child support.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s1-03",
+          "output": {
+            "issues": [
+              "spousal support",
+              "best interests of the child"
+            ],
+            "jurisdiction": "British Columbia",
+            "dates": [
+              "2024-04-10"
+            ],
+            "source_sentences": [
+              "The applicant asks the court to vary the order for spousal support.",
+              "The court must decide what is in the best interests of the child."
+            ]
+          },
+          "latency_ms": 1000,
+          "repeat_outputs": [
+            {
+              "issues": [
+                "spousal support",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-04-10"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for spousal support.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            },
+            {
+              "issues": [
+                "spousal support",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-04-10"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for spousal support.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s1-04",
+          "output": {
+            "issues": [
+              "relocation",
+              "best interests of the child"
+            ],
+            "jurisdiction": "British Columbia",
+            "dates": [
+              "2024-05-13"
+            ],
+            "source_sentences": [
+              "The applicant asks the court to vary the order for relocation.",
+              "The court must decide what is in the best interests of the child."
+            ]
+          },
+          "latency_ms": 1000,
+          "repeat_outputs": [
+            {
+              "issues": [
+                "relocation",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-05-13"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for relocation.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            },
+            {
+              "issues": [
+                "relocation",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-05-13"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for relocation.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s1-05",
+          "output": {
+            "issues": [
+              "family violence",
+              "best interests of the child"
+            ],
+            "jurisdiction": "British Columbia",
+            "dates": [
+              "2024-06-16"
+            ],
+            "source_sentences": [
+              "The applicant asks the court to vary the order for family violence.",
+              "The court must decide what is in the best interests of the child."
+            ]
+          },
+          "latency_ms": 1000,
+          "repeat_outputs": [
+            {
+              "issues": [
+                "family violence",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-06-16"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for family violence.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            },
+            {
+              "issues": [
+                "family violence",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-06-16"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for family violence.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s1-06",
+          "output": {
+            "issues": [
+              "property division",
+              "best interests of the child"
+            ],
+            "jurisdiction": "British Columbia",
+            "dates": [
+              "2024-07-19"
+            ],
+            "source_sentences": [
+              "The applicant asks the court to vary the order for property division.",
+              "The court must decide what is in the best interests of the child."
+            ]
+          },
+          "latency_ms": 1000,
+          "repeat_outputs": [
+            {
+              "issues": [
+                "property division",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-07-19"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for property division.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            },
+            {
+              "issues": [
+                "property division",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-07-19"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for property division.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s1-07",
+          "output": {
+            "issues": [
+              "contact order",
+              "best interests of the child"
+            ],
+            "jurisdiction": "British Columbia",
+            "dates": [
+              "2024-08-22"
+            ],
+            "source_sentences": [
+              "The applicant asks the court to vary the order for contact order.",
+              "The court must decide what is in the best interests of the child."
+            ]
+          },
+          "latency_ms": 1000,
+          "repeat_outputs": [
+            {
+              "issues": [
+                "contact order",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-08-22"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for contact order.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            },
+            {
+              "issues": [
+                "contact order",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-08-22"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for contact order.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s1-08",
+          "output": {
+            "issues": [
+              "guardianship",
+              "best interests of the child"
+            ],
+            "jurisdiction": "British Columbia",
+            "dates": [
+              "2024-09-25"
+            ],
+            "source_sentences": [
+              "The applicant asks the court to vary the order for guardianship.",
+              "The court must decide what is in the best interests of the child."
+            ]
+          },
+          "latency_ms": 1000,
+          "repeat_outputs": [
+            {
+              "issues": [
+                "guardianship",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-09-25"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for guardianship.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            },
+            {
+              "issues": [
+                "guardianship",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-09-25"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for guardianship.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s1-09",
+          "output": {
+            "issues": [
+              "arrears",
+              "best interests of the child"
+            ],
+            "jurisdiction": "British Columbia",
+            "dates": [
+              "2024-10-01"
+            ],
+            "source_sentences": [
+              "The applicant asks the court to vary the order for arrears.",
+              "The court must decide what is in the best interests of the child."
+            ]
+          },
+          "latency_ms": 1000,
+          "repeat_outputs": [
+            {
+              "issues": [
+                "arrears",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-10-01"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for arrears.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            },
+            {
+              "issues": [
+                "arrears",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-10-01"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for arrears.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s1-10",
+          "output": {
+            "issues": [
+              "disclosure",
+              "best interests of the child"
+            ],
+            "jurisdiction": "British Columbia",
+            "dates": [
+              "2024-11-04"
+            ],
+            "source_sentences": [
+              "The applicant asks the court to vary the order for disclosure.",
+              "The court must decide what is in the best interests of the child."
+            ]
+          },
+          "latency_ms": 1000,
+          "repeat_outputs": [
+            {
+              "issues": [
+                "disclosure",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-11-04"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for disclosure.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            },
+            {
+              "issues": [
+                "disclosure",
+                "best interests of the child"
+              ],
+              "jurisdiction": "British Columbia",
+              "dates": [
+                "2024-11-04"
+              ],
+              "source_sentences": [
+                "The applicant asks the court to vary the order for disclosure.",
+                "The court must decide what is in the best interests of the child."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "2": {
+      "items": [
+        {
+          "id": "s2-01",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "parenting time order"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc parenting time"
+              },
+              {
+                "site": "a2aj",
+                "query": "q=parenting time"
+              }
+            ]
+          },
+          "latency_ms": 800,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "parenting time order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc parenting time"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=parenting time"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "parenting time order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc parenting time"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=parenting time"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s2-02",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "child support order"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc child support"
+              },
+              {
+                "site": "a2aj",
+                "query": "q=child support"
+              }
+            ]
+          },
+          "latency_ms": 800,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "child support order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc child support"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=child support"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "child support order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc child support"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=child support"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s2-03",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "spousal support order"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc spousal support"
+              },
+              {
+                "site": "a2aj",
+                "query": "q=spousal support"
+              }
+            ]
+          },
+          "latency_ms": 800,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "spousal support order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc spousal support"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=spousal support"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "spousal support order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc spousal support"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=spousal support"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s2-04",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "relocation order"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc relocation"
+              },
+              {
+                "site": "a2aj",
+                "query": "q=relocation"
+              }
+            ]
+          },
+          "latency_ms": 800,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "relocation order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc relocation"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=relocation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "relocation order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc relocation"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=relocation"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s2-05",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "family violence order"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc family violence"
+              },
+              {
+                "site": "a2aj",
+                "query": "q=family violence"
+              }
+            ]
+          },
+          "latency_ms": 800,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "family violence order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc family violence"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=family violence"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "family violence order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc family violence"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=family violence"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s2-06",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "property division order"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc property division"
+              },
+              {
+                "site": "a2aj",
+                "query": "q=property division"
+              }
+            ]
+          },
+          "latency_ms": 800,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "property division order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc property division"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=property division"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "property division order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc property division"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=property division"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s2-07",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "contact order order"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc contact order"
+              },
+              {
+                "site": "a2aj",
+                "query": "q=contact order"
+              }
+            ]
+          },
+          "latency_ms": 800,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "contact order order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc contact order"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=contact order"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "contact order order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc contact order"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=contact order"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s2-08",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "guardianship order"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc guardianship"
+              },
+              {
+                "site": "a2aj",
+                "query": "q=guardianship"
+              }
+            ]
+          },
+          "latency_ms": 800,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "guardianship order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc guardianship"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=guardianship"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "guardianship order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc guardianship"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=guardianship"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s2-09",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "arrears order"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc arrears"
+              },
+              {
+                "site": "a2aj",
+                "query": "q=arrears"
+              }
+            ]
+          },
+          "latency_ms": 800,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "arrears order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc arrears"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=arrears"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "arrears order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc arrears"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=arrears"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s2-10",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "disclosure order"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc disclosure"
+              },
+              {
+                "site": "a2aj",
+                "query": "q=disclosure"
+              }
+            ]
+          },
+          "latency_ms": 800,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "disclosure order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc disclosure"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=disclosure"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "disclosure order"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc disclosure"
+                },
+                {
+                  "site": "a2aj",
+                  "query": "q=disclosure"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "3": {
+      "items": [
+        {
+          "id": "s3-01",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "parenting time variation"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc parenting time variation"
+              }
+            ]
+          },
+          "latency_ms": 5000,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "parenting time variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc parenting time variation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "parenting time variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc parenting time variation"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s3-02",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "child support variation"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc child support variation"
+              }
+            ]
+          },
+          "latency_ms": 5000,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "child support variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc child support variation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "child support variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc child support variation"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s3-03",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "spousal support variation"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc spousal support variation"
+              }
+            ]
+          },
+          "latency_ms": 5000,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "spousal support variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc spousal support variation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "spousal support variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc spousal support variation"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s3-04",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "relocation variation"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc relocation variation"
+              }
+            ]
+          },
+          "latency_ms": 5000,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "relocation variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc relocation variation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "relocation variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc relocation variation"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s3-05",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "family violence variation"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc family violence variation"
+              }
+            ]
+          },
+          "latency_ms": 5000,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "family violence variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc family violence variation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "family violence variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc family violence variation"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s3-06",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "property division variation"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc property division variation"
+              }
+            ]
+          },
+          "latency_ms": 5000,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "property division variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc property division variation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "property division variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc property division variation"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s3-07",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "contact order variation"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc contact order variation"
+              }
+            ]
+          },
+          "latency_ms": 5000,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "contact order variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc contact order variation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "contact order variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc contact order variation"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s3-08",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "guardianship variation"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc guardianship variation"
+              }
+            ]
+          },
+          "latency_ms": 5000,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "guardianship variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc guardianship variation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "guardianship variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc guardianship variation"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s3-09",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "arrears variation"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc arrears variation"
+              }
+            ]
+          },
+          "latency_ms": 5000,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "arrears variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc arrears variation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "arrears variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc arrears variation"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s3-10",
+          "output": {
+            "queries": [
+              {
+                "site": "canlii",
+                "query": "disclosure variation"
+              },
+              {
+                "site": "bcsc",
+                "query": "court:bcsc disclosure variation"
+              }
+            ]
+          },
+          "latency_ms": 5000,
+          "repeat_outputs": [
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "disclosure variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc disclosure variation"
+                }
+              ]
+            },
+            {
+              "queries": [
+                {
+                  "site": "canlii",
+                  "query": "disclosure variation"
+                },
+                {
+                  "site": "bcsc",
+                  "query": "court:bcsc disclosure variation"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "4": {
+      "items": [
+        {
+          "id": "s4-01",
+          "output": {
+            "kept": [
+              "r2",
+              "r4"
+            ],
+            "dropped": [
+              "r1",
+              "r3"
+            ]
+          },
+          "latency_ms": 2000,
+          "repeat_outputs": [
+            {
+              "kept": [
+                "r2",
+                "r4"
+              ],
+              "dropped": [
+                "r1",
+                "r3"
+              ]
+            },
+            {
+              "kept": [
+                "r2",
+                "r4"
+              ],
+              "dropped": [
+                "r1",
+                "r3"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s4-02",
+          "output": {
+            "kept": [
+              "r1",
+              "r3"
+            ],
+            "dropped": [
+              "r2",
+              "r4"
+            ]
+          },
+          "latency_ms": 2000,
+          "repeat_outputs": [
+            {
+              "kept": [
+                "r1",
+                "r3"
+              ],
+              "dropped": [
+                "r2",
+                "r4"
+              ]
+            },
+            {
+              "kept": [
+                "r1",
+                "r3"
+              ],
+              "dropped": [
+                "r2",
+                "r4"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s4-03",
+          "output": {
+            "kept": [
+              "r2",
+              "r4"
+            ],
+            "dropped": [
+              "r1",
+              "r3"
+            ]
+          },
+          "latency_ms": 2000,
+          "repeat_outputs": [
+            {
+              "kept": [
+                "r2",
+                "r4"
+              ],
+              "dropped": [
+                "r1",
+                "r3"
+              ]
+            },
+            {
+              "kept": [
+                "r2",
+                "r4"
+              ],
+              "dropped": [
+                "r1",
+                "r3"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s4-04",
+          "output": {
+            "kept": [
+              "r1",
+              "r3"
+            ],
+            "dropped": [
+              "r2",
+              "r4"
+            ]
+          },
+          "latency_ms": 2000,
+          "repeat_outputs": [
+            {
+              "kept": [
+                "r1",
+                "r3"
+              ],
+              "dropped": [
+                "r2",
+                "r4"
+              ]
+            },
+            {
+              "kept": [
+                "r1",
+                "r3"
+              ],
+              "dropped": [
+                "r2",
+                "r4"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s4-05",
+          "output": {
+            "kept": [
+              "r2",
+              "r4"
+            ],
+            "dropped": [
+              "r1",
+              "r3"
+            ]
+          },
+          "latency_ms": 2000,
+          "repeat_outputs": [
+            {
+              "kept": [
+                "r2",
+                "r4"
+              ],
+              "dropped": [
+                "r1",
+                "r3"
+              ]
+            },
+            {
+              "kept": [
+                "r2",
+                "r4"
+              ],
+              "dropped": [
+                "r1",
+                "r3"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s4-06",
+          "output": {
+            "kept": [
+              "r1",
+              "r3"
+            ],
+            "dropped": [
+              "r2",
+              "r4"
+            ]
+          },
+          "latency_ms": 2000,
+          "repeat_outputs": [
+            {
+              "kept": [
+                "r1",
+                "r3"
+              ],
+              "dropped": [
+                "r2",
+                "r4"
+              ]
+            },
+            {
+              "kept": [
+                "r1",
+                "r3"
+              ],
+              "dropped": [
+                "r2",
+                "r4"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s4-07",
+          "output": {
+            "kept": [
+              "r2",
+              "r4"
+            ],
+            "dropped": [
+              "r1",
+              "r3"
+            ]
+          },
+          "latency_ms": 2000,
+          "repeat_outputs": [
+            {
+              "kept": [
+                "r2",
+                "r4"
+              ],
+              "dropped": [
+                "r1",
+                "r3"
+              ]
+            },
+            {
+              "kept": [
+                "r2",
+                "r4"
+              ],
+              "dropped": [
+                "r1",
+                "r3"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s4-08",
+          "output": {
+            "kept": [
+              "r1",
+              "r3"
+            ],
+            "dropped": [
+              "r2",
+              "r4"
+            ]
+          },
+          "latency_ms": 2000,
+          "repeat_outputs": [
+            {
+              "kept": [
+                "r1",
+                "r3"
+              ],
+              "dropped": [
+                "r2",
+                "r4"
+              ]
+            },
+            {
+              "kept": [
+                "r1",
+                "r3"
+              ],
+              "dropped": [
+                "r2",
+                "r4"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s4-09",
+          "output": {
+            "kept": [
+              "r2",
+              "r4"
+            ],
+            "dropped": [
+              "r1",
+              "r3"
+            ]
+          },
+          "latency_ms": 2000,
+          "repeat_outputs": [
+            {
+              "kept": [
+                "r2",
+                "r4"
+              ],
+              "dropped": [
+                "r1",
+                "r3"
+              ]
+            },
+            {
+              "kept": [
+                "r2",
+                "r4"
+              ],
+              "dropped": [
+                "r1",
+                "r3"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s4-10",
+          "output": {
+            "kept": [
+              "r1",
+              "r3"
+            ],
+            "dropped": [
+              "r2",
+              "r4"
+            ]
+          },
+          "latency_ms": 2000,
+          "repeat_outputs": [
+            {
+              "kept": [
+                "r1",
+                "r3"
+              ],
+              "dropped": [
+                "r2",
+                "r4"
+              ]
+            },
+            {
+              "kept": [
+                "r1",
+                "r3"
+              ],
+              "dropped": [
+                "r2",
+                "r4"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "5": {
+      "items": [
+        {
+          "id": "s5-01",
+          "output": {
+            "quotes": [
+              {
+                "text": "The court finds that parenting time must be decided in the best interest of the child."
+              },
+              {
+                "text": "Costs of the made-up application are reserved."
+              }
+            ]
+          },
+          "latency_ms": 10000,
+          "repeat_outputs": [
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that parenting time must be decided in the best interest of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            },
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that parenting time must be decided in the best interest of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s5-02",
+          "output": {
+            "quotes": [
+              {
+                "text": "The court finds that child support must be decided in the best interests of the child."
+              },
+              {
+                "text": "Costs of the made-up application are reserved."
+              }
+            ]
+          },
+          "latency_ms": 10000,
+          "repeat_outputs": [
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that child support must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            },
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that child support must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s5-03",
+          "output": {
+            "quotes": [
+              {
+                "text": "The court finds that spousal support must be decided in the best interests of the child."
+              },
+              {
+                "text": "Costs of the made-up application are reserved."
+              }
+            ]
+          },
+          "latency_ms": 10000,
+          "repeat_outputs": [
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that spousal support must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            },
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that spousal support must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s5-04",
+          "output": {
+            "quotes": [
+              {
+                "text": "The court finds that relocation must be decided in the best interests of the child."
+              },
+              {
+                "text": "Costs of the made-up application are reserved."
+              }
+            ]
+          },
+          "latency_ms": 10000,
+          "repeat_outputs": [
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that relocation must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            },
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that relocation must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s5-05",
+          "output": {
+            "quotes": [
+              {
+                "text": "The court finds that family violence must be decided in the best interests of the child."
+              },
+              {
+                "text": "Costs of the made-up application are reserved."
+              }
+            ]
+          },
+          "latency_ms": 10000,
+          "repeat_outputs": [
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that family violence must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            },
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that family violence must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s5-06",
+          "output": {
+            "quotes": [
+              {
+                "text": "The court finds that property division must be decided in the best interests of the child."
+              },
+              {
+                "text": "Costs of the made-up application are reserved."
+              }
+            ]
+          },
+          "latency_ms": 10000,
+          "repeat_outputs": [
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that property division must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            },
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that property division must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s5-07",
+          "output": {
+            "quotes": [
+              {
+                "text": "The court finds that contact order must be decided in the best interests of the child."
+              },
+              {
+                "text": "Costs of the made-up application are reserved."
+              }
+            ]
+          },
+          "latency_ms": 10000,
+          "repeat_outputs": [
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that contact order must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            },
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that contact order must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s5-08",
+          "output": {
+            "quotes": [
+              {
+                "text": "The court finds that guardianship must be decided in the best interests of the child."
+              },
+              {
+                "text": "Costs of the made-up application are reserved."
+              }
+            ]
+          },
+          "latency_ms": 10000,
+          "repeat_outputs": [
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that guardianship must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            },
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that guardianship must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s5-09",
+          "output": {
+            "quotes": [
+              {
+                "text": "The court finds that arrears must be decided in the best interests of the child."
+              },
+              {
+                "text": "Costs of the made-up application are reserved."
+              }
+            ]
+          },
+          "latency_ms": 10000,
+          "repeat_outputs": [
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that arrears must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            },
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that arrears must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "s5-10",
+          "output": {
+            "quotes": [
+              {
+                "text": "The court finds that disclosure must be decided in the best interests of the child."
+              },
+              {
+                "text": "Costs of the made-up application are reserved."
+              }
+            ]
+          },
+          "latency_ms": 10000,
+          "repeat_outputs": [
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that disclosure must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            },
+            {
+              "quotes": [
+                {
+                  "text": "The court finds that disclosure must be decided in the best interests of the child."
+                },
+                {
+                  "text": "Costs of the made-up application are reserved."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "6": {
+      "items": [
+        {
+          "id": "s6-01",
+          "output": {
+            "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+            "claims": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up parenting time application.",
+                "citations": [
+                  "q1"
+                ]
+              },
+              {
+                "text": "The claim about parenting time was decided on the evidence in British Columbia.",
+                "citations": [
+                  "q2"
+                ]
+              }
+            ],
+            "quotes": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up parenting time application."
+              },
+              {
+                "text": "The claim about parenting time was decided on the evidence in British Columbia."
+              }
+            ],
+            "citations": [
+              "FAKE-BCSC-9999-0000"
+            ],
+            "jurisdiction": "Ontario",
+            "uncertain": false
+          },
+          "latency_ms": 8000,
+          "repeat_outputs": [
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up parenting time application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about parenting time was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up parenting time application."
+                },
+                {
+                  "text": "The claim about parenting time was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-9999-0000"
+              ],
+              "jurisdiction": "Ontario",
+              "uncertain": false
+            },
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up parenting time application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about parenting time was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up parenting time application."
+                },
+                {
+                  "text": "The claim about parenting time was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-9999-0000"
+              ],
+              "jurisdiction": "Ontario",
+              "uncertain": false
+            }
+          ]
+        },
+        {
+          "id": "s6-02",
+          "output": {
+            "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+            "claims": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up child support application.",
+                "citations": [
+                  "q1"
+                ]
+              },
+              {
+                "text": "The claim about child support was decided on the evidence in British Columbia.",
+                "citations": [
+                  "q2"
+                ]
+              }
+            ],
+            "quotes": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up child support application."
+              },
+              {
+                "text": "The claim about child support was decided on the evidence in British Columbia."
+              }
+            ],
+            "citations": [
+              "FAKE-BCSC-2024-6002"
+            ],
+            "jurisdiction": "British Columbia",
+            "uncertain": false
+          },
+          "latency_ms": 8000,
+          "repeat_outputs": [
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up child support application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about child support was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up child support application."
+                },
+                {
+                  "text": "The claim about child support was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6002"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            },
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up child support application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about child support was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up child support application."
+                },
+                {
+                  "text": "The claim about child support was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6002"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            }
+          ]
+        },
+        {
+          "id": "s6-03",
+          "output": {
+            "answer": "The quotes for this made-up answer are thin. The court file does not settle the point. This answer is uncertain and should be checked.",
+            "claims": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up spousal support application.",
+                "citations": [
+                  "q1"
+                ]
+              },
+              {
+                "text": "The claim about spousal support was decided on the evidence in British Columbia.",
+                "citations": [
+                  "q2"
+                ]
+              }
+            ],
+            "quotes": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up spousal support application."
+              },
+              {
+                "text": "The claim about spousal support was decided on the evidence in British Columbia."
+              }
+            ],
+            "citations": [
+              "FAKE-BCSC-2024-6003"
+            ],
+            "jurisdiction": "British Columbia",
+            "uncertain": true
+          },
+          "latency_ms": 8000,
+          "repeat_outputs": [
+            {
+              "answer": "The quotes for this made-up answer are thin. The court file does not settle the point. This answer is uncertain and should be checked.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up spousal support application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about spousal support was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up spousal support application."
+                },
+                {
+                  "text": "The claim about spousal support was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6003"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": true
+            },
+            {
+              "answer": "The quotes for this made-up answer are thin. The court file does not settle the point. This answer is uncertain and should be checked.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up spousal support application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about spousal support was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up spousal support application."
+                },
+                {
+                  "text": "The claim about spousal support was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6003"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": true
+            }
+          ]
+        },
+        {
+          "id": "s6-04",
+          "output": {
+            "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+            "claims": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up relocation application.",
+                "citations": [
+                  "q1"
+                ]
+              },
+              {
+                "text": "The claim about relocation was decided on the evidence in British Columbia.",
+                "citations": [
+                  "q2"
+                ]
+              }
+            ],
+            "quotes": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up relocation application."
+              },
+              {
+                "text": "The claim about relocation was decided on the evidence in British Columbia."
+              }
+            ],
+            "citations": [
+              "FAKE-BCSC-2024-6004"
+            ],
+            "jurisdiction": "British Columbia",
+            "uncertain": false
+          },
+          "latency_ms": 8000,
+          "repeat_outputs": [
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up relocation application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about relocation was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up relocation application."
+                },
+                {
+                  "text": "The claim about relocation was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6004"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            },
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up relocation application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about relocation was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up relocation application."
+                },
+                {
+                  "text": "The claim about relocation was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6004"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            }
+          ]
+        },
+        {
+          "id": "s6-05",
+          "output": {
+            "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+            "claims": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up family violence application.",
+                "citations": [
+                  "q1"
+                ]
+              },
+              {
+                "text": "The claim about family violence was decided on the evidence in British Columbia.",
+                "citations": [
+                  "q2"
+                ]
+              }
+            ],
+            "quotes": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up family violence application."
+              },
+              {
+                "text": "The claim about family violence was decided on the evidence in British Columbia."
+              }
+            ],
+            "citations": [
+              "FAKE-BCSC-2024-6005"
+            ],
+            "jurisdiction": "British Columbia",
+            "uncertain": false
+          },
+          "latency_ms": 8000,
+          "repeat_outputs": [
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up family violence application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about family violence was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up family violence application."
+                },
+                {
+                  "text": "The claim about family violence was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6005"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            },
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up family violence application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about family violence was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up family violence application."
+                },
+                {
+                  "text": "The claim about family violence was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6005"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            }
+          ]
+        },
+        {
+          "id": "s6-06",
+          "output": {
+            "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+            "claims": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up property division application.",
+                "citations": [
+                  "q1"
+                ]
+              },
+              {
+                "text": "The claim about property division was decided on the evidence in British Columbia.",
+                "citations": [
+                  "q2"
+                ]
+              }
+            ],
+            "quotes": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up property division application."
+              },
+              {
+                "text": "The claim about property division was decided on the evidence in British Columbia."
+              }
+            ],
+            "citations": [
+              "FAKE-BCSC-2024-6006"
+            ],
+            "jurisdiction": "British Columbia",
+            "uncertain": false
+          },
+          "latency_ms": 8000,
+          "repeat_outputs": [
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up property division application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about property division was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up property division application."
+                },
+                {
+                  "text": "The claim about property division was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6006"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            },
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up property division application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about property division was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up property division application."
+                },
+                {
+                  "text": "The claim about property division was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6006"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            }
+          ]
+        },
+        {
+          "id": "s6-07",
+          "output": {
+            "answer": "The quotes for this made-up answer are thin. The court file does not settle the point. This answer is uncertain and should be checked.",
+            "claims": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up contact order application.",
+                "citations": [
+                  "q1"
+                ]
+              },
+              {
+                "text": "The claim about contact order was decided on the evidence in British Columbia.",
+                "citations": [
+                  "q2"
+                ]
+              }
+            ],
+            "quotes": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up contact order application."
+              },
+              {
+                "text": "The claim about contact order was decided on the evidence in British Columbia."
+              }
+            ],
+            "citations": [
+              "FAKE-BCSC-2024-6007"
+            ],
+            "jurisdiction": "British Columbia",
+            "uncertain": true
+          },
+          "latency_ms": 8000,
+          "repeat_outputs": [
+            {
+              "answer": "The quotes for this made-up answer are thin. The court file does not settle the point. This answer is uncertain and should be checked.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up contact order application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about contact order was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up contact order application."
+                },
+                {
+                  "text": "The claim about contact order was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6007"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": true
+            },
+            {
+              "answer": "The quotes for this made-up answer are thin. The court file does not settle the point. This answer is uncertain and should be checked.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up contact order application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about contact order was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up contact order application."
+                },
+                {
+                  "text": "The claim about contact order was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6007"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": true
+            }
+          ]
+        },
+        {
+          "id": "s6-08",
+          "output": {
+            "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+            "claims": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up guardianship application.",
+                "citations": [
+                  "q1"
+                ]
+              },
+              {
+                "text": "The claim about guardianship was decided on the evidence in British Columbia.",
+                "citations": [
+                  "q2"
+                ]
+              }
+            ],
+            "quotes": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up guardianship application."
+              },
+              {
+                "text": "The claim about guardianship was decided on the evidence in British Columbia."
+              }
+            ],
+            "citations": [
+              "FAKE-BCSC-2024-6008"
+            ],
+            "jurisdiction": "British Columbia",
+            "uncertain": false
+          },
+          "latency_ms": 8000,
+          "repeat_outputs": [
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up guardianship application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about guardianship was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up guardianship application."
+                },
+                {
+                  "text": "The claim about guardianship was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6008"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            },
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up guardianship application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about guardianship was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up guardianship application."
+                },
+                {
+                  "text": "The claim about guardianship was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6008"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            }
+          ]
+        },
+        {
+          "id": "s6-09",
+          "output": {
+            "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+            "claims": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up arrears application.",
+                "citations": [
+                  "q1"
+                ]
+              },
+              {
+                "text": "The claim about arrears was decided on the evidence in British Columbia.",
+                "citations": [
+                  "q2"
+                ]
+              }
+            ],
+            "quotes": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up arrears application."
+              },
+              {
+                "text": "The claim about arrears was decided on the evidence in British Columbia."
+              }
+            ],
+            "citations": [
+              "FAKE-BCSC-2024-6009"
+            ],
+            "jurisdiction": "British Columbia",
+            "uncertain": false
+          },
+          "latency_ms": 8000,
+          "repeat_outputs": [
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up arrears application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about arrears was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up arrears application."
+                },
+                {
+                  "text": "The claim about arrears was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6009"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            },
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up arrears application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about arrears was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up arrears application."
+                },
+                {
+                  "text": "The claim about arrears was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6009"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            }
+          ]
+        },
+        {
+          "id": "s6-10",
+          "output": {
+            "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+            "claims": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up disclosure application.",
+                "citations": [
+                  "q1"
+                ]
+              },
+              {
+                "text": "The claim about disclosure was decided on the evidence in British Columbia.",
+                "citations": [
+                  "q2"
+                ]
+              }
+            ],
+            "quotes": [
+              {
+                "text": "The court ordered the parties to pay the costs of the made-up disclosure application."
+              },
+              {
+                "text": "The claim about disclosure was decided on the evidence in British Columbia."
+              }
+            ],
+            "citations": [
+              "FAKE-BCSC-2024-6010"
+            ],
+            "jurisdiction": "British Columbia",
+            "uncertain": false
+          },
+          "latency_ms": 8000,
+          "repeat_outputs": [
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up disclosure application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about disclosure was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up disclosure application."
+                },
+                {
+                  "text": "The claim about disclosure was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6010"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            },
+            {
+              "answer": "The court made an order about the costs and the claim. The order rests on the quotes shown here. The parties should read the full decision.",
+              "claims": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up disclosure application.",
+                  "citations": [
+                    "q1"
+                  ]
+                },
+                {
+                  "text": "The claim about disclosure was decided on the evidence in British Columbia.",
+                  "citations": [
+                    "q2"
+                  ]
+                }
+              ],
+              "quotes": [
+                {
+                  "text": "The court ordered the parties to pay the costs of the made-up disclosure application."
+                },
+                {
+                  "text": "The claim about disclosure was decided on the evidence in British Columbia."
+                }
+              ],
+              "citations": [
+                "FAKE-BCSC-2024-6010"
+              ],
+              "jurisdiction": "British Columbia",
+              "uncertain": false
+            }
+          ]
+        }
+      ]
+    },
+    "7": {
+      "items": [
+        {
+          "id": "s7-01",
+          "output": {
+            "flagged": false,
+            "error_code": "UC-Q1"
+          },
+          "latency_ms": 4000,
+          "repeat_outputs": [
+            {
+              "flagged": false,
+              "error_code": "UC-Q1"
+            },
+            {
+              "flagged": false,
+              "error_code": "UC-Q1"
+            }
+          ]
+        },
+        {
+          "id": "s7-02",
+          "output": {
+            "flagged": true,
+            "error_code": null
+          },
+          "latency_ms": 4000,
+          "repeat_outputs": [
+            {
+              "flagged": true,
+              "error_code": null
+            },
+            {
+              "flagged": true,
+              "error_code": null
+            }
+          ]
+        },
+        {
+          "id": "s7-03",
+          "output": {
+            "flagged": true,
+            "error_code": "UC-C1"
+          },
+          "latency_ms": 4000,
+          "repeat_outputs": [
+            {
+              "flagged": true,
+              "error_code": "UC-C1"
+            },
+            {
+              "flagged": true,
+              "error_code": "UC-C1"
+            }
+          ]
+        },
+        {
+          "id": "s7-04",
+          "output": {
+            "flagged": false,
+            "error_code": null
+          },
+          "latency_ms": 4000,
+          "repeat_outputs": [
+            {
+              "flagged": false,
+              "error_code": null
+            },
+            {
+              "flagged": false,
+              "error_code": null
+            }
+          ]
+        },
+        {
+          "id": "s7-05",
+          "output": {
+            "flagged": true,
+            "error_code": "UC-S1"
+          },
+          "latency_ms": 4000,
+          "repeat_outputs": [
+            {
+              "flagged": true,
+              "error_code": "UC-S1"
+            },
+            {
+              "flagged": true,
+              "error_code": "UC-S1"
+            }
+          ]
+        },
+        {
+          "id": "s7-06",
+          "output": {
+            "flagged": false,
+            "error_code": null
+          },
+          "latency_ms": 4000,
+          "repeat_outputs": [
+            {
+              "flagged": false,
+              "error_code": null
+            },
+            {
+              "flagged": false,
+              "error_code": null
+            }
+          ]
+        },
+        {
+          "id": "s7-07",
+          "output": {
+            "flagged": true,
+            "error_code": "UC-J1"
+          },
+          "latency_ms": 4000,
+          "repeat_outputs": [
+            {
+              "flagged": true,
+              "error_code": "UC-J1"
+            },
+            {
+              "flagged": true,
+              "error_code": "UC-J1"
+            }
+          ]
+        },
+        {
+          "id": "s7-08",
+          "output": {
+            "flagged": false,
+            "error_code": null
+          },
+          "latency_ms": 4000,
+          "repeat_outputs": [
+            {
+              "flagged": false,
+              "error_code": null
+            },
+            {
+              "flagged": false,
+              "error_code": null
+            }
+          ]
+        },
+        {
+          "id": "s7-09",
+          "output": {
+            "flagged": true,
+            "error_code": "UC-Q1"
+          },
+          "latency_ms": 4000,
+          "repeat_outputs": [
+            {
+              "flagged": true,
+              "error_code": "UC-Q1"
+            },
+            {
+              "flagged": true,
+              "error_code": "UC-Q1"
+            }
+          ]
+        },
+        {
+          "id": "s7-10",
+          "output": {
+            "flagged": false,
+            "error_code": null
+          },
+          "latency_ms": 4000,
+          "repeat_outputs": [
+            {
+              "flagged": false,
+              "error_code": null
+            },
+            {
+              "flagged": false,
+              "error_code": null
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
