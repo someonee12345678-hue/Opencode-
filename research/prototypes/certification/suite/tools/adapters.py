@@ -135,12 +135,23 @@ def data_terms_ok(provider):
     return bool(CONFIRMED_DATA_TERMS.get(provider, False))
 
 
+COMPANY_ALIASES = {
+    "anthropic": "anthropic",
+    "claude": "anthropic",
+    "openai": "openai",
+    "gpt": "openai",
+    "google": "google",
+    "gemini": "google",
+    "deepseek": "deepseek",
+}
+
+
 def _company_root(name):
     """Return the company part of a provider or model name."""
     text = str(name or "").strip().lower()
     for separator in ("-", "_", " ", "/"):
         text = text.split(separator)[0]
-    return text
+    return COMPANY_ALIASES.get(text, text)
 
 
 def check_critic_independence(answer_company, critic_company):

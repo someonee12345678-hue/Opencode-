@@ -88,12 +88,17 @@ class LogTests(unittest.TestCase):
         escalation.record(log, "UC-T1", "retry", "m/cheap", "r")
         self.assertEqual([entry["sequence"] for entry in log], [1, 2])
 
-    def test_no_secret_looking_values_are_ever_written_to_the_log(self):
+    def test_the_log_entry_carries_only_the_audit_fields(self):
         log = []
         escalation.record(log, "UC-T1", "retry", "made-up-provider/cheap", "timeout")
-        for entry in log:
-            for value in entry.values():
-                self.assertNotIn("sk-", str(value))
+        self.assertEqual(
+            set(log[0]), {"sequence", "error_code", "action", "model", "reason"}
+        )
+        for field in log[0]:
+            lowered = field.lower()
+            self.assertNotIn("key", lowered)
+            self.assertNotIn("token", lowered)
+            self.assertNotIn("secret", lowered)
 
 
 class EngineTests(unittest.TestCase):
@@ -131,6 +136,18 @@ class EngineTests(unittest.TestCase):
         decision = escalation.decide("UC-R1", retry_budget=1)
         self.assertEqual(decision["action"], "retry")
         self.assertTrue(decision["same_model_allowed"])
+
+    def test_an_empty_output_uses_the_retry_rung(self):
+        result = escalation.run(
+            [
+                {"model": "made-up/cheap", "error": "UC-R1"},
+                {"model": "made-up/cheap", "error": None},
+            ],
+            retry_budget=1,
+        )
+        self.assertEqual(result["log"][0]["error_code"], "UC-R1")
+        self.assertEqual(result["log"][0]["action"], "retry")
+        self.assertTrue(result["served"])
 
 
 class ErrorLinkTests(unittest.TestCase):

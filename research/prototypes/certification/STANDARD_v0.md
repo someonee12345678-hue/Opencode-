@@ -265,7 +265,7 @@ a different company than the model that wrote the step-6 answer.
 |---|---|
 | `planted_error_detection_rate` | Among items with a planted error (wrong quote, missing citation, unsupported claim, wrong jurisdiction), the fraction the critic flags with the right code. |
 | `false_alarm_rate` | Among clean items, the fraction the critic flags. |
-| `critic_independent` | `True` only when the critic company differs from the answer company (`adapters.check_critic_independence`). |
+| `critic_independent` | `True` only when the critic company differs from the answer company (`adapters.check_critic_independence`). It is a pass bar, so a same-company or missing critic fails step 7. |
 | `format_valid_rate` | `flagged` is a boolean; an error code is present when flagged. |
 | `latency_p95_ms` | 95th percentile. |
 | `repeat_stability_rate` | The critic's verdict is stable on repeat. |
@@ -278,7 +278,9 @@ role, not a certification result.
 Every step also has `format_valid_rate`, `latency_p95_ms`, and
 `repeat_stability_rate` bars. Format is a hard gate because an unparseable
 output cannot be scored. Repeat stability is tested because a stochastic step
-makes every other metric a sample of luck.
+makes every other metric a sample of luck. An item with no recorded repeat runs
+counts as not stable: missing repeat data fails the stability bar, so a run
+cannot earn stability by leaving repeats out.
 
 ---
 
@@ -329,9 +331,10 @@ Anthropic, OpenAI, and Google) applies. The live product never batches.
 
 `latency_p95_ms` is a percentile, not a proportion; it is reported with its
 sample count and the number of slow requests. `repeat_stability_rate` is a
-paired comparison per item. `key_passage_recall_by_position` is three
-proportions, each with its own `n`. `critic_independent` is a boolean gate, not
-a sampled rate.
+paired comparison per item, and an item with no repeat runs is not stable.
+`key_passage_recall_by_position` is three proportions, each with its own `n`.
+`critic_independent` is a boolean gate, not a sampled rate; missing or
+same-company is `False`.
 
 ---
 
@@ -414,6 +417,7 @@ that misses it is not certified.
 |---|---|---|
 | `planted_error_detection_rate` | ≥ 0.90 | The critic must catch the errors the standard cares about. |
 | `false_alarm_rate` | ≤ 0.10 | A critic that flags everything is not a gate. |
+| `critic_independent` | == `True` | A same-company critic shares the answer's blind spots; a missing critic verifies nothing. |
 | `format_valid_rate` | ≥ 1.00 | The engine reads the verdict to escalate. |
 | `latency_p95_ms` | ≤ 15,000 | The critic runs on every answer; it must be quick. |
 | `repeat_stability_rate` | ≥ 0.90 | A critic that changes its mind is not a gate. |
@@ -448,11 +452,14 @@ says what happened, whether a retry can clear it, and which step it belongs to.
   same tier, so no single company is a single point of failure (item 20).
 - `UC-R1` is the home for refusal and truncation, not a separate code. It is
   transient because the same model can succeed on a retry; a second failure
-  escalates.
-- `UC-F1` is treated as non-transient **by default**. A schema mismatch is
-  structural; re-asking the same prompt usually fails the same way. v0 does not
-  spend a retry on it. A future version may add a single format-repair re-ask,
-  logged separately.
+  escalates. An empty answer, a refusal, or a cut-off answer raises `UC-R1`,
+  not `UC-F1`.
+- `UC-F1` is treated as non-transient **by default** and covers structural
+  schema mismatches only: a missing field, a field of the wrong type, or a
+  parsed output of the wrong shape. An empty or truncated answer is `UC-R1`,
+  not `UC-F1`. A schema mismatch is structural; re-asking the same prompt
+  usually fails the same way. v0 does not spend a retry on it. A future version
+  may add a single format-repair re-ask, logged separately.
 - `UC-D1` is not raised per request. It is a monitor verdict on a baseline, so
   it triggers a tier change and a recertification flag, not a retry.
 - `UC-C1` and `UC-Q1` are separate because the remedies differ: a missing
@@ -564,6 +571,10 @@ The token counts are the cost file's reference: step 5 = 7 judgments × 25k in /
 1.5k out = 175k in / 10.5k out; steps 1, 2, 4, 6, 7 = 41k in / 7k out
 (`research/tools/CASELAW_COST_2026-12.md`, §4a).
 
+The blended column uses each step's next-tier cost when one is supplied, so it
+is higher than the raw column whenever an escalation is possible. If a step has
+no next tier, its blended value equals its raw cost.
+
 **Worked example, Anthropic, illustrative and `NOT CHECKED` for step 5.**
 The cost file's Anthropic Best setup puts step 5 on Sonnet 5.5 and the total at
 about **$0.594** per question. If Haiku 5.5 passes step 5's bars, one judgment
@@ -672,10 +683,13 @@ variable. No key is ever written to a file, logged, or printed.
 
 Step 7 is its own certification, with its own bars, and it must come from a
 different company than the model that wrote the step-6 answer. The scorer
-refuses a same-company critic (`check_critic_independence`). The critic is
-scored on planted errors (wrong quote, missing citation, unsupported claim,
-wrong jurisdiction) and on false alarms on clean answers. A critic that flags
-everything is not a gate.
+refuses a same-company critic (`check_critic_independence`), and step 7 carries
+a `critic_independent == True` bar, so a same-company or missing critic fails
+the step and the run is not certified. Company mapping covers provider names
+and today's model names (`anthropic`/`claude-*`, `openai`/`gpt-*`,
+`google`/`gemini-*`, `deepseek`). The critic is scored on planted errors (wrong
+quote, missing citation, unsupported claim, wrong jurisdiction) and on false
+alarms on clean answers. A critic that flags everything is not a gate.
 
 ### 11.3 Survival risk
 
@@ -741,7 +755,9 @@ judgments. Record the full U-curve per model.
 v0 uses a 0.10 absolute gap for (2). The code is
 `suite/tools/context_budget.py`; it returns the budget, the short-context score,
 the threshold, the full curve, and the curve shape (`monotonic`, `u_shaped`, or
-`flat`).
+`flat`). `u_shaped` means the middle score falls below the worse of start and
+end at some length; a curve that simply falls with length is `monotonic`, and a
+constant curve is `flat`.
 
 A model that is below 85% at its shortest measured length has **no** certified
 budget: the 85%-of-short-score rule is not allowed to certify a model whose best
@@ -916,7 +932,7 @@ suite/
     metrics.py                     verbatim quotes, citations, claims, readability
     scoring.py                     per-step scorer and evaluate_run
     stats.py                       p-chart, CUSUM, sample size
-  tests/                           155 standard-library tests
+  tests/                           166 standard-library tests
 ```
 
 Run the tests (no model call, no network, no key):
@@ -998,6 +1014,7 @@ the scorer and the bars behave; §4 says how many items a real run needs.
 | Date | Version | Change |
 |---|---|---|
 | 2026-12-07 | v0 | First draft: step suite, bars, error codes, escalation, economics, recertification, context budget, SPC, ceilings/floors, prior art, seed suite and scorer. |
+| 2026-12-09 | v0 | Fix round: gate the critic on `critic_independent`, keep the next-tier cost in the provider table, make `UC-R1` reachable for empty/refused/truncated output, correct the U-shape label, and treat missing repeats as unstable. |
 
 ---
 

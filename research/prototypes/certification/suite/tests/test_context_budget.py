@@ -60,9 +60,35 @@ class BudgetTests(unittest.TestCase):
             self.assertIn("middle", entry)
             self.assertIn("end", entry)
 
-    def test_the_u_curve_shape_is_reported(self):
-        result = context_budget.certified_budget(rows())
-        self.assertIn(result["u_shape"], ("monotonic", "u_shaped", "flat"))
+    def test_a_flat_curve_is_labelled_flat(self):
+        flat = [
+            {"length_tokens": length, "position": position, "accuracy": 0.9}
+            for length in LENGTHS
+            for position in ("start", "middle", "end")
+        ]
+        result = context_budget.certified_budget(flat)
+        self.assertEqual(result["u_shape"], "flat")
+
+    def test_a_strictly_falling_curve_is_labelled_monotonic(self):
+        falling = []
+        for index, length in enumerate(LENGTHS):
+            score = 0.95 - 0.04 * index
+            for position in ("start", "middle", "end"):
+                falling.append(
+                    {"length_tokens": length, "position": position, "accuracy": score}
+                )
+        result = context_budget.certified_budget(falling)
+        self.assertEqual(result["u_shape"], "monotonic")
+
+    def test_a_middle_dip_is_labelled_u_shaped(self):
+        dipped = []
+        for index, length in enumerate(LENGTHS):
+            score = 0.95 - 0.02 * index
+            dipped.append({"length_tokens": length, "position": "start", "accuracy": score})
+            dipped.append({"length_tokens": length, "position": "middle", "accuracy": score - 0.25})
+            dipped.append({"length_tokens": length, "position": "end", "accuracy": score})
+        result = context_budget.certified_budget(dipped)
+        self.assertEqual(result["u_shape"], "u_shaped")
 
     def test_threshold_ratio_is_eighty_five_percent(self):
         self.assertEqual(context_budget.THRESHOLD_RATIO, 0.85)

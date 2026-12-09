@@ -75,10 +75,11 @@ class TierLadderTests(unittest.TestCase):
 
     def test_the_ladder_is_checked_cheapest_first(self):
         ladder = [
-            {"provider": "made-up-a", "tier": "cheap", "price": 0.1, "passed": False},
+            {"provider": "made-up-a", "tier": "top", "price": 4.0, "passed": True},
             {"provider": "made-up-a", "tier": "mid", "price": 2.0, "passed": True},
+            {"provider": "made-up-a", "tier": "cheap", "price": 0.1, "passed": True},
         ]
-        self.assertEqual(economics.certified_minimum(ladder)["tier"], "mid")
+        self.assertEqual(economics.certified_minimum(ladder)["tier"], "cheap")
 
 
 class CostPerQuestionTests(unittest.TestCase):
@@ -113,12 +114,38 @@ class CostPerQuestionTests(unittest.TestCase):
     def test_a_provider_report_has_one_row_per_provider(self):
         rows = [
             {"provider": "made-up-a", "step": 1, "certified_minimum": "cheap", "cost": 0.001},
-            {"provider": "made-up-a", "step": 5, "certified_minimum": "mid", "cost": 0.45},
+            {
+                "provider": "made-up-a",
+                "step": 5,
+                "certified_minimum": "mid",
+                "cost": 0.45,
+                "next_tier_cost": 2.0,
+            },
             {"provider": "made-up-b", "step": 1, "certified_minimum": "cheap", "cost": 0.001},
         ]
         table = economics.provider_table(rows, escalation_rate=0.05)
         self.assertEqual(sorted(table), ["made-up-a", "made-up-b"])
         self.assertEqual(table["made-up-a"]["cost_per_question"], 0.451)
+        self.assertEqual(
+            table["made-up-b"]["blended_cost_per_question"],
+            table["made-up-b"]["cost_per_question"],
+        )
+
+    def test_the_provider_report_uses_the_next_tier_cost_in_the_blended_column(self):
+        rows = [
+            {
+                "provider": "made-up-a",
+                "step": 5,
+                "certified_minimum": "mid",
+                "cost": 0.45,
+                "next_tier_cost": 2.0,
+            }
+        ]
+        table = economics.provider_table(rows, escalation_rate=0.05)
+        entry = table["made-up-a"]
+        self.assertAlmostEqual(entry["cost_per_question"], 0.45)
+        self.assertAlmostEqual(entry["blended_cost_per_question"], 0.45 * (1 + 0.05 * 2.0))
+        self.assertGreater(entry["blended_cost_per_question"], entry["cost_per_question"])
 
 
 class PromotionTests(unittest.TestCase):

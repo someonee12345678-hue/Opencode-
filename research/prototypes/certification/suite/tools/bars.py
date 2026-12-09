@@ -357,6 +357,16 @@ PASS_BARS = {
             ),
         },
         {
+            "metric": "critic_independent",
+            "op": "==",
+            "value": True,
+            "why": (
+                "A critic from the same company as the answer shares its blind "
+                "spots, and a missing critic cannot verify anything. The step "
+                "certifies only when the critic comes from another company."
+            ),
+        },
+        {
             "metric": "format_valid_rate",
             "op": ">=",
             "value": 1.00,
@@ -403,6 +413,8 @@ def evaluate(step, values):
             ok = value >= bar["value"]
         elif bar["op"] == "<=":
             ok = value <= bar["value"]
+        elif isinstance(bar["value"], bool):
+            ok = isinstance(value, bool) and value is bar["value"]
         else:
             ok = value == bar["value"]
         if ok:

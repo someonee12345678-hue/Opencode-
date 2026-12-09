@@ -25,7 +25,13 @@ def blended_cost(price, escalation_rate, next_tier_cost):
 
 def certified_minimum(ladder):
     """Return the cheapest tier in a ladder that passed its bar."""
-    for entry in ladder or ():
+    entries = sorted(
+        list(ladder or ()),
+        key=lambda entry: float("inf")
+        if entry.get("price") is None
+        else float(entry.get("price")),
+    )
+    for entry in entries:
         if entry.get("passed"):
             return {
                 "provider": entry.get("provider"),
@@ -94,6 +100,7 @@ def provider_table(rows, escalation_rate=0.0):
         entry["steps"][str(row.get("step"))] = {
             "certified_minimum": row.get("certified_minimum"),
             "cost": row.get("cost"),
+            "next_tier_cost": row.get("next_tier_cost"),
         }
         entry["cost_per_question"] = round(
             entry["cost_per_question"] + float(row.get("cost") or 0.0), 8

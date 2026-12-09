@@ -113,42 +113,31 @@ def certified_budget(rows, advertised_window=None, threshold_ratio=THRESHOLD_RAT
 
 
 def _u_shape(curve):
-    """Name the shape of the curve: falling, U-shaped, or flat."""
-    if len(curve) < 2:
+    """Name the shape of the curve: flat, monotonic, or U-shaped.
+
+    A curve is U-shaped only when the middle score falls below the worse of the
+    start and end scores at some length. A curve that simply falls with length
+    is monotonic; it is not a U.
+    """
+    complete = [
+        entry
+        for entry in curve
+        if entry["start"] is not None
+        and entry["middle"] is not None
+        and entry["end"] is not None
+    ]
+    if not complete:
         return "flat"
-    middles = [entry["middle"] for entry in curve if entry["middle"] is not None]
-    if len(middles) < 2:
+    all_scores = [
+        score
+        for entry in complete
+        for score in (entry["start"], entry["middle"], entry["end"])
+    ]
+    if len(set(all_scores)) == 1:
         return "flat"
-    start_scores = [entry["start"] for entry in curve if entry["start"] is not None]
-    end_scores = [entry["end"] for entry in curve if entry["end"] is not None]
-    falling = False
-    u_shaped = False
-    for index in range(1, len(curve)):
-        previous = curve[index - 1]
-        current = curve[index]
-        previous_mean = _mean_position(previous)
-        current_mean = _mean_position(current)
-        if current_mean < previous_mean:
-            falling = True
-        if index < len(curve) - 1:
-            if current["middle"] is not None and previous_mean is not None:
-                if current["middle"] < previous_mean:
-                    u_shaped = True
-    if u_shaped:
+    if any(entry["middle"] < min(entry["start"], entry["end"]) for entry in complete):
         return "u_shaped"
-    if falling:
-        return "monotonic"
-    if start_scores and end_scores and len(set(start_scores + end_scores)) == 1:
-        return "flat"
     return "monotonic"
-
-
-def _mean_position(entry):
-    values = [entry.get("start"), entry.get("middle"), entry.get("end")]
-    values = [value for value in values if value is not None]
-    if not values:
-        return None
-    return sum(values) / len(values)
 
 
 def split_for_calls(total_tokens, budget_tokens):

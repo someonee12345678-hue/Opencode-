@@ -56,8 +56,8 @@ ERROR_CODES = {
         "name": "unsupported claim",
         "trigger": (
             "The answer states a claim that the supplied quotes do not support, "
-            "or the answer says nothing when the evidence is too thin to support "
-            "anything."
+            "or the answer is certain when the evidence is too thin to support "
+            "certainty."
         ),
         "transient": False,
         "steps": (6, 7),

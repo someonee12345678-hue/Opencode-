@@ -112,7 +112,6 @@ def _stability(step, items, outputs):
         repeats = output.get("__repeat_outputs") or []
         counted += 1
         if not repeats:
-            stable += 1
             continue
         first = _core(output)
         if all(repeat == first for repeat in repeats):
@@ -158,8 +157,10 @@ def _format_step5(output):
 
 
 def _format_step6(output):
+    answer = output.get("answer")
     return (
-        isinstance(output.get("answer"), str)
+        isinstance(answer, str)
+        and bool(answer.strip())
         and isinstance(output.get("claims"), list)
         and isinstance(output.get("citations"), list)
         and isinstance(output.get("jurisdiction"), str)
@@ -435,15 +436,49 @@ def _critic_independent(run):
         return False
 
 
-def _error_codes(steps):
-    """List the error codes the scored metrics imply."""
+def _is_empty_or_cut(step, output):
+    """Return True when an output is empty, refused, or cut off mid-answer."""
+    if output is None:
+        return True
+    if not isinstance(output, dict):
+        return False
+    if not output:
+        return True
+    if output.get("refused") is True or output.get("truncated") is True:
+        return True
+    if step == 6:
+        answer = output.get("answer")
+        if isinstance(answer, str) and not answer.strip():
+            return True
+    return False
+
+
+def _error_codes(steps, failures=None):
+    """List the error codes the scored metrics imply.
+
+    ``failures`` maps each step to the output failures found while scoring it:
+    ``transient`` for empty/refused/truncated output, ``structural_invalid`` for
+    a schema mismatch, and any per-item ``recorded`` codes.
+    """
     seen = []
 
     def add(code):
         if code not in seen:
             seen.append(code)
 
-    if any(result["metrics"].get("format_valid_rate", 1.0) < 1.0 for result in steps.values()):
+    failures = failures or {}
+    if failures:
+        if any(info.get("structural_invalid") for info in failures.values()):
+            add("UC-F1")
+        if any(info.get("transient") for info in failures.values()):
+            add("UC-R1")
+        for info in failures.values():
+            for code in info.get("recorded") or ():
+                add(code)
+    elif any(
+        result["metrics"].get("format_valid_rate", 1.0) < 1.0
+        for result in steps.values()
+    ):
         add("UC-F1")
     if steps["5"]["metrics"].get("quote_verbatim_rate", 1.0) < 1.0:
         add("UC-Q1")
@@ -469,6 +504,7 @@ def evaluate_run(seed_dir, run_path):
         "steps": {},
         "error_codes_seen": [],
     }
+    failures = {}
     for step in STEPS:
         items = load_seed(step, seed_dir)
         recorded = {
@@ -476,15 +512,35 @@ def evaluate_run(seed_dir, run_path):
             for item in ((run.get("steps") or {}).get(str(step)) or {}).get("items") or []
         }
         outputs = {}
+        transient = False
+        structural = False
+        recorded_codes = []
         for item in items:
             record = recorded.get(item["id"])
             if record is None:
                 outputs[item["id"]] = None
+                transient = True
                 continue
-            output = dict(record.get("output") or {})
+            raw_output = record.get("output")
+            if raw_output is None:
+                transient = True
+            elif not isinstance(raw_output, dict):
+                structural = True
+            elif _is_empty_or_cut(step, raw_output):
+                transient = True
+            elif not FORMAT_CHECKS[step](raw_output):
+                structural = True
+            if record.get("error_code"):
+                recorded_codes.append(record["error_code"])
+            output = dict(raw_output) if isinstance(raw_output, dict) else {}
             output["__latency_ms"] = record.get("latency_ms")
             output["__repeat_outputs"] = record.get("repeat_outputs") or []
             outputs[item["id"]] = output
+        failures[str(step)] = {
+            "transient": transient,
+            "structural_invalid": structural,
+            "recorded": recorded_codes,
+        }
         step_metrics = score_step(step, items, outputs)
         if step == 7:
             step_metrics["critic_independent"] = _critic_independent(run)
@@ -498,5 +554,5 @@ def evaluate_run(seed_dir, run_path):
     report["certified"] = all(
         result["passed"] for result in report["steps"].values()
     )
-    report["error_codes_seen"] = _error_codes(report["steps"])
+    report["error_codes_seen"] = _error_codes(report["steps"], failures)
     return report

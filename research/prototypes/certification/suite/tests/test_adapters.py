@@ -92,6 +92,14 @@ class CriticIndependenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             adapters.check_critic_independence("anthropic", "anthropic-other")
 
+    def test_a_model_name_maps_to_its_company(self):
+        with self.assertRaises(ValueError):
+            adapters.check_critic_independence("anthropic", "claude-sonnet-5.5")
+
+    def test_a_model_name_from_another_company_is_allowed(self):
+        adapters.check_critic_independence("anthropic", "gpt-6-luna")
+        adapters.check_critic_independence("google", "deepseek-v4-pro")
+
 
 class DataTermsTests(unittest.TestCase):
     def test_a_provider_without_confirmed_terms_cannot_be_certified_for_real_text(self):
