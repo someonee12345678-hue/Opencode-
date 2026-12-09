@@ -85,9 +85,17 @@ drop-and-redo path is exercised.
   `research/tools/CASELAW_COST_2026-12.md` §4b;
 - the verification result, including any dropped quotes.
 
-## What the follow-up workflow still has to add
+## Try it from a phone
 
-This prototype adds no workflow file. A follow-up job should run the
-offline tests in CI and, separately, a key-gated live smoke run. Live runs
-must stay on made-up text until the privacy rules in the repository's
-`AGENTS.md` allow otherwise.
+The follow-up workflow is `runner/ask-engine.yml` (Claude moves it into
+`.github/workflows/` in a reviewed pull request). It answers an issue that
+the owner labels `ask-engine`, or a manual `workflow_dispatch` scenario,
+using the free-lane secrets. See `HOW_TO_TRY.md` for the five phone steps
+and the security controls.
+
+`DEMO_2026-12.md` is the report from the first live proof run. In this
+runner lane the free-lane keys were not present, so it records the real
+A2AJ result and the `UC-M1` stop instead of an answer. When the workflow
+runs in Actions with the secrets, the same pipeline reaches the answer and
+verification steps. Live runs must stay on made-up text until the privacy
+rules in the repository's `AGENTS.md` allow otherwise.
