@@ -2181,6 +2181,10 @@ class PhoneRunner:
                     f"{len(requests)} review runs without a verdict"
                 )
             return
+        if getattr(self, "_queue_dispatch_in_sweep", False) or getattr(
+            self, "_review_started_in_sweep", False
+        ):
+            return
         try:
             if self._opencode_run_is_going():
                 self.log("auto-merge: waiting because an OpenCode run is going")
@@ -2511,6 +2515,26 @@ class PhoneRunner:
             return False
         actor = (latest.get("actor") or {}).get("login") or ""
         return actor.lower() == OWNER.lower()
+
+    def _dispatch_urgent_queue_item(self):
+        """Queue position 0 means urgent (9 Dec 2026): it starts before reviews.
+
+        Reviews still go before ordinary queue work. Only the top item, and only
+        when nothing else is running and the daily limit allows it."""
+        try:
+            queued = self.list_queued_jobs()
+            if not queued or queued[0].get("queue_position") != 0:
+                return
+            if self._opencode_run_is_going():
+                return
+            if self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
+                return
+            self.log(f"queue: urgent #{queued[0].get('number')} goes before reviews")
+            self._dispatch_queued_issue(queued[0])
+            self._queue_dispatch_in_sweep = True
+        except GitHubError as error:
+            self.log(f"queue: urgent dispatch failed: {self._safe_error(error)}")
+            self._backoff(0)
 
     def list_queued_jobs(self):
         """Return the owner-labelled queue issues in dispatch order."""
@@ -3473,6 +3497,7 @@ class PhoneRunner:
             return []
         self._queue_dispatch_in_sweep = False
         self._review_started_in_sweep = False
+        self._dispatch_urgent_queue_item()
         try:
             self.sync_repo(CARD_REPO)
         except (GitHubError, OSError) as error:
@@ -3572,7 +3597,9 @@ class PhoneRunner:
         if queued:
             queue_empty = False
             try:
-                if self._review_started_in_sweep:
+                if self._queue_dispatch_in_sweep:
+                    pass  # an urgent item was dispatched at the start of this sweep
+                elif self._review_started_in_sweep:
                     # Finish work before starting new work: a review started in this
                     # sweep takes the free slot, and the queue waits (9 Dec 2026).
                     self.log("queue: waiting because a review started in this sweep")

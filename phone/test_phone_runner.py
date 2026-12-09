@@ -4735,6 +4735,45 @@ class AutoMergeTest(unittest.TestCase):
         self.runner.sweep()
         self.assertEqual([issue["number"] for issue in dispatched], [901])
 
+    def test_an_urgent_queue_item_goes_before_a_review(self):
+        # 9 Dec 2026: queue position 0 means urgent (the engine try-out, #261);
+        # it starts before reviews, which then wait for the free slot.
+        pr = self.auto_pr(comments=[])
+        self.route_auto(pr)
+        dispatched = []
+        self.runner.list_queued_jobs = lambda: [
+            {"number": 902, "title": "urgent job", "queue_position": 0, "position": 0}
+        ]
+        self.runner._dispatch_queued_issue = lambda issue: dispatched.append(issue)
+        self.runner.sweep()
+        self.assertEqual([issue["number"] for issue in dispatched], [902])
+        self.assertEqual(self.request_bodies(), [])
+
+    def test_an_urgent_queue_item_waits_while_a_run_is_going(self):
+        pr = self.auto_pr(comments=[])
+        self.route_runs(in_progress=[{"databaseId": 1}])
+        self.route_auto(pr)
+        dispatched = []
+        self.runner.list_queued_jobs = lambda: [
+            {"number": 903, "title": "urgent job", "queue_position": 0, "position": 0}
+        ]
+        self.runner._dispatch_queued_issue = lambda issue: dispatched.append(issue)
+        self.runner.sweep()
+        self.assertEqual(dispatched, [])
+
+    def test_a_review_retry_waits_for_an_urgent_dispatch_in_the_same_sweep(self):
+        pr = self.failed_review_pr(author="groq", lanes=("nvidia",))
+        self.route_auto(pr)
+        self.route_run_state(AUTO_RUN_NUMBER)
+        dispatched = []
+        self.runner.list_queued_jobs = lambda: [
+            {"number": 904, "title": "urgent job", "queue_position": 0, "position": 0}
+        ]
+        self.runner._dispatch_queued_issue = lambda issue: dispatched.append(issue)
+        self.runner.sweep()
+        self.assertEqual([issue["number"] for issue in dispatched], [904])
+        self.assertEqual(self.request_bodies(), [])
+
     def failed_review_pr(self, author="groq", lanes=("nvidia",)):
         comments = [self.lane_record_comment(author=author)]
         for index, lane in enumerate(lanes):
