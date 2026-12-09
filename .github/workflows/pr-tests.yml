@@ -32,6 +32,9 @@ jobs:
         run: python3 -m unittest discover -s phone/harvest/tests
       - name: Phone runner tests
         run: python3 phone/test_phone_runner.py
+      - name: Case-law engine tests
+        working-directory: research/prototypes/caselaw_v0
+        run: python3 -m unittest discover -s tests
       - name: Report the result on the commit
         if: always()
         env:

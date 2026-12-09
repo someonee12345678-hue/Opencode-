@@ -407,8 +407,14 @@ class FixtureLLM:
         usage = payload.get("usage") or {}
         choices = payload.get("choices") or [{}]
         message = choices[0].get("message") or {}
+        provider = recorded.get("provider", "nvidia")
+        order = tuple(provider_order or ())
+        if order and provider not in order:
+            # A recorded reply stands in for whichever provider the engine asked
+            # for, so the tests check the engine's choice, not the fixture's label.
+            provider = order[0]
         return llm.ModelResult(
-            provider=recorded.get("provider", "nvidia"),
+            provider=provider,
             model=recorded.get("model", "fixture-model"),
             tier=recorded.get("tier", "cheap"),
             content=message.get("content") or "",

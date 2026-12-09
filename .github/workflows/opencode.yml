@@ -216,7 +216,7 @@ jobs:
       - name: Run the review (NVIDIA)
         id: nvidia
         if: steps.lane.outputs.lane == 'nvidia'
-        timeout-minutes: 35
+        timeout-minutes: 60
         run: opencode github run
         env:
           MODEL: nvidia/minimaxai/minimax-m3.1-flash
@@ -238,7 +238,7 @@ jobs:
       - name: Run the review (Zen)
         id: zen
         if: steps.lane.outputs.lane == 'zen'
-        timeout-minutes: 20
+        timeout-minutes: 40
         run: opencode github run
         env:
           MODEL: opencode/deepseek-v4.1-flash-free

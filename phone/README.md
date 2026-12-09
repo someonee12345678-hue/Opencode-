@@ -45,6 +45,7 @@ This part runs before the card lane, so Claude's queued work starts as soon as a
 - Order comes from the number on a `Queue position: N` line in the issue body. Without that line, the issue number is the position.
 - On each sweep, when no `opencode.yml` run is `in_progress` or `queued`, it takes the first item, comments `/oc Do what this issue says, following AGENTS.md. One pull request.`, removes `oc-queue`, adds `oc-started`, and logs one line.
 - **Reviews go first.** Each sweep checks open pull requests before the queue. If a sweep starts an auto-merge review, the queue waits for the next free slot (`queue: waiting because a review started in this sweep`), so finished work is reviewed and merged before new work starts.
+- **Review lanes and retries (9 Dec 2026).** Reviews run on NVIDIA or Zen, never Groq: Groq's free tier allows 8,000 tokens a minute and one OpenCode request is about 9,300. A review run that ends without a verdict (free-lane limits, timeouts) is asked for again 90 minutes after it finished, on the other review lane when there is one, at most 3 times per commit. After that the pull request gets an `AUTO-MERGE HANDOFF` comment and waits for Micah.
 - The card lane opens no batch while the queue has an item, so the queue always goes first.
 - STOP stops dispatch. There are at most 12 dispatches a day; the count and the last dispatch are kept in `~/phone-runner-queue.json`.
 - `JOB: status` lists the queue and the last dispatch.
