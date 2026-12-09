@@ -55,6 +55,15 @@ def clean_content(text):
     return cleaned.strip()
 
 
+def is_json_object(text):
+    """True when `parse_json_object` would accept this answer."""
+    try:
+        parse_json_object(text)
+    except PipelineError:
+        return False
+    return True
+
+
 def parse_json_object(text):
     """Read a JSON object out of a model answer, or fail with `UC-P1`."""
     cleaned = clean_content(text)
@@ -89,6 +98,8 @@ class LLMClient:
         self.key_lookup = key_lookup or (lambda env: os.environ.get(env, ""))
         self.clock = clock or time.monotonic
         self.prompts = []
+        # Answers the ladder turned down: (step, provider, model, why, first 160 characters).
+        self.rejected = []
 
     def _key(self, env):
         return self.key_lookup(env) or ""
@@ -132,8 +143,12 @@ class LLMClient:
             return None, True, 0
 
     def call(self, step, prompt, provider_order=("nvidia", "groq"),
-             max_retries=2, max_tokens=2000, temperature=0):
-        """Run the ladder until one rung answers."""
+             max_retries=2, max_tokens=2000, temperature=0, accept=None):
+        """Run the ladder until one rung gives an answer the step can use.
+
+        `accept(content)` says whether an answer is usable (for most steps: a JSON
+        object). An empty or unusable answer is a failed try, like a timeout.
+        """
         self.prompts.append(prompt)
         attempts = ladder(step, provider_order)
         for attempt in attempts:
@@ -148,8 +163,14 @@ class LLMClient:
                 seconds = self.clock() - started
                 if payload is not None:
                     result = self._result(attempt, payload, seconds)
-                    if result.content:
+                    if result.content and (accept is None or accept(result.content)):
                         return result
+                    # Second live run (#285, 9 Dec): "UC-P1: the model answer was not a
+                    # JSON object" stopped the whole run. An unusable answer now falls
+                    # through like an empty one; a cut-off JSON gets the bigger budget.
+                    self.rejected.append((step, attempt.provider, attempt.model,
+                                          "not usable" if result.content else "empty",
+                                          " ".join(result.content.split())[:160]))
                     # An empty answer counts as a failed rung (9 Dec 2026, Opencode- #285: the
                     # first live run stopped with "UC-P1: the model returned nothing"). A
                     # reasoning model can spend its whole budget thinking, so ask once more
@@ -162,7 +183,13 @@ class LLMClient:
                     backoff = (RATE_LIMIT_BACKOFF if status == 429
                                else RETRY_BACKOFF)
                     self.sleep(backoff[min(retry, len(backoff) - 1)])
-        raise PipelineError("UC-M1", f"no free model answered step {step}")
+        last = [r for r in self.rejected if r[0] == step]
+        detail = ""
+        if last:
+            _, provider, model, why, excerpt = last[-1]
+            detail = (f"; the last answer, from {provider}/{model}, was {why}"
+                      + (f": {excerpt!r}" if excerpt else ""))
+        raise PipelineError("UC-M1", f"no free model answered step {step}{detail}")
 
     def _result(self, attempt, payload, seconds):
         choices = payload.get("choices") or []

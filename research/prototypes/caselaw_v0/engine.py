@@ -120,7 +120,8 @@ def _model_call(ctx, step, prompt, note="",
                 provider_order=DEFAULT_PROVIDER_ORDER):
     """Call one model step, log it, and return (result, parsed JSON)."""
     try:
-        result = ctx.llm.call(step, prompt, provider_order=provider_order)
+        result = ctx.llm.call(step, prompt, provider_order=provider_order,
+                              accept=llm.is_json_object)
     except errors.PipelineError as exc:
         _log_error(ctx, step, exc, note)
         raise
@@ -356,13 +357,19 @@ def run(scenario, ctx=None):
     ctx = ctx or Context()
     ctx.scenario = scenario
 
-    understanding = step_understand(scenario, ctx)
-    query_list = step_queries(scenario, understanding, ctx)
-    hits = step_search(query_list, ctx)
-    kept = step_keep(hits, ctx)
-    quotes = step_read(kept, ctx)
-    answer = step_answer(scenario, quotes, ctx)
-    step_verify(answer, quotes, ctx.judgments, ctx)
+    try:
+        understanding = step_understand(scenario, ctx)
+        query_list = step_queries(scenario, understanding, ctx)
+        hits = step_search(query_list, ctx)
+        kept = step_keep(hits, ctx)
+        quotes = step_read(kept, ctx)
+        answer = step_answer(scenario, quotes, ctx)
+        step_verify(answer, quotes, ctx.judgments, ctx)
+    except errors.PipelineError as exc:
+        # The steps run so far go with the error, so a failed run still shows
+        # which step and which model stopped it (cli.py prints them).
+        exc.logs = list(ctx.logs)
+        raise
 
     estimate = cost.estimate(ctx.logs, _load_prices())
     ctx.estimate = estimate

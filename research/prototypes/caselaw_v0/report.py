@@ -48,6 +48,24 @@ def _case_line(case):
     return line
 
 
+def step_table(logs):
+    """The Steps table: one row per model or search step."""
+    lines = [
+        "| Step | Model | Tokens in | Tokens out | Seconds | Error |",
+        "|---|---|---:|---:|---:|---|",
+    ]
+    for log in logs:
+        model = _get(log, "model") or "—"
+        provider = _get(log, "provider")
+        label = f"{provider}/{model}" if provider else model
+        lines.append(
+            f"| {_get(log, 'step')} | {label} | {_get(log, 'tokens_in', 0)} "
+            f"| {_get(log, 'tokens_out', 0)} "
+            f"| {float(_get(log, 'seconds', 0.0)):.2f} "
+            f"| {_get(log, 'error_code') or '—'} |")
+    return lines
+
+
 def build_report(scenario, answer, quotes, cases, logs, verification,
                  estimate):
     """Return the full Markdown report for this run."""
@@ -71,22 +89,7 @@ def build_report(scenario, answer, quotes, cases, logs, verification,
         lines.append("_No cases were used._")
     lines.append("")
 
-    lines += [
-        "## Steps",
-        "",
-        "| Step | Model | Tokens in | Tokens out | Seconds | Error |",
-        "|---|---|---:|---:|---:|---|",
-    ]
-    for log in logs:
-        model = _get(log, "model") or "—"
-        provider = _get(log, "provider")
-        label = f"{provider}/{model}" if provider else model
-        lines.append(
-            f"| {_get(log, 'step')} | {label} | {_get(log, 'tokens_in', 0)} "
-            f"| {_get(log, 'tokens_out', 0)} "
-            f"| {float(_get(log, 'seconds', 0.0)):.2f} "
-            f"| {_get(log, 'error_code') or '—'} |")
-    lines.append("")
+    lines += ["## Steps", ""] + step_table(logs) + [""]
 
     lines += ["## Estimated cost if paid models had been used", ""]
     total = estimate.get("total", 0.0)

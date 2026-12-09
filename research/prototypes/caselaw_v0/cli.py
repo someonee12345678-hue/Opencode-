@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import engine  # noqa: E402
 import errors  # noqa: E402
+import report  # noqa: E402
 
 
 def main(argv=None):
@@ -20,6 +21,10 @@ def main(argv=None):
         print(engine.run(scenario))
     except errors.PipelineError as exc:
         print(f"{exc.code}: {exc.message}")
+        logs = getattr(exc, "logs", None)
+        if logs:
+            print("\n## Steps before the stop\n")
+            print("\n".join(report.step_table(logs)))
         return 2
     return 0
 

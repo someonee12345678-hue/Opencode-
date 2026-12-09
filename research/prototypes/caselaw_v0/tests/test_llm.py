@@ -131,6 +131,41 @@ class LadderTests(unittest.TestCase):
         self.assertEqual(result.content, "answer")
         self.assertNotIn("minimax", result.model)
 
+    def test_an_answer_that_is_not_json_moves_to_the_next_rung(self):
+        calls = []
+
+        def opener(request, timeout=None):
+            calls.append(json.loads(request.data)["model"])
+            if "minimax" in calls[-1]:
+                return FakeResponse(payload("Sure! Here is the plan: issues first."))
+            return FakeResponse(payload('{"issues": ["relocation"]}'))
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        result = client.call("understand", "hello", max_retries=1,
+                             accept=llm.is_json_object)
+        self.assertEqual(json.loads(result.content), {"issues": ["relocation"]})
+        self.assertNotIn("minimax", result.model)
+        self.assertEqual(client.rejected[0][3], "not usable")
+
+    def test_no_usable_answer_names_the_last_one_in_uc_m1(self):
+        def opener(request, timeout=None):
+            return FakeResponse(payload("I cannot answer in JSON."))
+
+        client = llm.LLMClient(opener=opener, sleep=lambda s: None,
+                               key_lookup=lambda env: "test-key")
+        with self.assertRaises(errors.PipelineError) as caught:
+            client.call("understand", "hello", max_retries=0,
+                        accept=llm.is_json_object)
+        self.assertEqual(caught.exception.code, errors.UC_M1)
+        self.assertIn("I cannot answer in JSON.", caught.exception.message)
+
+    def test_without_accept_any_text_is_an_answer(self):
+        client = llm.LLMClient(
+            opener=lambda r, timeout=None: FakeResponse(payload("plain words")),
+            sleep=lambda s: None, key_lookup=lambda env: "test-key")
+        self.assertEqual(client.call("answer", "hello").content, "plain words")
+
     def test_every_rung_failing_raises_uc_m1(self):
         def opener(request, timeout=None):
             raise http_error(500, "boom")
