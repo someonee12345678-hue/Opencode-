@@ -1,0 +1,23 @@
+{
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"issues\":[\"Whether the court should permit the child to relocate to another city\",\"What test the court applies to a relocation request\",\"Whether a change of circumstances is needed to change the parenting arrangement\"],\"key_facts\":[\"the parents separated and live in different cities\",\"the child lives with one parent under an existing arrangement\",\"one parent asks to move with the child\"],\"legal_tests\":[\"the best interests of the child\",\"the effect of a change in residence on the child\",\"stability of the child's home\"]}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 403,
+    "completion_tokens": 180,
+    "total_tokens": 583
+  },
+  "_recorded": {
+    "provider": "nvidia",
+    "model": "minimaxai/minimax-m3.1-flash",
+    "tier": "cheap",
+    "date": "2026-12-08"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"answer\":\"The court applies the best interests of the child as the guiding consideration (Made Up v. Example, BCCA, 2020, para 3). It does not disturb a parenting arrangement that has worked well for years lightly (Another Made Up v. Case, BCSC, 2021, para 2). On appeal, a judge who applies the wrong test to a relocation request commits an error of law (Third Made Up v. Parties, BCCA, 2022, para 2). The parent who earns more money must always be preferred (Made Up v. Example, BCCA, 2020, para 9).\",\"citations\":[\"2020 BCCA 001\",\"2021 BCSC 002\",\"2022 BCCA 003\"]}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 900,
+    "completion_tokens": 170,
+    "total_tokens": 1070
+  },
+  "_recorded": {
+    "provider": "nvidia",
+    "model": "minimaxai/minimax-m3.1-flash",
+    "tier": "cheap",
+    "date": "2026-12-08"
+  }
+}

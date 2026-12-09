@@ -1,0 +1,23 @@
+{
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"answer\": \"**Test the court must apply.** The best interests of the child are the guiding consideration (*Made Up v. Example*, BCCA, 2020, para. 3). A judge who applies the wrong test to a relocation request commits an error of law, whatever the result would have been (*Third Made Up v. Parties*, BCCA, 2022, para. 2). The court must therefore assess Rowan's relocation request by reference to the best interests of the child, and applying the wrong test would be an error of law regardless of the result.\\n\\n**The existing parenting arrangement.** A parenting arrangement that has worked well for years is not disturbed lightly (*Another Made Up v. Case*, BCSC, 2021, para. 2). The quoted propositions do not state whether the parties' arrangement has worked well, and they do not set out the criteria or factors for assessing a relocation request.\\n\\n**Whether the order will be granted.** On these quotations alone, the outcome of Rowan's request cannot be determined. What the quotations establish is only that the best interests of the child are the guiding consideration, that a parenting arrangement that has worked well for years is not disturbed lightly, and that a judge who applies the wrong test to a relocation request commits an error of law, whatever the result would have been.\", \"citations\": [\"2020 BCCA 001\", \"2021 BCSC 002\", \"2022 BCCA 003\"]}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 533,
+    "completion_tokens": 2487,
+    "total_tokens": 3020
+  },
+  "_recorded": {
+    "provider": "nvidia",
+    "model": "minimaxai/minimax-m3.1-flash",
+    "tier": "cheap",
+    "date": "2026-12-08"
+  }
+}

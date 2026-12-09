@@ -1,0 +1,23 @@
+{
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"quotes\":[{\"text\":\"A parenting arrangement that has worked well for years is not disturbed lightly.\",\"paragraph\":\"2\"}]}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1900,
+    "completion_tokens": 70,
+    "total_tokens": 1970
+  },
+  "_recorded": {
+    "provider": "nvidia",
+    "model": "minimaxai/minimax-m3.1-flash",
+    "tier": "cheap",
+    "date": "2026-12-08"
+  }
+}

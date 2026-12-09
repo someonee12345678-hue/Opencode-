@@ -1,0 +1,23 @@
+{
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"queries\":[{\"issue\":\"Whether the governing standard for this intrastate relocation request is the best interests of the child\",\"terms\":[\"relocation within same state\",\"best interests of the child\",\"child's best interests\"]},{\"issue\":\"Whether a change of circumstances must be shown to modify the parenting arrangement\",\"terms\":[\"change of circumstances\",\"substantial change in circumstances\",\"material change in circumstances\"]},{\"issue\":\"Whether the court may modify the existing parenting arrangement to permit relocation\",\"terms\":[\"parenting plan modification\",\"modification of custody order\",\"modification of parenting time\"]},{\"issue\":\"What factors the court weighs in deciding the relocation request\",\"terms\":[\"good cause for relocation\",\"adverse effect on child\",\"preserving parent child relationship\"]}]}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 432,
+    "completion_tokens": 2277,
+    "total_tokens": 2709
+  },
+  "_recorded": {
+    "provider": "nvidia",
+    "model": "minimaxai/minimax-m3.1-flash",
+    "tier": "cheap",
+    "date": "2026-12-08"
+  }
+}
