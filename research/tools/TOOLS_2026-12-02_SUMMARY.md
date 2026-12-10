@@ -235,6 +235,18 @@ From `TOOLS_F_2026-12-07_itsaplan-agentes-freehand.md` (checked 2026-12-07; noth
 - **Mamba / Mamba-2 (state-spaces)** — Apache-2.0 linear-time SSM, 5× throughput and fixed state, but documented **worse** at copying and recall from context → **toolbox idea** (cheap streaming), not exact quotes.
 - **Jamba / Titans / RetNet / Based / JRT** — relatives worth watching (Mamba+attention, neural memory, linear-time recall fixes); not trialled and no open checkpoint chosen yet → **APCCS/UCLRCDE** watch list.
 
+## 8 Dec additions
+
+From `TOOLS_G2_2026-12-08_decision-models-free-models.md` (checked 2026-12-09; corrected 2026-12-10; nothing run). Verdicts: Perplexity Decider **win**, FreeLLMAPI **win**, Karpo, the Jev explainer, the KDnuggets list and Gemini Deep Research **toolbox**. The three directory links (OpenRouter free-models collection, rezolve and pinggy JEV alternatives) are **directory → inventory #278**.
+
+- **Perplexity Decider V1.3 (open weights; free hosted route) — typed decision model** — text+image in, typed Choice/Score/Noul decisions out with calibrated probabilities; access-gated Apache-2.0 weights enable a GPU self-host, while the hosted OpenRouter Decisions API route is free with 262k context → **UCLRCDE** step 4 keep/drop and **APCCS** action/merge/issue gating; certify on our own labels first.
+- **FreeLLMAPI — free-tier router** — MIT, self-hosted, 87 free providers behind one OpenAI-compatible `/v1` with automatic failover and per-key RPM/RPD/TPM/TPD caps, ~40 MB idle, Termux guide → **APCCS** free lane and **UCLRCDE** public/synthetic text; not for real case text on free tiers.
+- **Karpo Decision 31B — open-weight decision model** — Apache-2.0 Gemma 4 fine-tune, 31B model in a 0.8B–31B family, one forward pass over typed questions; 31B needs 62.5 GB and a GPU → **local-server plan** and **UCLRCDE** step 4 with the small variants.
+- **Jev explainer — route-then-write pattern** — a decision model checks a typed property (grounding, authorization, label) while the LLM writes; confidence is concentration, not correctness; set thresholds from labelled data → **UCLRCDE** step 4/7 pre-gate and **APCCS** gating.
+- **KDnuggets decision-model list — reading list** — 10 repos; follow **vLLM Semantic Router** (Apache-2.0, learned routing, compare with #227) and **Decision Index** (MIT calibration benchmark, reference only — not our certification).
+- **Gemini Deep Research — public-research agent** — preview, Interactions API, plans/executes/synthesizes cited web reports with Google Search/URL Context/Code Execution/MCP/File Search → **harvest/tools-research** drafting only; not A2AJ search or exact-quote extraction.
+- **Decision models as a category — new** — none of these replace the seven-step pipeline; they add a cheap, typed, auditable label step. Keep the cross-company critic for step 7 and do not treat a decision model's 1.0 confidence as proof.
+
 ---
 
 ## 8 Dec additions
