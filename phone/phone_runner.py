@@ -902,6 +902,7 @@ class PhoneRunner:
             lines.append("DeepSeek bridge worker: stopped")
         lines.append(self._bridge_heartbeat_line(worker_args))
         lines.append(self._watchdog_restart_line())
+        lines.append(self._mission_status())
         checkout = _short_commit(self.repos_dir / "Opencode-", self.run)
         lines.append(f"Opencode- checkout: {checkout}")
         lines.append(f"Running runner code: {self.own_commit}")
@@ -3346,6 +3347,7 @@ class PhoneRunner:
             stopped = self.is_stopped()
         if stopped:
             return None
+        self._mission_keep_alive()
         try:
             worker_pid, worker_args = _bridge_worker_process(self.proc_root)
             heartbeat = self._read_bridge_heartbeat(worker_args)
@@ -3395,6 +3397,146 @@ class PhoneRunner:
             self.sleep(1)
         self.kill(pid, signal.SIGKILL)
         return "killed"
+
+    def _mission_processes(self):
+        checkout = self.repos_dir / "apccs"
+        launcher = checkout / "scripts" / "termux_start_mission.sh"
+        launchers, servers = [], []
+        for entry in self.proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                args = (entry / "cmdline").read_bytes().split(b"\0")
+                if os.fsencode(launcher) in args or (
+                    b"scripts/termux_start_mission.sh" in args
+                    and (entry / "cwd").resolve(strict=True) == checkout.resolve()
+                ):
+                    launchers.append(int(entry.name))
+                elif (
+                    b"code/apccs_mission_server.py" in args
+                    and (entry / "cwd").resolve(strict=True) == checkout.resolve()
+                ):
+                    servers.append(int(entry.name))
+            except OSError:
+                continue
+        return launchers, servers
+
+    def _mission_address(self):
+        settings_path = self.home / ".apccs_mission.json"
+        try:
+            settings = json.loads(settings_path.read_text(encoding="utf-8"))
+            port = settings.get("port")
+            if "port" not in settings:
+                result = self.run(
+                    ["python3", "-c",
+                     "from apccs_mission_server import DEFAULT_PORT; print(DEFAULT_PORT)"],
+                    cwd=self.repos_dir / "apccs" / "code",
+                    timeout=5,
+                )
+                port = result.stdout.strip() if result.returncode == 0 else None
+            port = int(port)
+        except (OSError, AttributeError, TypeError, ValueError, subprocess.TimeoutExpired):
+            return "unavailable"
+        return f"http://localhost:{port}" if 0 < port <= 65535 else "unavailable"
+
+    def _mission_status(self):
+        checkout = self.repos_dir / "apccs"
+        if not checkout.is_dir():
+            return "Mission Control: stopped, pid none, commit none, address unavailable"
+        try:
+            _, servers = self._mission_processes()
+        except OSError:
+            servers = []
+        commit = _short_commit(checkout, self.run)
+        if servers:
+            try:
+                pid, running_commit = self._mission_pid_file.read_text(encoding="utf-8").split()
+                if int(pid) in servers and re.fullmatch(r"[0-9a-f]{4,64}", running_commit):
+                    commit = running_commit
+            except (OSError, ValueError):
+                pass
+        state = f"running, pid {servers[0]}" if servers else "stopped, pid none"
+        return f"Mission Control: {state}, commit {commit}, address {self._mission_address()}"
+
+    @property
+    def _mission_pid_file(self):
+        return self.home / ".apccs_mission" / "runner.pid"
+
+    def _start_mission(self, commit):
+        state_dir = self._mission_pid_file.parent
+        state_dir.mkdir(mode=0o700, exist_ok=True)
+        checkout = self.repos_dir / "apccs"
+        try:
+            with (self.home / ".apccs_mission.json").open("x", encoding="utf-8") as settings:
+                json.dump({
+                    "repo_root": str(checkout),
+                    "status_path": str(state_dir / "status.json"),
+                    "chain_path": str(state_dir / "chain.jsonl"),
+                    "github_cache_path": str(state_dir / "github_cache.json"),
+                }, settings)
+        except FileExistsError:
+            pass
+        process = self.spawn(
+            ["sh", str(checkout / "scripts" / "termux_start_mission.sh")], Path(os.devnull)
+        )
+        for _ in range(10):
+            self.sleep(0.5)
+            if process.poll() is not None:
+                break
+            _, servers = self._mission_processes()
+            if servers:
+                temporary = self._mission_pid_file.with_suffix(".new")
+                temporary.write_text(f"{servers[0]}\n{commit}\n", encoding="utf-8")
+                temporary.replace(self._mission_pid_file)
+                return
+        self._mission_pid_file.unlink(missing_ok=True)
+        raise GitHubError("Mission Control server did not start")
+
+    def _mission_keep_alive(self):
+        checkout = self.repos_dir / "apccs"
+        if not (checkout / "scripts" / "termux_start_mission.sh").is_file():
+            return
+        try:
+            launchers, servers = self._mission_processes()
+            if not servers:
+                for pid in launchers:
+                    self._stop_process(pid)
+                self._start_mission(_short_commit(checkout, self.run))
+                self.log("Mission Control restarted")
+        except (OSError, GitHubError):
+            self.log("Mission Control keep-alive could not restart the server")
+
+    def job_mission_update(self, fields):
+        checkout = self.repos_dir / "apccs"
+        if checkout.exists():
+            old_commit = _short_commit(checkout, self.run)
+            result = self.run(["git", "-C", str(checkout), "pull", "--ff-only"], timeout=120)
+        else:
+            old_commit = "none"
+            self.repos_dir.mkdir(parents=True, exist_ok=True)
+            result = self.run(
+                ["git", "clone", f"https://github.com/{OWNER}/apccs.git", str(checkout)],
+                timeout=120,
+            )
+        if result.returncode != 0:
+            raise GitHubError("could not update the apccs checkout")
+        new_commit = _short_commit(checkout, self.run)
+        launchers, servers = self._mission_processes()
+        try:
+            pid, running_commit = self._mission_pid_file.read_text(encoding="utf-8").split()
+            if int(pid) not in servers:
+                running_commit = old_commit
+        except (OSError, ValueError):
+            running_commit = old_commit
+        if not servers or old_commit != new_commit or running_commit != new_commit:
+            for pid in launchers:
+                self._stop_process(pid)
+            # The launcher normally stops its child. Refresh the list before signalling.
+            _, servers = self._mission_processes()
+            for pid in servers:
+                self._stop_process(pid)
+            self._start_mission(new_commit)
+        return f"Mission Control checkout: {old_commit} -> {new_commit}\n{self._mission_status()}"
 
     def job_bridge_update(self, fields):
         bridge_dir = self.home / BRIDGE_HOME_DIR
@@ -3461,6 +3603,8 @@ class PhoneRunner:
             return self.job_bridge_build(fields)
         if job_type == "bridge-update":
             return self.job_bridge_update(fields)
+        if job_type == "mission-update":
+            return self.job_mission_update(fields)
         if job_type == "harvest":
             return self.job_harvest(fields)
         if job_type == "shell":

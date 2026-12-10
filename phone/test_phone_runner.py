@@ -2303,7 +2303,7 @@ class StatusJobTest(unittest.TestCase):
         self.add_process(42, "python3 /home/user/deepseek-github-bridge/bridge.py")
         result = self.runner.job_status({})
         self.assertIn("running", result)
-        self.assertNotIn("stopped", result)
+        self.assertNotIn("DeepSeek bridge worker: stopped", result)
 
     def test_status_job_reports_stopped_when_bridge_worker_is_absent(self):
         self.add_process(42, "python3 /home/user/phone/phone_runner.py")
@@ -4984,6 +4984,116 @@ class AutoMergeTest(unittest.TestCase):
         self.assertLessEqual(len(result.splitlines()), 40)
         self.assertIn("and 5 more", result)
         self.assertIn("audit line 020", result)
+
+
+class MissionUpdateTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.proc = self.home / "proc"
+        self.proc.mkdir()
+        self.checkout = self.home / "repos" / "apccs"
+        self.launcher = self.checkout / "scripts" / "termux_start_mission.sh"
+        self.commit = "aaaa111"
+        self.pull_commit = self.commit
+        self.git_calls = []
+        self.spawn = mock.Mock(side_effect=self.start)
+        self.runner = phone_runner.PhoneRunner(
+            home=self.home, proc_root=self.proc, own_commit="runner",
+            run=self.fake_run, spawn=self.spawn, kill=self.kill, sleep=lambda _: None,
+        )
+        (self.home / ".apccs_mission.json").write_text('{"port": 9123}', encoding="utf-8")
+
+    def install_checkout(self):
+        self.launcher.parent.mkdir(parents=True)
+        self.launcher.touch()
+
+    def fake_run(self, args, cwd=None, timeout=None):
+        self.git_calls.append(args)
+        if args[:2] == ["git", "clone"]:
+            self.install_checkout()
+        elif args[-2:] == ["pull", "--ff-only"]:
+            self.commit = self.pull_commit
+        elif args[-3:] == ["rev-parse", "--short", "HEAD"]:
+            return Result(stdout=self.commit + "\n")
+        elif args[:2] == ["python3", "-c"]:
+            return Result(stdout="9456\n")
+        return Result()
+
+    def process(self, pid, *args):
+        entry = self.proc / str(pid)
+        entry.mkdir(exist_ok=True)
+        (entry / "cmdline").write_bytes(b"\0".join(map(os.fsencode, args)))
+        if not (entry / "cwd").is_symlink():
+            (entry / "cwd").symlink_to(self.checkout)
+
+    def kill(self, pid, sig):
+        cmdline = self.proc / str(pid) / "cmdline"
+        if not cmdline.exists():
+            raise ProcessLookupError
+        if sig:
+            cmdline.unlink()
+
+    def start(self, args, log_path):
+        self.process(300, *args)
+        self.process(301, "python3", "code/apccs_mission_server.py")
+        return mock.Mock(pid=300, **{"poll.return_value": None})
+
+    def existing_mission(self):
+        self.install_checkout()
+        self.process(200, "sh", self.launcher)
+        self.process(201, "python3", "code/apccs_mission_server.py")
+        self.runner._mission_pid_file.parent.mkdir()
+        self.runner._mission_pid_file.write_text("201\naaaa111\n", encoding="utf-8")
+
+    def test_fresh_clone(self):
+        with mock.patch.object(self.runner, "_read_shell_access", side_effect=AssertionError):
+            result = self.runner.run_job({"body": "JOB: mission-update"})
+        self.assertEqual(self.git_calls[0], [
+            "git", "clone", f"https://github.com/{OWNER}/apccs.git", str(self.checkout),
+        ])
+        self.spawn.assert_called_once_with(["sh", str(self.launcher)], Path(os.devnull))
+        self.assertIn("none -> aaaa111", result)
+        self.assertIn("running, pid 301, commit aaaa111, address http://localhost:9123", result)
+        self.assertEqual(self.runner._mission_pid_file.read_text(), "301\naaaa111\n")
+
+    def test_unchanged_pull_preserves_the_running_server(self):
+        self.existing_mission()
+        result = self.runner.job_mission_update({})
+        self.assertIn(["git", "-C", str(self.checkout), "pull", "--ff-only"], self.git_calls)
+        self.assertIn("aaaa111 -> aaaa111", result)
+        self.assertIn("running, pid 201", result)
+        self.spawn.assert_not_called()
+
+    def test_fresh_settings_use_the_server_default_port(self):
+        settings_path = self.home / ".apccs_mission.json"
+        settings_path.unlink()
+        result = self.runner.job_mission_update({})
+        self.assertIn("address http://localhost:9456", result)
+        settings = json.loads(settings_path.read_text())
+        self.assertEqual(settings["repo_root"], str(self.checkout))
+        self.assertEqual(Path(settings["github_cache_path"]).parent,
+                         self.runner._mission_pid_file.parent)
+
+    def test_new_commit_restarts_the_launcher_and_server(self):
+        self.existing_mission()
+        self.pull_commit = "bbbb222"
+        result = self.runner.job_mission_update({})
+        self.assertIn("aaaa111 -> bbbb222", result)
+        self.assertIn("running, pid 301, commit bbbb222", result)
+        self.assertEqual(self.runner._mission_processes(), ([300], [301]))
+
+    def test_watchdog_restarts_a_dead_server_without_pulling(self):
+        self.existing_mission()
+        self.kill(201, signal.SIGTERM)
+        self.assertIn("stopped, pid none", self.runner._mission_status())
+        self.git_calls.clear()
+        with mock.patch.object(self.runner, "_bridge_restart_reason", return_value=None):
+            self.runner.watchdog(stopped=False)
+        self.assertEqual(self.runner._mission_processes(), ([300], [301]))
+        self.assertIn("Mission Control: running, pid 301", self.runner.job_status({}))
+        self.assertFalse(any("pull" in args for args in self.git_calls))
 
 
 if __name__ == "__main__":
