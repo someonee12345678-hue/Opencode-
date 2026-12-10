@@ -1,6 +1,6 @@
 # Runs in Windows PowerShell 5.1 or PowerShell 7, including via Invoke-Expression.
 & {
-    param([switch] $LoadFunctionsOnly)
+    param([switch] $LoadFunctionsOnly, [switch] $OwnerChat)
     $ErrorActionPreference = 'Stop'
     $InformationPreference = 'Continue'
     $build = 'b13016'
@@ -24,6 +24,9 @@
     }
 
     function Get-ShardName($Quant, $Number) {
+        if ($Quant -eq 'AD-IQ2_XXS') {
+            return "Qwen4-35B-A3B-Uncensored-$Quant-0000$Number-of-00002.gguf"
+        }
         "$Quant/Qwen4-35B-A3B-$Quant-0000$Number-of-00002.gguf"
     }
 
@@ -327,12 +330,30 @@ namespace Qwen4Bench {
     if ($env:OS -ne 'Windows_NT' -or -not [Environment]::Is64BitOperatingSystem) {
         throw 'Run this benchmark in PowerShell on the Windows x64 laptop.'
     }
+    if ($OwnerChat) {
+        if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
+            throw 'Open a local interactive Windows PowerShell terminal for owner chat.'
+        }
+        if ((Read-Host 'Use a separate owner-only Windows account with no automation. Type OWNER to continue') -cne 'OWNER') {
+            throw 'Owner chat cancelled.'
+        }
+        $revision = 'afbfb50e957f8cc5576c41ce0ccd4b51a249c10c'
+        $modelBase = "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/resolve/$revision"
+        $models = [ordered]@{
+            'AD-IQ2_XXS' = @(
+                @{ Bytes = 11619170592; Hash = '939428dc41eecfbc28140bf0890d91b1d0d8ef59f7c153491ec0048e85521fc8' }
+                @{ Bytes = 11520258240; Hash = '49b857ad091ade192fedea77effbb613853803ec78cfef2a021d0502106ad089' }
+            )
+        }
+        $archives = [ordered]@{ CPU = $archives.CPU }
+    }
     $curl = (Get-Command curl.exe -CommandType Application).Source
     $root = Join-Path $env:USERPROFILE 'llm-qwen4'
     $null = New-Item -Path $root -ItemType Directory -Force
     $lock = [IO.File]::Open((Join-Path $root 'run.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
     try {
-        $modelRoot = Join-Path $root 'models'
+        $modelRoot = if ($OwnerChat) { Join-Path $env:USERPROFILE 'llm-qwen4-owner' }
+            else { Join-Path $root 'models' }
         $space = @{}
         foreach ($quant in $models.Keys) {
             $space[$quant] = 0L
@@ -351,12 +372,14 @@ namespace Qwen4Bench {
         $budget = $free - 20000000000L - $archiveReserve
         $quants = @($models.Keys)
         $note = ''
-        if ($budget -lt ($space[$quants[0]] + $space[$quants[1]])) {
+        if (-not $OwnerChat -and $budget -lt ($space[$quants[0]] + $space[$quants[1]])) {
             $note = 'Only UD-IQ1_S will run. Both quants would leave less than 20 GB free.'
             $quants = @($quants[0])
             Write-Information $note
         }
-        if ($budget -lt $space[$quants[0]]) { throw 'Free more disk space to install the 1-bit model and leave 20 GB available.' }
+        if ($budget -lt $space[$quants[0]]) {
+            throw "Free more disk space to install $($quants[0]) and leave 20 GB available."
+        }
 
         $executables = @{}
         foreach ($backend in $archives.Keys) {
@@ -376,6 +399,10 @@ namespace Qwen4Bench {
             $executables[$backend] = Get-ChildItem -LiteralPath $directory -Filter llama-bench.exe -File -Recurse |
                 Select-Object -First 1 -ExpandProperty FullName
         }
+        $cli = Join-Path (Split-Path -Parent $executables.CPU) 'llama-cli.exe'
+        if ($OwnerChat -and -not (Test-Path -LiteralPath $cli -PathType Leaf)) {
+            throw 'The CPU package is missing llama-cli.exe.'
+        }
         foreach ($quant in $quants) {
             for ($i = 0; $i -lt 2; $i++) {
                 $shard = Get-ShardName $quant ($i + 1)
@@ -384,8 +411,24 @@ namespace Qwen4Bench {
             }
         }
 
+        if ($OwnerChat) {
+            $model = Join-Path $modelRoot (Get-ShardName $quants[0] 1)
+            $savedEnvironment = Get-ChildItem Env: | Where-Object {
+                $_.Name -like 'LLAMA_ARG_*' -or $_.Name -in @('HF_TOKEN', 'GGML_BACKEND_PATH')
+            }
+            try {
+                foreach ($entry in $savedEnvironment) { Remove-Item -LiteralPath "Env:$($entry.Name)" }
+                & $cli --offline --conversation --device none -ngl 0 -t 4 -c 1024 -b 32 -ub 32 -m $model `
+                    --jinja --no-warmup --load-mode mmap --lazy-mode on `
+                    --temp 0.35 --top-k 20 --top-p 0.9 --min-p 0 --repeat-penalty 1
+                if ($LASTEXITCODE -ne 0) { throw "llama-cli exited with code $LASTEXITCODE." }
+            } finally {
+                foreach ($entry in $savedEnvironment) { Set-Item -LiteralPath "Env:$($entry.Name)" -Value $entry.Value }
+            }
+            return
+        }
+
         Initialize-ProcessReader
-        $cli = Join-Path (Split-Path -Parent $executables.CPU) 'llama-cli.exe'
         $supportsMtp = $false
         try {
             if (Test-Path -LiteralPath $cli) {

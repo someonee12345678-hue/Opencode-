@@ -220,3 +220,25 @@ after applying each model's template to the fixed text prompt. Stage 1 sends
 exactly 128 token IDs. BigMoeOnEdge's read metric uses its own decode-phase
 expert-read counter, converted to decimal MB per generated token. Stage 1
 samples the process's physical read counter during generation.
+
+## Owner-only Qwen4 chat on the phone
+
+Use a separate, owner-only Android user profile with its own Termux and checkout.
+Keep the phone runner, bots and remote shell access out of that profile. Android
+isolates the private Termux home between profiles. Processes sharing a Termux
+account share its file permissions.
+
+From that profile's local Termux terminal on Wi-Fi, run:
+
+```sh
+pkg install -y curl unzip util-linux coreutils python
+bash ~/repos/Opencode-/phone/llm/qwen4/install.sh --owner-chat
+```
+
+Type `OWNER` at the prompt. Allow 23.14 GB for the two pinned AtomicChat
+`AD-IQ2_XXS` shards plus up to 3 GiB for the phone runtime if needed. The
+installer verifies both files and resumes interrupted downloads. It keeps the
+weights and the PLE table together in `~/llm-qwen4-owner/` and opens a foreground
+CPU chat with mmap, lazy loading and the specified sampling preset. Run the
+same command to chat again. The chat has no listening server or report upload.
+The model is Apache-2.0. [AtomicChat model card](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF)

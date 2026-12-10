@@ -19,3 +19,24 @@ Once the run finishes, the browser opens a GitHub issue with the summary already
 - CPU MTP is an exploratory llama-cli run with its own chat prompt and up to 64 generated tokens. Compare baseline rows across devices. Failed backends report recognized diagnostics and exit codes. A GPU result without verified layer offload is marked as unconfirmed.
 
 Official metadata for the pins is available in the [llama.cpp release assets](https://github.com/ggml-org/llama.cpp/releases/expanded_assets/b13016) and the [Unsloth model revision](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/9bf175881f7277a5721b020e78d42b0983b07cb1).
+
+## Owner-only Qwen4 chat on the laptop
+
+Sign in to a separate, owner-only Windows account. Keep automation and remote
+shell access out of that account. The model lives in the account's private
+`%USERPROFILE%\llm-qwen4-owner\` directory and relies on Windows profile
+permissions for isolation.
+
+From the checkout in a local Windows PowerShell terminal, run:
+
+```powershell
+.\laptop\llm\qwen4\run.ps1 -OwnerChat
+```
+
+Type `OWNER` at the prompt. This downloads and verifies both pinned AtomicChat
+`AD-IQ2_XXS` shards (23.14 GB total), keeping the PLE table beside the weights.
+It keeps 20 GB free after downloads and can reuse the Stage 1 CPU package
+installed in that account. Run the same command to resume or start another
+foreground CPU chat. The chat uses mmap, lazy loading and the specified sampling
+preset. It has no listening server or report upload. The model is Apache-2.0.
+[AtomicChat model card](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF)

@@ -19,14 +19,42 @@ if [[ ${1:-} == --print-model-manifest && $# == 1 ]]; then
     exit 0
 fi
 
-network=()
-case "${1:-}" in
-    '') network=(--interface 'if!wlan0') ;;
-    --allow-mobile-data) ;;
-    -h|--help) echo 'Usage: bash install.sh [--allow-mobile-data]'; exit 0 ;;
-    *) fail 'Usage: bash install.sh [--allow-mobile-data]' ;;
-esac
-(( $# <= 1 )) || fail 'Pass at most one option.'
+atomic_manifest() {
+    cat <<'MODEL_MANIFEST'
+afbfb50e957f8cc5576c41ce0ccd4b51a249c10c
+11619170592 939428dc41eecfbc28140bf0890d91b1d0d8ef59f7c153491ec0048e85521fc8 Qwen4-35B-A3B-Uncensored-AD-IQ2_XXS-00001-of-00002.gguf
+11520258240 49b857ad091ade192fedea77effbb613853803ec78cfef2a021d0502106ad089 Qwen4-35B-A3B-Uncensored-AD-IQ2_XXS-00002-of-00002.gguf
+MODEL_MANIFEST
+}
+
+usage='Usage: bash install.sh [--owner-chat] [--allow-mobile-data]'
+network=(--interface 'if!wlan0')
+owner_chat=false
+for option in "$@"; do
+    case "$option" in
+        --owner-chat) owner_chat=true ;;
+        --allow-mobile-data) network=() ;;
+        -h|--help) echo "$usage"; exit 0 ;;
+        *) fail "$usage" ;;
+    esac
+done
+
+manifest=model_manifest
+model_repo=unsloth/Qwen4-35B-A3B-GGUF
+model_dir=models
+if "$owner_chat"; then
+    [[ -t 0 && -t 1 ]] || fail 'Open a local interactive Termux terminal for owner chat.'
+    [[ ! -e "$HOME/.phone-runner.lock" ]] || fail 'Use an owner-only Android profile without the phone runner.'
+    read -r -p 'Use a separate owner-only Android profile with no automation. Type OWNER to continue: ' confirmation
+    [[ $confirmation == OWNER ]] || fail 'Owner chat cancelled.'
+    umask 077
+    manifest=atomic_manifest
+    model_repo=AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
+    model_dir="$HOME/llm-qwen4-owner"
+    mkdir -p -m 700 "$model_dir"
+    [[ ! -L "$model_dir" && $(stat -c '%a:%u' "$model_dir") == "700:$(id -u)" ]] ||
+        fail 'The owner model directory must be private and owned by this Termux account.'
+fi
 
 for cmd in curl unzip flock sha256sum python3; do
     command -v "$cmd" >/dev/null || fail 'In Termux, run pkg install curl unzip util-linux coreutils python first.'
@@ -68,7 +96,7 @@ size_of() {
     needed=0
     requests=()
     while read -r size digest path; do
-        target="models/$path"
+        target="$model_dir/$path"
         if [[ $(size_of "$target") == "$size" ]] && matches "$digest" "$target"; then
             continue
         fi
@@ -80,7 +108,7 @@ size_of() {
         needed=$((needed + size - partial))
         requests+=("$size $digest $path")
     done
-} < <(model_manifest)
+} < <("$manifest")
 
 if [[ ! -x "$tag/bin/llama-server" ]]; then
     # Reserve 3 GiB for the compressed archive and extracted binaries.
@@ -112,13 +140,17 @@ if [[ ! -x "$tag/bin/llama-server" ]]; then
     mv -T "$staging" "$tag"
 fi
 
+if "$owner_chat"; then
+    [[ -x "$tag/bin/llama-cli" ]] || fail 'The phone package is missing llama-cli.'
+fi
+
 for entry in "${requests[@]}"; do
     read -r size digest path <<< "$entry"
-    target="models/$path"
+    target="$model_dir/$path"
     mkdir -p "$(dirname "$target")"
     printf 'Downloading %s (%s bytes)\n' "$path" "$size"
     if [[ $(size_of "$target.part") != "$size" ]]; then
-        fetch -C - -o "$target.part" "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/$revision/$path"
+        fetch -C - -o "$target.part" "https://huggingface.co/$model_repo/resolve/$revision/$path"
     fi
     [[ $(size_of "$target.part") == "$size" ]] || fail "Size mismatch for $path."
     if ! matches "$digest" "$target.part"; then
@@ -127,4 +159,14 @@ for entry in "${requests[@]}"; do
     fi
     mv "$target.part" "$target"
 done
+if "$owner_chat"; then
+    # Ignore inherited llama.cpp settings so the owner session uses only the local model.
+    for variable in "${!LLAMA_ARG_@}"; do unset "$variable"; done
+    unset HF_TOKEN GGML_BACKEND_PATH
+    export LD_LIBRARY_PATH="$root/$tag/lib" GGML_HEXAGON_NDEV=0
+    exec "$tag/bin/llama-cli" --offline --conversation --device none -ngl 0 -t 4 -c 1024 -b 32 -ub 32 \
+        -m "$model_dir/Qwen4-35B-A3B-Uncensored-AD-IQ2_XXS-00001-of-00002.gguf" \
+        --jinja --no-warmup --load-mode mmap --lazy-mode on \
+        --temp 0.35 --top-k 20 --top-p 0.9 --min-p 0 --repeat-penalty 1
+fi
 echo "Qwen4 Stage 1 is installed in $root."
