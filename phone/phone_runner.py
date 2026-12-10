@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import hashlib
+import http.client
 import ipaddress
 import os
 import posixpath
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -127,7 +129,8 @@ REVIEW_LANES = ("nvidia", "zen")
 # A review run that ends without a trusted verdict (free-lane limits, timeouts) is
 # asked for again after a wait, on the other review lane when there is one, up to
 # this many times per commit. Then Micah gets the pull request.
-REVIEW_RETRY_LIMIT = 3
+REVIEW_RETRY_LIMIT = 2
+REVIEW_DIFF_LIMIT = 150_000
 REVIEW_RETRY_WAIT_SECONDS = 90 * 60
 REVIEW_RUN_LINE = re.compile(
     r"Review run:\s*https://github\.com/([^/\s]+)/([^/\s]+)/actions/runs/(\d+)"
@@ -215,6 +218,12 @@ def _retry_lane(author_lane, tried_lanes):
 
 class GitHubError(RuntimeError):
     pass
+
+
+class MissionStartError(GitHubError):
+    def __init__(self, log_tail=""):
+        super().__init__("Mission Control server did not start")
+        self.log_tail = _redact_log(_redact_shell(log_tail))
 
 
 def run_cmd(args, cwd=None, input_text=None, timeout=None):
@@ -394,6 +403,41 @@ def _spawn_detached(args, log_path):
             # Unbuffered, so ~/bridge.log is live and the status job shows current lines.
             env={**os.environ, "PYTHONUNBUFFERED": "1"},
         )
+
+
+def _launch_mission_with_log(launcher, log_path):
+    # The detached supervisor keeps collecting output across runner updates.
+    class RecentOutput:
+        def __init__(self, handle):
+            self.handle = handle
+            self.lines = deque(handle.readlines(), maxlen=200)
+
+        def write(self, text):
+            self.lines.extend(_redact_log(text).splitlines(keepends=True))
+            self.handle.seek(0)
+            self.handle.writelines(self.lines)
+            self.handle.truncate()
+            self.handle.flush()
+
+    fd = os.open(log_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "r+", encoding="utf-8", errors="replace") as handle:
+        os.fchmod(handle.fileno(), 0o600)
+        output = RecentOutput(handle)
+        try:
+            process = subprocess.Popen(
+                ["sh", launcher], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding="utf-8", errors="replace",
+            )
+        except OSError as error:
+            output.write(_redact_shell(f"{error}\n"))
+            return 1
+        previous = signal.signal(signal.SIGTERM, lambda *_: process.terminate())
+        try:
+            with process.stdout:
+                _redact_stream(process.stdout, output)
+            return process.wait()
+        finally:
+            signal.signal(signal.SIGTERM, previous)
 
 
 def _process_age_seconds(proc_root, pid):
@@ -915,6 +959,7 @@ class PhoneRunner:
         lines.extend(self._queue_status_lines(queue_limit))
         lines.append(self._last_dispatch_line())
         lines.extend(self._auto_merge_status_lines(auto_limit))
+        lines.append(self._review_failure_status_line())
         access = self._read_shell_access()
         lines.append(f"Shell: {'on' if access['enabled'] else 'off'}")
         accounts = ", ".join(sorted(access["allowed"])) or "(none)"
@@ -1600,7 +1645,7 @@ class PhoneRunner:
                 "--json",
                 "number,title,body,isDraft,isCrossRepository,mergeable,mergeStateStatus,"
                 "labels,headRefName,headRepository,headRepositoryOwner,commits,"
-                "statusCheckRollup,comments,reviews,files,url",
+                "statusCheckRollup,comments,reviews,files,changedFiles,headRefOid,url",
             ],
             default={},
         )
@@ -1922,9 +1967,6 @@ class PhoneRunner:
             files.append(str(item.get("path") or item.get("filename") or ""))
         return files
 
-    def _auto_merge_protected(self, pr):
-        return [path for path in self._auto_merge_files(pr) if _is_protected_path(path)]
-
     def _auto_merge_stopped(self, repo):
         if self.stop_file.exists():
             return True
@@ -2000,10 +2042,10 @@ class PhoneRunner:
         )
 
     @staticmethod
-    def _handoff_comment():
+    def _handoff_comment(reason="the review failed twice"):
         return (
             f"{AUTO_MERGE_HANDOFF_MARKER}\n"
-            "Auto-merge stopped: the review failed twice. Micah, this needs your merge."
+            f"Auto-merge stopped: {reason}. Micah, this needs your merge."
         )
 
     def _comment_pull_request(self, repo, number, body):
@@ -2028,19 +2070,46 @@ class PhoneRunner:
                 self._auto_merge_state_path().read_text(encoding="utf-8")
             )
         except (OSError, ValueError):
-            return {"merges": []}
+            data = {}
         if not isinstance(data, dict):
-            return {"merges": []}
-        merges = data.get("merges")
-        if not isinstance(merges, list):
-            merges = []
-        return {
-            "merges": [
-                item
-                for item in merges
+            data = {}
+        state = {}
+        for key in ("merges", "review_failures"):
+            entries = data.get(key)
+            state[key] = [
+                item for item in entries
                 if isinstance(item, dict) and _is_number(item.get("at"))
-            ]
-        }
+            ] if isinstance(entries, list) else []
+        return state
+
+    def _record_review_failure(self, repo, run_id, finished, reason, at_limit):
+        state = self._load_auto_merge_state()
+        cutoff = self._epoch() - 86400
+        failures = [
+            item for item in state["review_failures"] if float(item["at"]) >= cutoff
+        ]
+        key = f"{repo}/{run_id}"
+        if finished.timestamp() < cutoff or any(item.get("run") == key for item in failures):
+            return
+        failures.append({
+            "run": key, "at": finished.timestamp(), "reason": reason, "limit": at_limit,
+        })
+        state["review_failures"] = failures
+        self._save_auto_merge_state(state)
+
+    def _review_failure_status_line(self):
+        cutoff = self._epoch() - 86400
+        failures = [
+            item for item in self._load_auto_merge_state()["review_failures"]
+            if float(item["at"]) >= cutoff
+        ]
+        timeouts = sum(item.get("reason") == "timeout" for item in failures)
+        limits = sum(item.get("limit") is True for item in failures)
+        return (
+            f"Review runs failed (24h): {len(failures)} "
+            f"(timeout: {timeouts}, no verdict: {len(failures) - timeouts}; "
+            f"retry limit reached: {limits})"
+        )
 
     def _save_auto_merge_state(self, state):
         try:
@@ -2178,9 +2247,12 @@ class PhoneRunner:
         finished = _parse_time(run.get("updated_at"))
         if finished is None:
             return
-        if (self.now() - finished).total_seconds() < REVIEW_RETRY_WAIT_SECONDS:
-            return
-        if len(requests) > REVIEW_RETRY_LIMIT:
+        timed_out = self._review_timed_out(repo, run_id, request, run)
+        at_limit = len(requests) > REVIEW_RETRY_LIMIT
+        self._record_review_failure(
+            repo, run_id, finished, "timeout" if timed_out else "no verdict", at_limit
+        )
+        if at_limit:
             if self._comment_count(pr, AUTO_MERGE_HANDOFF_MARKER) == 0:
                 self._comment_pull_request(
                     repo, number, self._review_runs_failed_comment(len(requests))
@@ -2190,11 +2262,15 @@ class PhoneRunner:
                     f"{len(requests)} review runs without a verdict"
                 )
             return
+        if not timed_out and (self.now() - finished).total_seconds() < REVIEW_RETRY_WAIT_SECONDS:
+            return
         if getattr(self, "_queue_dispatch_in_sweep", False) or getattr(
             self, "_review_started_in_sweep", False
         ):
             return
         try:
+            if self.list_queued_jobs():
+                return
             if self._opencode_run_is_going():
                 self.log("auto-merge: waiting because an OpenCode run is going")
                 return
@@ -2214,6 +2290,35 @@ class PhoneRunner:
             f"auto-merge: review run {run_id} for {repo}#{number} ended without a "
             f"verdict ({run.get('conclusion') or 'no conclusion'}); asked again on {lane}"
         )
+
+    def _review_timed_out(self, repo, run_id, request, run):
+        if run.get("conclusion") == "timed_out":
+            return True
+        jobs = self._gh_json(["api", f"repos/{OWNER}/{repo}/actions/runs/{run_id}/jobs"])
+        expected = f"auto-merge-review-{self._comment_number(request)}"
+        step_limits = {
+            "Run the review (NVIDIA)": 60,
+            "Run the review (Groq)": 15,
+            "Run the review (Zen)": 40,
+        }
+        for job in jobs.get("jobs", []) if isinstance(jobs, dict) else []:
+            if job.get("name") != expected:
+                continue
+            if job.get("conclusion") == "timed_out":
+                return True
+            for step in job.get("steps") or []:
+                if step.get("conclusion") not in {"failure", "cancelled", "timed_out"}:
+                    continue
+                minutes = step_limits.get(step.get("name"))
+                if minutes is None:
+                    continue
+                started = _parse_time(step.get("started_at"))
+                ended = _parse_time(step.get("completed_at"))
+                if step["conclusion"] == "timed_out" or (
+                    started and ended and (ended - started).total_seconds() >= minutes * 60
+                ):
+                    return True
+        return False
 
     @staticmethod
     def _review_runs_failed_comment(count):
@@ -2245,7 +2350,9 @@ class PhoneRunner:
                 f"auto-merge: {repo}#{number} has no file list; needs Micah"
             )
             return False, pr
-        protected = self._auto_merge_protected(pr)
+        protected = [path for path in files if _is_protected_path(path)]
+        notes_paths = [] if protected else self._notes_paths(repo, number, pr, files)
+        protected.extend(path for path in notes_paths if _is_protected_path(path))
         if protected:
             if not self._pr_has_comment(pr, PROTECTED_COMMENT):
                 self._comment_pull_request(repo, number, PROTECTED_COMMENT)
@@ -2253,10 +2360,24 @@ class PhoneRunner:
                 f"auto-merge: {repo}#{number} changes a control file ({protected[0]})"
             )
             return False, pr
+        notes_only = bool(notes_paths) and all(map(self._is_notes_path, notes_paths))
+        if not notes_only:
+            if self._comment_count(pr, AUTO_MERGE_HANDOFF_MARKER):
+                return False, pr
+            diff = self._gh(
+                ["pr", "diff", str(number), "--repo", f"{OWNER}/{repo}", "--color", "never"]
+            )
+            if len((diff.stdout or "").encode("utf-8")) > REVIEW_DIFF_LIMIT:
+                self._comment_pull_request(
+                    repo, number, self._handoff_comment("too big for the free reviewer")
+                )
+                return False, pr
         ok, detail = self._auto_merge_common_checks(repo, pr)
         if not ok:
             self.log(f"auto-merge: {repo}#{number} not ready: {detail}")
             return False, pr
+        if notes_only:
+            return self._merge_auto_candidate(repo, number, pr, "notes-only", "none")
         newest = detail
         requests = self._runner_requests(pr, newest)
         request = requests[-1][1] if requests else None
@@ -2290,8 +2411,39 @@ class PhoneRunner:
         if review["verdict"] == "FAIL":
             self._handle_auto_merge_fail(repo, number, pr, review["body"])
             return False, pr
+        return self._merge_auto_candidate(repo, number, pr, author_lane, review_lane)
+
+    @staticmethod
+    def _is_notes_path(path):
+        return (
+            path.startswith(("research/", "docs/", "plan/"))
+            and Path(path).suffix.lower() in {".md", ".markdown", ".txt"}
+        )
+
+    def _notes_paths(self, repo, number, pr, files):
+        if not all(map(self._is_notes_path, files)):
+            return []
+        # The PR view lists destination paths only. Check both sides of renames
+        # and require the complete file list before allowing a review bypass.
+        pages = self._gh_json([
+            "api", f"repos/{OWNER}/{repo}/pulls/{number}/files?per_page=100",
+            "--paginate", "--slurp",
+        ])
+        entries = self._flatten_event_pages(pages)
+        if (
+            len(entries) != pr.get("changedFiles") or len(entries) != len(files)
+            or {entry.get("filename") for entry in entries} != set(files)
+        ):
+            return []
+        return files + [entry["previous_filename"] for entry in entries
+                        if entry.get("previous_filename")]
+
+    def _merge_auto_candidate(self, repo, number, pr, author_lane, review_lane):
         if self._auto_merges_today() >= AUTO_MERGE_DAILY_LIMIT:
             self.log("auto-merge: daily limit reached")
+            return False, pr
+        head = pr.get("headRefOid")
+        if not head:
             return False, pr
         try:
             self._gh(
@@ -2302,6 +2454,8 @@ class PhoneRunner:
                     "--repo",
                     f"{OWNER}/{repo}",
                     "--merge",
+                    "--match-head-commit",
+                    head,
                 ],
                 retries=1,
             )
@@ -2316,7 +2470,9 @@ class PhoneRunner:
         self._comment_pull_request(
             repo,
             number,
-            self._auto_merge_comment(repo, number, pr, author_lane, review_lane),
+            f"Auto-merged {repo}#{number} as a notes-only PR without an AI review."
+            if review_lane == "none"
+            else self._auto_merge_comment(repo, number, pr, author_lane, review_lane),
         )
         self.log(f"auto-merge: merged {repo}#{number}")
         return True, pr
@@ -3412,32 +3568,58 @@ class PhoneRunner:
                     and (entry / "cwd").resolve(strict=True) == checkout.resolve()
                 ):
                     launchers.append(int(entry.name))
-                elif (
-                    b"code/apccs_mission_server.py" in args
-                    and (entry / "cwd").resolve(strict=True) == checkout.resolve()
-                ):
+                elif any(
+                    marker in arg for arg in args
+                    for marker in (b"start_mission_dashboard", b"apccs_mission_server")
+                ) and self._mission_process_in_checkout(entry, checkout.resolve()):
                     servers.append(int(entry.name))
             except OSError:
                 continue
         return launchers, servers
 
-    def _mission_address(self):
+    def _mission_process_in_checkout(self, entry, checkout):
+        try:
+            if (entry / "cwd").resolve(strict=True).is_relative_to(checkout):
+                return True
+        except OSError:
+            pass
+        for setting in (entry / "environ").read_bytes().split(b"\0"):
+            if setting.startswith(b"PYTHONPATH="):
+                for path in os.fsdecode(setting.partition(b"=")[2]).split(os.pathsep):
+                    if path and Path(path).is_absolute() and Path(path).resolve().is_relative_to(checkout):
+                        return True
+        return False
+
+    def _mission_port(self):
         settings_path = self.home / ".apccs_mission.json"
         try:
-            settings = json.loads(settings_path.read_text(encoding="utf-8"))
-            port = settings.get("port")
-            if "port" not in settings:
-                result = self.run(
-                    ["python3", "-c",
-                     "from apccs_mission_server import DEFAULT_PORT; print(DEFAULT_PORT)"],
-                    cwd=self.repos_dir / "apccs" / "code",
-                    timeout=5,
-                )
-                port = result.stdout.strip() if result.returncode == 0 else None
-            port = int(port)
-        except (OSError, AttributeError, TypeError, ValueError, subprocess.TimeoutExpired):
-            return "unavailable"
-        return f"http://localhost:{port}" if 0 < port <= 65535 else "unavailable"
+            try:
+                settings = json.loads(settings_path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                settings = {}
+            if "port" in settings:
+                port = int(settings["port"])
+            else:
+                source = self.repos_dir / "apccs" / "code" / "apccs_mission_server.py"
+                match = re.search(r"^DEFAULT_PORT\s*=\s*([0-9]+)[ \t]*(?:#.*)?$",
+                                  source.read_text(encoding="utf-8"), re.MULTILINE)
+                port = int(match[1]) if match else 0
+        except (OSError, TypeError, ValueError):
+            return None
+        return port if 0 < port <= 65535 else None
+
+    def _mission_port_answers(self, port, timeout=2):
+        if port is None:
+            return False
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+        try:
+            connection.request("GET", "/")
+            with connection.getresponse():
+                return True
+        except (OSError, http.client.HTTPException):
+            return False
+        finally:
+            connection.close()
 
     def _mission_status(self):
         checkout = self.repos_dir / "apccs"
@@ -3447,16 +3629,22 @@ class PhoneRunner:
             _, servers = self._mission_processes()
         except OSError:
             servers = []
+        port = self._mission_port()
+        running = self._mission_port_answers(port) or bool(servers)
         commit = _short_commit(checkout, self.run)
-        if servers:
+        if running:
             try:
                 pid, running_commit = self._mission_pid_file.read_text(encoding="utf-8").split()
-                if int(pid) in servers and re.fullmatch(r"[0-9a-f]{4,64}", running_commit):
+                if (int(pid) in servers or not servers) and re.fullmatch(
+                    r"[0-9a-f]{4,64}", running_commit
+                ):
                     commit = running_commit
             except (OSError, ValueError):
                 pass
-        state = f"running, pid {servers[0]}" if servers else "stopped, pid none"
-        return f"Mission Control: {state}, commit {commit}, address {self._mission_address()}"
+        pid = servers[0] if servers else "unknown" if running else "none"
+        state = "running" if running else "stopped"
+        address = f"http://localhost:{port}" if port else "unavailable"
+        return f"Mission Control: {state}, pid {pid}, commit {commit}, address {address}"
 
     @property
     def _mission_pid_file(self):
@@ -3476,27 +3664,53 @@ class PhoneRunner:
                 }, settings)
         except FileExistsError:
             pass
-        process = self.spawn(
-            ["sh", str(checkout / "scripts" / "termux_start_mission.sh")], Path(os.devnull)
-        )
-        for _ in range(10):
-            self.sleep(0.5)
+        port = self._mission_port()
+        if self._mission_port_answers(port):
+            return
+        log_path = state_dir / "start.log"
+        try:
+            process = self.spawn(
+                [sys.executable, str(Path(__file__).resolve()), "--mission-launch",
+                 str(checkout / "scripts" / "termux_start_mission.sh"), str(log_path)],
+                Path(os.devnull),
+            )
+        except OSError as exc:
+            raise MissionStartError() from exc
+        deadline = time.monotonic() + 20
+        started = False
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            if self._mission_port_answers(port, timeout=min(2, remaining)):
+                started = True
+                break
             if process.poll() is not None:
                 break
+            self.sleep(min(0.5, max(0, deadline - time.monotonic())))
+        if started:
             _, servers = self._mission_processes()
-            if servers:
-                temporary = self._mission_pid_file.with_suffix(".new")
-                temporary.write_text(f"{servers[0]}\n{commit}\n", encoding="utf-8")
-                temporary.replace(self._mission_pid_file)
-                return
+            temporary = self._mission_pid_file.with_suffix(".new")
+            pid = servers[0] if servers else process.pid
+            temporary.write_text(f"{pid}\n{commit}\n", encoding="utf-8")
+            temporary.replace(self._mission_pid_file)
+            return
         self._mission_pid_file.unlink(missing_ok=True)
-        raise GitHubError("Mission Control server did not start")
+        try:
+            fd = os.open(log_path, os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, encoding="utf-8", errors="replace") as handle:
+                tail = "".join(deque(handle, maxlen=10)).rstrip()
+        except OSError:
+            tail = ""
+        raise MissionStartError(tail)
 
     def _mission_keep_alive(self):
         checkout = self.repos_dir / "apccs"
         if not (checkout / "scripts" / "termux_start_mission.sh").is_file():
             return
         try:
+            if self._mission_port_answers(self._mission_port()):
+                return
             launchers, servers = self._mission_processes()
             if not servers:
                 for pid in launchers:
@@ -3528,7 +3742,8 @@ class PhoneRunner:
                 running_commit = old_commit
         except (OSError, ValueError):
             running_commit = old_commit
-        if not servers or old_commit != new_commit or running_commit != new_commit:
+        running = bool(servers) or self._mission_port_answers(self._mission_port())
+        if not running or (servers and (old_commit != new_commit or running_commit != new_commit)):
             for pid in launchers:
                 self._stop_process(pid)
             # The launcher normally stops its child. Refresh the list before signalling.
@@ -3615,6 +3830,10 @@ class PhoneRunner:
         number = issue.get("number")
         try:
             result = self.run_job(issue)
+        except MissionStartError as error:
+            result = f"Job failed: {self._safe_error(error)}"
+            if error.log_tail:
+                result += "\n" + error.log_tail
         except GitHubError as error:
             result = f"Job failed: {self._safe_error(error)}"
         except Exception as error:
@@ -3916,4 +4135,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "--mission-launch":
+        sys.exit(_launch_mission_with_log(*sys.argv[2:]))
     sys.exit(main())
