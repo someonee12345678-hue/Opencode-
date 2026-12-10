@@ -30,3 +30,5 @@ measured, do not certify the result at all.
 
 Sources: Steiner, Cook and Farewell, and Reynolds and Stoumbos on the Bernoulli
 CUSUM; Liu et al., "Lost in the Middle" (TACL 2024).
+
+An alarm stays on until the model is recertified (`reset()`); a few good answers afterwards don't clear it.

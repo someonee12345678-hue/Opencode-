@@ -103,5 +103,18 @@ class TestDriftMonitor(unittest.TestCase):
         )
 
 
+class AlarmLatchTests(unittest.TestCase):
+    def test_an_alarm_stays_on_until_reset(self):
+        cusum = drift.BernoulliCusum()
+        for _ in range(5):
+            cusum.update(True)
+        for _ in range(30):
+            state = cusum.update(False)
+        self.assertEqual(state, "alarm")
+        self.assertEqual(cusum.alarmed_at, 5)
+        cusum.reset()
+        self.assertEqual(cusum.update(False), "ok")
+
+
 if __name__ == "__main__":
     unittest.main()

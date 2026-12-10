@@ -32,7 +32,9 @@ class BernoulliCusum:
         self.answers += 1
         weight = self._fail_weight if failed else self._ok_weight
         self.score = max(0.0, self.score + weight)
-        if self.score >= self.alarm:
+        if self.score >= self.alarm or self.alarmed_at is not None:
+            # An alarm stays on until reset() (after recertification), so a few
+            # good answers can't hide a drift that was already caught.
             if self.alarmed_at is None:
                 self.alarmed_at = self.answers
             self.state = "alarm"
