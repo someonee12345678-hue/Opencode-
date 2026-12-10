@@ -1,0 +1,19 @@
+{
+  "total_count": 2,
+  "items": [
+    {
+      "full_name": "example/git-prior-art",
+      "html_url": "https://github.com/example/git-prior-art",
+      "description": "Search GitHub repositories for earlier command line implementations",
+      "stargazers_count": 128,
+      "updated_at": "2026-12-08T12:00:00Z"
+    },
+    {
+      "full_name": "example/cooking-notes",
+      "html_url": "https://github.com/example/cooking-notes",
+      "description": "A notebook for cooking notes",
+      "stargazers_count": 3,
+      "updated_at": "2026-12-01T09:30:00Z"
+    }
+  ]
+}

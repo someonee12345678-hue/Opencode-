@@ -1,0 +1,22 @@
+{
+  "hits": [
+    {
+      "objectID": "123456",
+      "title": "Show HN: Git prior art checker",
+      "url": "https://news.ycombinator.com/item?id=123456",
+      "story_url": "https://example.com/show-hn-git-prior-art",
+      "story_text": "<p>A command line checker for finding earlier open source implementations.</p>",
+      "points": 55,
+      "created_at": "2026-12-06T14:25:00Z"
+    },
+    {
+      "objectID": "123457",
+      "title": "A better recipe index",
+      "url": "https://news.ycombinator.com/item?id=123457",
+      "story_url": "https://example.com/better-recipe-index",
+      "points": 3,
+      "created_at": "2026-11-29T19:40:00Z"
+    }
+  ],
+  "nbHits": 2
+}

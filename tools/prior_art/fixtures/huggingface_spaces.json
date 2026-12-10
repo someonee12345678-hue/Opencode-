@@ -1,0 +1,16 @@
+[
+  {
+    "id": "example/git-prior-art-space",
+    "likes": 19,
+    "lastModified": "2026-12-09T10:15:00.000Z",
+    "sdk": "gradio",
+    "description": "A browser demo for finding existing command line prior art"
+  },
+  {
+    "id": "example/pantry-planner-space",
+    "likes": 2,
+    "lastModified": "2026-11-28T13:10:00.000Z",
+    "sdk": "streamlit",
+    "description": "A browser planner for pantry meals"
+  }
+]
