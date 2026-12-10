@@ -1,0 +1,55 @@
+import json
+import unittest
+
+from bench import parse_result, summary, WIRELESS
+
+
+class ReportTests(unittest.TestCase):
+    def test_timing_and_lazy_engram(self):
+        timings = {
+            "prompt_n": 128, "predicted_n": 64, "prompt_per_second": 40.25,
+            "predicted_per_second": 12.5, "draft_n": 32, "draft_n_accepted": 24,
+        }
+        log = (
+            "ggml-hex: Hexagon Arch version v79\n"
+            "add: tensor per_layer_token_embd.weight (size = 10986 MiB) lazy read enabled\n"
+            "load_tensors: offloaded 4/41 layers to GPU\n"
+        )
+        row = parse_result({"timings": timings}, log, 2_097_152, 10_000_000, 134_000_000, 2, None)
+        row.update(quant="UD-IQ1_S", backend="HTP0", threads=4, mode="MTP")
+        row = json.loads(json.dumps(row, allow_nan=False))
+        self.assertEqual(row["status"], "ok")
+        self.assertEqual(row["generation_read_mb_per_token"], 2)
+        self.assertEqual(row["draft_tokens_accepted"], 24)
+        self.assertTrue(row["engram_on_storage"])
+        self.assertIn("40.25 | 12.50 | 2048.00 | 2.00 | file-backed", summary([row]))
+        self.assertIn("Hexagon Arch version v79", summary([row]))
+        self.assertNotIn(WIRELESS, summary([row]))
+
+    def test_fastrpc_failure_and_missing_proc_counters(self):
+        error = "ggml-hex: failed to open FastRPC session: libcdsprpc.so not found"
+        row = parse_result(None, error, None, None, None, None, 1)
+        row.update(quant="UD-IQ2_XXS", backend="HTP0", threads=4, mode="baseline")
+        self.assertEqual(row["status"], "failed")
+        self.assertIsNone(row["generation_read_mb_per_token"])
+        self.assertIsNone(row["engram_on_storage"])
+        self.assertIn(error, summary([row]))
+        self.assertIn(WIRELESS, summary([row]))
+        self.assertIn("MTP flag unavailable", summary([row], supports_mtp=False))
+
+    def test_unavailable_io_does_not_turn_into_zero(self):
+        timings = {
+            "prompt_n": 128, "predicted_n": 64,
+            "prompt_per_second": 20, "predicted_per_second": 5,
+        }
+        row = parse_result({"timings": timings}, "", 1024, None, None, None, None)
+        self.assertEqual(row["status"], "ok")
+        self.assertIsNone(row["generation_read_mb_per_token"])
+        timings["predicted_n"] = 63
+        row = parse_result({"timings": timings}, "", 1024, None, None, None, None)
+        self.assertEqual(row["status"], "failed")
+        self.assertIsNone(row["generation_tok_s"])
+
+
+if __name__ == "__main__":
+    unittest.main()

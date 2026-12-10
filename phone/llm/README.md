@@ -133,3 +133,58 @@ And to remove the bench results:
 ```
 rm -rf ~/llm-bench
 ```
+
+## Qwen4 on Snapdragon, Stage 1
+
+This stage measures Qwen4-35B-A3B on the Nothing Phone (3) before tuning expert
+caching, Hexagon or MTP. The manual GitHub Actions workflow builds llama.cpp
+`b13016` with CPU dot-product/i8mm, Adreno OpenCL and Hexagon support using the
+Snapdragon Android preset. The workflow is staged in
+[`runner/phone-llm-build.yml`](../../runner/phone-llm-build.yml) for promotion to
+`.github/workflows/`. Dispatch it once to publish `phone-llm-b13016`.
+
+In Termux on Wi-Fi, after the release is available and the repository is up to
+date, run:
+
+```sh
+pkg install -y curl unzip util-linux coreutils python && bash ~/repos/Opencode-/phone/llm/qwen4/install.sh
+```
+
+The installer checks the remaining model bytes plus space for the package before a
+download and binds the connections to `wlan0`. Use `--allow-mobile-data` to permit other routes.
+It verifies the ZIP and resumes partial model downloads in `~/llm-qwen4/`.
+The workflow verifies the installer's model lock against the immutable Unsloth
+revision and includes a copy in the package. It pins the byte count and SHA-256 for the two shards
+of each quant, `UD-IQ1_S` and `UD-IQ2_XXS`. Shard 2 is the Engram table.
+
+```sh
+bash ~/repos/Opencode-/phone/llm/qwen4/bench.sh all
+```
+
+Use `cpu`, `gpu` or `npu` for a shorter run. For a phone runner job, use that
+command in a foreground `JOB: shell` with `TIMEOUT: 1800`. The runner posts
+the printed summary to the job issue. Use separate jobs by backend if the
+full matrix exceeds the runner's time limit.
+
+Each attempt starts a fresh llama.cpp server on a private Unix socket and
+streams one 128-token prompt and 64-token completion. CPU uses four threads
+with one six-thread comparison on `UD-IQ1_S`. Accelerator trials request four
+offloaded layers to limit allocation on the shared-memory phone. Hexagon tries
+one HTP session and then four, with the package libraries on both search paths.
+Successful baselines get an MTP comparison where the runtime advertises the
+flag. Draft counts in the JSON show whether drafting happened.
+
+Results are saved as `results.json` and `summary.txt` in a new directory under
+`~/llm-qwen4/`, updated after each attempt. Compare generation tok/s with the
+~20 tok/s demo. Peak RSS comes from the server process's high-water mark and
+can include mapped pages. Read MB/tok estimates physical storage reads between
+the first observed generation event and completion from `/proc/<pid>/io`.
+It excludes load and prefill, uses decimal MB, and can be lower on a warm
+filesystem cache. A missing counter appears as `n/a`. File-backed Engram
+means llama.cpp reported lazy reads for the table. The kernel can still cache
+its pages in RAM.
+
+Use the JSON's layer-offload diagnostics to interpret accelerator numbers.
+The summary reports the Hexagon architecture and runtime errors. If Termux
+cannot open a FastRPC session, the next test is Android Wireless debugging
+with Termux `adb` to localhost. This stage requires neither root nor a PC.
