@@ -237,6 +237,23 @@ From `TOOLS_F_2026-12-07_itsaplan-agentes-freehand.md` (checked 2026-12-07; noth
 
 ---
 
+## 8 Dec additions
+
+From `TOOLS_G1_2026-12-08_routing.md` (checked 2026-12-09; nothing run). This is group G1 of 7 of Micah's 8 Dec list — model routing and switching, judged against #201 / PR #227 (tier switching), #192 / PR #229 (tier certification), `CASELAW_COST_2026-12.md` / PR #223 (costs) and the planned child panel with cost caps. Verdicts: OmniRoute **win**, LLMRouter **win**, the rest toolbox or loser. None replaces OpenCode as the builder.
+
+- **cheaper-inference/OmniRoute — one phone-first gateway** — put the provider free tiers behind one `/v1` with quota-aware fallback, a 4-tier cascade (Subscription → API → Cheap → Free) and a live quota ledger; runs on Termux with no root and Docker arm64 → **APCCS** provider layer and **UCLRCDE** cheap lane. Consolidate: use it *instead of* adding a third router beside freelm / Free-LLM Router. Turn prompt compression off for case-law text.
+- **ulab-uiuc/LLMRouter — routing library + zero-cost benchmark** — 16+ learned routers (KNN, SVM, MLP, matrix-factorization, Elo, graph, cost-aware RACER, agentic) and xRouteBench, which replays pre-recorded model runs so a local sweep costs nothing; free NVIDIA keys and `--route-only` → **APCCS** #201 policy choice and **UCLRCDE** per-step tier choice.
+- **lm-sys/RouteLLM — calibrated strong/weak threshold** — route simpler queries to a cheaper model using a learned difficulty score and a calibrated cost threshold → **APCCS** and **UCLRCDE** tier decision. Stale (last commit 2024-08-10): copy the idea, do not pin the code.
+- **aurelio-labs/semantic-router — confidence `Chain` fall-through** — a local, keyless semantic decision layer that escalates to the slow tier only when it is unsure → **APCCS** router/dispatch and **UCLRCDE** step gating.
+- **vllm-project/semantic-router — hallucination signal for step 7** — a programmable model/compute gateway with a built-in hallucination detector and an OpenCode auto-mode bridge → **APCCS** gateway and **UCLRCDE** verifier signal (not the different-company critic). Busy alpha: 715 open issues.
+- **hashkanna/darwin-router — guarded judge-writeback loop** — route → judge → write the judged query back as an exemplar, with poisoning guards and a frozen holdout, so the router improves online → **APCCS** #201. **No licence: borrow the idea, not the code.**
+- **BlockRunAI/ClawRouter — local 15-dimension tier classifier** — score each request locally into SIMPLE/MEDIUM/COMPLEX/REASONING plus a task shape, with 9 free no-signup models → **APCCS** #201 degradation/tier math. Use the classifier, not the crypto payment path.
+- **yenanjing/awesome-model-routing — routing shortlist** — 139 routing repos across 8 categories, updated daily → selection reference only.
+
+**Losers (one line each).** **OpenCSGs/semantic-router** — a 2-star Go learned router that duplicates LLMRouter's learned-pairwise idea with no releases. **zooblastlbz/SemanticRouting** — text-to-image diffusion routing, a name collision with nothing for us.
+
+---
+
 ## How to read this on the phone
 
 - Start with section 1, then section 7. Those two are the product picture and the next moves.
