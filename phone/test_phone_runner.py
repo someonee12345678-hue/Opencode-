@@ -5269,6 +5269,9 @@ class OmniRouteJobTests(unittest.TestCase):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         self.run = mock.Mock(return_value=Result())
+        which = mock.patch.object(phone_runner.shutil, "which", return_value="/termux/bin/omniroute")
+        self.which = which.start()
+        self.addCleanup(which.stop)
         self.spawn = mock.Mock(return_value=SimpleNamespace(pid=1234))
         self.runner = phone_runner.PhoneRunner(
             home=home.name, run=self.run, spawn=self.spawn, sleep=mock.Mock(), own_commit="test",
@@ -5291,7 +5294,9 @@ class OmniRouteJobTests(unittest.TestCase):
     def test_update_installs_pin_and_starts_detached(self):
         version = phone_runner.OMNIROUTE_VERSION
         self.run.side_effect = [
-            Result(1), Result(), Result(), Result(), Result(stdout=version + "\n"),
+            Result(1), Result(stdout="v22.22.1"), Result(stdout="10.9.0"), Result(),
+            Result(stdout="v22.22.2"), Result(stdout="10.9.0"), Result(),
+            Result(stdout=version + "\n"),
         ]
         self.runner._omniroute_http.side_effect = [None, {"status": "ok"}]
         reply = self.runner.run_job({"body": "JOB: omniroute-update"})
@@ -5303,8 +5308,69 @@ class OmniRouteJobTests(unittest.TestCase):
         root = self.runner._omniroute_dir
         self.assertEqual((root / "omniroute.log").stat().st_mode & 0o777, 0o600)
         self.assertEqual((root / "omniroute.pid").read_text(), "1234 5678\n")
-        self.assertEqual(self.spawn.call_args.args[0][-2:],
-                         ["--omniroute-service", str(root / "omniroute.log")])
+        self.assertEqual(self.spawn.call_args.args[0][-3:],
+                         ["--omniroute-service", str(root / "omniroute.log"), "/termux/bin/omniroute"])
+
+    def test_update_reports_npm_failure_with_redacted_tail(self):
+        self.run.side_effect = [
+            Result(1), Result(stdout="v24.0.0"), Result(stdout="11.0.0"),
+            Result(42, "discard this line\n" + "stdout line\n" * 23,
+                   "native build failed\ntoken=fake-demo-value"),
+        ]
+        reply = self.runner.run_job({"body": "JOB: omniroute-update"})
+        self.assertIn("exit code 42", reply)
+        self.assertEqual(len(reply.splitlines()[1:]), 25)
+        self.assertIn("stdout line", reply)
+        self.assertIn("native build failed", reply)
+        self.assertIn("token=[redacted]", reply)
+        self.assertNotIn("fake-demo-value", reply)
+        self.assertNotIn("discard this line", reply)
+        self.assertEqual(self.run.call_args.kwargs["timeout"], 1200)
+
+    def test_update_uses_global_prefix_binary_for_verification_and_launch(self):
+        version = phone_runner.OMNIROUTE_VERSION
+        binary = "/global/bin/omniroute"
+        self.which.side_effect = [None, None, binary]
+        self.run.side_effect = [
+            Result(1), Result(stdout="v26.1.0"), Result(stdout="11.0.0"),
+            Result(), Result(stdout="/global\n"), Result(stdout=version),
+        ]
+        self.runner._omniroute_http.side_effect = [None, {"status": "ok"}]
+        reply = self.runner.run_job({"body": "JOB: omniroute-update"})
+        self.run.assert_any_call(["npm", "prefix", "-g"], timeout=10)
+        self.run.assert_any_call([binary, "--version"], timeout=10)
+        self.assertEqual(self.spawn.call_args.args[0][-1], binary)
+        self.assertIn(f"binary: {binary}", reply)
+
+    def test_update_reports_installed_version_mismatch(self):
+        self.run.side_effect = [
+            Result(1), Result(stdout="v24.0.0"), Result(stdout="11.0.0"),
+            Result(), Result(stdout="3.8.56"),
+        ]
+        reply = self.runner.run_job({"body": "JOB: omniroute-update"})
+        self.assertIn("expected 3.8.55, got 3.8.56 from /termux/bin/omniroute", reply)
+        self.spawn.assert_not_called()
+
+    def test_update_reports_versions_when_pkg_does_not_fix_node(self):
+        self.run.side_effect = [
+            Result(1), Result(stdout="v23.2.0"), Result(stdout="10.9.0"),
+            Result(), Result(stdout="v27.0.0"), Result(stdout="11.0.0"),
+        ]
+        reply = self.runner.run_job({"body": "JOB: omniroute-update"})
+        self.assertIn("Node v27.0.0, npm 11.0.0", reply)
+        self.assertEqual(self.run.call_count, 6)
+
+    def test_update_suggests_latest_if_pin_is_unavailable(self):
+        self.run.side_effect = [
+            Result(1), Result(stdout="v24.0.0"), Result(stdout="11.0.0"),
+            Result(1, stderr="npm error code ETARGET\nNo matching version found for omniroute@3.8.55"),
+            Result(stdout="3.9.0\n"),
+        ]
+        reply = self.runner.run_job({"body": "JOB: omniroute-update"})
+        self.assertIn("Pinned version 3.8.55 is unavailable", reply)
+        self.assertIn("Suggested latest version: 3.9.0", reply)
+        self.assertEqual(self.run.call_args.args[0], ["npm", "view", "omniroute@latest", "version"])
+        self.spawn.assert_not_called()
 
     def test_watchdog_restarts_a_dead_service_without_installing(self):
         root = self.runner._omniroute_dir
@@ -5315,7 +5381,7 @@ class OmniRouteJobTests(unittest.TestCase):
         self.runner._omniroute_keep_alive()
         self.runner._omniroute_keep_alive()
         self.spawn.assert_called_once()
-        self.run.assert_called_once_with(["omniroute", "--version"], timeout=10)
+        self.run.assert_called_once_with(["/termux/bin/omniroute", "--version"], timeout=10)
 
     def test_status_parses_quota_and_preserves_unknown(self):
         self.runner._omniroute_pid = mock.Mock(return_value=1234)
