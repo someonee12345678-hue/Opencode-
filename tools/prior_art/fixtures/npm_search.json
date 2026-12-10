@@ -1,0 +1,27 @@
+{
+  "total": 2,
+  "objects": [
+    {
+      "package": {
+        "name": "git-prior-art-checker",
+        "version": "1.2.0",
+        "description": "Command line tool for checking whether a GitHub project already exists",
+        "date": "2026-12-07T18:45:00.000Z",
+        "links": {
+          "npm": "https://www.npmjs.com/package/git-prior-art-checker"
+        }
+      }
+    },
+    {
+      "package": {
+        "name": "recipe-card-organizer",
+        "version": "0.4.1",
+        "description": "Organize recipe cards into folders",
+        "date": "2026-11-20T11:00:00.000Z",
+        "links": {
+          "npm": "https://www.npmjs.com/package/recipe-card-organizer"
+        }
+      }
+    }
+  ]
+}
