@@ -482,7 +482,7 @@ def _omniroute_public_snapshot(payload, local_provider=None):
     return [clean[provider] for provider in sorted(clean)]
 
 
-def _launch_omniroute(log_path):
+def _launch_omniroute(log_path, executable="omniroute"):
     # Upstream output may contain credentials. Keep only runner-generated lifecycle events.
     fd = os.open(log_path, os.O_CREAT | os.O_RDWR | O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "r+", encoding="utf-8", errors="replace") as handle:
@@ -510,7 +510,7 @@ def _launch_omniroute(log_path):
         }
         try:
             process = subprocess.Popen(
-                ["omniroute", "serve", "--headless", "--port", str(OMNIROUTE_PORT)],
+                [executable, "serve", "--headless", "--port", str(OMNIROUTE_PORT)],
                 cwd=Path(log_path).parent, env=env, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
@@ -3897,12 +3897,85 @@ class PhoneRunner:
     def _omniroute_dir(self):
         return self.home / ".omniroute-runner"
 
-    def _omniroute_version(self):
+    def _omniroute_executable(self):
+        executable = shutil.which("omniroute")
+        if executable:
+            return executable
         try:
-            result = self.run(["omniroute", "--version"], timeout=10)
-            return result.returncode == 0 and result.stdout.strip() == OMNIROUTE_VERSION
+            result = self.run(["npm", "prefix", "-g"], timeout=10)
         except (OSError, subprocess.TimeoutExpired):
-            return False
+            return None
+        prefix = Path(result.stdout.strip())
+        if result.returncode == 0 and prefix.is_absolute():
+            return shutil.which(str(prefix / "bin" / "omniroute"))
+        return None
+
+    def _omniroute_command_version(self, executable):
+        try:
+            result = self.run([executable, "--version"], timeout=10)
+        except FileNotFoundError:
+            return "missing"
+        except OSError:
+            return "could not run"
+        except subprocess.TimeoutExpired:
+            return "timed out"
+        if result.returncode:
+            return f"exit code {result.returncode}"
+        version = result.stdout.strip()
+        if re.fullmatch(r"v?\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)*", version):
+            return version
+        return "unrecognized version output"
+
+    def _omniroute_node_versions(self):
+        node = self._omniroute_command_version("node")
+        npm = self._omniroute_command_version("npm")
+        release = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:\+[a-zA-Z0-9.-]+)?", node)
+        version = tuple(map(int, release.groups())) if release else ()
+        supported = (22, 22, 2) <= version < (23,) or (24,) <= version < (27,)
+        return node, npm, supported and npm[0].isdigit()
+
+    def _install_omniroute(self):
+        options = {"cwd": self._omniroute_dir}
+        node, npm, supported = self._omniroute_node_versions()
+        if not supported:
+            pkg = self.run(
+                ["pkg", "install", "-y", "nodejs", "python", "build-essential", "git"],
+                timeout=900, **options,
+            )
+            node, npm, supported = self._omniroute_node_versions()
+            if pkg.returncode or not supported:
+                return (
+                    f"OmniRoute prerequisites failed (pkg exit code {pkg.returncode}). "
+                    f"Node {node}, npm {npm}. Required Node >=22.22.2 <23 or >=24.0.0 <27."
+                )
+
+        package = f"omniroute@{OMNIROUTE_VERSION}"
+        try:
+            result = self.run(["npm", "install", "--global", package], timeout=1200, **options)
+            if result.returncode == 0:
+                return None
+            failure = f"exit code {result.returncode}"
+        except subprocess.TimeoutExpired as error:
+            result = error
+            failure = "timed out after 20 minutes"
+        output = "\n".join(
+            value.decode(errors="replace") if isinstance(value, bytes) else value or ""
+            for value in (result.stdout, result.stderr)
+        )
+        safe_output = re.sub(r"(https?://)[^/\s@]+@", r"\1[redacted]@", output)
+        tail = "\n".join(_redact_log(_redact_shell(safe_output)).splitlines()[-25:])
+        message = f"OmniRoute npm install failed ({failure})."
+        if package in output and re.search(r"\b(?:ETARGET|E404)\b", output):
+            latest = "unavailable"
+            try:
+                view = self.run(["npm", "view", "omniroute@latest", "version"], timeout=30, **options)
+                version = view.stdout.strip()
+                if view.returncode == 0 and re.fullmatch(r"\d+\.\d+\.\d+", version):
+                    latest = version
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            message += f" Pinned version {OMNIROUTE_VERSION} is unavailable. Suggested latest version: {latest}."
+        return f"{message}\n{tail}" if tail.strip() else message
 
     def _omniroute_pid(self):
         try:
@@ -3939,7 +4012,7 @@ class PhoneRunner:
     def _omniroute_api(self, method, path, body=None):
         # Reuse the pinned package's loopback client, including its machine
         # authentication. Project responses before returning them to Python.
-        executable = shutil.which("omniroute")
+        executable = self._omniroute_executable()
         if not executable:
             return None
         client = Path(executable).resolve().parent / "cli" / "api.mjs"
@@ -3979,7 +4052,7 @@ class PhoneRunner:
             pass
         return None
 
-    def _start_omniroute(self):
+    def _start_omniroute(self, executable):
         if self._omniroute_http(OMNIROUTE_HEALTH) is not None:
             raise GitHubError("OmniRoute port is already in use")
         pid_file = self._omniroute_dir / "omniroute.pid"
@@ -3988,7 +4061,7 @@ class PhoneRunner:
         with os.fdopen(fd, "w") as handle:
             os.fchmod(handle.fileno(), 0o600)
         process = self.spawn(
-            [sys.executable, str(self.runner_file), "--omniroute-service", str(log_path)],
+            [sys.executable, str(self.runner_file), "--omniroute-service", str(log_path), executable],
             os.devnull,
         )
         try:
@@ -4007,17 +4080,19 @@ class PhoneRunner:
         self._omniroute_dir.mkdir(mode=0o700, exist_ok=True)
         try:
             pid = self._omniroute_pid()
-            installed = self._omniroute_version()
-            if not installed:
-                for command in (
-                    ["pkg", "update", "-y"],
-                    ["pkg", "install", "-y", "nodejs", "python", "build-essential", "git"],
-                    ["npm", "install", "--global", f"omniroute@{OMNIROUTE_VERSION}"],
-                ):
-                    if self.run(command, cwd=self._omniroute_dir, timeout=900).returncode:
-                        return f"OmniRoute install failed during {command[0]}"
-                if not self._omniroute_version():
-                    return "OmniRoute installed version could not be verified"
+            executable = self._omniroute_executable()
+            if not executable or self._omniroute_command_version(executable) != OMNIROUTE_VERSION:
+                failure = self._install_omniroute()
+                if failure:
+                    return failure
+                executable = self._omniroute_executable()
+                if not executable:
+                    return "OmniRoute binary missing from PATH and npm's global bin directory"
+                version = self._omniroute_command_version(executable)
+                if version != OMNIROUTE_VERSION:
+                    return _redact_shell(
+                        f"OmniRoute expected {OMNIROUTE_VERSION}, got {version} from {executable}"
+                    )
                 if pid:
                     self.kill(pid, signal.SIGTERM)
                     for _ in range(BRIDGE_STOP_SECONDS):
@@ -4028,7 +4103,7 @@ class PhoneRunner:
                         return "OmniRoute installed, but the previous process is still stopping"
                     pid = None
             (self._omniroute_dir / "enabled").touch()
-            pid = pid or self._start_omniroute()
+            pid = pid or self._start_omniroute(executable)
             health = None
             for _ in range(20):
                 health = self._omniroute_http(OMNIROUTE_HEALTH)
@@ -4044,6 +4119,7 @@ class PhoneRunner:
         return (
             f"OmniRoute {OMNIROUTE_VERSION}, pid {pid}, "
             f"health {'ready' if health is not None else 'unavailable'}\n"
+            f"binary: {_redact_shell(executable)}\n"
             f"dashboard: {OMNIROUTE_URL}/dashboard\nconnected providers: {count}"
         )
 
@@ -4169,8 +4245,9 @@ class PhoneRunner:
             if not (self._omniroute_dir / "enabled").is_file():
                 return
             if self._omniroute_pid() is None:
-                if self._omniroute_version():
-                    self._start_omniroute()
+                executable = self._omniroute_executable()
+                if executable and self._omniroute_command_version(executable) == OMNIROUTE_VERSION:
+                    self._start_omniroute(executable)
                 return
             now = self._epoch()
             if self._omniroute_last_telemetry is None or now - self._omniroute_last_telemetry >= 900:
@@ -4520,6 +4597,6 @@ def main():
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "--mission-launch":
         sys.exit(_launch_mission_with_log(*sys.argv[2:]))
-    if len(sys.argv) == 3 and sys.argv[1] == "--omniroute-service":
-        sys.exit(_launch_omniroute(sys.argv[2]))
+    if len(sys.argv) in (3, 4) and sys.argv[1] == "--omniroute-service":
+        sys.exit(_launch_omniroute(*sys.argv[2:]))
     sys.exit(main())
