@@ -5264,5 +5264,139 @@ class MissionUpdateTests(unittest.TestCase):
         self.assertFalse(any("pull" in args for args in self.git_calls))
 
 
+class OmniRouteJobTests(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.run = mock.Mock(return_value=Result())
+        self.spawn = mock.Mock(return_value=SimpleNamespace(pid=1234))
+        self.runner = phone_runner.PhoneRunner(
+            home=home.name, run=self.run, spawn=self.spawn, sleep=mock.Mock(), own_commit="test",
+        )
+        self.runner._omniroute_process_start = mock.Mock(return_value="5678")
+        self.runner._pid_alive = mock.Mock(return_value=True)
+        self.runner._omniroute_http = mock.Mock()
+        self.runner._omniroute_register_local = mock.Mock()
+        self.runner._omniroute_api = mock.Mock()
+        self.payload = {
+            "providers": [
+                {"provider": "groq", "percentRemaining": 0, "resetAt": "2026-12-10T01:00:00Z"},
+                {"provider": "codex", "percentRemaining": 15},
+                {"provider": "nvidia", "percentRemaining": 80},
+                {"provider": "sambanova", "percentRemaining": None},
+            ],
+        }
+        self.runner._omniroute_api.return_value = self.payload
+
+    def test_update_installs_pin_and_starts_detached(self):
+        version = phone_runner.OMNIROUTE_VERSION
+        self.run.side_effect = [
+            Result(1), Result(), Result(), Result(), Result(stdout=version + "\n"),
+        ]
+        self.runner._omniroute_http.side_effect = [None, {"status": "ok"}]
+        reply = self.runner.run_job({"body": "JOB: omniroute-update"})
+        commands = [call.args[0] for call in self.run.call_args_list]
+        self.assertIn(["npm", "install", "--global", f"omniroute@{version}"], commands)
+        self.assertIn(["pkg", "install", "-y", "nodejs", "python", "build-essential", "git"], commands)
+        self.assertIn(f"OmniRoute {version}, pid 1234, health ready", reply)
+        self.assertIn("connected providers: 4", reply)
+        root = self.runner._omniroute_dir
+        self.assertEqual((root / "omniroute.log").stat().st_mode & 0o777, 0o600)
+        self.assertEqual((root / "omniroute.pid").read_text(), "1234 5678\n")
+        self.assertEqual(self.spawn.call_args.args[0][-2:],
+                         ["--omniroute-service", str(root / "omniroute.log")])
+
+    def test_watchdog_restarts_a_dead_service_without_installing(self):
+        root = self.runner._omniroute_dir
+        root.mkdir()
+        (root / "enabled").touch()
+        self.run.return_value = Result(stdout=phone_runner.OMNIROUTE_VERSION)
+        self.runner._omniroute_http.return_value = None
+        self.runner._omniroute_keep_alive()
+        self.runner._omniroute_keep_alive()
+        self.spawn.assert_called_once()
+        self.run.assert_called_once_with(["omniroute", "--version"], timeout=10)
+
+    def test_status_parses_quota_and_preserves_unknown(self):
+        self.runner._omniroute_pid = mock.Mock(return_value=1234)
+        self.assertEqual(
+            self.runner._omniroute_status(),
+            "OmniRoute: running, connected providers 4, 1 exhausted, 1 approaching, 1 healthy",
+        )
+        self.assertEqual(phone_runner._omniroute_public_snapshot(self.payload)[-1],
+                         {"provider_id": "sambanova", "state": "unknown"})
+
+    def test_telemetry_edits_one_comment_and_never_exports_untrusted_fields(self):
+        self.runner._omniroute_pid = mock.Mock(return_value=1234)
+        self.runner._gh_json = mock.Mock(side_effect=[
+            [[{"title": "OmniRoute telemetry (auto)", "number": 91}]],
+            [[{"id": 71, "body": "<!-- phone-runner:omniroute-telemetry -->",
+               "user": {"login": OWNER}}]],
+        ])
+        self.runner._gh = mock.Mock()
+        fake_key = "fixture-value-to-exclude"
+        self.payload["providers"][0].update(apiKey=fake_key, name=fake_key)
+        self.payload["providers"].extend([
+            {"provider": fake_key, "percentRemaining": 100},
+            {"provider": "chatgpt-web", "percentRemaining": 100},
+            {"provider": "opencode", "resetAt": fake_key, "percentRemaining": fake_key},
+        ])
+        reply = self.runner.run_job({"body": "JOB: omniroute-telemetry"})
+        self.assertEqual(reply, "OmniRoute telemetry published")
+        self.runner._gh.assert_called_once()
+        args = self.runner._gh.call_args.args[0]
+        self.assertEqual(args[1:4], [f"repos/{OWNER}/Opencode-/issues/comments/71", "-X", "PATCH"])
+        self.assertNotIn(fake_key, str(args) + reply)
+        self.assertNotIn("chatgpt-web", str(args))
+        self.assertIn('"reset_at": "2026-12-10T01:00:00+00:00"', args[-1])
+
+    def test_local_registration_creates_only_credential_free_phone_provider(self):
+        del self.runner._omniroute_register_local
+        self.runner._omniroute_dir.mkdir()
+        self.runner._omniroute_local_port = mock.Mock(return_value=8099)
+        base_url = f"http://{phone_runner.OMNIROUTE_HOST}:8099/v1"
+        provider = "openai-compatible-chat-123"
+        self.runner._omniroute_api.side_effect = [
+            {"nodes": []}, {"node": {"id": provider, "baseUrl": base_url}},
+            {"connections": []}, {},
+        ]
+        self.runner._omniroute_register_local()
+        self.runner._omniroute_api.assert_has_calls([
+            mock.call("GET", "/api/provider-nodes"),
+            mock.call("POST", "/api/provider-nodes", {
+                "name": "phone-local", "prefix": "phone-local", "type": "openai-compatible",
+                "apiType": "chat", "baseUrl": base_url,
+            }),
+            mock.call("GET", "/api/providers"),
+            mock.call("POST", "/api/providers", {
+                "provider": provider, "name": "phone-local", "allowNoCredential": True,
+            }),
+        ])
+
+    def test_watchdog_publishes_every_fifteen_minutes(self):
+        self.runner._omniroute_dir.mkdir()
+        (self.runner._omniroute_dir / "enabled").touch()
+        self.runner._omniroute_pid = mock.Mock(return_value=1234)
+        self.runner._epoch = mock.Mock(side_effect=[0, 899, 900])
+        self.runner.job_omniroute_telemetry = mock.Mock()
+        for _ in range(3):
+            self.runner._omniroute_keep_alive()
+        self.assertEqual(self.runner.job_omniroute_telemetry.call_count, 2)
+
+    def test_service_discards_upstream_output(self):
+        log = self.runner.home / "omniroute.log"
+        with mock.patch.object(phone_runner.subprocess, "Popen") as popen, mock.patch.object(
+            phone_runner.signal, "signal"
+        ):
+            popen.return_value.wait.return_value = 0
+            self.assertEqual(phone_runner._launch_omniroute(log), 0)
+        args, options = popen.call_args
+        self.assertEqual(args[0][:3], ["omniroute", "serve", "--headless"])
+        self.assertEqual(options["env"]["OMNIROUTE_SERVER_HOST"], phone_runner.OMNIROUTE_HOST)
+        self.assertEqual(options["stdout"], subprocess.DEVNULL)
+        self.assertEqual(options["stderr"], subprocess.DEVNULL)
+        self.assertEqual(len(log.read_text().splitlines()), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

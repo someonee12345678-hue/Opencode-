@@ -7,6 +7,7 @@ import os
 import posixpath
 import re
 import signal
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -73,6 +74,13 @@ BRIDGE_RESTART_LIMIT = 3
 WATCHDOG_STATE_NAME = "phone-runner-watchdog.json"
 PHONE_RUNNER_LOG_NAME = "phone-runner.log"
 SELF_UPDATE_CHECK_TIMEOUT = 120
+OMNIROUTE_VERSION = "3.8.55"
+OMNIROUTE_HOST = str(ipaddress.IPv4Address(0x7F000001))
+OMNIROUTE_PORT = 20128
+OMNIROUTE_URL = f"http://{OMNIROUTE_HOST}:{OMNIROUTE_PORT}"
+OMNIROUTE_HEALTH = "/api/monitoring/health"
+OMNIROUTE_STATES = ("exhausted", "approaching_limit", "healthy", "unknown")
+OMNIROUTE_PUBLIC_PROVIDERS = {"nvidia", "groq", "sambanova", "opencode", "opencode-zen", "codex", "phone-local"}
 
 SHELL_ACCESS_NAME = "bot-access.json"
 SHELL_ACCESS_LOG_NAME = "bot-access-log.jsonl"
@@ -440,6 +448,86 @@ def _launch_mission_with_log(launcher, log_path):
             signal.signal(signal.SIGTERM, previous)
 
 
+def _omniroute_public_snapshot(payload, local_provider=None):
+    if not isinstance(payload, dict) or not isinstance(payload.get("providers"), list):
+        return None
+    clean = {}
+    for row in payload["providers"]:
+        if not isinstance(row, dict):
+            continue
+        provider = row.get("provider")
+        if local_provider and provider == local_provider:
+            provider = "phone-local"
+        if not isinstance(provider, str) or provider not in OMNIROUTE_PUBLIC_PROVIDERS:
+            continue
+        remaining = row.get("percentRemaining")
+        state = "unknown"
+        if type(remaining) in (float, int) and 0 <= remaining <= 100:
+            state = "exhausted" if remaining == 0 else "approaching_limit" if remaining <= 20 else "healthy"
+        item = {"provider_id": provider, "state": state}
+        reset = row.get("resetAt")
+        if isinstance(reset, str) and re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})",
+            reset,
+        ):
+            try:
+                item["reset_at"] = datetime.fromisoformat(
+                    reset.replace("Z", "+00:00")
+                ).astimezone(timezone.utc).isoformat()
+            except ValueError:
+                pass
+        previous = clean.get(provider)
+        if previous is None or OMNIROUTE_STATES.index(state) < OMNIROUTE_STATES.index(previous["state"]):
+            clean[provider] = item
+    return [clean[provider] for provider in sorted(clean)]
+
+
+def _launch_omniroute(log_path):
+    # Upstream output may contain credentials. Keep only runner-generated lifecycle events.
+    fd = os.open(log_path, os.O_CREAT | os.O_RDWR | O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "r+", encoding="utf-8", errors="replace") as handle:
+        os.fchmod(handle.fileno(), 0o600)
+        lines = deque(
+            (line for line in handle if re.fullmatch(
+                r"[0-9T:+.\-]+ OmniRoute (?:started|exited|could not start)\n", line
+            )),
+            maxlen=300,
+        )
+
+        def record(event):
+            lines.append(f"{datetime.now(timezone.utc).isoformat()} OmniRoute {event}\n")
+            handle.seek(0)
+            handle.writelines(lines)
+            handle.truncate()
+            handle.flush()
+
+        env = {
+            **os.environ, "OMNIROUTE_SERVER_HOST": OMNIROUTE_HOST,
+            # API_HOST and HOST default to 0.0.0.0 in OmniRoute; keep every listener on
+            # this phone only, so the dashboard (which holds provider keys) isn't on the Wi-Fi.
+            "API_HOST": OMNIROUTE_HOST, "HOST": OMNIROUTE_HOST,
+            "API_PORT": str(OMNIROUTE_PORT), "DASHBOARD_PORT": str(OMNIROUTE_PORT),
+        }
+        try:
+            process = subprocess.Popen(
+                ["omniroute", "serve", "--headless", "--port", str(OMNIROUTE_PORT)],
+                cwd=Path(log_path).parent, env=env, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            record("could not start")
+            return 1
+
+        def stop(_signum, _frame):
+            process.terminate()
+
+        signal.signal(signal.SIGTERM, stop)
+        record("started")
+        code = process.wait()
+        record("exited")
+        return code
+
+
 def _process_age_seconds(proc_root, pid):
     try:
         stat = (Path(proc_root) / str(pid) / "stat").read_text(encoding="utf-8", errors="replace")
@@ -737,6 +825,7 @@ class PhoneRunner:
         self._lock_owned = False
         self._github_ok = False
         self._last_sweep = None
+        self._omniroute_last_telemetry = None
         self._card_batch_pending = False
         self._queue_dispatch_in_sweep = False
         self._author_lanes = {}
@@ -947,6 +1036,7 @@ class PhoneRunner:
         lines.append(self._bridge_heartbeat_line(worker_args))
         lines.append(self._watchdog_restart_line())
         lines.append(self._mission_status())
+        lines.append(self._omniroute_status())
         checkout = _short_commit(self.repos_dir / "Opencode-", self.run)
         lines.append(f"Opencode- checkout: {checkout}")
         lines.append(f"Running runner code: {self.own_commit}")
@@ -3504,6 +3594,7 @@ class PhoneRunner:
         if stopped:
             return None
         self._mission_keep_alive()
+        self._omniroute_keep_alive()
         try:
             worker_pid, worker_args = _bridge_worker_process(self.proc_root)
             heartbeat = self._read_bridge_heartbeat(worker_args)
@@ -3802,6 +3893,294 @@ class PhoneRunner:
         except OSError:
             return None
 
+    @property
+    def _omniroute_dir(self):
+        return self.home / ".omniroute-runner"
+
+    def _omniroute_version(self):
+        try:
+            result = self.run(["omniroute", "--version"], timeout=10)
+            return result.returncode == 0 and result.stdout.strip() == OMNIROUTE_VERSION
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+    def _omniroute_pid(self):
+        try:
+            pid, started = (self._omniroute_dir / "omniroute.pid").read_text().split()
+            pid = int(pid)
+            if pid > 1 and self._omniroute_process_start(pid) == started and self._pid_alive(pid):
+                return pid
+        except (OSError, ValueError):
+            pass
+        return None
+
+    def _omniroute_process_start(self, pid):
+        # /proc stat field 22 identifies this particular process even if its PID is reused.
+        fields = (self.proc_root / str(pid) / "stat").read_text().rpartition(")")[2].split()
+        if len(fields) < 20 or fields[0] == "Z":
+            return None
+        return fields[19]
+
+    def _omniroute_http(self, path, port=OMNIROUTE_PORT):
+        connection = http.client.HTTPConnection(OMNIROUTE_HOST, port, timeout=3)
+        try:
+            connection.request("GET", path)
+            response = connection.getresponse()
+            if response.status == 200:
+                result = json.loads(response.read(1024 * 1024))
+                if isinstance(result, dict):
+                    return result
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
+        finally:
+            connection.close()
+        return None
+
+    def _omniroute_api(self, method, path, body=None):
+        # Reuse the pinned package's loopback client, including its machine
+        # authentication. Project responses before returning them to Python.
+        executable = shutil.which("omniroute")
+        if not executable:
+            return None
+        client = Path(executable).resolve().parent / "cli" / "api.mjs"
+        script = """
+            import { pathToFileURL } from 'node:url';
+            const [client, baseUrl, method, route, json] = process.argv.slice(1);
+            const { apiFetch } = await import(pathToFileURL(client));
+            const response = await apiFetch(route, {
+                baseUrl, method, body: JSON.parse(json), retry: false,
+                timeout: 5000, redirect: 'error',
+            });
+            if (!response.ok) process.exit(1);
+            const data = await response.json();
+            const key = { '/api/usage/quota': 'providers',
+                '/api/providers': 'connections', '/api/provider-nodes': 'nodes' }[route];
+            const project = row => ({ id: row.id, provider: row.provider,
+                prefix: row.prefix, baseUrl: row.baseUrl,
+                percentRemaining: row.percentRemaining, resetAt: row.resetAt });
+            if (method === 'GET' && Array.isArray(data[key])) {
+                console.log(JSON.stringify({ [key]: data[key].map(project) }));
+            } else if (method === 'POST') {
+                console.log(JSON.stringify(data.node ? { node: project(data.node) } : {}));
+            }
+        """
+        command = [
+            "env", "-u", "OMNIROUTE_API_KEY", "-u", "OMNIROUTE_CONTEXT",
+            "node", "--input-type=module", "-e", script, str(client),
+            OMNIROUTE_URL, method, path, json.dumps(body),
+        ]
+        try:
+            result = self.run(command, cwd=self._omniroute_dir, timeout=10)
+            if result.returncode == 0:
+                data = json.loads(result.stdout)
+                if isinstance(data, dict):
+                    return data
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            pass
+        return None
+
+    def _start_omniroute(self):
+        if self._omniroute_http(OMNIROUTE_HEALTH) is not None:
+            raise GitHubError("OmniRoute port is already in use")
+        pid_file = self._omniroute_dir / "omniroute.pid"
+        log_path = self._omniroute_dir / "omniroute.log"
+        fd = os.open(log_path, os.O_CREAT | os.O_WRONLY | O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            os.fchmod(handle.fileno(), 0o600)
+        process = self.spawn(
+            [sys.executable, str(self.runner_file), "--omniroute-service", str(log_path)],
+            os.devnull,
+        )
+        try:
+            started = self._omniroute_process_start(process.pid)
+            if not started:
+                raise OSError
+            temporary = pid_file.with_suffix(".tmp")
+            temporary.write_text(f"{process.pid} {started}\n")
+            temporary.replace(pid_file)
+        except OSError:
+            self.kill(process.pid, signal.SIGTERM)
+            raise GitHubError("could not record OmniRoute process") from None
+        return process.pid
+
+    def job_omniroute_update(self):
+        self._omniroute_dir.mkdir(mode=0o700, exist_ok=True)
+        try:
+            pid = self._omniroute_pid()
+            installed = self._omniroute_version()
+            if not installed:
+                for command in (
+                    ["pkg", "update", "-y"],
+                    ["pkg", "install", "-y", "nodejs", "python", "build-essential", "git"],
+                    ["npm", "install", "--global", f"omniroute@{OMNIROUTE_VERSION}"],
+                ):
+                    if self.run(command, cwd=self._omniroute_dir, timeout=900).returncode:
+                        return f"OmniRoute install failed during {command[0]}"
+                if not self._omniroute_version():
+                    return "OmniRoute installed version could not be verified"
+                if pid:
+                    self.kill(pid, signal.SIGTERM)
+                    for _ in range(BRIDGE_STOP_SECONDS):
+                        if self._omniroute_pid() is None:
+                            break
+                        self.sleep(1)
+                    if self._omniroute_pid() is not None:
+                        return "OmniRoute installed, but the previous process is still stopping"
+                    pid = None
+            (self._omniroute_dir / "enabled").touch()
+            pid = pid or self._start_omniroute()
+            health = None
+            for _ in range(20):
+                health = self._omniroute_http(OMNIROUTE_HEALTH)
+                if health is not None or not self._pid_alive(pid):
+                    break
+                self.sleep(1)
+            if health is not None:
+                self._omniroute_register_local()
+        except (OSError, subprocess.TimeoutExpired, GitHubError):
+            return "OmniRoute update could not complete"
+        snapshot = self._omniroute_snapshot() if health is not None else None
+        count = len(snapshot) if snapshot is not None else "unknown"
+        return (
+            f"OmniRoute {OMNIROUTE_VERSION}, pid {pid}, "
+            f"health {'ready' if health is not None else 'unavailable'}\n"
+            f"dashboard: {OMNIROUTE_URL}/dashboard\nconnected providers: {count}"
+        )
+
+    def _omniroute_local_port(self):
+        roots = [str(self.home / name) + "/" for name in ("llm-qwen4", "llm-models")]
+        for entry in self.proc_root.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                args = (entry / "cmdline").read_bytes().decode(errors="replace").rstrip("\0").split("\0")
+            except OSError:
+                continue
+            if Path(args[0]).name != "llama-server" or not any(
+                argument.split("=", 1)[-1].startswith(tuple(roots)) for argument in args
+            ):
+                continue
+            port = 8080
+            for index, argument in enumerate(args):
+                if argument == "--port" and index + 1 < len(args):
+                    port = args[index + 1]
+                elif argument.startswith("--port="):
+                    port = argument.split("=", 1)[1]
+            if str(port).isascii() and str(port).isdigit() and 0 < int(port) <= 65535:
+                if self._omniroute_http("/v1/models", port=int(port)):
+                    return int(port)
+        return None
+
+    def _omniroute_register_local(self):
+        port = self._omniroute_local_port()
+        if port is None:
+            return
+        base_url = f"http://{OMNIROUTE_HOST}:{port}/v1"
+        response = self._omniroute_api("GET", "/api/provider-nodes")
+        if not response or not isinstance(response.get("nodes"), list):
+            return
+        node = next(
+            (row for row in response["nodes"] if isinstance(row, dict)
+             and row.get("prefix") == "phone-local"),
+            None,
+        )
+        if node is None:
+            created = self._omniroute_api("POST", "/api/provider-nodes", {
+                "name": "phone-local", "prefix": "phone-local", "type": "openai-compatible",
+                "apiType": "chat", "baseUrl": base_url,
+            })
+            node = (created or {}).get("node")
+        if not isinstance(node, dict) or node.get("baseUrl") != base_url:
+            return
+        provider = node.get("id")
+        if not isinstance(provider, str) or not re.fullmatch(r"openai-compatible-[a-z0-9-]{1,80}", provider):
+            return
+        (self._omniroute_dir / "local-provider").write_text(provider)
+        connections = self._omniroute_api("GET", "/api/providers")
+        if connections is None or not isinstance(connections.get("connections"), list):
+            return
+        if not any(isinstance(row, dict) and row.get("provider") == provider
+                   for row in connections["connections"]):
+            self._omniroute_api("POST", "/api/providers", {
+                "provider": provider, "name": "phone-local", "allowNoCredential": True,
+            })
+
+    def _omniroute_snapshot(self):
+        response = self._omniroute_api("GET", "/api/usage/quota")
+        try:
+            local_provider = (self._omniroute_dir / "local-provider").read_text()
+        except OSError:
+            local_provider = None
+        return _omniroute_public_snapshot(response, local_provider)
+
+    def _omniroute_status(self):
+        if self._omniroute_pid() is None:
+            return "OmniRoute: stopped, connected providers unavailable, quota unavailable"
+        health = self._omniroute_http(OMNIROUTE_HEALTH)
+        snapshot = self._omniroute_snapshot() if health is not None else None
+        count = len(snapshot) if snapshot is not None else "unknown"
+        quota = "quota unavailable"
+        if snapshot is not None:
+            counts = [sum(row["state"] == state for row in snapshot) for state in OMNIROUTE_STATES[:3]]
+            quota = f"{counts[0]} exhausted, {counts[1]} approaching, {counts[2]} healthy"
+        health_text = "running" if health is not None else "running (health unavailable)"
+        return f"OmniRoute: {health_text}, connected providers {count}, {quota}"
+
+    def job_omniroute_telemetry(self):
+        if self._omniroute_pid() is None or self._omniroute_http(OMNIROUTE_HEALTH) is None:
+            return "OmniRoute is unavailable"
+        snapshot = self._omniroute_snapshot()
+        if snapshot is None:
+            return "OmniRoute quota telemetry is unavailable"
+        endpoint = f"repos/{OWNER}/{CARD_REPO}/issues"
+        title = "OmniRoute telemetry (auto)"
+        marker = "<!-- phone-runner:omniroute-telemetry -->"
+        body = f"{marker}\n\n```json\n{json.dumps(snapshot, indent=2)}\n```"
+        try:
+            issues = self._gh_json(["api", f"{endpoint}?state=open&creator={OWNER}&per_page=100",
+                                    "--paginate", "--slurp"])
+            issue = next(
+                (row["number"] for page in issues for row in page
+                 if row.get("title") == title and "pull_request" not in row), None,
+            )
+            if issue is None:
+                issue = json.loads(self._gh([
+                    "api", endpoint, "-f", f"title={title}", "-f",
+                    "body=Latest provider quota snapshot from the phone runner.",
+                ], retries=1).stdout)["number"]
+            comments = self._gh_json([
+                "api", f"{endpoint}/{int(issue)}/comments?per_page=100", "--paginate", "--slurp",
+            ])
+            comment = next(
+                (row["id"] for page in comments for row in page
+                 if (row.get("user") or {}).get("login") == OWNER
+                 and str(row.get("body", "")).startswith(marker)), None,
+            )
+            if comment is None:
+                self._gh(["api", f"{endpoint}/{int(issue)}/comments", "-f", f"body={body}"], retries=1)
+            else:
+                self._gh(["api", f"{endpoint}/comments/{int(comment)}", "-X", "PATCH", "-f", f"body={body}"])
+        except (GitHubError, OSError, ValueError, KeyError, TypeError):
+            return "OmniRoute telemetry publish failed"
+        return "OmniRoute telemetry published"
+
+    def _omniroute_keep_alive(self):
+        try:
+            if not (self._omniroute_dir / "enabled").is_file():
+                return
+            if self._omniroute_pid() is None:
+                if self._omniroute_version():
+                    self._start_omniroute()
+                return
+            now = self._epoch()
+            if self._omniroute_last_telemetry is None or now - self._omniroute_last_telemetry >= 900:
+                if self._omniroute_http(OMNIROUTE_HEALTH) is not None:
+                    self._omniroute_last_telemetry = now
+                    self._omniroute_register_local()
+                    self.job_omniroute_telemetry()
+        except (OSError, GitHubError):
+            self.log("OmniRoute keep-alive could not complete")
+
     def run_job(self, issue):
         job_type, fields = parse_job(issue.get("body"))
         if job_type == "sync":
@@ -3818,6 +4197,10 @@ class PhoneRunner:
             return self.job_bridge_build(fields)
         if job_type == "bridge-update":
             return self.job_bridge_update(fields)
+        if job_type == "omniroute-update":
+            return self.job_omniroute_update()
+        if job_type == "omniroute-telemetry":
+            return self.job_omniroute_telemetry()
         if job_type == "mission-update":
             return self.job_mission_update(fields)
         if job_type == "harvest":
@@ -4137,4 +4520,6 @@ def main():
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "--mission-launch":
         sys.exit(_launch_mission_with_log(*sys.argv[2:]))
+    if len(sys.argv) == 3 and sys.argv[1] == "--omniroute-service":
+        sys.exit(_launch_omniroute(sys.argv[2]))
     sys.exit(main())
