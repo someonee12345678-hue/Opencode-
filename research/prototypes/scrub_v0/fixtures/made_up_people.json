@@ -1,0 +1,5 @@
+[
+  {"role": "mother", "names": ["Jane Quinn Example", "Jane Example", "Ms. Example", "Jane"]},
+  {"role": "father", "names": ["Robert Lee Sample", "Rob Sample", "Mr. Sample"]},
+  {"role": "child", "names": ["Ava Example", "Ava"]}
+]
