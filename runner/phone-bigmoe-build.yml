@@ -1,0 +1,75 @@
+name: Build phone BigMoeOnEdge
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-bigmoe-58ef986
+  cancel-in-progress: false
+
+env:
+  BIGMOE_COMMIT: 58ef9866ff0be3f875192d6a0ed4db8d796253cf
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Helldez/BigMoeOnEdge
+          ref: ${{ env.BIGMOE_COMMIT }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Build Android arm64 with CPU and Hexagon
+        run: |
+          test "$(git rev-parse HEAD)" = "$BIGMOE_COMMIT"
+          docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
+            --volume "$PWD:/workspace" --workdir /workspace \
+            ghcr.io/snapdragon-toolchain/arm64-android:v0.8 \
+            bash /workspace/scripts/build-hexagon-android.sh
+      - name: Package the executables and runtime libraries
+        run: |
+          build="build-hexagon"
+          mkdir package
+          cp "$build/bin/bmoe-cli" "$build/bin/bmoe-server" "$build/bin"/libggml*.so \
+            "$build/bin"/libllama*.so "$build/bin"/libmtmd*.so "$build/libc++_shared.so" package/
+          test -x package/bmoe-cli
+          test -f package/libggml-hexagon.so
+          compgen -G 'package/libggml-cpu*.so' >/dev/null
+          for arch in v73 v75 v79 v81; do
+            skel=$(find "$build" -type f -name "libggml-htp-$arch.so" -print -quit)
+            test -n "$skel"
+            cp "$skel" package/
+          done
+          cp LICENSE THIRD_PARTY_LICENSES package/
+          cp third_party/llama.cpp/LICENSE package/LICENSE-llama.cpp
+          printf '%s\n' "$BIGMOE_COMMIT" > package/upstream-commit.txt
+          tag="phone-bigmoe-${BIGMOE_COMMIT:0:7}"
+          (cd package && zip -q "../$tag.zip" ./*)
+          sha256sum "$tag.zip" > "$tag.zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-bigmoe
+          path: phone-bigmoe-*.zip*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: phone-bigmoe
+      - name: Publish the verified package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="phone-bigmoe-${BIGMOE_COMMIT:0:7}"
+          sha256sum -c "$tag.zip.sha256"
+          gh release create "$tag" "$tag.zip" "$tag.zip.sha256" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$tag" --latest=false \
+            --notes "Android arm64 BigMoeOnEdge $BIGMOE_COMMIT with CPU and Hexagon prefill."

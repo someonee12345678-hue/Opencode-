@@ -188,3 +188,35 @@ Use the JSON's layer-offload diagnostics to interpret accelerator numbers.
 The summary reports the Hexagon architecture and runtime errors. If Termux
 cannot open a FastRPC session, the next test is Android Wireless debugging
 with Termux `adb` to localhost. This stage requires neither root nor a PC.
+
+## BigMoeOnEdge Stage 2 candidate
+
+After Claude moves `runner/phone-bigmoe-build.yml` into the Actions workflows,
+run **Build phone BigMoeOnEdge** to publish `phone-bigmoe-58ef986`. The Android
+arm64 package includes CPU streaming and Hexagon prefill support.
+
+Install in Termux over Wi-Fi from your current checkout:
+
+```sh
+bash ~/repos/Opencode-/phone/llm/bigmoe/install.sh
+```
+
+The installer needs about 21 GB free for the release and the pinned
+Qwen3.6-35B-A3B Q4_K_M GGUF. Rerun the same command to resume an interrupted download.
+
+Run the benchmark:
+
+```sh
+bash ~/repos/Opencode-/phone/llm/qwen4/bench.sh bigmoe
+```
+
+The benchmark runs CPU expert streaming at four and six threads with a 3,000 MiB
+cache and opens the two Stage 1 Qwen4 quants directly from `~/llm-qwen4/models`
+when their shards are present. It records loader architecture errors explicitly.
+Use `all` to include the installed BigMoeOnEdge backend with the Stage 1 runs.
+
+Results go into `~/llm-qwen4/results-*/`. BigMoeOnEdge reports the token count
+after applying each model's template to the fixed text prompt. Stage 1 sends
+exactly 128 token IDs. BigMoeOnEdge's read metric uses its own decode-phase
+expert-read counter, converted to decimal MB per generated token. Stage 1
+samples the process's physical read counter during generation.

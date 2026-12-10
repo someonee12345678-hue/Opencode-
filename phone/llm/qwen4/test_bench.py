@@ -1,10 +1,34 @@
 import json
 import unittest
 
-from bench import parse_result, summary, WIRELESS
+from bench import parse_bigmoe, parse_result, summary, WIRELESS
 
 
 class ReportTests(unittest.TestCase):
+    def test_bigmoe_session_telemetry(self):
+        log = (
+            'BMOE_READY {"arch":"qwen35moe","n_ctx":256}\n'
+            'BMOE_PROGRESS {"step":1,"read_mb":1.0}\n'
+            'BMOE_DONE {"id":1,"cancelled":false,"tokens":64,"n_prompt":121,'
+            '"prefill_tps":15.5,"tok_s":4.75,"read_mib":128,"cache_hit_pct":72.5}\n'
+        )
+        row = parse_bigmoe(log, 2_097_152, 0)
+        self.assertEqual(row["status"], "ok")
+        self.assertEqual(row["prompt_tokens"], 121)
+        self.assertEqual(row["prompt_tok_s"], 15.5)
+        self.assertEqual(row["generation_tok_s"], 4.75)
+        self.assertEqual(row["peak_rss_kib"], 2_097_152)
+        self.assertAlmostEqual(row["generation_read_mb_per_token"], 2.097152)
+        self.assertEqual(row["expert_cache_hit_pct"], 72.5)
+        self.assertIsNone(parse_bigmoe(log.replace("72.5", "-1"), None, 0)["expert_cache_hit_pct"])
+        self.assertEqual(parse_bigmoe(log.replace('"tokens":64', '"tokens":7'), None, 0)["status"], "failed")
+
+    def test_bigmoe_unsupported_architecture(self):
+        row = parse_bigmoe("error loading model: unknown model architecture: 'qwen4moe'", None, 1)
+        self.assertEqual(row["status"], "unsupported architecture")
+        self.assertIsNone(row["generation_tok_s"])
+        self.assertIn("unknown model architecture", " ".join(row["errors"]))
+
     def test_timing_and_lazy_engram(self):
         timings = {
             "prompt_n": 128, "predicted_n": 64, "prompt_per_second": 40.25,
