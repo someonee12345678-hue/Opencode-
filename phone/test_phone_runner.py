@@ -4215,6 +4215,7 @@ class AutoMergeTest(unittest.TestCase):
             "mergeStateStatus": "CLEAN",
             "labels": [],
             "headRefName": AUTO_BRANCH,
+            "headRefOid": "a" * 40,
             "headRepository": {"name": "Opencode-"},
             "headRepositoryOwner": {"login": OWNER},
             "commits": [{"committedDate": AUTO_COMMIT_TIME}],
@@ -4378,6 +4379,66 @@ class AutoMergeTest(unittest.TestCase):
         (self.home / phone_runner.AUTO_MERGE_STATE_NAME).write_text(
             json.dumps({"merges": merges}), encoding="utf-8"
         )
+
+    def route_notes_files(self, pr, entries):
+        pr["changedFiles"] = len(entries)
+        self.fake.route(
+            contains(f"repos/{OWNER}/Opencode-/pulls/500/files?per_page=100"),
+            json_result([entries]),
+        )
+        self.route_auto(pr)
+
+    def test_notes_only_merges_on_green_pr_tests_without_a_review(self):
+        paths = ["research/report.md", "docs/reference.markdown", "plan/notes.txt"]
+        pr = self.auto_pr(files=[{"path": path} for path in paths])
+        self.route_notes_files(pr, [{"filename": path} for path in paths])
+        self.assertIn(("Opencode-", 500), self.runner.sweep())
+        self.assertEqual(len(self.merge_calls()), 1)
+        self.assertIn("--match-head-commit", self.merge_calls()[0])
+        self.assertEqual(len(self.comment_bodies()), 1)
+        self.assertIn("notes-only PR without an AI review", self.comment_bodies()[0])
+        self.assertEqual(self.request_bodies(), [])
+
+    def test_notes_only_waits_for_pr_tests(self):
+        pr = self.auto_pr(files=[{"path": "docs/notes.md"}], statusCheckRollup=[])
+        self.route_notes_files(pr, [{"filename": "docs/notes.md"}])
+        self.assertEqual(self.runner.sweep(), [])
+        self.assertEqual(self.merge_calls(), [])
+        self.assertEqual(self.comment_bodies(), [])
+
+    def test_mixed_notes_and_code_request_a_review(self):
+        pr = self.auto_pr(files=[{"path": "docs/notes.md"}, {"path": "docs/example.py"}])
+        self.route_auto(pr)
+        self.assertEqual(self.runner.sweep(), [])
+        self.assertEqual(len(self.request_bodies()), 1)
+
+    def test_renaming_code_to_markdown_requires_a_review(self):
+        pr = self.auto_pr(files=[{"path": "docs/example.md"}])
+        self.route_notes_files(pr, [
+            {"filename": "docs/example.md", "previous_filename": "docs/example.py"},
+        ])
+        self.assertEqual(self.runner.sweep(), [])
+        self.assertEqual(len(self.request_bodies()), 1)
+
+    def test_renaming_a_control_file_to_markdown_requires_micah(self):
+        pr = self.auto_pr(files=[{"path": "docs/example.md"}])
+        self.route_notes_files(pr, [
+            {"filename": "docs/example.md", "previous_filename": "runner/workflow.yml"},
+        ])
+        self.assertEqual(self.runner.sweep(), [])
+        self.assertEqual(self.comment_bodies(), [phone_runner.PROTECTED_COMMENT])
+
+    def test_large_diff_goes_to_micah_without_waiting_for_ci(self):
+        pr = self.auto_pr(statusCheckRollup=[])
+        self.route_auto(pr)
+        self.fake.route(cmd("gh", "pr", "diff"), Result(stdout="é" * 75001))
+        self.assertEqual(self.runner.sweep(), [])
+        self.assertEqual(self.request_bodies(), [])
+        self.assertEqual(len(self.comment_bodies()), 1)
+        self.assertIn("too big for the free reviewer", self.comment_bodies()[0])
+        pr["comments"].append({"body": self.comment_bodies()[0]})
+        self.runner.process_auto_merge_pull_request("Opencode-", 500, pr)
+        self.assertEqual(len(self.comment_bodies()), 1)
 
     def test_auto_merges_when_every_rule_passes(self):
         pr = self.auto_pr(comments=self.trusted_comments())
@@ -4792,13 +4853,13 @@ class AutoMergeTest(unittest.TestCase):
         self.runner.sweep()
         self.assertEqual(dispatched, [])
 
-    def test_a_review_retry_waits_for_an_urgent_dispatch_in_the_same_sweep(self):
+    def test_a_review_retry_waits_for_an_ordinary_queue_dispatch(self):
         pr = self.failed_review_pr(author="groq", lanes=("nvidia",))
         self.route_auto(pr)
         self.route_run_state(AUTO_RUN_NUMBER)
         dispatched = []
         self.runner.list_queued_jobs = lambda: [
-            {"number": 904, "title": "urgent job", "queue_position": 0, "position": 0}
+            {"number": 904, "title": "queued job", "queue_position": 5}
         ]
         self.runner._dispatch_queued_issue = lambda issue: dispatched.append(issue)
         self.runner.sweep()
@@ -4850,6 +4911,41 @@ class AutoMergeTest(unittest.TestCase):
         self.assertIn("Review lane: zen", bodies[0])
         self.assertIn("Author lane: groq", bodies[0])
 
+    def test_timeout_counts_immediately_and_status_deduplicates_runs(self):
+        pr = self.failed_review_pr(lanes=("nvidia", "zen", "nvidia"))
+        self.route_auto(pr)
+        self.route_run_state(
+            int(AUTO_RUN_NUMBER) + 2, conclusion="timed_out",
+            updated="2026-12-07T11:50:00Z",
+        )
+        self.runner.sweep()
+        self.assertEqual(self.request_bodies(), [])
+        self.assertEqual(len(self.comment_bodies()), 1)
+        self.assertIn("3 review runs ended without a verdict", self.comment_bodies()[0])
+        self.runner.sweep()
+        self.assertIn(
+            "Review runs failed (24h): 1 (timeout: 1, no verdict: 0; retry limit reached: 1)",
+            self.runner._status_lines(),
+        )
+
+    def test_recent_step_timeout_bypasses_the_retry_wait(self):
+        pr = self.failed_review_pr()
+        self.route_auto(pr)
+        self.route_run_state(AUTO_RUN_NUMBER, updated="2026-12-07T11:50:00Z")
+        self.fake.route(
+            lambda args: any(f"/actions/runs/{AUTO_RUN_NUMBER}/jobs" in arg for arg in args),
+            json_result({"jobs": [{
+                "name": f"auto-merge-review-{AUTO_REQUEST_NUMBER}",
+                "steps": [{
+                    "name": "Run the review (NVIDIA)", "conclusion": "cancelled",
+                    "started_at": "2026-12-07T10:50:00Z",
+                    "completed_at": "2026-12-07T11:50:00Z",
+                }],
+            }]}),
+        )
+        self.runner.sweep()
+        self.assertEqual(len(self.request_bodies()), 1)
+
     def test_a_review_run_that_failed_recently_waits_before_asking_again(self):
         pr = self.failed_review_pr()
         self.route_auto(pr)
@@ -4875,7 +4971,7 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual(self.request_bodies(), [])
 
     def test_micah_gets_the_pr_after_the_review_retry_limit(self):
-        lanes = ("nvidia", "zen", "nvidia", "zen")
+        lanes = ("nvidia", "zen", "nvidia")
         pr = self.failed_review_pr(author="groq", lanes=lanes)
         self.route_auto(pr)
         self.route_runs()
@@ -4885,7 +4981,7 @@ class AutoMergeTest(unittest.TestCase):
         handoffs = [b for b in self.comment_bodies()
                     if phone_runner.AUTO_MERGE_HANDOFF_MARKER in b]
         self.assertEqual(len(handoffs), 1)
-        self.assertIn("4 review runs ended without a verdict", handoffs[0])
+        self.assertIn("3 review runs ended without a verdict", handoffs[0])
 
     def test_card_files_on_an_opencode_branch_still_use_the_card_lane(self):
         pr = self.auto_pr(comments=[])

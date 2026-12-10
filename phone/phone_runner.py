@@ -127,7 +127,8 @@ REVIEW_LANES = ("nvidia", "zen")
 # A review run that ends without a trusted verdict (free-lane limits, timeouts) is
 # asked for again after a wait, on the other review lane when there is one, up to
 # this many times per commit. Then Micah gets the pull request.
-REVIEW_RETRY_LIMIT = 3
+REVIEW_RETRY_LIMIT = 2
+REVIEW_DIFF_LIMIT = 150_000
 REVIEW_RETRY_WAIT_SECONDS = 90 * 60
 REVIEW_RUN_LINE = re.compile(
     r"Review run:\s*https://github\.com/([^/\s]+)/([^/\s]+)/actions/runs/(\d+)"
@@ -915,6 +916,7 @@ class PhoneRunner:
         lines.extend(self._queue_status_lines(queue_limit))
         lines.append(self._last_dispatch_line())
         lines.extend(self._auto_merge_status_lines(auto_limit))
+        lines.append(self._review_failure_status_line())
         access = self._read_shell_access()
         lines.append(f"Shell: {'on' if access['enabled'] else 'off'}")
         accounts = ", ".join(sorted(access["allowed"])) or "(none)"
@@ -1600,7 +1602,7 @@ class PhoneRunner:
                 "--json",
                 "number,title,body,isDraft,isCrossRepository,mergeable,mergeStateStatus,"
                 "labels,headRefName,headRepository,headRepositoryOwner,commits,"
-                "statusCheckRollup,comments,reviews,files,url",
+                "statusCheckRollup,comments,reviews,files,changedFiles,headRefOid,url",
             ],
             default={},
         )
@@ -1922,9 +1924,6 @@ class PhoneRunner:
             files.append(str(item.get("path") or item.get("filename") or ""))
         return files
 
-    def _auto_merge_protected(self, pr):
-        return [path for path in self._auto_merge_files(pr) if _is_protected_path(path)]
-
     def _auto_merge_stopped(self, repo):
         if self.stop_file.exists():
             return True
@@ -2000,10 +1999,10 @@ class PhoneRunner:
         )
 
     @staticmethod
-    def _handoff_comment():
+    def _handoff_comment(reason="the review failed twice"):
         return (
             f"{AUTO_MERGE_HANDOFF_MARKER}\n"
-            "Auto-merge stopped: the review failed twice. Micah, this needs your merge."
+            f"Auto-merge stopped: {reason}. Micah, this needs your merge."
         )
 
     def _comment_pull_request(self, repo, number, body):
@@ -2028,19 +2027,46 @@ class PhoneRunner:
                 self._auto_merge_state_path().read_text(encoding="utf-8")
             )
         except (OSError, ValueError):
-            return {"merges": []}
+            data = {}
         if not isinstance(data, dict):
-            return {"merges": []}
-        merges = data.get("merges")
-        if not isinstance(merges, list):
-            merges = []
-        return {
-            "merges": [
-                item
-                for item in merges
+            data = {}
+        state = {}
+        for key in ("merges", "review_failures"):
+            entries = data.get(key)
+            state[key] = [
+                item for item in entries
                 if isinstance(item, dict) and _is_number(item.get("at"))
-            ]
-        }
+            ] if isinstance(entries, list) else []
+        return state
+
+    def _record_review_failure(self, repo, run_id, finished, reason, at_limit):
+        state = self._load_auto_merge_state()
+        cutoff = self._epoch() - 86400
+        failures = [
+            item for item in state["review_failures"] if float(item["at"]) >= cutoff
+        ]
+        key = f"{repo}/{run_id}"
+        if finished.timestamp() < cutoff or any(item.get("run") == key for item in failures):
+            return
+        failures.append({
+            "run": key, "at": finished.timestamp(), "reason": reason, "limit": at_limit,
+        })
+        state["review_failures"] = failures
+        self._save_auto_merge_state(state)
+
+    def _review_failure_status_line(self):
+        cutoff = self._epoch() - 86400
+        failures = [
+            item for item in self._load_auto_merge_state()["review_failures"]
+            if float(item["at"]) >= cutoff
+        ]
+        timeouts = sum(item.get("reason") == "timeout" for item in failures)
+        limits = sum(item.get("limit") is True for item in failures)
+        return (
+            f"Review runs failed (24h): {len(failures)} "
+            f"(timeout: {timeouts}, no verdict: {len(failures) - timeouts}; "
+            f"retry limit reached: {limits})"
+        )
 
     def _save_auto_merge_state(self, state):
         try:
@@ -2178,9 +2204,12 @@ class PhoneRunner:
         finished = _parse_time(run.get("updated_at"))
         if finished is None:
             return
-        if (self.now() - finished).total_seconds() < REVIEW_RETRY_WAIT_SECONDS:
-            return
-        if len(requests) > REVIEW_RETRY_LIMIT:
+        timed_out = self._review_timed_out(repo, run_id, request, run)
+        at_limit = len(requests) > REVIEW_RETRY_LIMIT
+        self._record_review_failure(
+            repo, run_id, finished, "timeout" if timed_out else "no verdict", at_limit
+        )
+        if at_limit:
             if self._comment_count(pr, AUTO_MERGE_HANDOFF_MARKER) == 0:
                 self._comment_pull_request(
                     repo, number, self._review_runs_failed_comment(len(requests))
@@ -2190,11 +2219,15 @@ class PhoneRunner:
                     f"{len(requests)} review runs without a verdict"
                 )
             return
+        if not timed_out and (self.now() - finished).total_seconds() < REVIEW_RETRY_WAIT_SECONDS:
+            return
         if getattr(self, "_queue_dispatch_in_sweep", False) or getattr(
             self, "_review_started_in_sweep", False
         ):
             return
         try:
+            if self.list_queued_jobs():
+                return
             if self._opencode_run_is_going():
                 self.log("auto-merge: waiting because an OpenCode run is going")
                 return
@@ -2214,6 +2247,35 @@ class PhoneRunner:
             f"auto-merge: review run {run_id} for {repo}#{number} ended without a "
             f"verdict ({run.get('conclusion') or 'no conclusion'}); asked again on {lane}"
         )
+
+    def _review_timed_out(self, repo, run_id, request, run):
+        if run.get("conclusion") == "timed_out":
+            return True
+        jobs = self._gh_json(["api", f"repos/{OWNER}/{repo}/actions/runs/{run_id}/jobs"])
+        expected = f"auto-merge-review-{self._comment_number(request)}"
+        step_limits = {
+            "Run the review (NVIDIA)": 60,
+            "Run the review (Groq)": 15,
+            "Run the review (Zen)": 40,
+        }
+        for job in jobs.get("jobs", []) if isinstance(jobs, dict) else []:
+            if job.get("name") != expected:
+                continue
+            if job.get("conclusion") == "timed_out":
+                return True
+            for step in job.get("steps") or []:
+                if step.get("conclusion") not in {"failure", "cancelled", "timed_out"}:
+                    continue
+                minutes = step_limits.get(step.get("name"))
+                if minutes is None:
+                    continue
+                started = _parse_time(step.get("started_at"))
+                ended = _parse_time(step.get("completed_at"))
+                if step["conclusion"] == "timed_out" or (
+                    started and ended and (ended - started).total_seconds() >= minutes * 60
+                ):
+                    return True
+        return False
 
     @staticmethod
     def _review_runs_failed_comment(count):
@@ -2245,7 +2307,9 @@ class PhoneRunner:
                 f"auto-merge: {repo}#{number} has no file list; needs Micah"
             )
             return False, pr
-        protected = self._auto_merge_protected(pr)
+        protected = [path for path in files if _is_protected_path(path)]
+        notes_paths = [] if protected else self._notes_paths(repo, number, pr, files)
+        protected.extend(path for path in notes_paths if _is_protected_path(path))
         if protected:
             if not self._pr_has_comment(pr, PROTECTED_COMMENT):
                 self._comment_pull_request(repo, number, PROTECTED_COMMENT)
@@ -2253,10 +2317,24 @@ class PhoneRunner:
                 f"auto-merge: {repo}#{number} changes a control file ({protected[0]})"
             )
             return False, pr
+        notes_only = bool(notes_paths) and all(map(self._is_notes_path, notes_paths))
+        if not notes_only:
+            if self._comment_count(pr, AUTO_MERGE_HANDOFF_MARKER):
+                return False, pr
+            diff = self._gh(
+                ["pr", "diff", str(number), "--repo", f"{OWNER}/{repo}", "--color", "never"]
+            )
+            if len((diff.stdout or "").encode("utf-8")) > REVIEW_DIFF_LIMIT:
+                self._comment_pull_request(
+                    repo, number, self._handoff_comment("too big for the free reviewer")
+                )
+                return False, pr
         ok, detail = self._auto_merge_common_checks(repo, pr)
         if not ok:
             self.log(f"auto-merge: {repo}#{number} not ready: {detail}")
             return False, pr
+        if notes_only:
+            return self._merge_auto_candidate(repo, number, pr, "notes-only", "none")
         newest = detail
         requests = self._runner_requests(pr, newest)
         request = requests[-1][1] if requests else None
@@ -2290,8 +2368,39 @@ class PhoneRunner:
         if review["verdict"] == "FAIL":
             self._handle_auto_merge_fail(repo, number, pr, review["body"])
             return False, pr
+        return self._merge_auto_candidate(repo, number, pr, author_lane, review_lane)
+
+    @staticmethod
+    def _is_notes_path(path):
+        return (
+            path.startswith(("research/", "docs/", "plan/"))
+            and Path(path).suffix.lower() in {".md", ".markdown", ".txt"}
+        )
+
+    def _notes_paths(self, repo, number, pr, files):
+        if not all(map(self._is_notes_path, files)):
+            return []
+        # The PR view lists destination paths only. Check both sides of renames
+        # and require the complete file list before allowing a review bypass.
+        pages = self._gh_json([
+            "api", f"repos/{OWNER}/{repo}/pulls/{number}/files?per_page=100",
+            "--paginate", "--slurp",
+        ])
+        entries = self._flatten_event_pages(pages)
+        if (
+            len(entries) != pr.get("changedFiles") or len(entries) != len(files)
+            or {entry.get("filename") for entry in entries} != set(files)
+        ):
+            return []
+        return files + [entry["previous_filename"] for entry in entries
+                        if entry.get("previous_filename")]
+
+    def _merge_auto_candidate(self, repo, number, pr, author_lane, review_lane):
         if self._auto_merges_today() >= AUTO_MERGE_DAILY_LIMIT:
             self.log("auto-merge: daily limit reached")
+            return False, pr
+        head = pr.get("headRefOid")
+        if not head:
             return False, pr
         try:
             self._gh(
@@ -2302,6 +2411,8 @@ class PhoneRunner:
                     "--repo",
                     f"{OWNER}/{repo}",
                     "--merge",
+                    "--match-head-commit",
+                    head,
                 ],
                 retries=1,
             )
@@ -2316,7 +2427,9 @@ class PhoneRunner:
         self._comment_pull_request(
             repo,
             number,
-            self._auto_merge_comment(repo, number, pr, author_lane, review_lane),
+            f"Auto-merged {repo}#{number} as a notes-only PR without an AI review."
+            if review_lane == "none"
+            else self._auto_merge_comment(repo, number, pr, author_lane, review_lane),
         )
         self.log(f"auto-merge: merged {repo}#{number}")
         return True, pr
