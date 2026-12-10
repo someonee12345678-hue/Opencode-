@@ -254,6 +254,20 @@ From `TOOLS_G1_2026-12-08_routing.md` (checked 2026-12-09; nothing run). This is
 
 ---
 
+## 8 Dec additions
+
+From `QWEN_DEEPSEEK_2026-12.md` (checked 2026-12-09; nothing run). Qwen verdicts: **manual chat fallback only**, **local Apache-2.0 weights = toolbox**, **Qwen4-Max = paid, not the plan**. Full sources and quotes in that file.
+
+- **Qwen4-35B-A3B — open-weight builder helper** — 35B/3B active, 1M context, **Apache 2.0**, runs on a 16 GB desktop (not a 16 GB phone at 4-bit ~18–20 GB) → **APCCS** free local writer/reviewer lane.
+- **Qwen3.5-4B / 8B — phone-sized Qwen** — Apache 2.0, ~2.4–5 GB at 4-bit, ~5–8 tok/s on the phone; good for snippets, tests and regex, **not** multi-file PRs → **APCCS** cheap pre-filter.
+- **chat.qwen.ai — third Folder Agent chat** — free but **caps unpublished**; detect the published limit strings (`N chats remaining today`, `credits/day limit`, the four "limit reached" sentences); ~2–4 days to wire → **APCCS** chat #3, **manual only**.
+- **Qwen terms — the blocker** — the ToS bans "using bots to access the Service" and "automated or programmatic means", and limits the service to "private and non-commercial use". Stronger than DeepSeek's terms → **do not automate** the Qwen chat; use local weights for automation.
+- **Qwen API — 90-day trial only free route** — 1M tokens per model, 90 days, Singapore; then paid (Qwen4-Max $1.50/$4.50 per MTok). No free Qwen on OpenRouter or OpenCode Zen → **APCCS** fallback lane, not primary.
+- **DeepSeek + Qwen pairing** — Qwen local writes / DeepSeek V4.1 Flash Free reviews; or DeepSeek writes / Qwen local reviews as the **different-company second reviewer**; cascade Qwen local → DeepSeek free → DeepSeek V4 Pro paid → **APCCS** #201 cascade and auto-merge lane.
+- **Data rule** — "builder code only, never family-law text" is **necessary but not sufficient** for the Qwen chat (bots banned, trains by default); it **is** sufficient for local Apache-2.0 weights or a ZDR API workspace → **APCCS** and **UCLRCDE** guard.
+
+---
+
 ## How to read this on the phone
 
 - Start with section 1, then section 7. Those two are the product picture and the next moves.
