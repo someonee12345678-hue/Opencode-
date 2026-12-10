@@ -1,0 +1,16 @@
+[
+  {
+    "full_name": "acme/three",
+    "html_url": "https://github.com/acme/three",
+    "description": "Third repository",
+    "stargazers_count": 9,
+    "pushed_at": "2026-05-01T00:00:00Z",
+    "archived": true,
+    "license": {
+      "spdx_id": "GPL-3.0"
+    },
+    "topics": [
+      "evaluator"
+    ]
+  }
+]
