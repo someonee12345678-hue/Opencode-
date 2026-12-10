@@ -280,6 +280,21 @@ From `QWEN_DEEPSEEK_2026-12.md` (checked 2026-12-09; nothing run). Qwen verdicts
 
 ---
 
+## 9 Dec additions
+
+From `TOOLS_G8_2026-12-09_uber-agent-skills.md` (checked 2026-12-10; nothing run). One vendor post, no code or licence; verdict **WIN — copy the playbook**. The ideas are re-implementable, the text is not. Full quotes and numbers in that file.
+
+- **Uber — 5% golden / 80% trajectory / 15% author-judged eval split** — fixed-input golden cases with tool mocks, most prompts graded on *trajectory* (right skills/tools in the right order), a few author-created; passing 70–90% is more useful than 100% → **UCLRCDE** #229 eval harness.
+- **Uber — ablation with a blind judge** — replay real prompts once with a skill/prompt and once without, let a blind judge pick the better answer; also test removing words. A warehouse skill won 87% of comparisons and cut 13% tool calls, 6× tool errors, 31% time → **UCLRCDE** step/prompt change tests.
+- **Uber — cost per invocation from telemetry snapshots** — subtract session-total before and after a skill call, sum per day, divide by calls; then measure each cost lever: worker on a cheaper model with a bounded summary (tracing skill −46%), run-script-at-load (−32% / four turns→three) → **UCLRCDE** per-step cost, **APCCS** child-panel caps.
+- **Uber — Code Mode: use code over LLMs** — deterministic flows become one script that reads only the rows it needs, avoiding 50k–70k tokens of MCP tool definitions; block `.mcp.json` in skills and publish shared script packages → **APCCS** context/token savings.
+- **Uber — three-stage skill load + Domain/Core/Always-on tiers** — name+description (~100 tokens) always, body (<500 lines) on run, scripts/files on demand; a small always-on set for everyone → **APCCS** skill packs and `AGENTS.md` layering.
+- **Uber — `aifx` additive config layering** — company → team → repo → working dir → user → local; later layers add plugins, never remove them; one CLI installs skills across Claude Code, Codex and OpenCode → **APCCS** config composition.
+- **Uber — `log-papercut` self-filed bugs** — an always-on skill lets an agent file a structured report (tried / expected / actual / fix) when it hits friction, grouped on one dashboard; thousands filed in three months → **APCCS** builder self-filing (same idea as the harvest/card lanes).
+- **Uber — "what's next" watch list** — A/B testing skills, per-model skill compiling, trace indexing, skill recommendations, a task router; named as an open problem, so treat as unproven → **APCCS** watch list only.
+
+---
+
 ## How to read this on the phone
 
 - Start with section 1, then section 7. Those two are the product picture and the next moves.
