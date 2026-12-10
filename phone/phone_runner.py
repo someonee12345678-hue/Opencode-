@@ -503,6 +503,9 @@ def _launch_omniroute(log_path):
 
         env = {
             **os.environ, "OMNIROUTE_SERVER_HOST": OMNIROUTE_HOST,
+            # API_HOST and HOST default to 0.0.0.0 in OmniRoute; keep every listener on
+            # this phone only, so the dashboard (which holds provider keys) isn't on the Wi-Fi.
+            "API_HOST": OMNIROUTE_HOST, "HOST": OMNIROUTE_HOST,
             "API_PORT": str(OMNIROUTE_PORT), "DASHBOARD_PORT": str(OMNIROUTE_PORT),
         }
         try:
