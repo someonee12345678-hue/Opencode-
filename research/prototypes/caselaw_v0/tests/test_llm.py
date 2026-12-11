@@ -3,16 +3,19 @@
 
 import io
 import json
+import os
 import sys
 import unittest
 import urllib.error
 from pathlib import Path
+from unittest.mock import patch
 
 CASE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CASE_DIR))
 
 import errors  # noqa: E402
 import llm  # noqa: E402
+import models  # noqa: E402
 
 
 class FakeResponse:
@@ -43,6 +46,13 @@ def payload(content="OK", prompt_tokens=10, completion_tokens=2):
         "usage": {"prompt_tokens": prompt_tokens,
                   "completion_tokens": completion_tokens},
     }
+
+
+def model_list(*model_ids):
+    return FakeResponse({"data": [{"id": model_id} for model_id in model_ids]})
+
+
+CANDIDATE = "deepseek-ai/deepseek-v4.1-flash"
 
 
 class LadderTests(unittest.TestCase):
@@ -232,6 +242,102 @@ class LadderTests(unittest.TestCase):
         with self.assertRaises(errors.PipelineError) as caught:
             client.call("answer", "hello")
         self.assertEqual(caught.exception.code, errors.UC_M1)
+
+
+class CandidateTransportTests(unittest.TestCase):
+    def test_a_listed_candidate_is_used_for_its_step(self):
+        seen = []
+        posted = []
+
+        def opener(request, timeout=None):
+            seen.append((request.get_method(), request.full_url))
+            if request.get_method() == "GET":
+                return model_list(CANDIDATE)
+            body = json.loads(request.data)
+            posted.append(body["model"])
+            if "minimax" in body["model"]:
+                raise http_error(404, "not here")
+            return FakeResponse(payload("chosen " + body["model"]))
+
+        client = llm.LLMClient(
+            opener=opener, sleep=lambda seconds: None,
+            key_lookup=lambda env: "test-key",
+            candidates={"answer": CANDIDATE})
+        result = client.call("answer", "hello")
+
+        self.assertEqual(result.model, CANDIDATE)
+        self.assertEqual(result.tier, "better")
+        self.assertEqual(seen[0][0], "GET")
+        self.assertTrue(seen[0][1].endswith("/v1/models"))
+        self.assertEqual(posted[-1], CANDIDATE)
+
+    def test_a_candidate_missing_from_the_model_list_falls_back(self):
+        posted = []
+
+        def opener(request, timeout=None):
+            if request.get_method() == "GET":
+                return model_list("some/other-model")
+            body = json.loads(request.data)
+            posted.append(body["model"])
+            if "minimax" in body["model"]:
+                raise http_error(404, "not here")
+            return FakeResponse(payload("normal better"))
+
+        client = llm.LLMClient(
+            opener=opener, sleep=lambda seconds: None,
+            key_lookup=lambda env: "test-key",
+            candidates={"answer": CANDIDATE})
+        result = client.call("answer", "hello")
+
+        self.assertEqual(
+            result.model, models.STEP_MODELS["answer"]["nvidia"][1])
+        self.assertEqual(result.tier, "better")
+        self.assertNotIn(CANDIDATE, posted)
+        self.assertEqual(len(client.skipped), 1)
+        step, provider, model, note = client.skipped[0]
+        self.assertEqual((step, provider, model),
+                         ("answer", "nvidia", CANDIDATE))
+        self.assertIn("not listed", note)
+        self.assertIn("fell back", note)
+
+    def test_a_410_from_the_model_list_also_skips_the_candidate(self):
+        def opener(request, timeout=None):
+            if request.get_method() == "GET":
+                raise http_error(410, "gone")
+            body = json.loads(request.data)
+            if "minimax" in body["model"]:
+                raise http_error(404, "not here")
+            return FakeResponse(payload("normal better"))
+
+        client = llm.LLMClient(
+            opener=opener, sleep=lambda seconds: None,
+            key_lookup=lambda env: "test-key",
+            candidates={"answer": CANDIDATE})
+        result = client.call("answer", "hello")
+
+        self.assertEqual(
+            result.model, models.STEP_MODELS["answer"]["nvidia"][1])
+        self.assertEqual(client.skipped[0][2], CANDIDATE)
+
+    def test_an_unknown_candidate_is_refused_before_any_request(self):
+        calls = []
+
+        def opener(request, timeout=None):
+            calls.append(request)
+            return model_list(CANDIDATE)
+
+        with patch.dict(os.environ, {
+                "CASELAW_CANDIDATE_MODELS":
+                "answer=deepseek-ai/not-a-real-model"}):
+            with self.assertRaises(errors.PipelineError) as caught:
+                client = llm.LLMClient(
+                    opener=opener, sleep=lambda seconds: None,
+                    key_lookup=lambda env: "test-key")
+                client.call("answer", "hello")
+
+        self.assertIn("deepseek-ai/not-a-real-model",
+                      caught.exception.message)
+        self.assertEqual(calls, [])
 
 
 class KeySafetyTests(unittest.TestCase):

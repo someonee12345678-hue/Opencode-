@@ -42,6 +42,35 @@ Keys are read from the environment at call time. They are never printed,
 logged, written to a file or put in an exception message. A lane whose key
 is missing is skipped silently.
 
+## Candidate models (DeepSeek on NVIDIA)
+
+NVIDIA Build also hosts DeepSeek as free endpoints on the same
+`NVIDIA_API_KEY`: `deepseek-ai/deepseek-v4.1-flash`,
+`deepseek-ai/deepseek-v4-pro-0813` and `deepseek-ai/deepseek-v3.2`. They
+are **candidates to measure, not defaults**. A run uses one only when
+`CASELAW_CANDIDATE_MODELS` names it for a step, as comma-separated
+`step=model` pairs:
+
+```sh
+CASELAW_CANDIDATE_MODELS='answer=deepseek-ai/deepseek-v4.1-flash,critic=deepseek-ai/deepseek-v4-pro-0813'
+```
+
+A named candidate replaces the better model on the NVIDIA rung for that
+step only; the rest of the ladder and the error codes do not change. An
+unknown step or model name is refused before any call. Before the first
+call to a candidate the engine asks NVIDIA `GET /v1/models`; if the model
+is missing (or the check fails) it skips that candidate for the run, falls
+back to the normal rung and says so in the report's Steps table.
+
+The `runner/ask-engine.yml` workflow accepts the same list as the optional
+`candidate_models` manual input (the owner moves it into place in a
+reviewed pull request).
+
+A candidate becomes a default only after the certification suite's
+position test and drift baseline
+(`research/prototypes/certification/suite/tools/position.py` and
+`drift.py`) show it at least as good as the current rung.
+
 ## Safety
 
 - The banner **Made-up test facts only. Not legal advice.** is on every

@@ -116,6 +116,16 @@ def _log_error(ctx, step, error, note=""):
                             note=note or error.message))
 
 
+def _log_skipped_candidates(ctx):
+    """Put candidate models skipped for this run into the Steps table."""
+    skipped = getattr(ctx.llm, "skipped", None)
+    if not skipped:
+        return
+    for step, provider, model, why in skipped:
+        ctx.logs.append(StepLog(step, provider, model, note=why))
+    del skipped[:]
+
+
 def _model_call(ctx, step, prompt, note="",
                 provider_order=DEFAULT_PROVIDER_ORDER):
     """Call one model step, log it, and return (result, parsed JSON)."""
@@ -123,8 +133,10 @@ def _model_call(ctx, step, prompt, note="",
         result = ctx.llm.call(step, prompt, provider_order=provider_order,
                               accept=llm.is_json_object)
     except errors.PipelineError as exc:
+        _log_skipped_candidates(ctx)
         _log_error(ctx, step, exc, note)
         raise
+    _log_skipped_candidates(ctx)
     try:
         data = llm.parse_json_object(result.content)
     except errors.PipelineError as exc:
