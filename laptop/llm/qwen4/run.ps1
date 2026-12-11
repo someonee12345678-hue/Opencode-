@@ -1,6 +1,13 @@
 # Runs in Windows PowerShell 5.1 or PowerShell 7, including via Invoke-Expression.
 & {
-    param([switch] $LoadFunctionsOnly)
+    param(
+        [switch] $LoadFunctionsOnly,
+        [switch] $InstallOwner,
+        [switch] $OwnerBench
+    )
+    $ownerScripts = if ($PSScriptRoot) {
+        Join-Path $PSScriptRoot '../../../phone/llm/qwen4'
+    }
     $ErrorActionPreference = 'Stop'
     $InformationPreference = 'Continue'
     $build = 'b13016'
@@ -327,11 +334,27 @@ namespace Qwen4Bench {
     if ($env:OS -ne 'Windows_NT' -or -not [Environment]::Is64BitOperatingSystem) {
         throw 'Run this benchmark in PowerShell on the Windows x64 laptop.'
     }
+    if ($InstallOwner -or $OwnerBench) {
+        if (-not $ownerScripts -or -not (Test-Path (Join-Path $ownerScripts 'owner_assets.py'))) {
+            throw 'Run the owner options from a repository checkout with Python 3 installed.'
+        }
+        $python = (Get-Command python.exe -CommandType Application).Source
+    }
     $curl = (Get-Command curl.exe -CommandType Application).Source
     $root = Join-Path $env:USERPROFILE 'llm-qwen4'
     $null = New-Item -Path $root -ItemType Directory -Force
     $lock = [IO.File]::Open((Join-Path $root 'run.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
     try {
+        if ($InstallOwner) {
+            & $python (Join-Path $ownerScripts 'owner_assets.py') install $root
+            if ($LASTEXITCODE -ne 0) { throw 'Owner adapter install failed.' }
+        }
+        if ($OwnerBench) {
+            & $python (Join-Path $ownerScripts 'owner_bench.py') $root
+            if ($LASTEXITCODE -ne 0) { throw 'See owner-bench.json for the owner benchmark failures.' }
+        }
+        if ($InstallOwner -or $OwnerBench) { return }
+
         $modelRoot = Join-Path $root 'models'
         $space = @{}
         foreach ($quant in $models.Keys) {

@@ -220,3 +220,57 @@ after applying each model's template to the fixed text prompt. Stage 1 sends
 exactly 128 token IDs. BigMoeOnEdge's read metric uses its own decode-phase
 expert-read counter, converted to decimal MB per generated token. Stage 1
 samples the process's physical read counter during generation.
+
+## Qwen4 owner mode on the phone
+
+After the reviewed `runner/phone-llm-build.yml` workflow is promoted and run,
+install the optional adapter on Wi-Fi. The existing normal GGUFs are reused.
+
+```sh
+cd ~/repos/Opencode-/phone/llm/qwen4
+bash install.sh --owner
+bash bench.sh owner
+```
+
+The bench compares normal vs LoRA on CPU for each quant and writes
+`~/llm-qwen4/owner-bench.json`. It records load status, prompt and generation
+speed, peak RSS, adapter load messages, and whether the same fixed-seed sunrise
+prompt produced different text with the adapter disabled and enabled. Identical
+responses are possible even when the loader confirms the adapter. Compatibility
+with the quantized GGUFs needs a result from the device.
+
+Start the normal server with `python3 owner_mode.py on --shared` if you want the
+owner switch to manage it. If you already run a normal server, stop it and switch
+to that command to enable automatic pause and restart. Then run these commands
+in separate local terminals as needed:
+
+```sh
+./qwen4-owner on
+./qwen4-owner status
+./qwen4-owner off
+```
+
+Keep the `on` terminal open. Use the private session passphrase you entered as
+the bearer credential in your local API client on `http://localhost:8087/v1`.
+Use `--quant UD-IQ1_S` on both servers if you use the 1-bit base. Both servers
+use mmap. The switch pauses the managed normal server if available RAM falls
+below the measured owner peak plus 1 GB, or if no matching measurement is
+available. It resumes the normal server when owner mode stops, including after
+60 idle minutes. Owner requests in progress defer the idle shutdown.
+
+Keep the owner terminal and passphrase in your own OS account. Only the normal
+server is eligible for OmniRoute discovery. Never add the owner endpoint or
+credential to a router, builder, Conductor, or kid profile.
+
+If the adapter fails to load, keep the diagnostics from `owner-bench.json`.
+The merged fallback is an explicit download of about 23 GB:
+
+```sh
+bash install.sh --full-model
+./qwen4-owner on --full-model
+```
+
+The installer records the selected adapter and its release pins under
+`~/llm-qwen4/models/owner/`. The root adapter uses scale 1.8. AtomicChat's
+[recompute README](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/blob/main/recompute-20261205/README.md)
+currently describes an alternative build and leaves the published adapter in place.

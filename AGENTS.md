@@ -12,3 +12,5 @@ The same rules as Micah's apccs and uclrcde repositories (apccs plan/RULEBOOK.md
 4. **Open draft pull requests only.** Never mark one ready, merge it or close it.
 5. **End every reply to Micah with "WHAT YOU NEED TO DO NEXT"**, with direct links to tap, or with "Nothing is needed from you."
 6. **GitHub won't let this repository's own token change `.github/workflows/`.** Put new workflow files under `runner/`; Claude moves them into place in a reviewed PR.
+
+7. Owner-only models and adapters in models.json are never added to OmniRoute, Conductor, builder or kid-profile routes, never shown in the kid profile, and only the Owner turns them on by hand.

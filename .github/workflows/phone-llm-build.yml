@@ -26,7 +26,7 @@ jobs:
       - name: Verify installer pins against Hugging Face file metadata
         run: |
           curl -fsSL --retry 3 "https://huggingface.co/api/models/$HF_REPO/revision/$HF_REVISION?blobs=true" -o "$RUNNER_TEMP/qwen4.json"
-          python3 - "$RUNNER_TEMP/qwen4.json" > models.lock <<'PY'
+          python3 - "$RUNNER_TEMP/qwen4.json" > base-models.lock <<'PY'
           import json
           import os
           import re
@@ -48,8 +48,20 @@ jobs:
                   assert re.fullmatch(r"[a-f0-9]{64}", digest)
                   print(size, digest, path)
           PY
-          bash phone/llm/qwen4/install.sh --print-model-manifest | diff -u models.lock -
+          bash phone/llm/qwen4/install.sh --print-model-manifest | diff -u base-models.lock -
+          python3 phone/llm/qwen4/owner_assets.py publish base-models.lock models.lock
+      - name: Check for an existing Android package
+        id: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "phone-llm-$LLAMA_BUILD" --json assets --jq '.assets[].name' > release-assets &&
+             grep -Fxq "phone-llm-$LLAMA_BUILD.zip" release-assets &&
+             grep -Fxq "phone-llm-$LLAMA_BUILD.zip.sha256" release-assets; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build and install Android arm64 package
+        if: steps.package.outputs.exists != 'true'
         run: |
           git clone --depth 1 --branch "$LLAMA_BUILD" https://github.com/ggml-org/llama.cpp.git upstream
           docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
@@ -66,7 +78,7 @@ jobs:
             test -f "upstream/package/lib/libggml-$lib.so"
           done
           cp upstream/LICENSE upstream/package/LICENSE-llama.cpp
-          cp models.lock upstream/package/
+          cp base-models.lock upstream/package/models.lock
           (
             cd upstream/package
             zip -qry "../../phone-llm-$LLAMA_BUILD.zip" .
@@ -75,10 +87,19 @@ jobs:
           test "$(stat -c %s "phone-llm-$LLAMA_BUILD.zip")" -lt 1610612736
           sha256sum "phone-llm-$LLAMA_BUILD.zip" > "phone-llm-$LLAMA_BUILD.zip.sha256"
       - name: Publish the verified package
+        if: steps.package.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="phone-llm-$LLAMA_BUILD"
-          gh release create "$tag" "$tag.zip" "$tag.zip.sha256" \
+          gh release create "$tag" "$tag.zip" "$tag.zip.sha256" models.lock \
             --target "$GITHUB_SHA" --title "$tag" --latest=false \
             --notes "Android arm64 Snapdragon package for Qwen4 Stage 1."
+      - name: Publish owner pins for an existing package
+        if: steps.package.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! grep -Fxq models.lock release-assets; then
+            gh release upload "phone-llm-$LLAMA_BUILD" models.lock
+          fi

@@ -5458,6 +5458,28 @@ class OmniRouteJobTests(unittest.TestCase):
         self.assertNotIn("chatgpt-web", str(args))
         self.assertIn('"reset_at": "2026-12-10T01:00:00+00:00"', args[-1])
 
+    def test_discovery_never_probes_owner_processes(self):
+        proc = Path(self.runner.home) / "proc"
+        proc.mkdir()
+        self.runner.proc_root = proc
+        root = self.runner.home / "llm-qwen4"
+        commands = [
+            ["-m", str(root / "models/normal.gguf"), "--lora-scaled", "adapter.gguf:1.8"],
+            ["-m", str(root / "models/owner/revision/fallback.gguf")],
+            ["-m", str(root / "models/normal.gguf"), "--api-key-file",
+             str(root / ".qwen4-runtime/session.key")],
+            ["-m", str(root / "models/normal.gguf")],
+        ]
+        for pid, argv in enumerate(commands, 1):
+            entry = proc / str(pid)
+            entry.mkdir()
+            (entry / "cmdline").write_bytes(
+                ("\0".join(["llama-server", *argv, "--port", str(8000 + pid)]) + "\0").encode()
+            )
+        self.runner._omniroute_http.return_value = {"data": []}
+        self.assertEqual(self.runner._omniroute_local_port(), 8004)
+        self.runner._omniroute_http.assert_called_once_with("/v1/models", port=8004)
+
     def test_local_registration_creates_only_credential_free_phone_provider(self):
         del self.runner._omniroute_register_local
         self.runner._omniroute_dir.mkdir()

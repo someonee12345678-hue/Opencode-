@@ -4279,6 +4279,14 @@ class PhoneRunner:
                 argument.split("=", 1)[-1].startswith(tuple(roots)) for argument in args
             ):
                 continue
+            # Automatic discovery must exclude owner-only Qwen4 processes.
+            if any(
+                argument.split("=", 1)[0].startswith("--lora")
+                or "/llm-qwen4/models/owner/" in argument
+                or "/llm-qwen4/.qwen4-runtime/" in argument
+                for argument in args
+            ):
+                continue
             port = 8080
             for index, argument in enumerate(args):
                 if argument == "--port" and index + 1 < len(args):
