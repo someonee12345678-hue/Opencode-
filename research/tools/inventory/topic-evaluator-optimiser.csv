@@ -1,0 +1,2 @@
+source,name,url,description,stars,last_push_date,archived,spdx_license,topics,score,reason
+topic:evaluator-optimiser,yasinemirkutlu44/AgenticAI_LLMOrchestration_CVChatbot,https://github.com/yasinemirkutlu44/AgenticAI_LLMOrchestration_CVChatbot,Resume chatbot powered by an evaluator–optimiser LLM workflow and tool-calling agents.,0,2026-04-24,False,MIT,agentic-ai; chatbot; evaluator-optimiser; gradio; huggingface; large-language-models; llm; llm-orchestration; llm-workflow; openai; pushover,14,evaluator+agentic+workflow+orchestrat+llm; pushed 2026-04
