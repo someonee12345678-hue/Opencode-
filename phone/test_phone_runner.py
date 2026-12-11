@@ -213,21 +213,6 @@ class RunnerTest(unittest.TestCase):
         self.fake.route(lambda args: args[:3] == ["gh", "pr", "create"], Result(stdout=f"{url}\n"))
         return url
 
-    def route_bridge_issues(self, issues):
-        self.fake.route(
-            lambda args: args[:3] == ["gh", "issue", "list"]
-            and f"{OWNER}/deepseek-phone-bridge" in args,
-            json_result(issues),
-        )
-
-    def route_bridge_create(self, url="https://github.com/owner/deepseek-phone-bridge/issues/5"):
-        self.fake.route(
-            lambda args: args[:3] == ["gh", "issue", "create"]
-            and f"{OWNER}/deepseek-phone-bridge" in args,
-            Result(stdout=f"{url}\n"),
-        )
-        return url
-
     def apply_fields(self, **overrides):
         fields = dict(APPLY_FIELDS)
         fields.update(overrides)
@@ -607,45 +592,6 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("Not merged", result)
         self.assertIn("blocked label", result)
         self.assertEqual(self.fake.matching("gh", "pr", "merge"), [])
-
-    def test_bridge_build_creates_exact_issue(self):
-        self.route_bridge_issues([])
-        url = self.route_bridge_create()
-        result = self.runner.job_bridge_build({})
-        creates = self.fake.matching("gh", "issue", "create")
-        self.assertEqual(len(creates), 1)
-        args = creates[0]
-        self.assertEqual(args[args.index("--repo") + 1], f"{OWNER}/deepseek-phone-bridge")
-        self.assertEqual(args[args.index("--title") + 1], "[Build-APK]")
-        self.assertEqual(args[args.index("--body") + 1], "PHONE-BRIDGE-BUILD-APK/1")
-        self.assertIn(url, result)
-
-    def test_bridge_build_refuses_when_open_issue_exists(self):
-        self.route_bridge_issues(
-            [{"number": 5, "title": "[Build-APK]", "url": "https://example.test/issues/5"}]
-        )
-        result = self.runner.job_bridge_build({})
-        self.assertTrue(result.startswith("refused:"))
-        self.assertIn("already exists", result)
-        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
-
-    def test_bridge_build_ignores_similar_titles(self):
-        self.route_bridge_issues([{"number": 5, "title": "Build-APK notes", "url": "https://example.test/issues/5"}])
-        self.route_bridge_create()
-        result = self.runner.job_bridge_build({})
-        self.assertIn("Opened build request", result)
-        self.assertEqual(len(self.fake.matching("gh", "issue", "create")), 1)
-
-    def test_bridge_build_job_comments_link_and_closes(self):
-        self.route_bridge_issues([])
-        url = self.route_bridge_create("https://example.test/issues/5")
-        issue = {"number": 31, "body": "JOB: bridge-build"}
-        result = self.runner.process_job(issue)
-        self.assertIn(url, result)
-        comments = self.fake.matching("gh", "issue", "comment", "31")
-        self.assertEqual(len(comments), 1)
-        self.assertIn(url, comments[0][comments[0].index("--body") + 1])
-        self.assertEqual(len(self.fake.matching("gh", "issue", "close", "31")), 1)
 
     def test_unknown_job_gets_comment_and_is_closed(self):
         issue = {"number": 11, "body": "JOB: dance\nREPO: apccs"}
@@ -2474,7 +2420,7 @@ class StatusJobTest(unittest.TestCase):
 BRIDGE_ORIGIN = f"https://github.com/{OWNER}/deepseek-phone-bridge.git"
 BRIDGE_WORKER_ARGS = [
     "python3",
-    "/home/user/deepseek-github-bridge/bridge.py",
+    "~/deepseek-github-bridge/bridge.py",
     "--repo",
     f"{OWNER}/deepseek-phone-bridge",
     "--owner",
@@ -2496,6 +2442,7 @@ class BridgeUpdateJobTest(unittest.TestCase):
         self.alive = set()
         self.ignore_term = set()
         self.spawn_result = {"exit": None}
+        self.route_bridge_versions()
         self.runner = phone_runner.PhoneRunner(
             run=self.fake_run,
             home=self.home,
@@ -2522,6 +2469,7 @@ class BridgeUpdateJobTest(unittest.TestCase):
         pid = 900 + len(self.spawns)
         self.alive.add(pid)
         self.add_process(pid, argv)
+        self.write_bridge_heartbeat(pid, "bbb2222")
         return SimpleNamespace(pid=pid, poll=lambda: self.spawn_result["exit"])
 
     def fake_kill(self, pid, sig):
@@ -2602,6 +2550,13 @@ class BridgeUpdateJobTest(unittest.TestCase):
             else Result(returncode=1, stderr="fatal: Not possible to fast-forward"),
         )
 
+    def route_bridge_versions(self):
+        versions = {"aaa1111": (14, "0.4.10"), "bbb2222": (37, "0.7.0"), "ccc3333": (38, "0.7.1")}
+        def gradle(args):
+            code, name = versions[args[-1].split(":", 1)[0]]
+            return Result(stdout=f'versionCode {code}\nversionName "{name}"\n')
+        self.fake.route(lambda args: args[:2] == ["git", "-C"] and "show" in args, gradle)
+
     def route_bridge_issues(self, issues):
         self.fake.route(
             lambda args: args[:3] == ["gh", "issue", "list"]
@@ -2616,6 +2571,90 @@ class BridgeUpdateJobTest(unittest.TestCase):
             Result(stdout=f"{url}\n"),
         )
         return url
+
+    def write_bridge_heartbeat(self, pid, commit):
+        folder = self.home / "storage/shared/code_requests"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "bridge-status.json").write_text(json.dumps({"pid": pid, "commit": commit}))
+
+    def route_build_worker(self, worker_commit="bbb2222"):
+        self.route_bridge_git(commits=("bbb2222",))
+        self.add_process(42, self.runner._bridge_worker_start_argv())
+        self.write_bridge_heartbeat(42, worker_commit)
+
+    def test_bridge_build_refuses_an_old_version(self):
+        self.route_build_worker()
+        self.route_bridge_issues([])
+        history = {"jobs": {"12": {"kind": "apk", "status": "complete",
+                                   "result": "APK built.\nSource: ccc3333\n"}}}
+        (self.home / ".deepseek_phone_bridge_state.json").write_text(json.dumps(history))
+        result = self.runner.job_bridge_build({})
+        self.assertIn("versionName 0.7.0, versionCode 37", result)
+        self.assertIn("highest successfully built versionCode (38)", result)
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+    def test_status_warns_when_approved_commit_differs_from_checkout(self):
+        self.route_build_worker("aaa1111")
+        result = self.runner.job_status({})
+        self.assertIn("Bridge worker source: commit aaa1111, versionName 0.4.10, versionCode 14", result)
+        self.assertIn("Warning: running bridge commit aaa1111 differs from checkout bbb2222", result)
+
+    def test_bridge_update_refuses_a_worker_from_a_different_head(self):
+        stale_directory = self.home / "old-copy"
+        args = self.runner._bridge_worker_start_argv()
+        args[1] = str(stale_directory / "bridge.py")
+        self.add_process(42, args)
+        self.fake.route(lambda args: args[:4] == ["git", "-C", str(stale_directory), "rev-parse"],
+                        Result(stdout="aaa1111\n"))
+        self.route_bridge_git()
+        result = self.runner.job_bridge_update({"BUILD": "yes"})
+        self.assertIn("worker folder HEAD aaa1111 differs from updated checkout HEAD bbb2222", result)
+        self.assertEqual(self.spawns, [])
+        self.assertEqual(self.signals, [])
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+    def test_bridge_build_creates_exact_issue(self):
+        self.route_build_worker()
+        self.route_bridge_issues([])
+        url = self.route_bridge_create()
+        result = self.runner.job_bridge_build({})
+        creates = self.fake.matching("gh", "issue", "create")
+        self.assertEqual(len(creates), 1)
+        args = creates[0]
+        self.assertEqual(args[args.index("--repo") + 1], f"{OWNER}/deepseek-phone-bridge")
+        self.assertEqual(args[args.index("--title") + 1], "[Build-APK]")
+        self.assertEqual(args[args.index("--body") + 1], "PHONE-BRIDGE-BUILD-APK/1")
+        self.assertIn(url, result)
+
+    def test_bridge_build_refuses_when_open_issue_exists(self):
+        self.route_build_worker()
+        self.route_bridge_issues(
+            [{"number": 5, "title": "[Build-APK]", "url": "https://example.test/issues/5"}]
+        )
+        result = self.runner.job_bridge_build({})
+        self.assertTrue(result.startswith("refused:"))
+        self.assertIn("already exists", result)
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+    def test_bridge_build_ignores_similar_titles(self):
+        self.route_build_worker()
+        self.route_bridge_issues([{"number": 5, "title": "Build-APK notes", "url": "https://example.test/issues/5"}])
+        self.route_bridge_create()
+        result = self.runner.job_bridge_build({})
+        self.assertIn("Opened build request", result)
+        self.assertEqual(len(self.fake.matching("gh", "issue", "create")), 1)
+
+    def test_bridge_build_job_comments_link_and_closes(self):
+        self.route_build_worker()
+        self.route_bridge_issues([])
+        url = self.route_bridge_create("https://example.test/issues/5")
+        issue = {"number": 31, "body": "JOB: bridge-build"}
+        result = self.runner.process_job(issue)
+        self.assertIn(url, result)
+        comments = self.fake.matching("gh", "issue", "comment", "31")
+        self.assertEqual(len(comments), 1)
+        self.assertIn(url, comments[0][comments[0].index("--body") + 1])
+        self.assertEqual(len(self.fake.matching("gh", "issue", "close", "31")), 1)
 
     def test_bridge_update_is_a_known_job(self):
         issue = {"number": 50, "body": "JOB: bridge-update"}
@@ -2663,7 +2702,9 @@ class BridgeUpdateJobTest(unittest.TestCase):
         result = self.runner.job_bridge_update({})
         self.assertEqual(len(self.spawns), 1)
         argv, log_path = self.spawns[0]
-        self.assertEqual(argv, BRIDGE_WORKER_ARGS)
+        expected = list(BRIDGE_WORKER_ARGS)
+        expected[1] = str(self.home / expected[1][2:])
+        self.assertEqual(argv, expected)
         self.assertEqual(log_path, self.home / "bridge.log")
         self.assertIn((42, signal.SIGTERM), self.signals)
         self.assertNotIn((42, signal.SIGKILL), self.signals)
@@ -2714,6 +2755,7 @@ class BridgeUpdateJobTest(unittest.TestCase):
         url = self.route_bridge_create()
         result = self.runner.job_bridge_update({"BUILD": "yes"})
         self.assertIn(url, result)
+        self.assertIn("commit bbb2222, versionName 0.7.0, versionCode 37", result)
         self.assertEqual(len(self.fake.matching("gh", "issue", "create")), 1)
         kinds = [kind for kind, _ in self.events]
         spawn_index = kinds.index("spawn")

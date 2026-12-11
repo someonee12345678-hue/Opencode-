@@ -50,13 +50,13 @@ BRIDGE_REPO = "deepseek-phone-bridge"
 BRIDGE_TITLE = "[Build-APK]"
 BRIDGE_BODY = "PHONE-BRIDGE-BUILD-APK/1"
 MAX_SUMMARY_LINES = 40
-BRIDGE_PROCESS_MARKER = "deepseek-github-bridge/bridge.py"
+BRIDGE_HOME_DIR = "deepseek-github-bridge"
+BRIDGE_PROCESS_MARKER = f"{BRIDGE_HOME_DIR}/bridge.py"
 BRIDGE_LOG_NAME = "bridge.log"
 BRIDGE_LOG_LINES = 20
-BRIDGE_HOME_DIR = "deepseek-github-bridge"
 BRIDGE_START_COMMAND = (
     "python",
-    "~/deepseek-github-bridge/bridge.py",
+    f"~/{BRIDGE_PROCESS_MARKER}",
     "--repo",
     f"{OWNER}/{BRIDGE_REPO}",
     "--owner",
@@ -344,10 +344,10 @@ def _redact_log(text):
     return _LOG_IP_PATTERN.sub("[ip]", redacted)
 
 
-def _short_commit(directory, run=None, ref="HEAD"):
+def _short_commit(directory, run=None, ref="HEAD", *, abbreviation="--short"):
     try:
         result = (run or run_cmd)(
-            ["git", "-C", str(directory), "rev-parse", "--short", ref]
+            ["git", "-C", str(directory), "rev-parse", abbreviation, ref]
         )
     except OSError:
         return "unknown"
@@ -369,7 +369,10 @@ def _bridge_worker_process(proc_root):
         args = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
         if not args:
             continue
-        if BRIDGE_PROCESS_MARKER in " ".join(args):
+        if any(arg.endswith("/" + BRIDGE_PROCESS_MARKER) for arg in args) or (
+            any(Path(arg).name == "bridge.py" for arg in args)
+            and f"{OWNER}/{BRIDGE_REPO}" in args
+        ):
             return entry.name, args
     return None, None
 
@@ -1033,6 +1036,18 @@ class PhoneRunner:
             lines.append(f"DeepSeek bridge worker: running{age_text}")
         else:
             lines.append("DeepSeek bridge worker: stopped")
+        if worker_pid:
+            source = self._bridge_worker_commit(worker_pid, worker_args)
+            checkout = self._bridge_head(self.home / BRIDGE_HOME_DIR)
+            script = self._bridge_script(worker_args, worker_pid)
+            version = self._bridge_version(script.parent, source) if script and source else None
+            lines.append(f"Bridge worker source: {self._bridge_source_line(source, version)}")
+            if source and checkout != "unknown" and not checkout.startswith(source):
+                lines.append(f"Warning: running bridge commit {source} differs from checkout {checkout}.")
+            elif source is None and script and checkout != "unknown":
+                worker_head = self._bridge_head(script.resolve().parent)
+                if worker_head not in ("unknown", checkout):
+                    lines.append(f"Warning: worker folder HEAD {worker_head} differs from checkout {checkout}.")
         lines.append(self._bridge_heartbeat_line(worker_args))
         lines.append(self._watchdog_restart_line())
         lines.append(self._mission_status())
@@ -3390,6 +3405,93 @@ class PhoneRunner:
             return f"Merge failed for {repo}#{number}: {self._safe_error(error)}"
         return f"Merged {repo}#{number}."
 
+    def _bridge_head(self, directory):
+        return _short_commit(directory, self.run, abbreviation="--short=10")
+
+    def _bridge_script(self, argv, pid=None):
+        for arg in argv:
+            if Path(arg).name != "bridge.py":
+                continue
+            if arg.startswith("~/"):
+                return self.home / arg[2:]
+            path = Path(arg)
+            if path.is_absolute():
+                return path
+            if pid is not None:
+                try:
+                    return (self.proc_root / str(pid) / "cwd").resolve(strict=True) / path
+                except OSError:
+                    break
+        return None
+
+    def _bridge_worker_commit(self, pid, argv):
+        heartbeat = self._read_bridge_heartbeat(argv) or {}
+        commit = heartbeat.get("commit")
+        if (str(heartbeat.get("pid")) == str(pid) and isinstance(commit, str)
+                and re.fullmatch(r"[0-9a-f]{7,40}", commit)):
+            return commit
+        return None
+
+    def _bridge_version(self, directory, commit):
+        try:
+            result = self.run(["git", "-C", str(directory), "show",
+                               f"{commit}:phone-agent/app/build.gradle"])
+        except OSError:
+            return None
+        if result.returncode != 0:
+            return None
+        code = re.search(r"^\s*versionCode\s+(\d+)\b", result.stdout, re.MULTILINE)
+        name = re.search(r"""^\s*versionName\s+['"]([^'"\r\n]+)['"]""",
+                         result.stdout, re.MULTILINE)
+        if code and name:
+            return name[1], int(code[1])
+        return None
+
+    def _bridge_source_line(self, commit, version):
+        detail = (f"versionName {version[0]}, versionCode {version[1]}"
+                  if version else "APK version unknown")
+        return f"commit {commit or 'unknown'}, {detail}"
+
+    def _last_bridge_build_code(self, pid, argv, directory):
+        state_path = self.home / ".deepseek_phone_bridge_state.json"
+        for index, arg in enumerate(argv):
+            if arg.startswith("--state=") or (arg == "--state" and index + 1 < len(argv)):
+                value = arg.split("=", 1)[1] if "=" in arg else argv[index + 1]
+                if value.startswith("~/"):
+                    state_path = self.home / value[2:]
+                else:
+                    state_path = self.proc_root / str(pid) / "cwd" / value
+                break
+
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            state = {"jobs": {}}
+        except (OSError, ValueError):
+            raise GitHubError("could not read the bridge build history")
+        if not isinstance(state, dict) or not isinstance(state.get("jobs"), dict):
+            raise GitHubError("could not read the bridge build history")
+
+        highest = 0
+        for job in state["jobs"].values():
+            if not isinstance(job, dict) or (job.get("kind"), job.get("status")) != ("apk", "complete"):
+                continue
+            result = job.get("result")
+            if not isinstance(result, str):
+                raise GitHubError("a completed bridge build has no result")
+            version = re.search(r"^In-app update: version .+ \((\d+)\) is ready", result, re.MULTILINE)
+            if version:
+                highest = max(highest, int(version[1]))
+                continue
+            source = re.search(r"^Source: ([0-9a-f]{7,40})\s*$", result, re.MULTILINE)
+            if source is None:
+                source = re.search(r"ChatbotFolderAgent-([0-9a-f]{7,40})-issue-\d+\.apk", result)
+            metadata = self._bridge_version(directory, source[1]) if source else None
+            if metadata is None:
+                raise GitHubError("could not determine the versionCode of a completed bridge build")
+            highest = max(highest, metadata[1])
+        return highest
+
     def job_bridge_build(self, fields):
         issues = self._gh_json(
             [
@@ -3410,6 +3512,30 @@ class PhoneRunner:
                 number = item.get("number")
                 link = item.get("url") or f"https://github.com/{OWNER}/{BRIDGE_REPO}/issues/{number}"
                 return f"refused: an open [Build-APK] issue already exists: {link}"
+        pid, argv = _bridge_worker_process(self.proc_root)
+        if not pid:
+            return "refused: the bridge worker is stopped"
+        source = self._bridge_worker_commit(pid, argv)
+        directory = self.home / BRIDGE_HOME_DIR
+        checkout = self._bridge_head(directory)
+        script = self._bridge_script(argv, pid)
+        if script is None or script.resolve() != (directory / "bridge.py").resolve():
+            return "refused: the bridge worker is running from a different checkout"
+        if source is None:
+            return "refused: the bridge worker has not reported its approved source commit"
+        if not checkout.startswith(source):
+            return f"refused: running bridge commit {source} differs from checkout {checkout}"
+        version = self._bridge_version(directory, source)
+        if version is None:
+            return f"refused: could not read the APK version at bridge commit {source}"
+        description = self._bridge_source_line(source, version)
+        try:
+            last_code = self._last_bridge_build_code(pid, argv, directory)
+        except GitHubError as error:
+            return f"refused: {description}. {error}"
+        if version[1] <= last_code:
+            return (f"refused: {description}. versionCode must exceed "
+                    f"the highest successfully built versionCode ({last_code}).")
         created = self._gh(
             [
                 "issue",
@@ -3424,7 +3550,7 @@ class PhoneRunner:
         )
         lines = (created.stdout or "").strip().splitlines()
         link = lines[-1] if lines else ""
-        return f"Opened build request: {link or '(no link returned)'}"
+        return f"Opened build request: {link or '(no link returned)'}\nBridge build source: {description}"
 
     def _bridge_worker_start_argv(self):
         return [
@@ -3499,9 +3625,22 @@ class PhoneRunner:
                 )
         return None
 
-    def _restart_bridge_worker(self, worker_pid, worker_args):
+    def _restart_bridge_worker(self, worker_pid, worker_args, expected_head=None):
         stopped_pid = None
         argv = list(worker_args) if worker_args else self._bridge_worker_start_argv()
+        canonical = Path(self._bridge_worker_start_argv()[1])
+        script = self._bridge_script(argv, worker_pid)
+        if script is None:
+            raise GitHubError("could not locate the bridge worker script")
+        if expected_head is not None or script != canonical:
+            checkout = expected_head or self._bridge_head(canonical.parent)
+            worker_head = self._bridge_head(script.resolve().parent)
+            if checkout == "unknown" or worker_head != checkout:
+                raise GitHubError(
+                    f"worker folder HEAD {worker_head} differs from updated checkout HEAD {checkout}"
+                )
+        script_index = next(index for index, arg in enumerate(argv) if Path(arg).name == "bridge.py")
+        argv[script_index] = str(canonical)
         if worker_args:
             self._stop_process(int(worker_pid))
             stopped_pid = int(worker_pid)
@@ -3619,7 +3758,7 @@ class PhoneRunner:
             raise GitHubError(
                 f"the bridge checkout origin is not {OWNER}/{BRIDGE_REPO}"
             )
-        old_commit = _short_commit(bridge_dir, self.run)
+        old_commit = self._bridge_head(bridge_dir)
         fetch = self.run(["git", "-C", str(bridge_dir), "fetch"])
         if fetch.returncode != 0:
             raise GitHubError("git fetch failed in the bridge checkout")
@@ -3630,7 +3769,7 @@ class PhoneRunner:
             raise GitHubError(
                 "origin/main is not a fast-forward of the bridge checkout"
             )
-        new_commit = _short_commit(bridge_dir, self.run)
+        new_commit = self._bridge_head(bridge_dir)
         return old_commit, new_commit
 
     def _stop_process(self, pid):
@@ -3853,16 +3992,15 @@ class PhoneRunner:
 
         lines = [f"Bridge checkout updated: {old_commit} -> {new_commit}"]
         worker_pid, worker_args = _bridge_worker_process(self.proc_root)
-        if worker_args:
+        try:
+            _, worker_args, process = self._restart_bridge_worker(worker_pid, worker_args, new_commit)
+        except (GitHubError, OSError) as error:
+            lines.append(f"Bridge worker did not start: {self._safe_error(error)}")
+            return "\n".join(lines)
+        if worker_pid:
             lines.append(f"Stopped bridge worker (pid {worker_pid}).")
         else:
             lines.append("No bridge worker was running; started it with the fixed command.")
-
-        try:
-            _, worker_args, process = self._restart_bridge_worker(worker_pid, worker_args)
-        except OSError as error:
-            lines.append(f"Bridge worker did not start: {self._safe_error(error)}")
-            return "\n".join(lines)
 
         pid = getattr(process, "pid", None)
         if pid is None:
@@ -3874,12 +4012,17 @@ class PhoneRunner:
             age_text = _format_age(age if age is not None else 0)
             lines.append(
                 f"Bridge worker running again: pid {pid} (age {age_text}), "
-                f"commit {new_commit}."
+                f"checkout commit {new_commit}."
             )
         else:
             lines.append(f"Bridge worker is not running (commit {new_commit}).")
+            return "\n".join(lines)
 
         if str(fields.get("BUILD") or "").strip().lower() == "yes":
+            for _ in range(30):
+                if self._bridge_worker_commit(pid, worker_args) or not self._pid_alive(int(pid)):
+                    break
+                self.sleep(1)
             lines.append(self.job_bridge_build(fields))
         return "\n".join(lines)
 
