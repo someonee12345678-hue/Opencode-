@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -2574,9 +2575,7 @@ class BridgeUpdateJobTest(unittest.TestCase):
     def remove_process(self, pid):
         directory = self.proc / str(pid)
         if directory.exists():
-            for child in directory.iterdir():
-                child.unlink()
-            directory.rmdir()
+            shutil.rmtree(directory)
 
     def add_process(self, pid, args, start_ticks=100, cwd=None):
         directory = self.proc / str(pid)
@@ -2862,7 +2861,7 @@ class BridgeUpdateJobTest(unittest.TestCase):
         self.assertLess(self.events.index(("run", merge_calls[-1])), self.events.index(spawn))
         self.assertIn(f"Bridge checkout {self.checkout} differs from worker folder {worker_dir}.", result)
         self.assertIn(f"worker folder {worker_dir} now at 37a636b10f", result)
-        self.assertIn("Bridge worker running again", result)
+        self.assertIn("Bridge worker confirmed: pid 901", result)
         self.assertEqual(self.alive, {901})
 
     def test_bridge_update_ignores_an_untracked_file(self):
@@ -2981,6 +2980,127 @@ class BridgeUpdateJobTest(unittest.TestCase):
         self.assertEqual(body, result)
         self.assertEqual(len(self.fake.matching("gh", "issue", "close", "51")), 1)
 
+
+    # 10-11 Dec 2026: a hidden 28 Nov copy held the lock, so every new worker
+    # quit at start while the report said "running again".
+
+    def hold_lock(self, pid, name=".deepseek_phone_bridge_state.json.lock"):
+        lock = self.home / name
+        lock.touch()
+        fd = self.proc / str(pid) / "fd"
+        fd.mkdir(exist_ok=True)
+        (fd / "3").symlink_to(lock)
+
+    def test_lock_holder_with_unfamiliar_command_is_found_and_stopped(self):
+        self.route_bridge_git()
+        old = self.home / "old-copy"
+        old.mkdir()
+        self.add_process(55, ["python3", "-u", "bridge.py"], cwd=old)
+        self.hold_lock(55)
+        self.assertIn(55, [worker.pid for worker in self.runner._bridge_workers()])
+        result = self.runner.job_bridge_update({})
+        self.assertIn("stopped 1 old worker(s):", result)
+        self.assertIn((55, signal.SIGTERM), self.signals)
+        self.assertIn("Bridge worker confirmed: pid 901 reports commit bbb2222.", result)
+
+    def test_worker_that_quits_at_start_is_reported_with_the_log_line(self):
+        self.route_bridge_git()
+        (self.home / "bridge.log").write_text("x another worker is running (pid 55)\n")
+        original = self.fake_spawn
+
+        def quitting_spawn(argv, log_path):
+            process = original(argv, log_path)
+            self.alive.discard(process.pid)
+            self.remove_process(process.pid)
+            return process
+        self.runner.spawn = quitting_spawn
+        result = self.runner.job_bridge_update({"BUILD": "yes"})
+        self.assertIn("Bridge worker quit right after starting", result)
+        self.assertIn("~/bridge.log: x another worker is running (pid 55)", result)
+        self.assertNotIn("confirmed", result)
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+    def test_update_reports_a_copy_that_came_back_and_its_parent(self):
+        self.route_bridge_git()
+        self.add_process(70, ["bash", "loop.sh"])
+        real = self.runner._bridge_workers
+
+        def workers():
+            if self.spawns and not (self.proc / "71").exists():
+                self.add_process(71, ["python", "bridge.py", "--repo", f"{OWNER}/deepseek-phone-bridge"])
+                stat = self.proc / "71" / "stat"
+                stat.write_text(stat.read_text().replace("(bridge) S 0", "(bridge) S 70"))
+            return real()
+        self.runner._bridge_workers = workers
+        result = self.runner.job_bridge_update({})
+        self.assertIn("Bridge worker confirmed: pid 901 reports commit bbb2222.", result)
+        self.assertIn("Another bridge copy came back: pid 71", result)
+        self.assertIn('parent pid 70: ["bash", "loop.sh"]', result)
+
+    def test_autostart_lines_for_other_bridge_copies_are_reported(self):
+        boot = self.home / ".termux" / "boot"
+        boot.mkdir(parents=True)
+        (boot / "phone-runner").write_text("nohup python3 runner.py &\n")
+        (boot / "old-bridge").write_text("cd ~/old && python bridge.py --repo x/y &\n")
+        (self.home / ".bashrc").write_text("python ~/deepseek-github-bridge/bridge.py --repo x/y\n")
+        lines = self.runner._bridge_autostart_lines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("~/.termux/boot/old-bridge line 1", lines[0])
+
+    def route_v2_build(self, comment):
+        full = "bbb2222" + "0" * 33
+        self.fake.route(
+            lambda args: args[:2] == ["git", "-C"] and "rev-parse" in args
+            and not any(arg.startswith("--short") for arg in args),
+            Result(stdout=full + "\n"),
+        )
+        self.route_build_worker()
+        (self.checkout / "apk_job.py").write_text('PREFIX = "PHONE-BRIDGE-BUILD-APK/2 commit="\n')
+        self.route_bridge_issues([])
+        self.route_bridge_create("https://example.test/issues/130")
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "view"] and "130" in args,
+            json_result({"comments": [{"body": comment}]}),
+        )
+        return full
+
+    def test_build_request_names_the_exact_commit_and_checks_the_result(self):
+        full = "bbb2222" + "0" * 33
+        comment = (f"APK built and signature verified. Downloads/a.apk\nSource: {full}\n"
+                   "In-app update: version 0.7.0 (37) is ready; the Folder Agent shows an Install update button.\n"
+                   "<!-- phone-bridge:130:apk-result:abc -->")
+        self.route_v2_build(comment)
+        result = self.runner.job_bridge_build({})
+        create = self.fake.matching("gh", "issue", "create")[0]
+        self.assertEqual(create[create.index("--body") + 1], "PHONE-BRIDGE-BUILD-APK/2 commit=" + full)
+        self.assertIn("Build check: OK: Folder Agent 0.7.0 (37) from bbb2222000", result)
+
+    def test_build_check_flags_an_app_built_from_the_wrong_commit(self):
+        comment = ("APK built and signature verified.\nSource: " + "2" * 40 + "\n"
+                   "<!-- phone-bridge:130:apk-result:abc -->")
+        self.route_v2_build(comment)
+        result = self.runner.job_bridge_build({})
+        self.assertIn("Build check: WRONG APP: built from 2222222222", result)
+        self.assertIn("Don't install it.", result)
+
+    def test_build_check_reports_an_old_copy_refusing_the_request(self):
+        self.route_v2_build("Build request refused.\n<!-- phone-bridge:130:apk-invalid:abc -->")
+        result = self.runner.job_bridge_build({})
+        self.assertIn("Build check: WRONG WORKER", result)
+
+    def test_build_check_gives_up_after_the_wait(self):
+        self.route_v2_build("Building APK from locally approved revision x.")
+        result = self.runner.job_bridge_build({})
+        self.assertIn("Build check: no result after 5 minutes.", result)
+
+    def test_old_bridge_checkout_still_gets_the_old_request_text(self):
+        self.route_build_worker()
+        self.route_bridge_issues([])
+        self.route_bridge_create()
+        result = self.runner.job_bridge_build({})
+        create = self.fake.matching("gh", "issue", "create")[0]
+        self.assertEqual(create[create.index("--body") + 1], phone_runner.BRIDGE_BODY)
+        self.assertIn("Build check: skipped", result)
 
 WATCHDOG_NOW = 1767225600
 HEARTBEAT_FOLDER = Path("storage") / "shared" / "code_requests"

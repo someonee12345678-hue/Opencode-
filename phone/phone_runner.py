@@ -67,6 +67,13 @@ BRIDGE_START_COMMAND = (
     "--enable-apk-build",
 )
 BRIDGE_STOP_SECONDS = 10
+# Every bridge.py since 27 Nov holds one of these locks; a second copy quits at start.
+BRIDGE_LOCK_NAMES = ("bridge.lock", ".deepseek_phone_bridge_state.json.lock")
+BRIDGE_START_CONFIRM_SECONDS = 45
+BRIDGE_BUILD_BODY_V2 = "PHONE-BRIDGE-BUILD-APK/2 commit="
+BRIDGE_BUILD_WAIT_SECONDS = 300
+BRIDGE_BUILD_POLL_SECONDS = 10
+BRIDGE_AUTOSTART_FILES = (".bashrc", ".profile", ".bash_profile", ".zshrc")
 BRIDGE_HEARTBEAT_NAME = "bridge-status.json"
 BRIDGE_DEFAULT_INPUT = "~/storage/shared/code_requests"
 BRIDGE_HEARTBEAT_MAX_AGE = 600
@@ -1069,6 +1076,7 @@ class PhoneRunner:
 
     def _bridge_workers(self):
         workers = []
+        lock_holders = self._bridge_lock_holder_pids()
         try:
             entries = sorted(
                 (entry for entry in self.proc_root.iterdir() if entry.name.isdigit()),
@@ -1094,13 +1102,98 @@ class PhoneRunner:
                 for arg, value in zip(argv, argv[1:])
             )
             python = re.fullmatch(r"python(?:[0-9.]+)?", Path(argv[0]).name)
-            if not (marker or repo_arg or (python and self._is_bridge_checkout(cwd))):
+            if not (marker or repo_arg or (python and self._is_bridge_checkout(cwd))
+                    or int(entry.name) in lock_holders):
                 continue
             pid = int(entry.name)
             elapsed = _process_elapsed_seconds(self.proc_root, pid)
             started = self._epoch() - elapsed if elapsed is not None else None
             workers.append(BridgeWorker(pid, cwd, started, argv))
         return workers
+
+    def _bridge_lock_holder_pids(self):
+        """Process ids that have a bridge lock file open.
+
+        Inputs: none (reads /proc/<pid>/fd links).
+        Outputs: a set of pids; empty when /proc can't be read.
+        Errors: none; unreadable entries are skipped.
+        """
+        targets = {str(self.home / name) for name in BRIDGE_LOCK_NAMES}
+        try:
+            targets |= {str((self.home / name).resolve()) for name in BRIDGE_LOCK_NAMES}
+        except OSError:
+            pass
+        holders = set()
+        try:
+            entries = [entry for entry in self.proc_root.iterdir() if entry.name.isdigit()]
+        except OSError:
+            return holders
+        for entry in entries:
+            try:
+                links = list((entry / "fd").iterdir())
+            except OSError:
+                continue
+            for link in links:
+                try:
+                    target = os.readlink(link)
+                except OSError:
+                    continue
+                if target in targets:
+                    holders.add(int(entry.name))
+                    break
+        return holders
+
+    def _process_parent_line(self, pid):
+        """One line naming the process that started pid, so a respawn loop can be found.
+
+        Inputs: pid.
+        Outputs: text like 'parent pid 77: ["bash", "loop.sh"]', or 'parent unknown'.
+        Errors: none.
+        """
+        try:
+            stat = (self.proc_root / str(pid) / "stat").read_text(encoding="utf-8")
+            ppid = int(stat.rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return "parent unknown"
+        try:
+            raw = (self.proc_root / str(ppid) / "cmdline").read_bytes()
+            argv = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+        except OSError:
+            argv = []
+        shown = [_redact_shell(Path(arg).name if index == 0 else arg)[:80]
+                 for index, arg in enumerate(argv[:6])]
+        return f"parent pid {ppid}: {json.dumps(shown) if shown else 'command unknown'}"
+
+    def _bridge_autostart_lines(self):
+        """Startup lines that run a bridge.py other than the fixed one.
+
+        Inputs: none (reads ~/.termux/boot/* and shell start files).
+        Outputs: report lines; empty when none are found.
+        Errors: none.
+        """
+        files = [self.home / name for name in BRIDGE_AUTOSTART_FILES]
+        try:
+            files += sorted(path for path in (self.home / ".termux" / "boot").iterdir() if path.is_file())
+        except OSError:
+            pass
+        found = []
+        for path in files:
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            for number, line in enumerate(text.splitlines(), 1):
+                if "bridge.py" in line and BRIDGE_PROCESS_MARKER not in line:
+                    shown = _redact_shell(line.strip())[:120]
+                    found.append(f"Autostart starts another bridge copy: ~/{path.relative_to(self.home)} "
+                                 f"line {number}: {shown}")
+        return found
+
+    def _bridge_lock_refusal_line(self):
+        for entry in reversed(self._read_bridge_log(200)):
+            if "another worker is running" in entry:
+                return f"~/bridge.log: {entry.strip()}"
+        return None
 
     def _is_bridge_checkout(self, directory):
         if directory is None:
@@ -1124,7 +1217,9 @@ class PhoneRunner:
             lines.append("DeepSeek bridge worker: stopped")
         if len(workers) > 1:
             lines.append(f"Warning: {len(workers)} bridge workers are running.")
-        lines.extend(f"Bridge worker {worker.summary()}, argv {worker.display_argv()}" for worker in workers)
+        lines.extend(f"Bridge worker {worker.summary()}, argv {worker.display_argv()}, "
+                     f"{self._process_parent_line(worker.pid)}" for worker in workers)
+        lines.extend(self._bridge_autostart_lines())
         worker_args = None
         bridge_dir = (self.home / BRIDGE_HOME_DIR).resolve()
         bridge_head = self._bridge_head(bridge_dir)
@@ -3754,6 +3849,12 @@ class PhoneRunner:
             return f"refused: {len(current)} bridge workers are running"
         if not current or (current[0].pid, current[0].argv) != (pid, argv):
             return "refused: the bridge worker changed while checking the build"
+        full = self._bridge_full_commit(directory)
+        if full and full.startswith(source) and self._bridge_takes_v2(directory):
+            body = BRIDGE_BUILD_BODY_V2 + full
+        else:
+            full = None
+            body = BRIDGE_BODY
         created = self._gh(
             [
                 "issue",
@@ -3763,12 +3864,73 @@ class PhoneRunner:
                 "--title",
                 BRIDGE_TITLE,
                 "--body",
-                BRIDGE_BODY,
+                body,
             ]
         )
         lines = (created.stdout or "").strip().splitlines()
         link = lines[-1] if lines else ""
-        return f"Opened build request: {link or '(no link returned)'}\nBridge build source: {description}"
+        report = f"Opened build request: {link or '(no link returned)'}\nBridge build source: {description}"
+        if full is None:
+            return report + "\nBuild check: skipped (this bridge checkout only takes the old request text)."
+        return report + "\n" + self._await_bridge_build(link, full, version)
+
+    def _bridge_full_commit(self, directory):
+        try:
+            result = self.run(["git", "-C", str(directory), "rev-parse", "HEAD"])
+        except OSError:
+            return None
+        text = (result.stdout or "").strip() if result.returncode == 0 else ""
+        return text if re.fullmatch(r"[0-9a-f]{40}", text) else None
+
+    def _bridge_takes_v2(self, directory):
+        try:
+            return BRIDGE_BUILD_BODY_V2 in (directory / "apk_job.py").read_text(encoding="utf-8")
+        except OSError:
+            return False
+
+    def _await_bridge_build(self, link, full, version):
+        """Wait for the bridge's build result and say plainly whether it is the right app.
+
+        Inputs: link to the build issue, full commit requested, (versionName, versionCode).
+        Outputs: one 'Build check: ...' line.
+        Errors: none; GitHub errors become a 'could not read' line.
+        """
+        number = link.rstrip("/").rsplit("/", 1)[-1]
+        if not number.isdigit():
+            return "Build check: could not read the build issue number."
+        waited = 0
+        while True:
+            try:
+                data = self._gh_json(["issue", "view", number, "--repo", f"{OWNER}/{BRIDGE_REPO}",
+                                      "--json", "comments"], default={})
+            except GitHubError as error:
+                return f"Build check: could not read the result ({self._safe_error(error)})."
+            bodies = [str(item.get("body") or "") for item in (data or {}).get("comments", [])]
+            for text in reversed(bodies):
+                if f"phone-bridge:{number}:apk-invalid" in text:
+                    return "Build check: WRONG WORKER: an old bridge copy refused the request; nothing was built."
+                if f"phone-bridge:{number}:apk-wrong-commit" in text:
+                    return ("Build check: WRONG WORKER: the running bridge is on another commit; "
+                            "nothing was built.")
+                if f"phone-bridge:{number}:apk-result" not in text:
+                    continue
+                source = re.search(r"^Source: ([0-9a-f]{7,40})\s*$", text, re.MULTILINE)
+                staged = re.search(r"^In-app update: version (.+) \((\d+)\) is ready", text, re.MULTILINE)
+                if "APK build failed" in text:
+                    return "Build check: FAILED: " + text.strip().splitlines()[0][:200]
+                if not source or source[1] != full:
+                    built = source[1][:10] if source else "unknown"
+                    return (f"Build check: WRONG APP: built from {built}, not {full[:10]}. "
+                            "Don't install it.")
+                if not staged or int(staged[2]) != version[1]:
+                    return (f"Build check: built {version[0]} ({version[1]}) from {full[:10]}, "
+                            "but the in-app update was not staged.")
+                return (f"Build check: OK: Folder Agent {version[0]} ({version[1]}) from {full[:10]}; "
+                        "the app shows Install update.")
+            if waited >= BRIDGE_BUILD_WAIT_SECONDS:
+                return f"Build check: no result after {BRIDGE_BUILD_WAIT_SECONDS // 60} minutes."
+            self.sleep(BRIDGE_BUILD_POLL_SECONDS)
+            waited += BRIDGE_BUILD_POLL_SECONDS
 
     def _bridge_worker_start_argv(self):
         return [
@@ -4246,6 +4408,7 @@ class PhoneRunner:
     def job_bridge_update(self, fields):
         bridge_dir = (self.home / BRIDGE_HOME_DIR).resolve()
         workers = self._bridge_workers()
+        parents = {worker.pid: self._process_parent_line(worker.pid) for worker in workers}
         worker_args = self._bridge_worker_start_argv()
         folders = self._bridge_worker_folders(workers)
         lines = []
@@ -4272,7 +4435,9 @@ class PhoneRunner:
             lines.append(f"Bridge worker did not restart: {self._safe_error(error)}")
             return "\n".join(lines)
         lines.append(f"stopped {len(workers)} old worker(s)" + (":" if workers else "."))
-        lines.extend(f"{worker.summary()}, argv {worker.display_argv()}" for worker in workers)
+        lines.extend(f"{worker.summary()}, argv {worker.display_argv()}, {parents[worker.pid]}"
+                     for worker in workers)
+        lines.extend(self._bridge_autostart_lines())
         try:
             process = self.spawn(worker_args, self.home / BRIDGE_LOG_NAME)
         except (GitHubError, OSError) as error:
@@ -4286,22 +4451,42 @@ class PhoneRunner:
             lines.append(f"Bridge worker is not running (commit {new_commit}).")
             return "\n".join(lines)
         exit_code = self._worker_exit_code(process)
+        reported = None
         if exit_code is None and self._pid_alive(int(pid)):
+            # A 1-second check is not proof: on 10-11 Dec every new worker quit
+            # at start because a hidden old copy held the lock.
             age = _process_age_seconds(self.proc_root, int(pid))
             age_text = _format_age(age if age is not None else 0)
-            lines.append(
-                f"Bridge worker running again: pid {pid} (age {age_text}), "
-                f"checkout commit {new_commit}."
-            )
-        else:
-            lines.append(f"Bridge worker is not running (commit {new_commit}).")
-            return "\n".join(lines)
-
-        if str(fields.get("BUILD") or "").strip().lower() == "yes":
-            for _ in range(30):
-                if self._bridge_worker_commit(pid, worker_args) or not self._pid_alive(int(pid)):
+            lines.append(f"Bridge worker started: pid {pid} (age {age_text}), "
+                         f"checkout commit {new_commit}.")
+            for _ in range(BRIDGE_START_CONFIRM_SECONDS):
+                reported = self._bridge_worker_commit(pid, worker_args)
+                if reported or not self._pid_alive(int(pid)):
                     break
                 self.sleep(1)
+        if exit_code is not None or not self._pid_alive(int(pid)):
+            lines.append(f"Bridge worker quit right after starting, so it is not running "
+                         f"(commit {new_commit}).")
+            refusal = self._bridge_lock_refusal_line()
+            if refusal:
+                lines.append(refusal)
+            for other in self._bridge_workers():
+                if other.pid == int(pid):
+                    continue
+                lines.append(f"Still running: {other.summary()}, argv {other.display_argv()}, "
+                             f"{self._process_parent_line(other.pid)}")
+            return "\n".join(lines)
+        if reported:
+            lines.append(f"Bridge worker confirmed: pid {pid} reports commit {reported}.")
+        else:
+            lines.append(f"Bridge worker pid {pid} has not reported in yet "
+                         f"({BRIDGE_START_CONFIRM_SECONDS}s).")
+        for other in self._bridge_workers():
+            if other.pid != int(pid):
+                lines.append(f"Another bridge copy came back: {other.summary()}, "
+                             f"argv {other.display_argv()}, {self._process_parent_line(other.pid)}")
+
+        if str(fields.get("BUILD") or "").strip().lower() == "yes":
             lines.append(self.job_bridge_build(fields))
         return "\n".join(lines)
 
