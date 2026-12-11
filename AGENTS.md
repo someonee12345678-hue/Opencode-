@@ -16,3 +16,5 @@ The same rules as Micah's apccs and uclrcde repositories (apccs plan/RULEBOOK.md
 7. Owner-only models and adapters in models.json are never added to OmniRoute, Conductor, builder or kid-profile routes, never shown in the kid profile, and only the Owner turns them on by hand.
 
 8. Legal content never goes to a DeepSeek-served model (DeepSeek web, DeepSeek API, OpenCode Zen DeepSeek), real or made-up.
+
+9. Gemini API (free tier) is never used for the kid profile, and never receives case files, personal or confidential data.

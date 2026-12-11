@@ -1,0 +1,100 @@
+source,name,url,description,stars,last_push_date,archived,spdx_license,topics,score,reason
+org:neo4j,neo4j/parents,https://github.com/neo4j/parents,Neo4j Build Configuration,4,2019-01-15,True,,,-5,no project words; last push 2019; 4 stars; archived
+org:neo4j,neo4j/neo4j.github.com,https://github.com/neo4j/neo4j.github.com,Web published resources,7,2021-11-02,False,,,0,no project words; last push 2021; 7 stars
+org:neo4j,neo4j/maven-skin,https://github.com/neo4j/maven-skin,Neo4j Maven Skin,2,2017-09-18,False,,,0,no project words; last push 2017; 2 stars
+org:neo4j,neo4j/windows-wrapper,https://github.com/neo4j/windows-wrapper,A service wrapper for windows,9,2016-03-30,False,NOASSERTION,,1,no project words; last push 2016; 9 stars
+org:neo4j,neo4j/cypher-dsl,https://github.com/neo4j/cypher-dsl,A Java DSL (Builder) for the Cypher Query Language,228,2026-12-10,False,Apache-2.0,builder; cypher; cypher-builder; cypher-query-language; dsl; java; java-dsl; neo4j,6,no project words; pushed 2026-12; 228 stars
+org:neo4j,neo4j/docs-maven-plugin,https://github.com/neo4j/docs-maven-plugin,,2,2023-09-26,False,,,0,no project words; last push 2023; 2 stars
+org:neo4j,neo4j/license-maven-plugin,https://github.com/neo4j/license-maven-plugin,Fork of http://code.google.com/p/maven-license-plugin/,2,2023-12-16,True,Apache-2.0,,-5,no project words; last push 2023; 2 stars; archived
+org:neo4j,neo4j/licensing-maven-plugin,https://github.com/neo4j/licensing-maven-plugin,Licensing Maven Plugin,4,2026-03-24,False,,,4,no project words; pushed 2026-03; 4 stars
+org:neo4j,neo4j/jsr311-api,https://github.com/neo4j/jsr311-api,Forked from revision 612,6,2023-12-16,False,,,0,no project words; last push 2023; 6 stars
+org:neo4j,neo4j/ease-maven-plugin,https://github.com/neo4j/ease-maven-plugin,,2,2012-05-09,False,,,0,no project words; last push 2012; 2 stars
+org:neo4j,neo4j/clirr-maven-plugin,https://github.com/neo4j/clirr-maven-plugin,,1,2023-09-26,False,,,0,no project words; last push 2023; 1 stars
+org:neo4j,neo4j/doctools,https://github.com/neo4j/doctools,,6,2015-10-30,False,,,0,no project words; last push 2015; 6 stars
+org:neo4j,neo4j/neo4j,https://github.com/neo4j/neo4j,Graphs for Everyone,17544,2026-12-10,False,GPL-3.0,cypher; database; graph; graph-database; graphdb; neo4j; nosql,8,no project words; pushed 2026-12; 17544 stars
+org:neo4j,neo4j/neo4j-ogm,https://github.com/neo4j/neo4j-ogm,Java Object-Graph Mapping Library for Neo4j,363,2026-12-07,False,Apache-2.0,database; graph-databases; java; neo4j; neo4j-ogm; nosql-databases; ogm,6,no project words; pushed 2026-12; 363 stars
+org:neo4j,neo4j/neo4j-java-driver,https://github.com/neo4j/neo4j-java-driver,Neo4j Bolt driver for Java,347,2026-12-10,False,Apache-2.0,bolt; database; driver; java; neo4j; neo4j-driver,6,no project words; pushed 2026-12; 347 stars
+org:neo4j,neo4j/docker-neo4j,https://github.com/neo4j/docker-neo4j,Docker Images for the Neo4j Graph Database,381,2026-12-10,False,Apache-2.0,,6,no project words; pushed 2026-12; 381 stars
+org:neo4j,neo4j/neo4j-python-driver,https://github.com/neo4j/neo4j-python-driver,Neo4j Bolt driver for Python,1053,2026-12-09,False,NOASSERTION,binary-protocol; cypher; database-driver; driver; graph-database; neo4j; neo4j-driver; protocol; python; python3; query-language,7,no project words; pushed 2026-12; 1053 stars
+org:neo4j,neo4j/neo4j-javascript-driver,https://github.com/neo4j/neo4j-javascript-driver,Neo4j Bolt driver for JavaScript,919,2026-12-09,False,Apache-2.0,bolt; database; driver; javascript; neo4j; neo4j-driver,6,no project words; pushed 2026-12; 919 stars
+org:neo4j,neo4j/neo4j-browser,https://github.com/neo4j/neo4j-browser,"Neo4j Browser is the general purpose user interface for working with Neo4j. Query, visualize, administrate and monitor the database.",829,2026-12-07,False,GPL-3.0,graph-app; neo4j,6,no project words; pushed 2026-12; 829 stars
+org:neo4j,neo4j/docs-drivers,https://github.com/neo4j/docs-drivers,Neo4j Drivers Documentation,16,2026-12-09,False,NOASSERTION,,5,no project words; pushed 2026-12; 16 stars
+org:neo4j,neo4j/neo4j-dotnet-driver,https://github.com/neo4j/neo4j-dotnet-driver,Neo4j Bolt driver for .NET,246,2026-12-10,False,Apache-2.0,binary-protocol; csharp; cypher; cypher-query; database-driver; dotnet; driver; graph-database; graph-database-neo4j; neo4j; protocol,6,no project words; pushed 2026-12; 246 stars
+org:neo4j,neo4j/neo4j-spark-connector,https://github.com/neo4j/neo4j-spark-connector,"Neo4j Connector for Apache Spark, which provides bi-directional read/write access to Neo4j from Spark, using the Spark DataSource APIs",323,2026-12-10,False,Apache-2.0,bolt; cypher; hacktoberfest; neo4j-connector; neo4j-driver; spark,6,no project words; pushed 2026-12; 323 stars
+org:neo4j,neo4j/neo4j-jdbc,https://github.com/neo4j/neo4j-jdbc,Official Neo4j JDBC Driver,155,2026-12-07,False,Apache-2.0,business-intelligence; driver; etl; integration; java; jdbc; neo4j; neo4j-driver; sql2cypher,6,no project words; pushed 2026-12; 155 stars
+org:neo4j,neo4j/docker-neo4j-publish,https://github.com/neo4j/docker-neo4j-publish,,95,2026-12-10,False,Apache-2.0,,5,no project words; pushed 2026-12; 95 stars
+org:neo4j,neo4j/cypher-shell,https://github.com/neo4j/cypher-shell,Cypher Shell has moved to https://github.com/neo4j/neo4j,90,2023-07-06,True,NOASSERTION,,-4,no project words; last push 2023; 90 stars; archived
+org:neo4j,neo4j/neo4j-example-auth-plugins,https://github.com/neo4j/neo4j-example-auth-plugins,Example authentication and authorization plugins for Neo4j,17,2026-12-10,False,Apache-2.0,,5,no project words; pushed 2026-12; 17 stars
+org:neo4j,neo4j/neo4j-documentation,https://github.com/neo4j/neo4j-documentation,,107,2023-09-28,False,,,2,no project words; last push 2023; 107 stars
+org:neo4j,neo4j/azure-neo4j,https://github.com/neo4j/azure-neo4j,Azure topology files,1,2018-06-01,False,,,0,no project words; last push 2018; 1 stars
+org:neo4j,neo4j/cypher-editor,https://github.com/neo4j/cypher-editor,"Codemirror editor for Cypher, with syntax awareness and auto-completion",46,2024-04-02,False,Apache-2.0,codemirror; cypher; cypher-query-language,1,no project words; last push 2024; 46 stars
+org:neo4j,neo4j/neo4j-changelog,https://github.com/neo4j/neo4j-changelog,A tool to generate changelogs based on GitHub pull requests,2,2022-09-22,False,,,0,no project words; last push 2022; 2 stars
+org:neo4j,neo4j/tcpy,https://github.com/neo4j/tcpy,Python script to invoke builds on TeamCity,1,2018-03-02,False,MIT,,0,no project words; last push 2018; 1 stars
+org:neo4j,neo4j/neo4j-go-driver,https://github.com/neo4j/neo4j-go-driver,Neo4j Bolt Driver for Go,556,2026-12-07,False,Apache-2.0,database-driver; driver; golang; neo4j,6,no project words; pushed 2026-12; 556 stars
+org:neo4j,neo4j/sdn-rx,https://github.com/neo4j/sdn-rx,Nextgen Spring Data module for Neo4j supporting (not only) reactive data access and immutable support,64,2021-05-03,True,Apache-2.0,,-4,no project words; last push 2021; 64 stars; archived
+org:neo4j,neo4j/neo4j-java-driver-spring-boot-starter,https://github.com/neo4j/neo4j-java-driver-spring-boot-starter,Automatic configuration of Neo4j's Java Driver for Spring Boot applications,35,2023-08-10,True,Apache-2.0,bolt; driver; java; neo4j; neo4j-driver; spring-boot; spring-boot-starter,-4,no project words; last push 2023; 35 stars; archived
+org:neo4j,neo4j/graph-data-science,https://github.com/neo4j/graph-data-science,Source code for the Neo4j Graph Data Science library of graph algorithms.,830,2026-12-10,False,NOASSERTION,graph; graph-algorithms; graph-data-science; hacktoberfest; neo4j,6,no project words; pushed 2026-12; 830 stars
+org:neo4j,neo4j/scalastyle,https://github.com/neo4j/scalastyle,scalastyle,0,2020-01-13,False,Apache-2.0,,0,no project words; last push 2020
+org:neo4j,neo4j/scalastyle-maven-plugin,https://github.com/neo4j/scalastyle-maven-plugin,Maven plugin for Scalastyle,0,2020-01-14,False,,,0,no project words; last push 2020
+org:neo4j,neo4j/docs-aura,https://github.com/neo4j/docs-aura,,7,2026-12-10,False,,,4,no project words; pushed 2026-12; 7 stars
+org:neo4j,neo4j/graphql,https://github.com/neo4j/graphql,A GraphQL to Cypher query execution layer for Neo4j and JavaScript GraphQL implementations.,549,2026-12-10,False,Apache-2.0,graphql; graphs; neo4j; neo4j-graphql; nodes-2022; typescript,6,no project words; pushed 2026-12; 549 stars
+org:neo4j,neo4j/trillion-graph,https://github.com/neo4j/trillion-graph,A scale demo of Neo4j Fabric spanning up to 1129 machines/shards running a 100TB (LDBC) dataset with 1.2tn nodes and relationships.,97,2025-01-22,False,Apache-2.0,demo; graph-database; neo4j; scale; scale-out; sharding,1,no project words; last push 2025; 97 stars
+org:neo4j,neo4j/docs-getting-started,https://github.com/neo4j/docs-getting-started,,8,2026-12-03,False,NOASSERTION,,4,no project words; pushed 2026-12; 8 stars
+org:neo4j,neo4j/docs-http-api,https://github.com/neo4j/docs-http-api,Documentation for Neo4j HTTP API,3,2026-12-10,False,NOASSERTION,,4,no project words; pushed 2026-12; 3 stars
+org:neo4j,neo4j/neo4j-ogm-spring,https://github.com/neo4j/neo4j-ogm-spring,Fork of SDN5 that integrates Neo4j-OGM with Spring transactions and provides legacy SDN repository patterns.,7,2026-11-20,False,Apache-2.0,neo4j; neo4j-ogm; sdn5; spring; spring-data-neo4j,4,no project words; pushed 2026-11; 7 stars
+org:neo4j,neo4j/docs-status-codes,https://github.com/neo4j/docs-status-codes,Documentation for Neo4j status codes,3,2026-12-10,False,NOASSERTION,,4,no project words; pushed 2026-12; 3 stars
+org:neo4j,neo4j/docs-java-reference,https://github.com/neo4j/docs-java-reference,Documentation for Neo4j java reference,1,2026-12-10,False,NOASSERTION,,4,no project words; pushed 2026-12; 1 stars
+org:neo4j,neo4j/jbang-catalog,https://github.com/neo4j/jbang-catalog,JBang catalog,3,2026-08-20,False,MIT,jbang; jbang-catalog,4,no project words; pushed 2026-08; 3 stars
+org:neo4j,neo4j/graph-data-science-client,https://github.com/neo4j/graph-data-science-client,A Python client for the Neo4j Graph Data Science (GDS) library,249,2026-12-10,False,Apache-2.0,algorithms; data-science; graph; graph-algorithms; graph-data-science; graph-database; graph-machine-learning; machine-learning; neo4j; python; python3,6,no project words; pushed 2026-12; 249 stars
+org:neo4j,neo4j/helm-charts,https://github.com/neo4j/helm-charts,,81,2026-12-10,False,Apache-2.0,,5,no project words; pushed 2026-12; 81 stars
+org:neo4j,neo4j/docs-ops-manager,https://github.com/neo4j/docs-ops-manager,,1,2026-11-26,False,NOASSERTION,,4,no project words; pushed 2026-11; 1 stars
+org:neo4j,neo4j/docs-bolt,https://github.com/neo4j/docs-bolt,Neo4j Bolt Protocol Documentation,7,2026-12-02,False,NOASSERTION,bolt-protocol; cypher; neo4j,4,no project words; pushed 2026-12; 7 stars
+org:neo4j,neo4j/docs-kerberos-add-on,https://github.com/neo4j/docs-kerberos-add-on,,0,2026-11-01,False,NOASSERTION,,4,no project words; pushed 2026-11
+org:neo4j,neo4j/antora-log-analyzer,https://github.com/neo4j/antora-log-analyzer,,0,2026-05-14,False,,,4,no project words; pushed 2026-05
+org:neo4j,neo4j/neo4j-ogm-quarkus,https://github.com/neo4j/neo4j-ogm-quarkus,Quarkus extension to that allows proper usage of Neo4j-OGM inside Quarkus.,14,2026-12-07,False,Apache-2.0,neo4j; neo4j-ogm; quarkus,5,no project words; pushed 2026-12; 14 stars
+org:neo4j,neo4j/.github,https://github.com/neo4j/.github,,0,2022-04-28,False,,,0,no project words; last push 2022
+org:neo4j,neo4j/docs-cypher,https://github.com/neo4j/docs-cypher,Neo4j Cypher Documentation,20,2026-12-09,False,Apache-2.0,,5,no project words; pushed 2026-12; 20 stars
+org:neo4j,neo4j/apoc,https://github.com/neo4j/apoc,,224,2026-12-10,False,Apache-2.0,neo4j,6,no project words; pushed 2026-12; 224 stars
+org:neo4j,neo4j/graph-schema-json-js-utils,https://github.com/neo4j/graph-schema-json-js-utils,Utility library to work with the Graph Schema JSON representation ,8,2026-12-09,False,Apache-2.0,graph-database; json-schema; property-graph; schema,4,no project words; pushed 2026-12; 8 stars
+org:neo4j,neo4j/docs-operations,https://github.com/neo4j/docs-operations,Neo4j Operations documentation,8,2026-12-10,False,,,4,no project words; pushed 2026-12; 8 stars
+org:neo4j,neo4j/docs-kafka-connector,https://github.com/neo4j/docs-kafka-connector,,0,2026-12-03,False,,,4,no project words; pushed 2026-12
+org:neo4j,neo4j/cypher-builder,https://github.com/neo4j/cypher-builder,A library for building Cypher queries for Neo4j programmatically.,86,2026-12-09,False,Apache-2.0,cypher; cypher-query-language; javascript; neo4j; query-builder; typescript,5,no project words; pushed 2026-12; 86 stars
+org:neo4j,neo4j/github-action-traceability,https://github.com/neo4j/github-action-traceability,,4,2026-08-27,False,Apache-2.0,,4,no project words; pushed 2026-08; 4 stars
+org:neo4j,neo4j/graphql-examples,https://github.com/neo4j/graphql-examples,,0,2023-04-12,True,Apache-2.0,,-5,no project words; last push 2023; archived
+org:neo4j,neo4j/graph-schema-introspector,https://github.com/neo4j/graph-schema-introspector,This is a Proof of concept (PoC) for a Neo4j schema introspector that produces output in JSON format validating against graph-schema-json-js-utils.,11,2024-01-17,False,Apache-2.0,cypher; neo4j; schema,1,no project words; last push 2024; 11 stars
+org:neo4j,neo4j/dappr,https://github.com/neo4j/dappr,Distributed Approximate Personalised PageRank,6,2023-01-31,False,NOASSERTION,,0,no project words; last push 2023; 6 stars
+org:neo4j,neo4j/neo4jtester,https://github.com/neo4j/neo4jtester,neo4j tester,2,2024-02-22,False,MIT,,0,no project words; last push 2024; 2 stars
+org:neo4j,neo4j/cypher-language-support,https://github.com/neo4j/cypher-language-support,Neo4j's Cypher Language support,54,2026-12-10,False,Apache-2.0,codemirror; codemirror6; cypher; language-server; neo4j,5,no project words; pushed 2026-12; 54 stars
+org:neo4j,neo4j/docs-graphql,https://github.com/neo4j/docs-graphql,GraphQL docs,6,2026-11-04,False,,,4,no project words; pushed 2026-11; 6 stars
+org:neo4j,neo4j/docs-cdc,https://github.com/neo4j/docs-cdc,Documentation for Change Data Capture,0,2026-12-07,False,,,4,no project words; pushed 2026-12
+org:neo4j,neo4j/NaLLM,https://github.com/neo4j/NaLLM,Repository for the NaLLM project,1401,2024-06-28,True,Apache-2.0,,-2,no project words; last push 2024; 1401 stars; archived
+org:neo4j,neo4j/docs-data-importer,https://github.com/neo4j/docs-data-importer,,1,2026-12-03,False,,,4,no project words; pushed 2026-12; 1 stars
+org:neo4j,neo4j/neo4j-kafka-connector,https://github.com/neo4j/neo4j-kafka-connector,Neo4j Kafka Connector,20,2026-12-08,False,Apache-2.0,,5,no project words; pushed 2026-12; 20 stars
+org:neo4j,neo4j/docs-spark,https://github.com/neo4j/docs-spark,Neo4j Spark Connector Documentation ,2,2026-07-21,False,,,4,no project words; pushed 2026-07; 2 stars
+org:neo4j,neo4j/docs-dataflow-connector,https://github.com/neo4j/docs-dataflow-connector,Neo4j Google Dataflow connector documentation,0,2026-12-02,False,,,4,no project words; pushed 2026-12
+org:neo4j,neo4j/docs-tools,https://github.com/neo4j/docs-tools,,0,2026-12-08,False,,,4,no project words; pushed 2026-12
+org:neo4j,neo4j/neo4j-cdc-client,https://github.com/neo4j/neo4j-cdc-client,CDC Client Library for Neo4j,1,2026-12-09,False,Apache-2.0,,4,no project words; pushed 2026-12; 1 stars
+org:neo4j,neo4j/neo4j-python-driver-rust-ext,https://github.com/neo4j/neo4j-python-driver-rust-ext,Optional Rust Extensions to Speed Up the Python Driver,51,2026-11-26,False,NOASSERTION,binary-protocol; cypher; database-driver; driver; graph-database; neo4j; protocol; python; python3; query-language; rust,5,no project words; pushed 2026-11; 51 stars
+org:neo4j,neo4j/hasura-ndc-neo4j,https://github.com/neo4j/hasura-ndc-neo4j,,2,2026-10-26,False,Apache-2.0,,4,no project words; pushed 2026-10; 2 stars
+org:neo4j,neo4j/docs-bloom,https://github.com/neo4j/docs-bloom,,1,2026-12-02,False,,,4,no project words; pushed 2026-12; 1 stars
+org:neo4j,neo4j/import-spec,https://github.com/neo4j/import-spec,,6,2026-12-10,False,Apache-2.0,,4,no project words; pushed 2026-12; 6 stars
+org:neo4j,neo4j/neo4j-graphrag-python,https://github.com/neo4j/neo4j-graphrag-python,Neo4j GraphRAG for Python,1348,2026-12-09,False,NOASSERTION,ai; cypher; genai; graph-database; graphrag; neo4j; python; python3; rag,9,rag; pushed 2026-12; 1348 stars
+org:neo4j,neo4j/graphql-toolbox,https://github.com/neo4j/graphql-toolbox,,11,2026-12-07,False,Apache-2.0,,5,no project words; pushed 2026-12; 11 stars
+org:neo4j,neo4j/docs-query-api,https://github.com/neo4j/docs-query-api,Documentation for Neo4j Query API,0,2026-10-16,False,NOASSERTION,,4,no project words; pushed 2026-10
+org:neo4j,neo4j/docs-genai-tutorials,https://github.com/neo4j/docs-genai-tutorials,,2,2026-10-07,False,,,4,no project words; pushed 2026-10; 2 stars
+org:neo4j,neo4j/aura-cli,https://github.com/neo4j/aura-cli,The Neo4j Aura Command Line Interface (CLI) is a powerful tool designed to simplify and streamline the management of your Neo4j Aura resources from the command line,19,2026-12-02,False,Apache-2.0,,5,no project words; pushed 2026-12; 19 stars
+org:neo4j,neo4j/drivers-migration-assistant,https://github.com/neo4j/drivers-migration-assistant,,3,2025-08-18,False,,,0,no project words; last push 2025; 3 stars
+org:neo4j,neo4j/kafka-connector-workshop,https://github.com/neo4j/kafka-connector-workshop,,4,2024-10-03,False,,,0,no project words; last push 2024; 4 stars
+org:neo4j,neo4j/python-graph-visualization,https://github.com/neo4j/python-graph-visualization,A Python package for creating interactive graph visualizations,71,2026-12-10,False,NOASSERTION,anywidget; data-visualization; graph-visualization; graphs; jupyter-notebooks; python; visualization,5,no project words; pushed 2026-12; 71 stars
+org:neo4j,neo4j/caniuse,https://github.com/neo4j/caniuse,"Feature Detection Library for Neo4j, inspired by caniuse.com",2,2026-12-09,False,Apache-2.0,,4,no project words; pushed 2026-12; 2 stars
+org:neo4j,neo4j/bolt-connection-java,https://github.com/neo4j/bolt-connection-java,A project for building Neo4j Bolt Connection based on Bolt protocol.,3,2026-12-08,False,Apache-2.0,bolt; neo4j,4,no project words; pushed 2026-12; 3 stars
+org:neo4j,neo4j/docs-genai-plugin,https://github.com/neo4j/docs-genai-plugin,Docs for Neo4j GenAI plugin,2,2026-12-09,False,NOASSERTION,,4,no project words; pushed 2026-12; 2 stars
+org:neo4j,neo4j/aura-architecture-diagrams,https://github.com/neo4j/aura-architecture-diagrams,,0,2025-04-28,False,,,0,no project words; last push 2025
+org:neo4j,neo4j/neo4j-aws-glue,https://github.com/neo4j/neo4j-aws-glue,Neo4j Connector for AWS Glue,2,2026-12-10,False,Apache-2.0,,4,no project words; pushed 2026-12; 2 stars
+org:neo4j,neo4j/connectors-commons,https://github.com/neo4j/connectors-commons,Shared Libraries for Neo4j Connectors,0,2026-12-10,False,Apache-2.0,,4,no project words; pushed 2026-12
+org:neo4j,neo4j/mcp,https://github.com/neo4j/mcp,Neo4j official MCP Server,310,2026-12-10,False,NOASSERTION,,6,no project words; pushed 2026-12; 310 stars
+org:neo4j,neo4j/docs-aws-glue-connector,https://github.com/neo4j/docs-aws-glue-connector,Docs for the Neo4j Connector for AWS Glue,0,2026-07-31,False,,,4,no project words; pushed 2026-07
+org:neo4j,neo4j/docs-mcp,https://github.com/neo4j/docs-mcp,,0,2026-12-03,False,,,4,no project words; pushed 2026-12
+org:neo4j,neo4j/agent-skills,https://github.com/neo4j/agent-skills,Neo4j Skills for Coding and other Agents including Cypher,130,2026-12-10,False,MIT,agent-skills; claude-code; claude-plugin; claude-plugins-marketplace; codex-cli; gemini-cli; skill-md; skills-sh,10,agent+skill; pushed 2026-12; 130 stars
+org:neo4j,neo4j/ontology-graph-spec,https://github.com/neo4j/ontology-graph-spec,"Neo4j ontologies format with libraries for JVM, JS/TS and Go.",82,2026-12-10,False,Apache-2.0,graph-model; neo4j; ontology,5,no project words; pushed 2026-12; 82 stars
+org:neo4j,neo4j/studio-agent-use-cases,https://github.com/neo4j/studio-agent-use-cases,,5,2026-12-10,False,,,6,agent; pushed 2026-12; 5 stars
