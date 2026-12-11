@@ -2492,6 +2492,12 @@ class BridgeUpdateJobTest(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.proc = Path(self.temp.name) / "proc"
         self.proc.mkdir()
+        self.set_uptime(60)
+        self.checkout = self.home / phone_runner.BRIDGE_HOME_DIR
+        self.checkout.mkdir()
+        script = self.checkout / "bridge.py"
+        script.touch()
+        os.utime(script, (100, 100))
         self.fake = FakeRun()
         self.events = []
         self.spawns = []
@@ -2549,7 +2555,7 @@ class BridgeUpdateJobTest(unittest.TestCase):
                 child.unlink()
             directory.rmdir()
 
-    def add_process(self, pid, args, start_ticks=100):
+    def add_process(self, pid, args, start_ticks=100, cwd=None):
         directory = self.proc / str(pid)
         directory.mkdir(exist_ok=True)
         (directory / "cmdline").write_bytes(
@@ -2562,6 +2568,8 @@ class BridgeUpdateJobTest(unittest.TestCase):
             f"{pid} (bridge) " + " ".join(fields) + "\n",
             encoding="utf-8",
         )
+        if cwd is not None:
+            (directory / "cwd").symlink_to(cwd, target_is_directory=True)
         self.alive.add(pid)
 
     def set_uptime(self, seconds):
@@ -2656,19 +2664,65 @@ class BridgeUpdateJobTest(unittest.TestCase):
         self.assertIn("Bridge worker source: commit aaa1111, versionName 0.4.10, versionCode 14", result)
         self.assertIn("Warning: running bridge commit aaa1111 differs from checkout bbb2222", result)
 
-    def test_bridge_update_refuses_a_worker_from_a_different_head(self):
-        stale_directory = self.home / "old-copy"
-        args = self.runner._bridge_worker_start_argv()
-        args[1] = str(stale_directory / "bridge.py")
-        self.add_process(42, args)
-        self.fake.route(lambda args: args[:4] == ["git", "-C", str(stale_directory), "rev-parse"],
-                        Result(stdout="aaa1111\n"))
+    def test_bridge_update_stops_both_workers_and_starts_the_fixed_command(self):
         self.route_bridge_git()
-        result = self.runner.job_bridge_update({"BUILD": "yes"})
-        self.assertIn("worker folder HEAD aaa1111 differs from updated checkout HEAD bbb2222", result)
-        self.assertEqual(self.spawns, [])
-        self.assertEqual(self.signals, [])
+        args = self.runner._bridge_worker_start_argv()
+        args[1] = str(self.home / "old-copy" / "bridge.py")
+        self.add_process(42, args)
+        self.add_process(43, ["python", "bridge.py"], cwd=self.checkout)
+        self.ignore_term.add(43)
+
+        result = self.runner.job_bridge_update({})
+
+        self.assertIn("stopped 2 old worker(s):", result)
+        self.assertIn("pid 42, cwd", result)
+        self.assertIn(f'pid 43, cwd "{self.checkout}", started ', result)
+        self.assertEqual(
+            [(pid, sig) for pid, sig in self.signals if sig != 0],
+            [(42, signal.SIGTERM), (43, signal.SIGTERM), (43, signal.SIGKILL)],
+        )
+        self.assertEqual(self.alive, {901})
+        self.assertEqual(self.spawns, [(self.runner._bridge_worker_start_argv(), self.home / "bridge.log")])
+
+    def test_bridge_build_refuses_two_workers(self):
+        self.route_build_worker()
+        self.add_process(43, ["python", "bridge.py"], cwd=self.checkout)
+        self.route_bridge_issues([])
+
+        result = self.runner.job_bridge_build({})
+
+        self.assertIn("refused: 2 bridge workers are running", result)
         self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+    def test_bridge_build_refuses_worker_started_before_checkout_update(self):
+        self.route_build_worker()
+        self.route_bridge_issues([])
+        reflog = self.checkout / ".git" / "logs" / "HEAD"
+        reflog.parent.mkdir(parents=True)
+        reflog.touch()
+
+        result = self.runner.job_bridge_build({})
+
+        self.assertIn("worker started before the checkout's last update", result)
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
+    def test_status_lists_marker_and_relative_workers_with_safe_arguments(self):
+        self.add_process(42, BRIDGE_WORKER_ARGS, cwd=self.home)
+        self.add_process(
+            43, ["python3", "bridge.py", "--custom", "placeholder-credential"],
+            cwd=self.checkout,
+        )
+        self.add_process(44, ["python", "bridge.py"], cwd=self.home)
+
+        result = self.runner.job_status({})
+
+        self.assertIn("Warning: 2 bridge workers are running.", result)
+        self.assertIn(f'pid 42, cwd "{self.home}", started ', result)
+        self.assertIn(f'pid 43, cwd "{self.checkout}", started ', result)
+        self.assertIn('argv ["python3", "bridge.py", "[redacted]", "[redacted]"]', result)
+        self.assertNotIn("started unknown", result)
+        self.assertNotIn("placeholder-credential", result)
+        self.assertNotIn("pid 44", result)
 
     def test_bridge_build_creates_exact_issue(self):
         self.route_build_worker()
@@ -2753,15 +2807,13 @@ class BridgeUpdateJobTest(unittest.TestCase):
         self.assertIn("aaa1111", result)
         self.assertIn("bbb2222", result)
 
-    def test_bridge_update_restarts_the_worker_with_the_same_arguments(self):
+    def test_bridge_update_restarts_the_worker_with_the_fixed_arguments(self):
         self.route_bridge_git()
         self.add_process(42, BRIDGE_WORKER_ARGS)
         result = self.runner.job_bridge_update({})
         self.assertEqual(len(self.spawns), 1)
         argv, log_path = self.spawns[0]
-        expected = list(BRIDGE_WORKER_ARGS)
-        expected[1] = str(self.home / expected[1][2:])
-        self.assertEqual(argv, expected)
+        self.assertEqual(argv, self.runner._bridge_worker_start_argv())
         self.assertEqual(log_path, self.home / "bridge.log")
         self.assertIn((42, signal.SIGTERM), self.signals)
         self.assertNotIn((42, signal.SIGKILL), self.signals)
