@@ -1,0 +1,105 @@
+name: Build phone llama.cpp
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-llm-b13016
+  cancel-in-progress: false
+
+env:
+  LLAMA_BUILD: b13016
+  HF_REPO: unsloth/Qwen4-35B-A3B-GGUF
+  HF_REVISION: 9bf175881f7277a5721b020e78d42b0983b07cb1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify installer pins against Hugging Face file metadata
+        run: |
+          curl -fsSL --retry 3 "https://huggingface.co/api/models/$HF_REPO/revision/$HF_REVISION?blobs=true" -o "$RUNNER_TEMP/qwen4.json"
+          python3 - "$RUNNER_TEMP/qwen4.json" > base-models.lock <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          with open(sys.argv[1]) as source:
+              listing = json.load(source)
+          revision = listing["sha"]
+          assert re.fullmatch(r"[a-f0-9]{40}", revision)
+          assert revision == os.environ["HF_REVISION"]
+          files = {item["rfilename"]: item for item in listing["siblings"]}
+          print(revision)
+          for quant in ("UD-IQ1_S", "UD-IQ2_XXS"):
+              for shard in (1, 2):
+                  path = f"{quant}/Qwen4-35B-A3B-{quant}-{shard:05d}-of-00002.gguf"
+                  item = files[path]
+                  size, digest = item["size"], item["lfs"]["sha256"]
+                  assert size > 0 and size == item["lfs"]["size"]
+                  assert re.fullmatch(r"[a-f0-9]{64}", digest)
+                  print(size, digest, path)
+          PY
+          bash phone/llm/qwen4/install.sh --print-model-manifest | diff -u base-models.lock -
+          python3 phone/llm/qwen4/owner_assets.py publish base-models.lock models.lock
+      - name: Check for an existing Android package
+        id: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "phone-llm-$LLAMA_BUILD" --json assets --jq '.assets[].name' > release-assets &&
+             grep -Fxq "phone-llm-$LLAMA_BUILD.zip" release-assets &&
+             grep -Fxq "phone-llm-$LLAMA_BUILD.zip.sha256" release-assets; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build and install Android arm64 package
+        if: steps.package.outputs.exists != 'true'
+        run: |
+          git clone --depth 1 --branch "$LLAMA_BUILD" https://github.com/ggml-org/llama.cpp.git upstream
+          docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
+            --volume "$PWD/upstream:/workspace" --workdir /workspace \
+            ghcr.io/snapdragon-toolchain/arm64-android:v0.8 bash -euc '
+              cp docs/backend/snapdragon/CMakeUserPresets.json .
+              cmake --preset arm64-android-snapdragon-release -B build
+              cmake --build build --parallel "$(nproc)"
+              cmake --install build --prefix /workspace/package
+            '
+          test -x upstream/package/bin/llama-server
+          test -x upstream/package/bin/llama-bench
+          for lib in cpu opencl hexagon htp-v73 htp-v75 htp-v79 htp-v81; do
+            test -f "upstream/package/lib/libggml-$lib.so"
+          done
+          cp upstream/LICENSE upstream/package/LICENSE-llama.cpp
+          cp base-models.lock upstream/package/models.lock
+          (
+            cd upstream/package
+            zip -qry "../../phone-llm-$LLAMA_BUILD.zip" .
+          )
+          test "$(du -sb upstream/package | cut -f1)" -lt 1610612736
+          test "$(stat -c %s "phone-llm-$LLAMA_BUILD.zip")" -lt 1610612736
+          sha256sum "phone-llm-$LLAMA_BUILD.zip" > "phone-llm-$LLAMA_BUILD.zip.sha256"
+      - name: Publish the verified package
+        if: steps.package.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="phone-llm-$LLAMA_BUILD"
+          gh release create "$tag" "$tag.zip" "$tag.zip.sha256" models.lock \
+            --target "$GITHUB_SHA" --title "$tag" --latest=false \
+            --notes "Android arm64 Snapdragon package for Qwen4 Stage 1."
+      - name: Publish owner pins for an existing package
+        if: steps.package.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! grep -Fxq models.lock release-assets; then
+            gh release upload "phone-llm-$LLAMA_BUILD" models.lock
+          fi

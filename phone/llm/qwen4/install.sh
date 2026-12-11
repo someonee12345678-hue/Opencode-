@@ -19,19 +19,27 @@ if [[ ${1:-} == --print-model-manifest && $# == 1 ]]; then
     exit 0
 fi
 
-network=()
-case "${1:-}" in
-    '') network=(--interface 'if!wlan0') ;;
-    --allow-mobile-data) ;;
-    -h|--help) echo 'Usage: bash install.sh [--allow-mobile-data]'; exit 0 ;;
-    *) fail 'Usage: bash install.sh [--allow-mobile-data]' ;;
-esac
-(( $# <= 1 )) || fail 'Pass at most one option.'
+network=(--interface 'if!wlan0')
+owner=()
+wifi=(--wifi)
+usage='Usage: bash install.sh [--owner | --full-model] [--allow-mobile-data]'
+for option in "$@"; do
+    case "$option" in
+        --allow-mobile-data) network=(); wifi=() ;;
+        --owner|--full-model)
+            (( ${#owner[@]} == 0 )) || fail "$usage"
+            owner=("$option")
+            ;;
+        -h|--help) echo "$usage"; exit 0 ;;
+        *) fail "$usage" ;;
+    esac
+done
 
 for cmd in curl unzip flock sha256sum python3; do
     command -v "$cmd" >/dev/null || fail 'In Termux, run pkg install curl unzip util-linux coreutils python first.'
 done
 
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root="$HOME/llm-qwen4"
 tag=phone-llm-b13016
 zip="$tag.zip"
@@ -128,3 +136,9 @@ for entry in "${requests[@]}"; do
     mv "$target.part" "$target"
 done
 echo "Qwen4 Stage 1 is installed in $root."
+if (( ${#owner[@]} )); then
+    flags=()
+    if [[ ${owner[0]} == --full-model ]]; then flags=(--full-model); fi
+    umask 077
+    python3 "$script_dir/owner_assets.py" install "$root" "${flags[@]}" "${wifi[@]}"
+fi

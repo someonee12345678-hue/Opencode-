@@ -1,0 +1,5 @@
+{
+  "normal": {"access": "all", "quants": ["UD-IQ1_S", "UD-IQ2_XXS"]},
+  "adapter": {"access": "owner-only", "directory": "owner"},
+  "fallback": {"access": "owner-only", "directory": "owner"}
+}
