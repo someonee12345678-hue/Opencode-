@@ -16,8 +16,9 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[3]
 API = "https://generativelanguage.googleapis.com/v1beta/"
 FREE_MODELS = (
+    "gemma-4-31b-it", "gemma-3-27b-it",
     "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-3.8-flash",
-    "gemini-2.5-flash", "gemma-4-31b-it", "gemma-3-27b-it",
+    "gemini-2.5-flash",
 )
 MISSING_KEY = "Owner: add GEMINI_API_KEY in Opencode- secrets"
 BATCH = 20
@@ -38,6 +39,35 @@ class Pause(TriageError):
     pass
 
 
+class RateLimited(TriageError):
+    def __init__(self, delay):
+        super().__init__("Gemini rate limited the request.")
+        self.delay = delay
+
+
+def check_rate_limit(payload, http_code=None):
+    error = payload.get("error") if isinstance(payload, dict) else None
+    error = error if isinstance(error, dict) else {}
+    if http_code != 429 and error.get("code") != 429 and error.get("status") != "RESOURCE_EXHAUSTED":
+        return
+    delay = 60
+    details = error.get("details")
+    for detail in details if isinstance(details, list) else ():
+        if not isinstance(detail, dict):
+            continue
+        violations = detail.get("violations")
+        for violation in violations if isinstance(violations, list) else ():
+            if isinstance(violation, dict) and any(
+                "perday" in str(violation.get(field, "")).casefold()
+                for field in ("quotaId", "quotaMetric")
+            ):
+                raise Pause("Gemini quota reached. Resume on the next UTC day.") from None
+        retry_delay = detail.get("retryDelay")
+        if isinstance(retry_delay, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?s", retry_delay):
+            delay = float(retry_delay[:-1])
+    raise RateLimited(max(10, min(120, delay))) from None
+
+
 def api_call(key, path, body=None):
     request = Request(API + path, headers={
         "x-goog-api-key": key, "Content-Type": "application/json",
@@ -47,16 +77,16 @@ def api_call(key, path, body=None):
             result = json.load(response)
     except HTTPError as error:
         with error:
-            detail = error.read(16384).lower()
-        if error.code == 429 or b"quota" in detail or b"resource_exhausted" in detail:
-            raise Pause("Gemini quota reached. Resume on the next UTC day.") from None
+            try:
+                payload = json.loads(error.read(16384))
+            except ValueError:
+                payload = None
+        check_rate_limit(payload, error.code)
         raise TriageError(f"Gemini HTTP {error.code}.") from None
     except (URLError, OSError, ValueError):
         raise TriageError("Gemini request or response failed.") from None
     if isinstance(result, dict) and "error" in result:
-        detail = json.dumps(result["error"]).lower()
-        if "quota" in detail or "resource_exhausted" in detail:
-            raise Pause("Gemini quota reached. Resume on the next UTC day.")
+        check_rate_limit(result)
         raise TriageError("Gemini returned an API error.")
     return result
 
@@ -210,7 +240,7 @@ def markdown(value):
     return re.sub(r"([\\`*_\[\]<>])", r"\\\1", value)
 
 
-def run(root, key, preferences, cap, rpm, *, select_only=False):
+def run(root, key, preferences, cap, rpm, *, select_only=False, sleep=None):
     directory = root / "research/tools/inventory"
     solutions = root / "research/solutions"
     state = directory / "triage_state.jsonl"
@@ -219,6 +249,8 @@ def run(root, key, preferences, cap, rpm, *, select_only=False):
     calls = 0
     paused = False
     last_call = None
+    if sleep is None:
+        sleep = time.sleep
 
     def record(entry):
         with state.open("a", encoding="utf-8") as stream:
@@ -236,16 +268,30 @@ def run(root, key, preferences, cap, rpm, *, select_only=False):
                 scored[normalize_url(row["url"])] = row
 
     def call(path, body=None):
-        nonlocal calls, last_call
+        nonlocal calls, last_call, rpm
         if not select_only:
             if paused or calls >= cap:
                 raise Pause("Daily Gemini limit reached. Resume on the next UTC day.")
-            if last_call is not None:
-                time.sleep(max(0, 60 / rpm - (time.monotonic() - last_call)))
-            record({"day": day, "call": 1})
-            calls += 1
+        retry_delay = 0
+        for attempt in range(4):
+            wait = retry_delay
+            if last_call is not None and (retry_delay or not select_only):
+                wait = max(wait, 60 / rpm - (time.monotonic() - last_call))
+            if wait > 0:
+                sleep(wait)
             last_call = time.monotonic()
-        return api_call(key, path, body)
+            try:
+                response = api_call(key, path, body)
+            except RateLimited as error:
+                rpm = max(2, rpm * 2 / 3)
+                if attempt == 3:
+                    raise Pause("Gemini quota pause after four rate limits. Resume on the next UTC day.") from None
+                retry_delay = error.delay
+            else:
+                if not select_only:
+                    record({"day": day, "call": 1})
+                    calls += 1
+                return response
 
     if select_only:
         print(select_model(call, preferences))
@@ -257,8 +303,9 @@ def run(root, key, preferences, cap, rpm, *, select_only=False):
         return
     requirements = requirements_summary(solutions)
     try:
-        model = select_model(call, preferences)
-        print(f"Gemini triage model: {model}")
+        preferred = set(preferences)
+        model = select_model(call, [name for name in FREE_MODELS if name in preferred])
+        print(f"Gemini triage model: {model} (highest available configured priority for daily free-tier volume)")
         for offset in range(0, len(rows), BATCH):
             results = score_batch(call, model, requirements, rows[offset:offset + BATCH])
             record({"scores": results})
@@ -275,7 +322,7 @@ def run(root, key, preferences, cap, rpm, *, select_only=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--daily-cap", type=int, default=300)
-    parser.add_argument("--rpm", type=float, default=10)
+    parser.add_argument("--rpm", type=float, default=8)
     parser.add_argument("--models", default=os.getenv("GEMINI_MODEL_PREFERENCES") or ",".join(FREE_MODELS))
     parser.add_argument("--select-model", action="store_true")
     parser.add_argument("--agent-model", action="store_true", help="Select only models for tool-using agents")
