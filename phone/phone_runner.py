@@ -153,6 +153,12 @@ REVIEW_PASS = "REVIEW VERDICT: PASS"
 REVIEW_FAIL = "REVIEW VERDICT: FAIL"
 PR_TESTS_NAME = "PR tests"
 KNOWN_LANES = {"nvidia", "groq", "zen"}
+AUTHOR_LANES = KNOWN_LANES | {"gemini"}
+GEMINI_NOTES = {
+    "research/tools/inventory/triage_state.jsonl",
+    "research/solutions/TRIAGE_inventory_2026-12.csv",
+    "research/solutions/TRIAGE_top50_2026-12.md",
+}
 REVIEW_BOT_LOGINS = {"github-actions", "github-actions[bot]"}
 AUTHOR_LANE_LABEL = "Author lane:"
 REVIEW_LANE_LABEL = "Review lane:"
@@ -2013,14 +2019,14 @@ class PhoneRunner:
         """The author lane, pinned by the runner the first time it sees the pull request."""
         recorded = _normalize_lane(self._lane_record(pr))
         if recorded:
-            return recorded if recorded in KNOWN_LANES else ""
+            return recorded if recorded in AUTHOR_LANES else ""
         lane = self._author_lanes.get((repo, number))
         if lane:
             return lane
         if self._runner_requests(pr):
             return ""
         lane = _normalize_lane(self._lane_value(pr.get("body"), AUTHOR_LANE_LABEL))
-        if lane not in KNOWN_LANES:
+        if lane not in AUTHOR_LANES:
             return ""
         self._comment_pull_request(
             repo,
@@ -2582,7 +2588,7 @@ class PhoneRunner:
                 f"auto-merge: {repo}#{number} changes a control file ({protected[0]})"
             )
             return False, pr
-        notes_only = bool(notes_paths) and all(map(self._is_notes_path, notes_paths))
+        notes_only = bool(notes_paths) and self._notes_files(pr, notes_paths)
         if not notes_only:
             if self._comment_count(pr, AUTO_MERGE_HANDOFF_MARKER):
                 return False, pr
@@ -2642,8 +2648,14 @@ class PhoneRunner:
             and Path(path).suffix.lower() in {".md", ".markdown", ".txt"}
         )
 
+    def _notes_files(self, pr, files):
+        if re.fullmatch(r"opencode/issue-gemini-triage-\d{4}-\d{2}-\d{2}",
+                        str(pr.get("headRefName") or "")):
+            return set(files) <= GEMINI_NOTES
+        return all(map(self._is_notes_path, files))
+
     def _notes_paths(self, repo, number, pr, files):
-        if not all(map(self._is_notes_path, files)):
+        if not self._notes_files(pr, files):
             return []
         # The PR view lists destination paths only. Check both sides of renames
         # and require the complete file list before allowing a review bypass.

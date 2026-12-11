@@ -1,0 +1,2 @@
+source,name,url,description,stars,last_push_date,archived,spdx_license,topics,score,reason
+topic:legal,acme/legal-citation,https://github.com/acme/legal-citation,Legal citation checker,340,2026-11-20,False,MIT,legal; citation,10,legal+citation; pushed 2026-11; 340 stars

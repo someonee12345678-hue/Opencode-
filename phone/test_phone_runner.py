@@ -4550,6 +4550,18 @@ class AutoMergeTest(unittest.TestCase):
         self.assertIn("notes-only PR without an AI review", self.comment_bodies()[0])
         self.assertEqual(self.request_bodies(), [])
 
+    def test_gemini_artifacts_follow_notes_checks(self):
+        branch = "opencode/issue-gemini-triage-2026-12-11"
+        paths = sorted(phone_runner.GEMINI_NOTES)
+        pr = self.auto_pr(headRefName=branch, files=[{"path": path} for path in paths])
+        self.route_notes_files(pr, [{"filename": path} for path in paths])
+        self.assertIn(("Opencode-", 500), self.runner.sweep())
+        draft = dict(pr, isDraft=True)
+        self.assertEqual(self.runner._auto_merge_common_checks("Opencode-", draft),
+                         (False, "pull request is a draft"))
+        self.assertFalse(self.runner._notes_files({"headRefName": "opencode/issue123"}, paths))
+        self.assertFalse(self.runner._notes_files({"headRefName": branch}, paths + ["docs/other.md"]))
+
     def test_notes_only_waits_for_pr_tests(self):
         pr = self.auto_pr(files=[{"path": "docs/notes.md"}], statusCheckRollup=[])
         self.route_notes_files(pr, [{"filename": "docs/notes.md"}])
