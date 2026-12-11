@@ -2391,7 +2391,8 @@ class StatusJobTest(unittest.TestCase):
         result = self.runner.job_status({})
         self.assertIn("abc1234", result)
         self.assertIn("run5678", result)
-        checkout = self.fake.matching("git", "-C")
+        checkout = [call for call in self.fake.matching("git", "-C")
+                    if not call[2].endswith(phone_runner.BRIDGE_HOME_DIR)]
         self.assertEqual(len(checkout), 2)
         self.assertTrue(checkout[0][2].endswith("Opencode-"))
         self.assertIn("origin/main", checkout[1])
@@ -2795,13 +2796,74 @@ class BridgeUpdateJobTest(unittest.TestCase):
         result = self.runner.run_job(issue)
         self.assertNotEqual(result, phone_runner.UNKNOWN_JOB)
 
-    def test_bridge_update_refuses_a_dirty_working_tree(self):
-        self.route_bridge_git(status=" M bridge.py\n")
+    def test_bridge_update_stashes_local_changes_before_reset(self):
+        worker_dir = self.home / "old-copy"
+        worker_dir.mkdir()
+        (worker_dir / ".git").mkdir()
+        (worker_dir / "bridge.py").touch()
+        self.add_process(42, ["python", "bridge.py", "--repo", f"{OWNER}/deepseek-phone-bridge"],
+                         cwd=worker_dir)
+        self.fake.route(
+            lambda args: args[:4] == ["git", "-C", str(worker_dir), "status"],
+            lambda args: Result(stdout="" if "--ignored" in args else " M bridge.py\n?? local.txt\n"),
+        )
+        self.route_bridge_git()
+
         result = self.runner.job_bridge_update({})
-        self.assertTrue(result.startswith("refused:"))
-        self.assertIn("dirty", result)
-        self.assertEqual(self.spawns, [])
-        self.assertEqual(self.fake.matching("merge"), [])
+
+        stash, = self.fake.matching("stash", "push", "--all")
+        reset, = self.fake.matching("reset", "--hard")
+        self.assertEqual(stash[2], str(worker_dir))
+        self.assertEqual(reset, ["git", "-C", str(worker_dir), "reset", "--hard", "bbb2222"])
+        self.assertLess(self.events.index(("run", stash)), self.events.index(("run", reset)))
+        self.assertLess(self.events.index(("run", reset)), len(self.events) - 1)
+        self.assertIn(f"Backed up local changes in {worker_dir} to Git stash ({stash[-1]}).", result)
+        self.assertRegex(stash[-1], r"backup/\d{8}T\d{12}$")
+        self.assertEqual(self.alive, {901})
+
+    def test_bridge_update_fast_forwards_both_folders_before_starting_one_worker(self):
+        worker_dir = self.home / "old-copy"
+        worker_dir.mkdir()
+        (worker_dir / ".git").mkdir()
+        (worker_dir / "bridge.py").touch()
+        self.add_process(42, ["python", "bridge.py", "--repo", f"{OWNER}/deepseek-phone-bridge"],
+                         cwd=worker_dir)
+        heads = {str(self.checkout): "aaa1111", str(worker_dir): "239e9474cd"}
+        target = "37a636b10f" + "0" * 30
+
+        def git_head(args):
+            return Result(stdout=heads[args[2]])
+
+        def fast_forward(args):
+            self.assertIn("--ff-only", args)
+            self.assertEqual(args[-1], "origin/main" if args[2] == str(self.checkout) else target)
+            heads[args[2]] = target
+            return Result()
+
+        self.fake.route(
+            lambda args: args[:2] == ["git", "-C"] and args[2] in heads and args[3] == "rev-parse",
+            git_head,
+        )
+        self.fake.route(lambda args: args[:2] == ["git", "-C"] and args[3] == "merge", fast_forward)
+        self.route_bridge_git()
+
+        status = self.runner.job_status({})
+        self.assertIn(f"Bridge checkout {self.checkout}: HEAD aaa1111", status)
+        self.assertIn(f"Bridge worker folder {worker_dir}: HEAD 239e9474cd", status)
+
+        result = self.runner.job_bridge_update({})
+
+        self.assertEqual(heads, {str(self.checkout): target, str(worker_dir): target})
+        self.assertIn(["git", "-C", str(worker_dir), "fetch", str(self.checkout), target],
+                      self.fake.commands())
+        merge_calls = self.fake.matching("merge", "--ff-only")
+        self.assertEqual(len(merge_calls), 2)
+        spawn = ("spawn", self.runner._bridge_worker_start_argv())
+        self.assertLess(self.events.index(("run", merge_calls[-1])), self.events.index(spawn))
+        self.assertIn(f"Bridge checkout {self.checkout} differs from worker folder {worker_dir}.", result)
+        self.assertIn(f"worker folder {worker_dir} now at 37a636b10f", result)
+        self.assertIn("Bridge worker running again", result)
+        self.assertEqual(self.alive, {901})
 
     def test_bridge_update_ignores_an_untracked_file(self):
         self.route_bridge_git(status="?? __pycache__/\n")
