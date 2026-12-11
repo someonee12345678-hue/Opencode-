@@ -1,0 +1,35 @@
+{
+  "total_count": 2,
+  "incomplete_results": false,
+  "items": [
+    {
+      "full_name": "acme/legal-citation",
+      "html_url": "https://github.com/acme/legal-citation",
+      "description": "Legal citation checker",
+      "stargazers_count": 340,
+      "pushed_at": "2026-11-20T10:00:00Z",
+      "archived": false,
+      "license": {
+        "spdx_id": "MIT"
+      },
+      "topics": [
+        "legal",
+        "citation"
+      ]
+    },
+    {
+      "full_name": "acme/agent-router",
+      "html_url": "https://github.com/acme/agent-router",
+      "description": "Agent routing",
+      "stargazers_count": 12,
+      "pushed_at": "2026-01-02T10:00:00Z",
+      "archived": false,
+      "license": {
+        "spdx_id": "Apache-2.0"
+      },
+      "topics": [
+        "agent"
+      ]
+    }
+  ]
+}

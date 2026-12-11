@@ -1,0 +1,30 @@
+[
+  {
+    "full_name": "acme/one",
+    "html_url": "https://github.com/acme/one",
+    "description": "First repository",
+    "stargazers_count": 5,
+    "pushed_at": "2026-03-01T00:00:00Z",
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    },
+    "topics": [
+      "agent"
+    ]
+  },
+  {
+    "full_name": "acme/two",
+    "html_url": "https://github.com/acme/two",
+    "description": "Second repository",
+    "stargazers_count": 7,
+    "pushed_at": "2026-04-01T00:00:00Z",
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    },
+    "topics": [
+      "workflow"
+    ]
+  }
+]
