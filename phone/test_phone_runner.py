@@ -1572,6 +1572,30 @@ class CardLaneTest(unittest.TestCase):
         self.assertEqual(started, [True])
 
 
+class LegalMatcherTest(unittest.TestCase):
+    def test_title_and_body(self):
+        self.assertTrue(phone_runner.is_legal(title="Build a PIPEDA citator"))
+        self.assertTrue(phone_runner.is_legal(body="Summarize a fictional self-represented plaintiff's case."))
+        self.assertTrue(phone_runner.is_legal(title="Caselaw prototype"))
+
+    def test_changed_paths(self):
+        for path in (
+            "uclrcde/README.md",
+            "docs/legal.md",
+            "research/prototypes/caselaw_v0/engine.py",
+            "research/prototypes/certification/check.py",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(phone_runner.is_legal(paths=[path]))
+
+    def test_nonlegal(self):
+        self.assertFalse(phone_runner.is_legal("Update the parser", "Add a regression test", ["phone/test_parser.py"]))
+
+    def test_hold_label_and_trigger_comment(self):
+        self.assertTrue(phone_runner.is_legal(labels=[{"name": "hold-legal"}]))
+        self.assertTrue(phone_runner.is_legal(comments=["/oc Research Canadian tribunals"]))
+
+
 class QueueDispatchTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -1731,9 +1755,42 @@ class QueueDispatchTest(unittest.TestCase):
         self.route_queue([self.queue_issue(10)])
         self.route_events(10, [self.owner_labeled(10)])
         self.runner.list_queued_jobs()
-        api_calls = self.fake.matching("gh", "api")
+        api_calls = [args for args in self.fake.matching("gh", "api")
+                     if "/issues/10/events?" in args[2]]
         self.assertEqual(len(api_calls), 1)
         self.assertIn("--paginate", api_calls[0])
+
+    def test_waiting_lane_retries_after_six_hours_and_keeps_the_prompt(self):
+        issue = self.queue_issue(10)
+        issue["labels"] = [{"name": "waiting-lane"}]
+        prompt = "/oc Update the caselaw index."
+        comments = [
+            {"user": {"login": OWNER}, "body": prompt},
+            {"user": {"login": "github-actions[bot]"},
+             "body": phone_runner.WAITING_MESSAGE, "created_at": "2026-12-06T06:00:01Z"},
+        ]
+        self.route_queue([])
+        self.route_runs()
+        self.fake.route(
+            lambda args: any("labels=waiting-lane" in arg for arg in args),
+            json_result([[issue]]),
+        )
+        endpoint = f"repos/{OWNER}/Opencode-/issues/10/comments"
+        self.fake.route(contains(endpoint + "?per_page=100"),
+                        lambda args: json_result([comments]))
+        self.assertIsNone(self.runner.dispatch_next_queued_job())
+        self.fixed_now = phone_runner._parse_time("2026-12-06T12:00:01Z")
+        self.assertEqual(self.runner.dispatch_next_queued_job()["number"], 10)
+        self.assertEqual(len(self.fake.matching("gh", "api", endpoint, f"body={prompt}")), 1)
+        comments.append({"user": {"login": OWNER}, "body": prompt})
+        self.assertIsNone(self.runner.dispatch_next_queued_job())
+
+    def test_hold_legal_stays_out_of_the_dispatch_queue(self):
+        issue = self.queue_issue(10)
+        issue["labels"].append({"name": "hold-legal"})
+        self.route_queue([issue])
+        self.route_events(10, [self.owner_labeled(10)])
+        self.assertEqual(self.runner.list_queued_jobs(), [])
 
     def test_queue_does_not_dispatch_while_a_run_is_going(self):
         self.route_queue([self.queue_issue(10)])
@@ -4940,6 +4997,28 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual(phone_runner._other_lane("groq"), "nvidia")
         self.assertEqual(phone_runner._retry_lane("groq", ["nvidia"]), "zen")
         self.assertEqual(phone_runner._retry_lane("nvidia", ["zen"]), "zen")
+
+    def test_legal_pull_request_uses_nvidia_even_with_a_nvidia_author(self):
+        pr = self.auto_pr(files=[{"path": "phone/pipeda.py"}, {"path": "caselaw/index.py"}])
+        self.route_auto(pr)
+        self.runner.sweep()
+        self.assertEqual(len(self.request_bodies()), 1)
+        self.assertIn("Review lane: nvidia", self.request_bodies()[0])
+        self.assertEqual(self.merge_calls(), [])
+
+    def test_waiting_review_retries_only_nvidia_after_six_hours(self):
+        pr = self.failed_review_pr(author="groq", lanes=("zen",))
+        pr["labels"] = [{"name": "waiting-lane"}]
+        self.route_auto(pr)
+        self.route_runs()
+        self.route_run_state(AUTO_RUN_NUMBER, conclusion="timed_out",
+                             updated="2026-12-07T06:00:01Z")
+        self.runner.sweep()
+        self.assertEqual(self.request_bodies(), [])
+        self.runner.now = lambda: phone_runner._parse_time("2026-12-07T12:00:01Z")
+        self.runner.sweep()
+        self.assertEqual(len(self.request_bodies()), 1)
+        self.assertIn("Review lane: nvidia", self.request_bodies()[0])
 
     def test_a_failed_review_run_is_asked_again_on_another_lane(self):
         pr = self.failed_review_pr(author="groq", lanes=("nvidia",))
