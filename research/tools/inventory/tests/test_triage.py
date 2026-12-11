@@ -81,12 +81,12 @@ class TriageTests(unittest.TestCase):
                 writer.writerow([f"Tool {index}", f"https://example.org/{index}",
                                  "Licensed MIT.", "Not in request"])
 
-    def run_triage(self, fake, cap=300, preferences=None):
+    def run_triage(self, fake, cap=300, preferences=None, rpm=8):
         sleeps = []
         if preferences is None:
             preferences = ["gemini-2.5-pro", MODEL]
         with patch.object(triage, "urlopen", fake), patch.object(triage.time, "monotonic", lambda: sum(sleeps)):
-            triage.run(self.root, "fake", preferences, cap, 8, sleep=sleeps.append)
+            triage.run(self.root, "fake", preferences, cap, rpm, sleep=sleeps.append)
         return sleeps
 
     def test_model_discovery_skips_pro(self):
@@ -136,7 +136,9 @@ class TriageTests(unittest.TestCase):
                 self.assertEqual(len(fake.batches), 2)
                 events = [json.loads(line) for line in self.state.read_text().splitlines()]
                 self.assertEqual(len(next(event["scores"] for event in events if "scores" in event)), 20)
-                self.assertTrue(events[-1]["quota"])
+                self.assertEqual(events[-1], {
+                    "day": events[0]["day"], "quota": True, "kind": "perday", "model": MODEL,
+                })
                 same_day = FakeHTTP()
                 self.run_triage(same_day)
                 self.assertEqual(same_day.requests, [])
@@ -150,15 +152,45 @@ class TriageTests(unittest.TestCase):
         self.assertEqual(sum(event.get("call", 0) for event in events), 2)
         self.assertEqual(len(events[-1]["scores"]), 1)
 
-    def test_four_rate_limits_pause_same_day(self):
+    def test_ten_rate_limits_stop_this_run_only(self):
         self.listings(1)
-        fake = FakeHTTP([quota("Minute")] * 4)
-        self.assertEqual(self.run_triage(fake), [7.5, 23, 23, 25.3125])
-        self.assertEqual(len(fake.batches), 4)
-        self.assertTrue(json.loads(self.state.read_text().splitlines()[-1])["quota"])
+        fake = FakeHTTP([quota("Minute")] * 10)
+        with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.run_triage(fake)
+        self.assertEqual(stdout.getvalue().count("stopped after 10 consecutive Gemini rate limits"), 1)
+        self.assertEqual(len(fake.batches), 10)
+        events = [json.loads(line) for line in self.state.read_text().splitlines()]
+        self.assertFalse(any(event.get("quota") for event in events))
         same_day = FakeHTTP()
         self.run_triage(same_day)
-        self.assertEqual(same_day.requests, [])
+        self.assertEqual(len(same_day.batches), 1)
+
+    def test_legacy_quota_is_ignored(self):
+        self.listings(1)
+        day = triage.dt.datetime.now(triage.dt.timezone.utc).date().isoformat()
+        self.state.write_text(json.dumps({"day": day, "quota": True}) + "\n")
+        fake = FakeHTTP()
+        self.run_triage(fake)
+        self.assertEqual(len(fake.batches), 1)
+
+    def test_per_day_quota_switches_models_and_reuses_batch(self):
+        self.listings(41)
+        fake = FakeHTTP([None, quota("Day")])
+        self.run_triage(fake, preferences=[MODEL, "gemma-3-27b-it"])
+        self.assertEqual([len(batch) for batch in fake.batches], [20, 20, 20, 1])
+        self.assertEqual(fake.batches[1], fake.batches[2])
+        self.assertTrue(fake.requests[2].full_url.endswith("gemma-3-27b-it:generateContent"))
+        self.assertTrue(fake.requests[3].full_url.endswith(f"{MODEL}:generateContent"))
+        events = [json.loads(line) for line in self.state.read_text().splitlines()]
+        self.assertFalse(any(event.get("quota") for event in events))
+
+    def test_default_rpm_depends_on_model(self):
+        for model, delay in ((MODEL, 15), ("gemma-3-27b-it", 7.5)):
+            with self.subTest(model=model):
+                self.state.unlink(missing_ok=True)
+                self.listings(21)
+                self.assertEqual(self.run_triage(FakeHTTP(), preferences=[model], rpm=None),
+                                 [delay, delay])
 
     def test_rate_limit_lowers_rpm_for_later_batches(self):
         self.listings(21)

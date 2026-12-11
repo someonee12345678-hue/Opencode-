@@ -15,7 +15,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from legal_matcher import HOLD_LABEL, WAITING_LABEL, WAITING_MESSAGE, WAITING_SECONDS, is_legal
@@ -115,13 +115,15 @@ CARD_BATCH_TITLE = CARD_BATCH_TITLE_PREFIX + "{date}-{n} (25 papers)"
 CARD_CHECK_PASS = "Card check passed (check_cards.py)."
 CARD_PROMPT = (
     "/oc Do what this issue says, following AGENTS.md. "
-    "Abstract only, 25 cards, then mark.py, then one pull request."
+    "Abstract only, 25 cards, then mark.py, then one pull request. /gemini-public"
 )
 CARD_PROMPT_RETRY = (
     "/oc Do what this issue says, following AGENTS.md. "
-    "Abstract only, 12 cards, then mark.py, then one pull request."
+    "Abstract only, 12 cards, then mark.py, then one pull request. /gemini-public"
 )
 CARD_STALLED = "Card lane stalled"
+CARD_REPLACED = "This stalled card batch was replaced."
+CARD_BATCH_MAX_WAIT_MINUTES = 180
 MAX_CARD_BATCHES_PER_DAY = 40
 CARD_RETRY_MINUTES = 90
 CARD_RUN_WORKFLOW = "opencode.yml"
@@ -3257,6 +3259,20 @@ class PhoneRunner:
         """Return (today, batch number) when a card batch may be opened."""
         if self.is_stopped():
             return None
+        if self.list_auto_card_issues("open"):
+            return None
+        now = self.now()
+        today = now.date().isoformat()
+        created_times = [
+            created for issue in self.list_auto_card_issues("all")
+            if (created := _parse_time(issue.get("createdAt"))) is not None
+        ]
+        opened_today = sum(created.date() == now.date() for created in created_times)
+        if opened_today >= MAX_CARD_BATCHES_PER_DAY:
+            self.log("card lane: daily batch limit reached")
+            return None
+        if not created_times or now - max(created_times) >= timedelta(minutes=CARD_BATCH_MAX_WAIT_MINUTES):
+            return today, opened_today + 1
         if getattr(self, "_queue_dispatch_in_sweep", False):
             return None
         try:
@@ -3266,18 +3282,6 @@ class PhoneRunner:
             self.log(
                 f"card lane: could not read the queue: {self._safe_error(error)}"
             )
-            return None
-        if self.list_auto_card_issues("open"):
-            return None
-        now = self.now()
-        today = now.date().isoformat()
-        todays = []
-        for issue in self.list_auto_card_issues("all"):
-            created = _parse_time(issue.get("createdAt"))
-            if created is not None and created.date().isoformat() == today:
-                todays.append(issue)
-        if len(todays) >= MAX_CARD_BATCHES_PER_DAY:
-            self.log("card lane: daily batch limit reached")
             return None
         try:
             run_is_going = self._opencode_run_is_going()
@@ -3292,7 +3296,7 @@ class PhoneRunner:
             )
             self._card_batch_pending = True
             return None
-        return today, len(todays) + 1
+        return today, opened_today + 1
 
     def _open_card_batch(self, today, number):
         """Open the auto card issue for the next batch and comment the job."""
@@ -3566,11 +3570,12 @@ class PhoneRunner:
                 "--limit",
                 "1000",
                 "--json",
-                "number,body",
+                "body,closingIssuesReferences,headRefName",
             ]
         )
         now = self.now()
         actions = []
+        active_runs = None
         for issue in issues:
             number = int(issue.get("number"))
             details = self._gh_json(
@@ -3586,10 +3591,13 @@ class PhoneRunner:
             )
             comments = details.get("comments") or []
             bodies = [str((comment or {}).get("body") or "") for comment in comments]
-            if any(CARD_STALLED in body for body in bodies):
-                continue
             has_pr = any(
-                re.search(r"#%d(?!\d)" % number, str(pr.get("body") or ""))
+                re.search(
+                    rf"(?:#|{re.escape(OWNER)}/{re.escape(CARD_REPO)}/issues/){number}(?!\d)",
+                    str(pr.get("body") or ""),
+                )
+                or str(pr.get("headRefName") or "").startswith(f"opencode/issue{number}-")
+                or any(ref.get("number") == number for ref in pr.get("closingIssuesReferences") or [])
                 for pr in pull_requests
             )
             if has_pr:
@@ -3599,12 +3607,37 @@ class PhoneRunner:
             )
             if created is None:
                 continue
-            if (now - created).total_seconds() < CARD_RETRY_MINUTES * 60:
+            age = now - created
+            retry_wait = timedelta(minutes=CARD_RETRY_MINUTES)
+            if age < retry_wait:
+                continue
+            if active_runs is None:
+                active_runs = []
+                for status in ("queued", "in_progress"):
+                    active_runs.extend(self._gh_json([
+                        "run", "list", "-R", f"{OWNER}/{CARD_REPO}",
+                        "--workflow", CARD_RUN_WORKFLOW, "--status", status,
+                        "--json", "displayTitle", "--limit", "1000",
+                    ]))
+            if any(not run.get("displayTitle") or run["displayTitle"] == issue["title"]
+                   for run in active_runs):
+                continue
+            if age > 2 * retry_wait:
+                if CARD_REPLACED in bodies:
+                    self.close_issue(number, repo=CARD_REPO)
+                else:
+                    self._gh([
+                        "issue", "close", str(number), "--repo", f"{OWNER}/{CARD_REPO}",
+                        "--comment", CARD_REPLACED,
+                    ], retries=1)
+                actions.append(("replaced", number))
+                continue
+            if any(CARD_STALLED in body for body in bodies):
                 continue
             retries = [
                 comment
                 for comment in comments
-                if CARD_PROMPT_RETRY in str((comment or {}).get("body") or "")
+                if CARD_PROMPT_RETRY.removesuffix(" /gemini-public") in str((comment or {}).get("body") or "")
             ]
             if not retries:
                 self.comment_issue(number, CARD_PROMPT_RETRY, repo=CARD_REPO)
@@ -5044,7 +5077,6 @@ class PhoneRunner:
                 except GitHubError as error:
                     self.log(f"sweep could not check {repo}#{number}: {self._safe_error(error)}")
                     self._backoff(0)
-        queue_empty = True
         try:
             queued = self.list_queued_jobs()
         except GitHubError as error:
@@ -5052,7 +5084,6 @@ class PhoneRunner:
             self._backoff(0)
             queued = []
         if queued:
-            queue_empty = False
             try:
                 if self._queue_dispatch_in_sweep:
                     pass  # an urgent item was dispatched at the start of this sweep
@@ -5075,8 +5106,7 @@ class PhoneRunner:
         except GitHubError as error:
             self.log(f"card lane check failed: {self._safe_error(error)}")
             self._backoff(0)
-        if queue_empty:
-            self._retry_card_batch()
+        if not self._retry_card_batch():
             try:
                 self.restart_card_lane_if_idle()
             except GitHubError as error:
