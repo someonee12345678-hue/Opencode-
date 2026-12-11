@@ -189,6 +189,48 @@ The summary reports the Hexagon architecture and runtime errors. If Termux
 cannot open a FastRPC session, the next test is Android Wireless debugging
 with Termux `adb` to localhost. This stage requires neither root nor a PC.
 
+## Qwen4 coder step 1
+
+On the Nothing Phone (3), close any running owner-mode Qwen4 session and run
+the dedicated CPU benchmark in Termux after the Stage 1 install:
+
+```sh
+bash ~/repos/Opencode-/phone/llm/qwen4/bench.sh coder
+```
+
+The run uses Qwen4-35B-A3B `UD-IQ2_XXS`, memory-mapped weights and lazy reads,
+and four generation and batch threads. It sends 4,032 synthetic coding prompt
+tokens and requests 64 generated tokens in one 4,096-token context. A pass
+requires complete timings and measured server `VmHWM` at or below 8,192 MiB.
+Pick up `results.json` and `summary.txt` from the printed results directory.
+
+For the training probe, open the
+[Unsloth Qwen4 GGUF Kaggle notebook](https://www.kaggle.com/notebooks/welcome?src=https://github.com/unslothai/notebooks/blob/main/nb/Kaggle-Qwen4_%2835B_A3B%29-GGUF_Conversational_IQ2_XXS.ipynb&accelerator=nvidiaTeslaT4)
+with internet access and GPU T4 x2. Run its **Installation** cell. Upload
+[`kaggle_memory.py`](qwen4/kaggle_memory.py) to the notebook or attach the script
+as a Kaggle input. Run it in a fresh Python process from a notebook cell,
+using its actual path:
+
+```python
+!python /kaggle/working/kaggle_memory.py
+```
+
+The default probe trains four optimizer steps at 1,024 tokens on synthetic
+coding data. It uses packed `UD-IQ2_XXS` with automatic layer placement and
+attention-only LoRA at rank 16, alpha 16 and learning rate 2e-4. Batch size
+is 1 with accumulation 4 and packing disabled. To test the smaller quant of
+the same model, run with `--quant UD-IQ1_S`. To test longer training sequences,
+pass `--length 2048` or `--length 4096` in a separate run.
+
+Each run writes `memory.json` under its own `/kaggle/working/qwen4-memory-*`
+directory. It records wall-clock seconds per optimizer step, per-GPU PyTorch
+allocator peaks and the training process's peak RSS. The `through_training`
+snapshot excludes export. The last stage in the report helps locate a failure
+if Kaggle kills the process. A successful run saves a smoke-test LoRA GGUF in
+the output directory. Keep it in Kaggle for this probe. The [Unsloth Qwen4
+training guide](https://unsloth.ai/docs/models/qwen4/train) covers the loader
+and export API.
+
 ## BigMoeOnEdge Stage 2 candidate
 
 After Claude moves `runner/phone-bigmoe-build.yml` into the Actions workflows,

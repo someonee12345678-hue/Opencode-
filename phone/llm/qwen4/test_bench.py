@@ -1,10 +1,47 @@
 import json
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from bench import parse_bigmoe, parse_result, summary, WIRELESS
+from bench import BUILD, CODER_RSS_LIMIT_KIB, WIRELESS, benchmark, parse_bigmoe, parse_result, summary
 
 
 class ReportTests(unittest.TestCase):
+    def test_coder_requires_full_workload_and_peak_rss_within_budget(self):
+        timings = {
+            "prompt_n": 4032, "predicted_n": 64,
+            "prompt_per_second": 20, "predicted_per_second": 5,
+        }
+        quant = "UD-IQ2_XXS"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shards = root / "models" / quant
+            shards.mkdir(parents=True)
+            for index in (1, 2):
+                (shards / f"Qwen4-35B-A3B-{quant}-{index:05d}-of-00002.gguf").touch()
+            with (patch("bench.subprocess.Popen") as launch,
+                  patch("bench.generate", return_value=({"timings": timings}, None, None, None)) as generate,
+                  patch("bench.proc_value") as proc_value):
+                for peak, prompt, status in (
+                    (CODER_RSS_LIMIT_KIB, 4032, "ok"),
+                    (CODER_RSS_LIMIT_KIB + 1, 4032, "Over RSS budget"),
+                    (None, 4032, "RSS unavailable"),
+                    (CODER_RSS_LIMIT_KIB, 4031, "failed"),
+                ):
+                    with self.subTest(peak=peak, prompt=prompt):
+                        proc_value.return_value = peak
+                        timings["prompt_n"] = prompt
+                        row = benchmark(root, quant, "none", 4, False, coder=True)
+                        self.assertEqual(row["status"], status)
+                        self.assertEqual(row["context_tokens"], 4096)
+                command = launch.call_args.args[0]
+                self.assertEqual(command[0], str(root / f"phone-llm-{BUILD}/bin/llama-server"))
+                for flag, value in (("-c", "4096"), ("-t", "4"), ("-tb", "4"),
+                                    ("--load-mode", "mmap"), ("--lazy-mode", "on")):
+                    self.assertEqual(command[command.index(flag) + 1], value)
+                self.assertEqual(generate.call_args.args[2], 4032)
+
     def test_bigmoe_session_telemetry(self):
         log = (
             'BMOE_READY {"arch":"qwen35moe","n_ctx":256}\n'
