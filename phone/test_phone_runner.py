@@ -3194,6 +3194,32 @@ class BridgeUpdateJobTest(unittest.TestCase):
         result = self.runner.job_bridge_build({})
         self.assertIn("Build check: no result after 5 minutes.", result)
 
+    def test_build_check_shows_the_end_of_a_failed_build_log(self):
+        # 11 Dec: "APK build failed: bash failed" with the cause only in the phone's log.
+        lines = [f"line {i}" for i in range(60)] + [
+            "MainActivity.java:12: error: cannot find symbol",
+            "token ghp_abcdefghijklmnopqrstuvwxyz0123456789 in a line",
+        ]
+        (self.home / "apk-build-130.log").write_text("\n".join(lines) + "\n")
+        self.route_v2_build("APK build failed: bash failed. See the local build log.\n"
+                            "<!-- phone-bridge:130:apk-result:abc -->")
+        result = self.runner.job_bridge_build({})
+        self.assertIn("Build check: FAILED: APK build failed: bash failed.", result)
+        self.assertIn("Last 40 lines of ~/apk-build-130.log:", result)
+        self.assertIn("MainActivity.java:12: error: cannot find symbol", result)
+        self.assertNotIn("line 21\n", result)
+        self.assertNotIn("ghp_abcdefghijklmnopqrstuvwxyz0123456789", result)
+
+    def test_status_shows_the_newest_build_log(self):
+        old = self.home / "apk-build-128.log"
+        old.write_text("old build\n")
+        os.utime(old, (1, 1))
+        (self.home / "apk-build-129.log").write_text("> Task :app:compileDebugJavaWithJavac FAILED\n")
+        result = self.runner.job_status({})
+        self.assertIn("Last 1 lines of ~/apk-build-129.log:", result)
+        self.assertIn("compileDebugJavaWithJavac FAILED", result)
+        self.assertNotIn("old build", result)
+
     def test_old_bridge_checkout_still_gets_the_old_request_text(self):
         self.route_build_worker()
         self.route_bridge_issues([])
