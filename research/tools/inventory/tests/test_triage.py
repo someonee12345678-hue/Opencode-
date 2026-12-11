@@ -16,6 +16,13 @@ import triage
 MODEL = "gemini-2.5-flash-lite"
 
 
+def quota(period, delay="23s"):
+    return {"error": {"status": "RESOURCE_EXHAUSTED", "details": [
+        {"violations": [{"quotaId": f"GenerateRequestsPer{period}PerProjectPerModel"}]},
+        {"retryDelay": delay},
+    ]}}
+
+
 class FakeHTTP:
     def __init__(self, replies=()):
         self.replies = iter(replies)
@@ -35,7 +42,9 @@ class FakeHTTP:
         self.batches.append(batch)
         reply = next(self.replies, None)
         if isinstance(reply, int):
-            raise HTTPError(request.full_url, reply, "test error", {}, io.BytesIO(b"quota"))
+            raise HTTPError(request.full_url, reply, "test error", {}, self.response(quota("Day")))
+        if isinstance(reply, dict):
+            raise HTTPError(request.full_url, 429, "test error", {}, self.response(reply))
         if reply == "fix":
             assert "Fix the JSON" in prompt
         rows = [dict(id=row["id"], fit=3, category="Search", disposition="complements",
@@ -72,9 +81,13 @@ class TriageTests(unittest.TestCase):
                 writer.writerow([f"Tool {index}", f"https://example.org/{index}",
                                  "Licensed MIT.", "Not in request"])
 
-    def run_triage(self, fake, cap=300):
-        with patch.object(triage, "urlopen", fake), patch.object(triage.time, "sleep"):
-            triage.run(self.root, "fake", ["gemini-2.5-pro", MODEL], cap, 10)
+    def run_triage(self, fake, cap=300, preferences=None):
+        sleeps = []
+        if preferences is None:
+            preferences = ["gemini-2.5-pro", MODEL]
+        with patch.object(triage, "urlopen", fake), patch.object(triage.time, "monotonic", lambda: sum(sleeps)):
+            triage.run(self.root, "fake", preferences, cap, 8, sleep=sleeps.append)
+        return sleeps
 
     def test_model_discovery_skips_pro(self):
         fake = FakeHTTP()
@@ -127,6 +140,50 @@ class TriageTests(unittest.TestCase):
                 same_day = FakeHTTP()
                 self.run_triage(same_day)
                 self.assertEqual(same_day.requests, [])
+
+    def test_per_minute_retry_reuses_batch_and_counts_only_successes(self):
+        self.listings(1)
+        fake = FakeHTTP([quota("Minute"), None])
+        self.assertEqual(self.run_triage(fake, cap=2), [7.5, 23])
+        self.assertEqual(fake.batches, [fake.batches[0]] * 2)
+        events = [json.loads(line) for line in self.state.read_text().splitlines()]
+        self.assertEqual(sum(event.get("call", 0) for event in events), 2)
+        self.assertEqual(len(events[-1]["scores"]), 1)
+
+    def test_four_rate_limits_pause_same_day(self):
+        self.listings(1)
+        fake = FakeHTTP([quota("Minute")] * 4)
+        self.assertEqual(self.run_triage(fake), [7.5, 23, 23, 25.3125])
+        self.assertEqual(len(fake.batches), 4)
+        self.assertTrue(json.loads(self.state.read_text().splitlines()[-1])["quota"])
+        same_day = FakeHTTP()
+        self.run_triage(same_day)
+        self.assertEqual(same_day.requests, [])
+
+    def test_rate_limit_lowers_rpm_for_later_batches(self):
+        self.listings(21)
+        fake = FakeHTTP([quota("Minute")])
+        self.assertEqual(self.run_triage(fake), [7.5, 23, 11.25])
+
+    def test_unknown_429_retries_with_default_delay(self):
+        self.listings(1)
+        fake = FakeHTTP([{}])
+        self.assertEqual(self.run_triage(fake), [7.5, 60])
+        self.assertEqual(len(fake.batches), 2)
+
+    def test_retry_delay_is_clamped(self):
+        for raw, expected in (("1.5s", 10), ("360s", 120), ("invalid", 60)):
+            with self.subTest(raw=raw), self.assertRaises(triage.RateLimited) as error:
+                triage.check_rate_limit(quota("Minute", raw), 429)
+            self.assertEqual(error.exception.delay, expected)
+
+    def test_bulk_scoring_prefers_gemma_and_logs_reason(self):
+        self.listings(1)
+        fake = FakeHTTP()
+        with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.run_triage(fake, preferences=[MODEL, "gemma-3-27b-it"])
+        self.assertTrue(fake.requests[-1].full_url.endswith("gemma-3-27b-it:generateContent"))
+        self.assertIn("daily free-tier volume", stdout.getvalue())
 
     def test_bad_json_gets_one_fix_attempt(self):
         self.listings(2)
