@@ -1,0 +1,61 @@
+name,url,fit,category,disposition,license,reason
+awesome.re/badge.svg,https://awesome.re/badge.svg,0,Badge,skip,,Irrelevant badge asset.
+awesome.re,https://awesome.re,0,List,skip,,General awesome list entry.
+img.shields.io/github/stars/yenanjing/awesome-model-routing,https://img.shields.io/github/stars/yenanjing/awesome-model-routing,0,Badge,skip,,Stars badge image.
+cheaper-inference/OmniRoute,https://github.com/cheaper-inference/OmniRoute,3,AI Router,complements,MIT,"Provides quota-aware fallback, caching, and token compression to handle limits and routing."
+tashfeenahmed/freellmapi,https://github.com/tashfeenahmed/freellmapi,2,AI Router,complements,,Offers multiple free providers and endpoints with smart routing and failover.
+justlovemaki/AIClient2API,https://github.com/justlovemaki/AIClient2API,2,AI Proxy,complements,,Self-hosted proxy with multi-protocol support and automatic failover.
+BlockRunAI/ClawRouter,https://github.com/BlockRunAI/ClawRouter,1,AI Router,complements,,Agent-native LLM router with local routing and payment integration.
+lm-sys/RouteLLM,https://github.com/lm-sys/RouteLLM,1,LLM Router,complements,,Framework for serving and evaluating LLM routers to save costs.
+Continuum-AI-Corp/OrcaRouter-Lite,https://github.com/Continuum-AI-Corp/OrcaRouter-Lite,1,LLM Router,complements,,Self-hosted LLM router with a managed safety net and streaming.
+ENTERPILOT/GoModel,https://github.com/ENTERPILOT/GoModel,2,AI Gateway,complements,,"Provides gateway features, guardrails, cost tracking, failover, and observability."
+nejib1/Free-LLM,https://github.com/nejib1/Free-LLM,2,AI Router,complements,,Free LLM providers and router with failover for coding agents.
+BerriAI/litellm,https://github.com/BerriAI/litellm,2,AI Gateway,complements,,"Fast AI gateway supporting multiple APIs with cost tracking, guardrails, and load balancing."
+yetone/magpie,https://github.com/yetone/magpie,2,Pool Router,complements,,Pools multiple paid plans so the next takes over when one runs out.
+zhaoxuya520/reverse-skill,https://github.com/zhaoxuya520/reverse-skill,0,Security Skill,skip,,Focused on penetration testing and security research.
+Kong/kong,https://github.com/Kong/kong,1,API Gateway,complements,,API and AI Gateway for routing.
+decolua/9router,https://github.com/decolua/9router,2,AI Coder,complements,,Provides auto-fallback and token reduction to avoid hitting limits.
+fosrl/pangolin,https://github.com/fosrl/pangolin,0,VPN / Proxy,skip,,WireGuard-based reverse proxy and VPN replacement.
+apache/apisix,https://github.com/apache/apisix,1,API Gateway,complements,,Cloud-native API Gateway and AI Gateway.
+liketrek/TREK,https://github.com/liketrek/TREK,0,Travel Planner,skip,,Travel planner application.
+gamedev-skills/awesome-gamedev-agent-skills,https://github.com/gamedev-skills/awesome-gamedev-agent-skills,0,Game Dev,skip,,Game development agent skills and router.
+Edge0-AI/Edge0,https://github.com/Edge0-AI/Edge0,2,Edge AI / Device-native,complements,,"Aligns with running models on phones/laptops (P11), though not explicitly an offline gateway fallback."
+TykTechnologies/tyk,https://github.com/TykTechnologies/tyk,0,API Gateway,skip,Open Source,General API and AI gateway without specific model routing or agent optimization matching requirements.
+maximhq/bifrost,https://github.com/maximhq/bifrost,2,AI Gateway,complements,,"Provides failover, load balancing, semantic caching, and virtual keys relevant to routing and cost control."
+higress-group/higress,https://github.com/higress-group/higress,0,AI Gateway,skip,,Generic AI gateway description without specific feature alignment to the prompt requirements.
+mnfst/llm-gateway,https://github.com/mnfst/llm-gateway,0,LLM Gateway,skip,Open Source,Too generic; does not offer specific features matching the detailed routing or legal requirements.
+tbphp/gpt-load,https://github.com/tbphp/gpt-load,2,AI Gateway,complements,,"Supports multi-channel, multi-credential setups, API keys, subscription accounts, scheduling, and failover."
+agentgateway/agentgateway,https://github.com/agentgateway/agentgateway,1,Agent Proxy,complements,,"Agentic proxy for AI agents and MCP servers, but lacks detailed capability descriptions."
+oomol-lab/open-connector,https://github.com/oomol-lab/open-connector,0,Auth Gateway,skip,Open-source,"Focuses on connecting SaaS providers to AI agents via auth, which is outside core requirements."
+kgateway-dev/kgateway,https://github.com/kgateway-dev/kgateway,0,API Gateway,skip,,Cloud-Native API and AI Gateway without specific alignment to the prompt's routing or context rules.
+weave-os/router,https://github.com/weave-os/router,2,Model Router,complements,,"Model router for agentic systems that routes prompts quickly and cuts costs, matching cost/routing needs."
+looplj/axonhub,https://github.com/looplj/axonhub,2,AI Gateway,complements,,"Open-source AI gateway with failover, load balancing, cost control, and tracing."
+AgnesAI-Labs/AgnesAI-Models,https://github.com/AgnesAI-Labs/AgnesAI-Models,0,Model Catalog,skip,,"Official gateway and catalog for text, image, video, and agent workflows, not specifically targeted."
+NateBJones-Projects/OB1,https://github.com/NateBJones-Projects/OB1,1,Infrastructure,complements,,"Combines a database, AI gateway, and chat channel, but lacks specific tool routing requirements."
+cerbos/cerbos,https://github.com/cerbos/cerbos,0,Authorization,skip,Open-core,"Authorization management platform, not an LLM router or gateway."
+elliothux/open-compute,https://github.com/elliothux/open-compute,0,Cloud Platform,skip,,"Self-hosted Cloudflare Workers-compatible platform, too broad for specific LLM routing."
+octelium/octelium,https://github.com/octelium/octelium,0,Security Access,skip,FOSS,"Zero trust secure access platform and VPN replacement, outside core LLM routing scope."
+duolahypercho/codex-router,https://github.com/duolahypercho/codex-router,1,Model Router,complements,,External-model router for Codex with OAuth/API guidance and failover/rollback features.
+yvgude/lean-ctx,https://github.com/yvgude/lean-ctx,2,Context Gateway,complements,Open-source,Context Gateway for AI systems that selects task-relevant context and inspects recorded evidence (aligns with D7/context management).
+NVIDIA-NeMo/Switchyard,https://github.com/NVIDIA-NeMo/Switchyard,2,Model Router,complements,,Routes traffic across models and providers while preserving API compatibility for benchmarking and optimization.
+nextlevelbuilder/goclaw,https://github.com/nextlevelbuilder/goclaw,1,Agent Security,complements,,Provides multi-tenant isolation and security for AI agent teams at scale.
+edison7009/EchoBird,https://github.com/edison7009/EchoBird,1,ai-app,complements,,Desktop app with local LLMs and routing; not directly a backend gateway or evaluator.
+aimod-cc/Agent2API,https://github.com/aimod-cc/Agent2API,2,ai-gateway,complements,,Provides local AI routing gateway and multi-account routing for 50+ AI clients.
+cirosantilli/china-dictatorship,https://github.com/cirosantilli/china-dictatorship,0,misc,skip,,"Contains mixed tutorials, lists, and unrelated content with no relevance to requirements."
+fuxicodex/Fuxi,https://github.com/fuxicodex/Fuxi,2,ai-agent,complements,,Terminal AI coding agent with cost-aware routing across LLM providers.
+ulab-uiuc/LLMRouter,https://github.com/ulab-uiuc/LLMRouter,2,ai-router,complements,,Open-source library for LLM routing.
+motiful/cc-gateway,https://github.com/motiful/cc-gateway,1,proxy,complements,,Reverse proxy for privacy-preserving API proxying.
+supercorp-ai/supergateway,https://github.com/supercorp-ai/supergateway,1,mcp-gateway,complements,,Runs MCP stdio servers over HTTP streamable and SSE; AI gateway.
+butterbase-ai/butterbase,https://github.com/butterbase-ai/butterbase,1,backend,complements,,Backend-as-a-service including AI gateway and MCP support.
+kaitranntt/ccs,https://github.com/kaitranntt/ccs,2,ai-proxy,complements,,Proxy supporting multiple accounts and models with WebSearch fallback.
+wang2122/sprix-sage-router,https://github.com/wang2122/sprix-sage-router,2,agent-router,complements,,State-aware routing for agent networks.
+bestruirui/octopus,https://github.com/bestruirui/octopus,2,ai-gateway,complements,,LLM API aggregation gateway.
+krakend/krakend-ce,https://github.com/krakend/krakend-ce,1,api-gateway,complements,,"High-performance, stateless, declarative API Gateway written in Go."
+Draculabo/AntigravityManager,https://github.com/Draculabo/AntigravityManager,2,account-manager,complements,,Manages account quotas and connects coding tools through a local API gateway.
+theagentrouter/agent-router,https://github.com/theagentrouter/agent-router,1,api-gateway,complements,,Manages unified access to generative AI services built on Envoy Gateway.
+techa03/goodsKill,https://github.com/techa03/goodsKill,0,java-mall,skip,,E-commerce simulation microservice project.
+future-agi/future-agi,https://github.com/future-agi/future-agi,3,llm-eval,complements,Apache 2.0,"End-to-end platform for evaluating, observing, and improving LLM and AI agent applications with tracing, evals, and guardrails."
+martin-ger/esp32_nat_router,https://github.com/martin-ger/esp32_nat_router,0,hardware,skip,,NAT Router/Firewall for ESP32.
+crshdn/mission-control,https://github.com/crshdn/mission-control,2,autonomous-engine,complements,,"Autonomous product engine with crash recovery, cost tracking, and PR generation."
+gege-circle/.github,https://github.com/gege-circle/.github,0,misc,skip,,"Listing description contains mixed unrelated Chinese tutorials, templates, and code repos."
+open-compress/claw-compactor,https://github.com/open-compress/claw-compactor,3,token-compression,complements,MIT,Fusion pipeline for LLM token compression with AST-aware code analysis and content routing.
