@@ -1303,11 +1303,19 @@ class PhoneRunner:
         lines.extend(self._read_bridge_log(log_limit))
         lines.append(f"Last {SHELL_AUDIT_LINES} lines of ~/{SHELL_AUDIT_NAME}:")
         lines.extend(self._read_shell_audit_tail())
-        name, tail = self._bridge_build_log_tail()
-        if name:
-            lines.append(f"Last {len(tail)} lines of ~/{name}:")
-            lines.extend(tail)
         return lines
+
+    def _build_log_status_lines(self):
+        """The newest APK build log's last lines, for the status reply.
+
+        Inputs: none. Outputs: a heading line and the redacted log lines, or [] when there is no log.
+        Errors: none. These lines go after the 40-line status cap, so the end of the log (where a
+        build failure is) is never the part that gets cut.
+        """
+        name, tail = self._bridge_build_log_tail()
+        if not name:
+            return []
+        return [f"Last {len(tail)} lines of ~/{name}:", *tail]
 
     def job_status(self, fields):
         workers = self._bridge_workers()
@@ -1325,7 +1333,8 @@ class PhoneRunner:
                 auto_limit=AUTO_MERGE_QUEUE_CAP,
                 workers=workers,
             )
-        return "\n".join(lines[:max(MAX_SUMMARY_LINES, len(workers) + 2)])
+        lines = lines[:max(MAX_SUMMARY_LINES, len(workers) + 2)]
+        return "\n".join(lines + self._build_log_status_lines())
 
     def _access_folder(self):
         workers = self._bridge_workers()

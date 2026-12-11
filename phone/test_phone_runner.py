@@ -3220,6 +3220,14 @@ class BridgeUpdateJobTest(unittest.TestCase):
         self.assertIn("compileDebugJavaWithJavac FAILED", result)
         self.assertNotIn("old build", result)
 
+    def test_status_cap_never_cuts_the_end_of_the_build_log(self):
+        lines = [f"> Task :app:step{i}" for i in range(60)] + ["> Task :app:compileDebugJavaWithJavac FAILED"]
+        (self.home / "apk-build-129.log").write_text("\n".join(lines) + "\n")
+        (self.home / "bridge.log").write_text("".join(f"bridge line {i}\n" for i in range(80)))
+        result = self.runner.job_status({})
+        self.assertIn("Last 40 lines of ~/apk-build-129.log:", result)
+        self.assertTrue(result.rstrip().endswith("compileDebugJavaWithJavac FAILED"), result[-300:])
+
     def test_old_bridge_checkout_still_gets_the_old_request_text(self):
         self.route_build_worker()
         self.route_bridge_issues([])
