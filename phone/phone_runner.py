@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 from collections import deque
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -358,30 +359,31 @@ def _short_commit(directory, run=None, ref="HEAD", *, abbreviation="--short"):
     return (result.stdout or "").strip() or "unknown"
 
 
-def _bridge_worker_process(proc_root):
-    try:
-        entries = [entry for entry in Path(proc_root).iterdir() if entry.name.isdigit()]
-    except OSError:
-        return None, None
-    for entry in sorted(entries, key=lambda item: int(item.name)):
-        try:
-            raw = (entry / "cmdline").read_bytes()
-        except OSError:
-            continue
-        args = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
-        if not args:
-            continue
-        if any(arg.endswith("/" + BRIDGE_PROCESS_MARKER) for arg in args) or (
-            any(Path(arg).name == "bridge.py" for arg in args)
-            and f"{OWNER}/{BRIDGE_REPO}" in args
-        ):
-            return entry.name, args
-    return None, None
+@dataclass
+class BridgeWorker:
+    pid: int
+    cwd: Path | None
+    started: float | None
+    argv: list[str]
 
+    def summary(self):
+        started = (datetime.fromtimestamp(self.started, timezone.utc).isoformat()
+                   if self.started is not None else "unknown")
+        return f"pid {self.pid}, cwd {json.dumps(_redact_shell(str(self.cwd or 'unknown')))}, started {started}"
 
-def _bridge_worker_pid(proc_root):
-    pid, _ = _bridge_worker_process(proc_root)
-    return pid
+    def display_argv(self):
+        # Unknown arguments and option values can contain arbitrary credentials.
+        safe = {"bridge.py", "--repo", "--owner", "--enable-apk-build",
+                f"{OWNER}/{BRIDGE_REPO}", OWNER}
+        args = []
+        for index, arg in enumerate(self.argv):
+            name = Path(arg).name
+            if (arg in safe or name == "bridge.py"
+                    or (index == 0 and re.fullmatch(r"python(?:[0-9.]+)?", name))):
+                args.append(_redact_shell(name if arg not in safe else arg))
+            else:
+                args.append("[redacted]")
+        return json.dumps(args)
 
 
 def _bridge_origin_matches(url):
@@ -557,7 +559,7 @@ def _launch_omniroute(log_path, executable="omniroute"):
         return code
 
 
-def _process_age_seconds(proc_root, pid):
+def _process_elapsed_seconds(proc_root, pid):
     try:
         stat = (Path(proc_root) / str(pid) / "stat").read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -577,8 +579,12 @@ def _process_age_seconds(proc_root, pid):
         hertz = os.sysconf("SC_CLK_TCK")
     except (ValueError, OSError):
         hertz = 100
-    age = int(uptime - start_ticks / hertz)
-    return age if age > 0 else None
+    return max(0, uptime - start_ticks / hertz)
+
+
+def _process_age_seconds(proc_root, pid):
+    elapsed = _process_elapsed_seconds(proc_root, pid)
+    return int(elapsed) if elapsed else None
 
 
 def _format_age(seconds):
@@ -1053,16 +1059,67 @@ class PhoneRunner:
             return ["(empty)"]
         return [_redact_log(entry) for entry in entries[-limit:]]
 
-    def _status_lines(self, queue_limit=None, log_limit=BRIDGE_LOG_LINES, auto_limit=None):
+    def _bridge_workers(self):
+        workers = []
+        try:
+            entries = sorted(
+                (entry for entry in self.proc_root.iterdir() if entry.name.isdigit()),
+                key=lambda entry: int(entry.name),
+            )
+        except OSError:
+            return workers
+        for entry in entries:
+            try:
+                raw = (entry / "cmdline").read_bytes()
+            except OSError:
+                continue
+            argv = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+            if not argv or not any(Path(arg).name == "bridge.py" for arg in argv):
+                continue
+            try:
+                cwd = (entry / "cwd").resolve(strict=True)
+            except OSError:
+                cwd = None
+            marker = any(arg.endswith(BRIDGE_PROCESS_MARKER) for arg in argv)
+            repo_arg = any(
+                arg == "--repo" and value.lower().endswith("/" + BRIDGE_REPO)
+                for arg, value in zip(argv, argv[1:])
+            )
+            python = re.fullmatch(r"python(?:[0-9.]+)?", Path(argv[0]).name)
+            if not (marker or repo_arg or (python and self._is_bridge_checkout(cwd))):
+                continue
+            pid = int(entry.name)
+            elapsed = _process_elapsed_seconds(self.proc_root, pid)
+            started = self._epoch() - elapsed if elapsed is not None else None
+            workers.append(BridgeWorker(pid, cwd, started, argv))
+        return workers
+
+    def _is_bridge_checkout(self, directory):
+        if directory is None:
+            return False
+        if directory.name in (BRIDGE_HOME_DIR, BRIDGE_REPO):
+            return True
+        if not (directory / ".git").exists():
+            return False
+        origin = self.run(["git", "-C", str(directory), "config", "--get", "remote.origin.url"])
+        return origin.returncode == 0 and _bridge_origin_matches(origin.stdout)
+
+    def _status_lines(self, queue_limit=None, log_limit=BRIDGE_LOG_LINES, auto_limit=None, workers=None):
         lines = []
-        worker_pid, worker_args = _bridge_worker_process(self.proc_root)
-        if worker_pid:
-            age = _process_age_seconds(self.proc_root, worker_pid)
+        if workers is None:
+            workers = self._bridge_workers()
+        if workers:
+            age = _process_age_seconds(self.proc_root, workers[0].pid)
             age_text = f" ({_format_age(age)})" if age is not None else ""
             lines.append(f"DeepSeek bridge worker: running{age_text}")
         else:
             lines.append("DeepSeek bridge worker: stopped")
-        if worker_pid:
+        if len(workers) > 1:
+            lines.append(f"Warning: {len(workers)} bridge workers are running.")
+        lines.extend(f"Bridge worker {worker.summary()}, argv {worker.display_argv()}" for worker in workers)
+        worker_args = None
+        if workers:
+            worker_pid, worker_args = workers[0].pid, workers[0].argv
             source = self._bridge_worker_commit(worker_pid, worker_args)
             checkout = self._bridge_head(self.home / BRIDGE_HOME_DIR)
             script = self._bridge_script(worker_args, worker_pid)
@@ -1104,23 +1161,26 @@ class PhoneRunner:
         return lines
 
     def job_status(self, fields):
-        lines = self._status_lines()
+        workers = self._bridge_workers()
+        lines = self._status_lines(workers=workers)
         if len(lines) > MAX_SUMMARY_LINES:
             lines = self._status_lines(
                 queue_limit=AUTO_MERGE_QUEUE_CAP,
                 log_limit=STATUS_LOG_LINES,
+                workers=workers,
             )
         if len(lines) > MAX_SUMMARY_LINES:
             lines = self._status_lines(
                 queue_limit=AUTO_MERGE_QUEUE_CAP,
                 log_limit=STATUS_LOG_LINES_MIN,
                 auto_limit=AUTO_MERGE_QUEUE_CAP,
+                workers=workers,
             )
-        return "\n".join(lines[:MAX_SUMMARY_LINES])
+        return "\n".join(lines[:max(MAX_SUMMARY_LINES, len(workers) + 2)])
 
     def _access_folder(self):
-        _worker_pid, worker_args = _bridge_worker_process(self.proc_root)
-        return self._bridge_input_folder(worker_args)
+        workers = self._bridge_workers()
+        return self._bridge_input_folder(workers[0].argv if workers else None)
 
     def _read_shell_access(self):
         path = self._access_folder() / SHELL_ACCESS_NAME
@@ -3616,15 +3676,31 @@ class PhoneRunner:
                 number = item.get("number")
                 link = item.get("url") or f"https://github.com/{OWNER}/{BRIDGE_REPO}/issues/{number}"
                 return f"refused: an open [Build-APK] issue already exists: {link}"
-        pid, argv = _bridge_worker_process(self.proc_root)
-        if not pid:
+        workers = self._bridge_workers()
+        if len(workers) > 1:
+            return f"refused: {len(workers)} bridge workers are running"
+        if not workers:
             return "refused: the bridge worker is stopped"
+        worker = workers[0]
+        pid, argv = worker.pid, worker.argv
         source = self._bridge_worker_commit(pid, argv)
         directory = self.home / BRIDGE_HOME_DIR
         checkout = self._bridge_head(directory)
         script = self._bridge_script(argv, pid)
         if script is None or script.resolve() != (directory / "bridge.py").resolve():
             return "refused: the bridge worker is running from a different checkout"
+        if worker.started is None:
+            return "refused: could not determine when the bridge worker started"
+        try:
+            updated = max(
+                path.stat().st_mtime
+                for path in (script, directory / ".git" / "HEAD", directory / ".git" / "logs" / "HEAD")
+                if path.exists()
+            )
+        except (OSError, ValueError):
+            return "refused: could not determine when the bridge checkout was updated"
+        if worker.started < updated:
+            return "refused: the bridge worker started before the checkout's last update"
         if source is None:
             return "refused: the bridge worker has not reported its approved source commit"
         if not checkout.startswith(source):
@@ -3640,6 +3716,11 @@ class PhoneRunner:
         if version[1] <= last_code:
             return (f"refused: {description}. versionCode must exceed "
                     f"the highest successfully built versionCode ({last_code}).")
+        current = self._bridge_workers()
+        if len(current) > 1:
+            return f"refused: {len(current)} bridge workers are running"
+        if not current or (current[0].pid, current[0].argv) != (pid, argv):
+            return "refused: the bridge worker changed while checking the build"
         created = self._gh(
             [
                 "issue",
@@ -3729,15 +3810,15 @@ class PhoneRunner:
                 )
         return None
 
-    def _restart_bridge_worker(self, worker_pid, worker_args, expected_head=None):
+    def _restart_bridge_worker(self, worker_pid, worker_args):
         stopped_pid = None
         argv = list(worker_args) if worker_args else self._bridge_worker_start_argv()
         canonical = Path(self._bridge_worker_start_argv()[1])
         script = self._bridge_script(argv, worker_pid)
         if script is None:
             raise GitHubError("could not locate the bridge worker script")
-        if expected_head is not None or script != canonical:
-            checkout = expected_head or self._bridge_head(canonical.parent)
+        if script != canonical:
+            checkout = self._bridge_head(canonical.parent)
             worker_head = self._bridge_head(script.resolve().parent)
             if checkout == "unknown" or worker_head != checkout:
                 raise GitHubError(
@@ -3839,7 +3920,10 @@ class PhoneRunner:
         self._mission_keep_alive()
         self._omniroute_keep_alive()
         try:
-            worker_pid, worker_args = _bridge_worker_process(self.proc_root)
+            workers = self._bridge_workers()
+            if len(workers) > 1:
+                return None
+            worker_pid, worker_args = (workers[0].pid, workers[0].argv) if workers else (None, None)
             heartbeat = self._read_bridge_heartbeat(worker_args)
             reason = self._bridge_restart_reason(worker_pid, heartbeat)
             if reason is None:
@@ -4087,6 +4171,32 @@ class PhoneRunner:
             self._start_mission(new_commit)
         return f"Mission Control checkout: {old_commit} -> {new_commit}\n{self._mission_status()}"
 
+    def _stop_bridge_workers(self, workers):
+        for worker in workers:
+            try:
+                self.kill(worker.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        remaining = self._bridge_workers()
+        for _ in range(BRIDGE_STOP_SECONDS):
+            if not remaining:
+                return
+            self.sleep(1)
+            remaining = self._bridge_workers()
+        old_pids = {worker.pid for worker in workers}
+        for worker in remaining:
+            if worker.pid in old_pids:
+                try:
+                    self.kill(worker.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        # SIGKILL delivery can precede the disappearance of the command line.
+        for _ in range(BRIDGE_STOP_SECONDS):
+            if not self._bridge_workers():
+                return
+            self.sleep(1)
+        raise GitHubError("old bridge workers are still running")
+
     def job_bridge_update(self, fields):
         bridge_dir = self.home / BRIDGE_HOME_DIR
         try:
@@ -4095,15 +4205,21 @@ class PhoneRunner:
             return f"refused: {self._safe_error(error)}"
 
         lines = [f"Bridge checkout updated: {old_commit} -> {new_commit}"]
-        worker_pid, worker_args = _bridge_worker_process(self.proc_root)
+        workers = self._bridge_workers()
+        worker_args = self._bridge_worker_start_argv()
         try:
-            _, worker_args, process = self._restart_bridge_worker(worker_pid, worker_args, new_commit)
+            self._stop_bridge_workers(workers)
+        except (GitHubError, OSError) as error:
+            lines.append(f"Bridge worker did not restart: {self._safe_error(error)}")
+            return "\n".join(lines)
+        lines.append(f"stopped {len(workers)} old worker(s)" + (":" if workers else "."))
+        lines.extend(f"{worker.summary()}, argv {worker.display_argv()}" for worker in workers)
+        try:
+            process = self.spawn(worker_args, self.home / BRIDGE_LOG_NAME)
         except (GitHubError, OSError) as error:
             lines.append(f"Bridge worker did not start: {self._safe_error(error)}")
             return "\n".join(lines)
-        if worker_pid:
-            lines.append(f"Stopped bridge worker (pid {worker_pid}).")
-        else:
+        if not workers:
             lines.append("No bridge worker was running; started it with the fixed command.")
 
         pid = getattr(process, "pid", None)
