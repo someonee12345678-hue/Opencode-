@@ -485,6 +485,29 @@ def _omniroute_public_snapshot(payload, local_provider=None):
     return [clean[provider] for provider in sorted(clean)]
 
 
+def _omniroute_command(executable):
+    if not os.path.dirname(executable):
+        executable = shutil.which(executable) or executable
+    path = os.path.realpath(executable)
+    shebang = []
+    try:
+        with open(path, "rb") as script:
+            line = script.readline(256)
+        if line.startswith(b"#!"):
+            shebang = os.fsdecode(line[2:]).split()
+    except OSError:
+        pass
+    if path.endswith((".js", ".cjs", ".mjs")) or (
+        shebang and (
+            os.path.basename(shebang[0]) == "node"
+            or (os.path.basename(shebang[0]) == "env" and "node" in shebang[1:])
+        )
+    ):
+        node = shutil.which("node") or "node"
+        return [node, path], node
+    return [executable], shebang[0] if shebang else "none (direct execution)"
+
+
 def _launch_omniroute(log_path, executable="omniroute"):
     # Upstream output may contain credentials. Keep only runner-generated lifecycle events.
     fd = os.open(log_path, os.O_CREAT | os.O_RDWR | O_NOFOLLOW, 0o600)
@@ -512,8 +535,9 @@ def _launch_omniroute(log_path, executable="omniroute"):
             "API_PORT": str(OMNIROUTE_PORT), "DASHBOARD_PORT": str(OMNIROUTE_PORT),
         }
         try:
+            command, _ = _omniroute_command(executable)
             process = subprocess.Popen(
-                [executable, "serve", "--headless", "--port", str(OMNIROUTE_PORT)],
+                [*command, "serve", "--headless", "--port", str(OMNIROUTE_PORT)],
                 cwd=Path(log_path).parent, env=env, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
@@ -4054,20 +4078,23 @@ class PhoneRunner:
         return None
 
     def _omniroute_command_version(self, executable):
+        command, interpreter = [executable], "none (direct execution)"
+        if os.path.basename(executable) == "omniroute":
+            command, interpreter = _omniroute_command(executable)
+        path = command[-1]
+        context = f"path {path}, interpreter {interpreter}"
         try:
-            result = self.run([executable, "--version"], timeout=10)
-        except FileNotFoundError:
-            return "missing"
-        except OSError:
-            return "could not run"
+            result = self.run([*command, "--version"], timeout=10)
+        except OSError as exc:
+            return f"could not run ({context}): {exc}"
         except subprocess.TimeoutExpired:
-            return "timed out"
+            return f"timed out ({context})"
         if result.returncode:
-            return f"exit code {result.returncode}"
+            return f"exit code {result.returncode} ({context})"
         version = result.stdout.strip()
         if re.fullmatch(r"v?\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)*", version):
             return version
-        return "unrecognized version output"
+        return f"unrecognized version output ({context})"
 
     def _omniroute_node_versions(self):
         node = self._omniroute_command_version("node")
@@ -4089,7 +4116,8 @@ class PhoneRunner:
             if pkg.returncode or not supported:
                 return (
                     f"OmniRoute prerequisites failed (pkg exit code {pkg.returncode}). "
-                    f"Node {node}, npm {npm}. Required Node >=22.22.2 <23 or >=24.0.0 <27."
+                    f"Node {_redact_shell(node)}, npm {_redact_shell(npm)}. "
+                    "Required Node >=22.22.2 <23 or >=24.0.0 <27."
                 )
 
         package = f"omniroute@{OMNIROUTE_VERSION}"
@@ -4231,6 +4259,13 @@ class PhoneRunner:
                 executable = self._omniroute_executable()
                 if not executable:
                     return "OmniRoute binary missing from PATH and npm's global bin directory"
+                fix_shebang = shutil.which("termux-fix-shebang")
+                if fix_shebang:
+                    paths = dict.fromkeys((executable, os.path.realpath(executable)))
+                    try:
+                        self.run([fix_shebang, *paths], timeout=10)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass  # Node invocation also works without rewriting the shebang.
                 version = self._omniroute_command_version(executable)
                 if version != OMNIROUTE_VERSION:
                     return _redact_shell(

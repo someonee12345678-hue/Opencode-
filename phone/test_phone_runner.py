@@ -5311,7 +5311,10 @@ class OmniRouteJobTests(unittest.TestCase):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         self.run = mock.Mock(return_value=Result())
-        which = mock.patch.object(phone_runner.shutil, "which", return_value="/termux/bin/omniroute")
+        which = mock.patch.object(
+            phone_runner.shutil, "which",
+            side_effect={"omniroute": "/termux/bin/omniroute"}.get,
+        )
         self.which = which.start()
         self.addCleanup(which.stop)
         self.spawn = mock.Mock(return_value=SimpleNamespace(pid=1234))
@@ -5347,6 +5350,7 @@ class OmniRouteJobTests(unittest.TestCase):
         self.assertIn(["pkg", "install", "-y", "nodejs", "python", "build-essential", "git"], commands)
         self.assertIn(f"OmniRoute {version}, pid 1234, health ready", reply)
         self.assertIn("connected providers: 4", reply)
+        self.which.assert_any_call("termux-fix-shebang")
         root = self.runner._omniroute_dir
         self.assertEqual((root / "omniroute.log").stat().st_mode & 0o777, 0o600)
         self.assertEqual((root / "omniroute.pid").read_text(), "1234 5678\n")
@@ -5372,7 +5376,7 @@ class OmniRouteJobTests(unittest.TestCase):
     def test_update_uses_global_prefix_binary_for_verification_and_launch(self):
         version = phone_runner.OMNIROUTE_VERSION
         binary = "/global/bin/omniroute"
-        self.which.side_effect = [None, None, binary]
+        self.which.side_effect = {binary: binary}.get
         self.run.side_effect = [
             Result(1), Result(stdout="v26.1.0"), Result(stdout="11.0.0"),
             Result(), Result(stdout="/global\n"), Result(stdout=version),
@@ -5383,6 +5387,62 @@ class OmniRouteJobTests(unittest.TestCase):
         self.run.assert_any_call([binary, "--version"], timeout=10)
         self.assertEqual(self.spawn.call_args.args[0][-1], binary)
         self.assertIn(f"binary: {binary}", reply)
+
+    def test_node_shebang_runs_through_node_for_version_and_launch(self):
+        script = self.runner.home / "cli"
+        script.write_text("#!/usr/bin/env node\n")
+        binary = script.with_name("omniroute")
+        binary.symlink_to(script.name)
+        node = "/termux/bin/node"
+        self.which.side_effect = {"node": node}.get
+
+        def run(command, **_options):
+            if command[0] == str(binary):
+                raise FileNotFoundError(2, "No such file or directory", str(binary))
+            self.assertEqual(command, [node, str(script), "--version"])
+            return Result(stdout=phone_runner.OMNIROUTE_VERSION)
+
+        self.run.side_effect = run
+        self.assertEqual(
+            self.runner._omniroute_command_version(str(binary)), phone_runner.OMNIROUTE_VERSION
+        )
+        with mock.patch.object(phone_runner.subprocess, "Popen") as popen, mock.patch.object(
+            phone_runner.signal, "signal"
+        ):
+            popen.return_value.wait.return_value = 0
+            self.assertEqual(phone_runner._launch_omniroute(script.with_suffix(".log"), str(binary)), 0)
+        self.assertEqual(popen.call_args.args[0][:4], [node, str(script), "serve", "--headless"])
+
+    def test_update_repairs_bin_and_symlink_target_before_checking_version(self):
+        script = self.runner.home / "cli.js"
+        script.touch()
+        binary = script.with_name("omniroute")
+        binary.symlink_to(script.name)
+        node = "/termux/bin/node"
+        fix = "/termux/bin/termux-fix-shebang"
+        self.which.side_effect = {"omniroute": str(binary), "node": node, "termux-fix-shebang": fix}.get
+        self.run.side_effect = [
+            Result(1), Result(stdout="v24.0.0"), Result(stdout="11.0.0"), Result(), Result(),
+            Result(stdout=phone_runner.OMNIROUTE_VERSION),
+        ]
+        self.runner.job_omniroute_update()
+        self.assertEqual(self.run.call_args_list[-2:], [
+            mock.call([fix, str(binary), str(script)], timeout=10),
+            mock.call([node, str(script), "--version"], timeout=10),
+        ])
+
+    def test_update_reports_errno_path_and_interpreter(self):
+        binary = self.runner.home / "omniroute"
+        binary.write_text("#!/missing/interpreter\n")
+        self.which.side_effect = {"omniroute": str(binary)}.get
+        error = FileNotFoundError(2, "No such file or directory", str(binary))
+        self.run.side_effect = [
+            error, Result(stdout="v24.0.0"), Result(stdout="11.0.0"), Result(), error,
+        ]
+        reply = self.runner.job_omniroute_update()
+        self.assertIn("[Errno 2] No such file or directory", reply)
+        self.assertIn(f"path {binary}, interpreter /missing/interpreter", reply)
+        self.spawn.assert_not_called()
 
     def test_update_reports_installed_version_mismatch(self):
         self.run.side_effect = [
@@ -5515,6 +5575,8 @@ class OmniRouteJobTests(unittest.TestCase):
 
     def test_service_discards_upstream_output(self):
         log = self.runner.home / "omniroute.log"
+        self.which.side_effect = None
+        self.which.return_value = None
         with mock.patch.object(phone_runner.subprocess, "Popen") as popen, mock.patch.object(
             phone_runner.signal, "signal"
         ):
@@ -5522,7 +5584,8 @@ class OmniRouteJobTests(unittest.TestCase):
             self.assertEqual(phone_runner._launch_omniroute(log), 0)
         args, options = popen.call_args
         self.assertEqual(args[0][:3], ["omniroute", "serve", "--headless"])
-        self.assertEqual(options["env"]["OMNIROUTE_SERVER_HOST"], phone_runner.OMNIROUTE_HOST)
+        for name in ("OMNIROUTE_SERVER_HOST", "API_HOST", "HOST"):
+            self.assertEqual(options["env"][name], phone_runner.OMNIROUTE_HOST)
         self.assertEqual(options["stdout"], subprocess.DEVNULL)
         self.assertEqual(options["stderr"], subprocess.DEVNULL)
         self.assertEqual(len(log.read_text().splitlines()), 2)
