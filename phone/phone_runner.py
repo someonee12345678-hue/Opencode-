@@ -120,9 +120,11 @@ CARD_RETRY_MINUTES = 90
 CARD_RUN_WORKFLOW = "opencode.yml"
 
 QUEUE_LABEL = "oc-queue"
+QUEUE_PRIORITY_LABEL = "oc-priority"
 QUEUE_STARTED_LABEL = "oc-started"
 QUEUE_PROMPT = "/oc Do what this issue says, following AGENTS.md. One pull request."
-MAX_QUEUE_DISPATCHES_PER_DAY = 12
+MAX_QUEUE_IN_FLIGHT = 2
+MAX_QUEUE_DISPATCHES_PER_DAY = 24
 QUEUE_STATE_NAME = "phone-runner-queue.json"
 
 AUTO_MERGE_BRANCH_PREFIX = "opencode/issue"
@@ -2826,7 +2828,11 @@ class PhoneRunner:
         return target
 
     def _opencode_run_is_going(self):
-        for status in ("in_progress", "queued"):
+        return self._opencode_runs_at_limit(1)
+
+    def _opencode_runs_at_limit(self, limit):
+        run_ids = set()
+        for status in ("queued", "in_progress"):
             runs = self._gh_json(
                 [
                     "run",
@@ -2841,7 +2847,8 @@ class PhoneRunner:
                     "databaseId",
                 ]
             )
-            if runs:
+            run_ids.update(run["databaseId"] for run in runs)
+            if len(run_ids) >= limit:
                 return True
         return False
 
@@ -2919,12 +2926,12 @@ class PhoneRunner:
         """Queue position 0 means urgent (9 Dec 2026): it starts before reviews.
 
         Reviews still go before ordinary queue work. Only the top item, and only
-        when nothing else is running and the daily limit allows it."""
+        when there is capacity and the daily limit allows it."""
         try:
             queued = self.list_queued_jobs()
             if not queued or queued[0].get("queue_position") != 0:
                 return
-            if self._opencode_run_is_going():
+            if self._opencode_runs_at_limit(MAX_QUEUE_IN_FLIGHT):
                 return
             if self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
                 return
@@ -2974,12 +2981,20 @@ class PhoneRunner:
                     "number": number,
                     "title": str(issue.get("title") or ""),
                     "body": str(issue.get("body") or ""),
+                    "priority": QUEUE_PRIORITY_LABEL in labels,
                     "queue_position": position,
                     "position": position if position is not None else number,
                 }
             )
         queued.extend(self._waiting_author_jobs())
-        return sorted(queued, key=lambda item: (item["position"], item["number"]))
+        return sorted(
+            queued,
+            key=lambda item: (
+                not item["priority"],
+                item["number"] if item["priority"] else item["position"],
+                item["number"],
+            ),
+        )
 
     def _waiting_author_jobs(self):
         # The issues API also returns PRs, including failed author/fix runs.
@@ -2990,7 +3005,8 @@ class PhoneRunner:
             "--paginate", "--slurp",
         ]))
         for issue in issues:
-            if any(label.get("name") == HOLD_LABEL for label in issue.get("labels") or []):
+            labels = {str(label.get("name") or "").lower() for label in issue.get("labels") or []}
+            if HOLD_LABEL in labels:
                 continue
             number = issue["number"]
             comments = self._flatten_event_pages(self._gh_json([
@@ -3015,6 +3031,7 @@ class PhoneRunner:
             yield {
                 "number": number,
                 "title": issue["title"],
+                "priority": QUEUE_PRIORITY_LABEL in labels,
                 "queue_position": position,
                 "position": position if position is not None else number,
                 "retry_prompt": prompt,
@@ -3068,13 +3085,13 @@ class PhoneRunner:
         return issue
 
     def dispatch_next_queued_job(self):
-        """Dispatch the first owner-labelled queue issue when the lane is free."""
+        """Dispatch the first owner-labelled queue issue when the queue has capacity."""
         if self.is_stopped():
             return None
         queued = self.list_queued_jobs()
         if not queued:
             return None
-        if self._opencode_run_is_going():
+        if self._opencode_runs_at_limit(MAX_QUEUE_IN_FLIGHT):
             return None
         if self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
             self.log("queue: daily dispatch limit reached")
@@ -4828,8 +4845,8 @@ class PhoneRunner:
                     # Finish work before starting new work: a review started in this
                     # sweep takes the free slot, and the queue waits (9 Dec 2026).
                     self.log("queue: waiting because a review started in this sweep")
-                elif self._opencode_run_is_going():
-                    self.log("queue: waiting because an OpenCode run is going")
+                elif self._opencode_runs_at_limit(MAX_QUEUE_IN_FLIGHT):
+                    self.log("queue: waiting because the OpenCode run limit is reached")
                 elif self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
                     self.log("queue: daily dispatch limit reached")
                 else:
