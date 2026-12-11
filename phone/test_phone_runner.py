@@ -1127,7 +1127,7 @@ class CardLaneTest(unittest.TestCase):
         task_path.parent.mkdir(parents=True, exist_ok=True)
         task_path.write_text("Fixed task body.\n", encoding="utf-8")
         self.route_issue_list("open", [])
-        self.route_issue_list("all", [])
+        self.route_issue_list("all", [self.auto_issue(created="2026-12-03T11:59:00Z")])
         self.fake.route(
             cmd("python3", "research/library/tools/next_batch.py"),
             Result(stdout="2611.00001\nA paper\nAn abstract.\n"),
@@ -1135,14 +1135,14 @@ class CardLaneTest(unittest.TestCase):
         self.route_issue_create("https://github.com/%s/Opencode-/issues/77" % OWNER)
         return destination
 
-    def prepare_idle_card_lane(self, papers=PAPERS, open_issues=(), in_progress=()):
+    def prepare_idle_card_lane(self, papers=PAPERS, open_issues=(), in_progress=(), history=()):
         destination = self.make_repo()
         task_path = destination / phone_runner.CARD_BATCH_TASK_PATH
         task_path.parent.mkdir(parents=True, exist_ok=True)
         task_path.write_text("Fixed task body.\n", encoding="utf-8")
         self.route_stop_checks()
         self.route_issue_list("open", list(open_issues))
-        self.route_issue_list("all", [])
+        self.route_issue_list("all", list(history))
         for issue in open_issues:
             self.route_issue_view(
                 issue["number"],
@@ -1388,7 +1388,7 @@ class CardLaneTest(unittest.TestCase):
         title, _log = self.start_batch()
         self.assertEqual(
             title,
-            "Library: abstract cards, batch auto-2026-12-03-1 (25 papers)",
+            "Library: abstract cards, batch auto-2026-12-03-2 (25 papers)",
         )
         creates = self.fake.matching("gh", "issue", "create")
         self.assertEqual(len(creates), 1)
@@ -1433,7 +1433,7 @@ class CardLaneTest(unittest.TestCase):
             lambda args: args[:3] == ["gh", "issue", "view"],
             json_result({"createdAt": "2026-12-03T12:00:00Z", "comments": []}),
         )
-        self.route_issue_list("all", [])
+        self.route_issue_list("all", [self.auto_issue(created="2026-12-03T11:59:00Z")])
         self.fake.route(
             cmd("python3", "research/library/tools/next_batch.py"),
             Result(stdout="2611.00001\nA paper\nAn abstract.\n"),
@@ -1476,7 +1476,7 @@ class CardLaneTest(unittest.TestCase):
         args = creates[0]
         self.assertEqual(
             args[args.index("--title") + 1],
-            "Library: abstract cards, batch auto-2026-12-03-1 (25 papers)",
+            "Library: abstract cards, batch auto-2026-12-03-2 (25 papers)",
         )
 
     def test_sweep_starts_the_card_lane_when_papers_are_waiting(self):
@@ -1517,7 +1517,10 @@ class CardLaneTest(unittest.TestCase):
         self.assertNotIn("card lane: restarted", log)
 
     def test_sweep_does_not_start_a_card_batch_while_a_run_is_going(self):
-        self.prepare_idle_card_lane(in_progress=[{"databaseId": 123}])
+        self.prepare_idle_card_lane(
+            in_progress=[{"databaseId": 123}],
+            history=[self.auto_issue(created="2026-12-03T11:59:00Z")],
+        )
         log = self.sweep_log()
         self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
         self.assertNotIn("card lane: restarted", log)
@@ -1561,6 +1564,56 @@ class CardLaneTest(unittest.TestCase):
         self.assertEqual(
             bodies, [phone_runner.CARD_PROMPT_RETRY, phone_runner.CARD_STALLED]
         )
+
+    def test_sweep_replaces_stale_issue_even_with_unrelated_run(self):
+        issue = self.auto_issue(created="2026-12-03T08:59:00Z")
+        open_issues = [issue]
+        self.fake.route(
+            lambda args: args[:3] == ["gh", "issue", "list"] and "--state" in args
+            and args[args.index("--state") + 1] == "open" and "--label" not in args,
+            lambda _args: json_result(open_issues),
+        )
+        self.route_issue_view(60, {"comments": [{"body": phone_runner.CARD_STALLED}]})
+        self.prepare_idle_card_lane(
+            history=[issue],
+            in_progress=[{"databaseId": 123, "displayTitle": "Public research sweep"}],
+        )
+
+        def close(_args):
+            open_issues.clear()
+            return Result()
+
+        self.fake.route(cmd("gh", "issue", "close", "60"), close)
+        self.sweep_log()
+        closes = self.fake.matching("gh", "issue", "close", "60")
+        self.assertEqual(len(closes), 1)
+        self.assertEqual(closes[0][closes[0].index("--comment") + 1], phone_runner.CARD_REPLACED)
+        creates = self.fake.matching("gh", "issue", "create")
+        self.assertEqual(len(creates), 1)
+        self.assertLess(self.fake.commands().index(closes[0]), self.fake.commands().index(creates[0]))
+
+    def test_check_card_lane_keeps_stale_issue_with_card_work_in_flight(self):
+        issue = self.auto_issue(created="2026-12-03T08:59:00Z")
+        self.route_issue_list("open", [issue])
+        self.route_issue_view(60, {"comments": []})
+        self.route_runs(queued=[{"databaseId": 123, "displayTitle": issue["title"]}])
+        self.assertEqual(self.runner.check_card_lane(), [])
+        self.assertEqual(self.fake.matching("gh", "issue", "close"), [])
+
+    def test_check_card_lane_keeps_stale_issue_with_linked_pr(self):
+        issue = self.auto_issue(created="2026-12-03T08:59:00Z")
+        self.route_issue_list("open", [issue])
+        self.route_issue_view(60, {"comments": []})
+        self.fake.route(
+            cmd("gh", "pr", "list"),
+            json_result([{"number": 88, "closingIssuesReferences": [{"number": 60}]}]),
+        )
+        self.assertEqual(self.runner.check_card_lane(), [])
+        self.assertEqual(self.fake.matching("gh", "issue", "close"), [])
+
+    def test_card_prompts_allow_public_gemini_fallback(self):
+        self.assertTrue(phone_runner.CARD_PROMPT.endswith(" /gemini-public"))
+        self.assertTrue(phone_runner.CARD_PROMPT_RETRY.endswith(" /gemini-public"))
 
     def test_after_card_merge_closes_the_issue_then_starts_the_next(self):
         self.route_issue_list("open", [self.auto_issue()])
@@ -1871,7 +1924,7 @@ class QueueDispatchTest(unittest.TestCase):
         self.assertIn("daily", stream.getvalue())
         self.assertEqual(self.comment_bodies(10), [phone_runner.QUEUE_PROMPT])
 
-    def test_sweep_dispatches_the_queue_before_a_card_batch(self):
+    def test_sweep_opens_an_overdue_card_batch_with_queued_and_running_work(self):
         destination = self.make_repo()
         task_path = destination / phone_runner.CARD_BATCH_TASK_PATH
         task_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1879,7 +1932,15 @@ class QueueDispatchTest(unittest.TestCase):
         self.route_stop_checks()
         self.route_queue([self.queue_issue(10)])
         self.route_events(10, [self.owner_labeled(10)])
-        self.route_runs()
+        self.route_runs(in_progress=[{"databaseId": 123}])
+        self.fake.route(
+            contains("--state", "all"),
+            json_result([{
+                "number": 60,
+                "title": phone_runner.CARD_BATCH_TITLE.format(date="2026-12-06", n=1),
+                "createdAt": "2026-12-06T09:00:00Z",
+            }]),
+        )
         self.route_other_issue_lists()
         self.route_pr_lists()
         self.fake.route(
@@ -1894,10 +1955,7 @@ class QueueDispatchTest(unittest.TestCase):
         with contextlib.redirect_stdout(stream):
             self.runner.sweep()
         self.assertEqual(self.comment_bodies(10), [phone_runner.QUEUE_PROMPT])
-        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
-        self.assertEqual(
-            self.fake.matching("python3", "research/library/tools/next_batch.py"), []
-        )
+        self.assertEqual(len(self.fake.matching("gh", "issue", "create")), 1)
         self.assertIn("dispatched", stream.getvalue())
 
 
