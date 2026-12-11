@@ -1404,8 +1404,8 @@ class CardLaneTest(unittest.TestCase):
             self.assertIn(f"{OWNER}/Opencode-", args)
             self.assertIn("opencode.yml", args)
             self.assertIn("databaseId", args)
-        self.assertIn("in_progress", calls[0])
-        self.assertIn("queued", calls[1])
+        self.assertEqual({args[args.index("--status") + 1] for args in calls},
+                         {"queued", "in_progress"})
 
     def test_card_batch_retry_survives_a_github_error(self):
         self.runner._card_batch_pending = True
@@ -1700,6 +1700,20 @@ class QueueDispatchTest(unittest.TestCase):
         queued = self.runner.list_queued_jobs()
         self.assertEqual([item["number"] for item in queued], [11, 10, 12])
 
+    def test_priority_queue_dispatches_oldest_priority_issue_first(self):
+        older_priority = self.queue_issue(11, position=4)
+        newer_priority = self.queue_issue(12, position=1)
+        for issue in (older_priority, newer_priority):
+            issue["labels"].append({"name": "oc-priority"})
+        self.route_queue([newer_priority, self.queue_issue(10), older_priority])
+        for number in (10, 11, 12):
+            self.route_events(number, [self.owner_labeled(number)])
+        self.route_runs()
+
+        queued = self.runner.list_queued_jobs()
+        self.assertEqual([item["number"] for item in queued], [11, 12, 10])
+        self.assertEqual(self.runner.dispatch_next_queued_job()["number"], 11)
+
     def test_queue_dispatch_takes_the_first_item_and_relabels_it(self):
         self.route_queue(
             [self.queue_issue(10, position=2), self.queue_issue(11, position=1)]
@@ -1787,15 +1801,21 @@ class QueueDispatchTest(unittest.TestCase):
 
     def test_hold_legal_stays_out_of_the_dispatch_queue(self):
         issue = self.queue_issue(10)
-        issue["labels"].append({"name": "hold-legal"})
+        issue["labels"].extend([{"name": "hold-legal"}, {"name": "oc-priority"}])
         self.route_queue([issue])
         self.route_events(10, [self.owner_labeled(10)])
         self.assertEqual(self.runner.list_queued_jobs(), [])
 
-    def test_queue_does_not_dispatch_while_a_run_is_going(self):
+    def test_queue_dispatches_while_one_run_is_in_progress(self):
         self.route_queue([self.queue_issue(10)])
         self.route_events(10, [self.owner_labeled(10)])
         self.route_runs(in_progress=[{"databaseId": 123}])
+        self.assertEqual(self.runner.dispatch_next_queued_job()["number"], 10)
+
+    def test_queue_does_not_dispatch_a_third_run(self):
+        self.route_queue([self.queue_issue(10)])
+        self.route_events(10, [self.owner_labeled(10)])
+        self.route_runs(in_progress=[{"databaseId": 123}], queued=[{"databaseId": 124}])
         self.assertIsNone(self.runner.dispatch_next_queued_job())
         self.assertEqual(self.comment_bodies(10), [])
         self.assertEqual(self.fake.matching("gh", "issue", "edit", "10"), [])
@@ -1813,17 +1833,19 @@ class QueueDispatchTest(unittest.TestCase):
         self.route_events(10, [self.owner_labeled(10)])
         self.route_runs()
         state = {
-            "dispatches": [self.fixed_now.timestamp()] * 12,
+            "dispatches": [self.fixed_now.timestamp()] * 23,
             "last": None,
         }
         (self.home / phone_runner.QUEUE_STATE_NAME).write_text(
             json.dumps(state), encoding="utf-8"
         )
+        self.assertEqual(self.runner.dispatch_next_queued_job()["number"], 10)
+        self.assertEqual(self.runner._queue_dispatches_today(), 24)
         stream = io.StringIO()
         with contextlib.redirect_stdout(stream):
             self.assertIsNone(self.runner.dispatch_next_queued_job())
         self.assertIn("daily", stream.getvalue())
-        self.assertEqual(self.comment_bodies(10), [])
+        self.assertEqual(self.comment_bodies(10), [phone_runner.QUEUE_PROMPT])
 
     def test_sweep_dispatches_the_queue_before_a_card_batch(self):
         destination = self.make_repo()
@@ -5004,9 +5026,9 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual([issue["number"] for issue in dispatched], [902])
         self.assertEqual(self.request_bodies(), [])
 
-    def test_an_urgent_queue_item_waits_while_a_run_is_going(self):
+    def test_an_urgent_queue_item_waits_when_both_slots_are_full(self):
         pr = self.auto_pr(comments=[])
-        self.route_runs(in_progress=[{"databaseId": 1}])
+        self.route_runs(in_progress=[{"databaseId": 1}, {"databaseId": 2}])
         self.route_auto(pr)
         dispatched = []
         self.runner.list_queued_jobs = lambda: [
