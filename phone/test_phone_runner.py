@@ -2958,6 +2958,26 @@ class BridgeUpdateJobTest(unittest.TestCase):
         )
         self.assertLess(spawn_index, create_index)
 
+    def test_bridge_update_build_runs_when_the_phone_hides_process_start_times(self):
+        # 11 Dec: Android hid /proc/uptime, so the build refused with
+        # "could not determine when the bridge worker started".
+        self.route_bridge_git()
+        self.route_bridge_issues([])
+        url = self.route_bridge_create()
+        (self.proc / "uptime").unlink(missing_ok=True)
+        result = self.runner.job_bridge_update({"BUILD": "yes"})
+        self.assertNotIn("could not determine when the bridge worker started", result)
+        self.assertIn(url, result)
+        self.assertEqual(len(self.fake.matching("gh", "issue", "create")), 1)
+
+    def test_bridge_build_still_refuses_an_unknown_start_for_a_worker_it_did_not_start(self):
+        self.route_build_worker()
+        self.route_bridge_issues([])
+        (self.proc / "uptime").unlink(missing_ok=True)
+        result = self.runner.job_bridge_build({})
+        self.assertIn("could not determine when the bridge worker started", result)
+        self.assertEqual(self.fake.matching("gh", "issue", "create"), [])
+
     def test_bridge_update_without_build_opens_no_build_request(self):
         self.route_bridge_git()
         result = self.runner.job_bridge_update({})

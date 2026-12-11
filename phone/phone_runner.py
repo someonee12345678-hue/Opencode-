@@ -589,7 +589,13 @@ def _process_elapsed_seconds(proc_root, pid):
     try:
         uptime = float((Path(proc_root) / "uptime").read_text(encoding="utf-8").split()[0])
     except (OSError, IndexError, ValueError):
-        return None
+        # Android can deny /proc/uptime to apps; the boot clock is the same count.
+        if str(proc_root) != "/proc" or not hasattr(time, "CLOCK_BOOTTIME"):
+            return None
+        try:
+            uptime = time.clock_gettime(time.CLOCK_BOOTTIME)
+        except OSError:
+            return None
     try:
         hertz = os.sysconf("SC_CLK_TCK")
     except (ValueError, OSError):
@@ -1108,6 +1114,9 @@ class PhoneRunner:
             pid = int(entry.name)
             elapsed = _process_elapsed_seconds(self.proc_root, pid)
             started = self._epoch() - elapsed if elapsed is not None else None
+            if started is None:
+                # A worker this runner started itself: use the time it started it.
+                started = getattr(self, "_spawned_bridge_starts", {}).get(pid)
             workers.append(BridgeWorker(pid, cwd, started, argv))
         return workers
 
@@ -4447,6 +4456,10 @@ class PhoneRunner:
             lines.append("No bridge worker was running; started it with the fixed command.")
 
         pid = getattr(process, "pid", None)
+        if pid is not None:
+            if not hasattr(self, "_spawned_bridge_starts"):
+                self._spawned_bridge_starts = {}
+            self._spawned_bridge_starts[int(pid)] = self._epoch()
         if pid is None:
             lines.append(f"Bridge worker is not running (commit {new_commit}).")
             return "\n".join(lines)
