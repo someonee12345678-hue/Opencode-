@@ -11,7 +11,7 @@ appends the survivors to:
     research/arxiv/2026/seen_ids.txt
 
 The topic rules are the ones in ``research/arxiv/recon.py``: the library's
-seven topics and the same keyword table. The arXiv parser is recon.py's own
+topics and the same keyword table. The arXiv parser is recon.py's own
 parser, reused as it is.
 
 Nothing here downloads a PDF, writes an email address into the repository,
@@ -567,7 +567,14 @@ class ByteBudget:
 
 def fresh_state(night):
     """Return an empty checkpoint state for a night."""
-    return {"night": night, "sources": {}, "papers": [], "bytes": 0, "kept": 0}
+    return {
+        "night": night,
+        "sources": {},
+        "papers": [],
+        "bytes": 0,
+        "kept": 0,
+        "phrase_index": 0,
+    }
 
 
 def default_checkpoint_path():
@@ -595,9 +602,11 @@ def load_checkpoint(path):
     try:
         state["bytes"] = int(data.get("bytes") or 0)
         state["kept"] = int(data.get("kept") or 0)
+        state["phrase_index"] = int(data.get("phrase_index") or 0)
     except (TypeError, ValueError):
         state["bytes"] = 0
         state["kept"] = 0
+        state["phrase_index"] = 0
     return state
 
 
@@ -613,10 +622,19 @@ def save_checkpoint(path, state):
 
 
 def resume_state(state, night):
-    """Return the state to carry on with, for the night in question."""
+    """Return the state to carry on with, for the night in question.
+
+    A run that is restarted in the same night keeps its place and the phrase
+    it started with. A new night starts with the next phrase in each topic's
+    list, so the search wording changes from night to night.
+    """
     if (state or {}).get("night") == night:
         return state
-    return fresh_state(night)
+    previous = int((state or {}).get("phrase_index") or 0)
+    started = bool((state or {}).get("night"))
+    resumed = fresh_state(night)
+    resumed["phrase_index"] = previous + 1 if started else 0
+    return resumed
 
 
 def source_of_host(host):
@@ -756,17 +774,22 @@ class Fetcher:
         raise HarvestError("%s could not be reached" % host)
 
 
-def topic_phrase(topic):
-    """Return the search phrase of a topic, without the quote marks."""
+def topic_phrase(topic, phrase_index=0):
+    """Return one search phrase of a topic, without the quote marks.
+
+    The phrases are used in order: each night's phrase_index picks the next
+    one, wrapping around when the list is exhausted.
+    """
     phrases = recon.TOPICS.get(topic, {}).get("phrases") or []
     if not phrases:
         return ""
-    return str(phrases[0]).strip().strip('"')
+    index = int(phrase_index) % len(phrases)
+    return str(phrases[index]).strip().strip('"')
 
 
-def topic_query(topic, source):
+def topic_query(topic, source, phrase_index=0):
     """Return the phrase to ask a source for."""
-    phrase = topic_phrase(topic)
+    phrase = topic_phrase(topic, phrase_index)
     if source in ("openalex", "s2"):
         return phrase.replace("-", " ")
     return phrase
@@ -790,12 +813,13 @@ def arxiv_url(start_date, end_date, start=0, page_size=ARXIV_PAGE_SIZE):
     )
 
 
-def openalex_url(topic, start_date, end_date, mailto="", page_size=OPENALEX_PAGE_SIZE):
+def openalex_url(topic, start_date, end_date, mailto="", page_size=OPENALEX_PAGE_SIZE,
+                 phrase_index=0):
     """Return the OpenAlex URL for one topic and the date window."""
     filters = [
         "from_publication_date:%s" % start_date.isoformat(),
         "to_publication_date:%s" % end_date.isoformat(),
-        "title_and_abstract.search:%s" % topic_query(topic, "openalex"),
+        "title_and_abstract.search:%s" % topic_query(topic, "openalex", phrase_index),
     ]
     params = {
         "filter": ",".join(filters),
@@ -808,10 +832,10 @@ def openalex_url(topic, start_date, end_date, mailto="", page_size=OPENALEX_PAGE
     return OPENALEX_API + "?" + urllib.parse.urlencode(params)
 
 
-def s2_url(topic, limit=S2_LIMIT):
+def s2_url(topic, limit=S2_LIMIT, phrase_index=0):
     """Return the Semantic Scholar URL for one topic."""
     params = {
-        "query": topic_query(topic, "s2"),
+        "query": topic_query(topic, "s2", phrase_index),
         "fields": "title,abstract,authors,externalIds,publicationDate,venue",
         "limit": limit,
         "offset": 0,
@@ -832,13 +856,22 @@ def _decode_json(raw, source):
 
 
 def collect_source(
-    fetcher, source, start_date, end_date, mailto="", s2_key="", max_pages=ARXIV_PAGES
+    fetcher,
+    source,
+    start_date,
+    end_date,
+    mailto="",
+    s2_key="",
+    max_pages=ARXIV_PAGES,
+    phrase_index=0,
 ):
     """Fetch one source and return its papers.
 
     A source that goes rate-limited stops there. The papers it gave before
     that are kept, and the other sources carry on. ``max_pages`` caps how
     many arXiv result pages are fetched, for a short test run.
+    ``phrase_index`` picks which phrase of each topic is sent, so the wording
+    changes from night to night without adding requests.
     """
     papers = []
     try:
@@ -854,7 +887,9 @@ def collect_source(
             return papers
         if source == "openalex":
             for topic in sorted(recon.TOPICS):
-                url = openalex_url(topic, start_date, end_date, mailto)
+                url = openalex_url(
+                    topic, start_date, end_date, mailto, phrase_index=phrase_index
+                )
                 raw = fetcher.get(url)
                 papers.extend(parse_openalex(_decode_json(raw, source)))
             return papers
@@ -862,7 +897,7 @@ def collect_source(
             fetcher.set_gap(SOURCE_HOSTS["s2"], S2_GAP if s2_key else S2_SHARED_GAP)
             headers = {"x-api-key": s2_key} if s2_key else None
             for topic in sorted(recon.TOPICS):
-                url = s2_url(topic)
+                url = s2_url(topic, phrase_index=phrase_index)
                 raw = fetcher.get(url, headers=headers)
                 papers.extend(parse_semanticscholar(_decode_json(raw, source)))
             return papers
@@ -882,13 +917,15 @@ def collect_papers(
     s2_key="",
     on_source=None,
     max_pages=ARXIV_PAGES,
+    phrase_index=0,
 ):
     """Fetch every source and return (papers, errors, by_source).
 
     One source failing does not stop the others; the failure is returned in
     the errors list instead. A source that stays rate-limited is left for
     the rest of the run and is not an error. ``max_pages`` is passed to
-    arXiv only.
+    arXiv only. ``phrase_index`` chooses the phrase sent to OpenAlex and
+    Semantic Scholar for each topic.
     """
     start_date, end_date = window
     papers = []
@@ -911,6 +948,7 @@ def collect_papers(
                 mailto,
                 s2_key,
                 max_pages=max_pages,
+                phrase_index=phrase_index,
             )
         except RateLimitedError:
             by_source[source] = []
@@ -1114,8 +1152,11 @@ def topic_menu():
 
 def topic_number(text):
     """Return the first topic number in a model answer, or None."""
-    match = re.search(r"\b([1-7])\b", text or "")
-    return int(match.group(1)) if match else None
+    match = re.search(r"\b(\d+)\b", text or "")
+    if not match:
+        return None
+    number = int(match.group(1))
+    return number if 1 <= number <= len(recon.TOPICS) else None
 
 
 class LocalTagger:
@@ -1149,7 +1190,7 @@ class LocalTagger:
             return False
 
     def suggest(self, paper):
-        """Return a topic number from 1 to 7, or None."""
+        """Return a topic number for the library, or None."""
         messages = [
             {
                 "role": "system",
@@ -1158,7 +1199,7 @@ class LocalTagger:
             {
                 "role": "user",
                 "content": "Topics: %s\nTitle: %s\nAbstract: %s\n"
-                "Answer with the topic number (1-7)."
+                "Answer with the topic number listed above."
                 % (
                     topic_menu(),
                     paper.get("title") or "",
@@ -1277,6 +1318,7 @@ def harvest_night(args, fetcher=None, battery=None, network=None, now=None, tagg
         s2_key=s2_key,
         on_source=remember,
         max_pages=args.max_pages,
+        phrase_index=state.get("phrase_index", 0),
     )
     result["errors"].extend(errors)
     result["rate_limited"] = sorted(fetcher.rate_limited)
@@ -1405,7 +1447,7 @@ def open_pull_request(repo_root, repo, branch, title, body, run=None):
 
 
 def topic_list():
-    """Return the library's seven topics as a list for a prompt."""
+    """Return the library's topics as a list for a prompt."""
     return ", ".join(
         "%d: %s" % (topic, recon.TOPICS[topic]["name"]) for topic in sorted(recon.TOPICS)
     )

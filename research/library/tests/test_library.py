@@ -101,6 +101,25 @@ class NextBatchTests(TempCase):
                                    "abstract")
         self.assertEqual([row["arxiv_id"] for row in picked], ["A", "B"])
 
+    def test_abstract_puts_topics_eight_and_nine_after_topic_one(self):
+        rows = [
+            make_row("T1", "Topic one", "long context context rot", "1"),
+            make_row("T2", "Topic two high score",
+                     "retrieval rag rag retrieval", "2"),
+            make_row("T8", "Software factory",
+                     "program repair patch generation", "8"),
+            make_row("T9", "Offline brain",
+                     "context pruning memory compaction", "9"),
+        ]
+        write_index(self.index_csv, rows)
+        write_status(self.status_csv, rows)
+        loaded = common.load_index(self.index_csv)
+        status = common.load_status(self.status_csv)
+        picked = next_batch.select(loaded, status, self.cards, 4, "abstract")
+        self.assertEqual(
+            [row["arxiv_id"] for row in picked], ["T1", "T8", "T9", "T2"]
+        )
+
     def test_deep_uses_card_phrase(self):
         (self.cards / "A.md").write_text(
             "# A\n\n## Deep-read decision\n\ndeep-read candidate\n",
