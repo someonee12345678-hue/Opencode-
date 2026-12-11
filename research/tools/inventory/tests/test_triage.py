@@ -1,0 +1,168 @@
+import csv
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import triage
+
+
+MODEL = "gemini-2.5-flash-lite"
+
+
+class FakeHTTP:
+    def __init__(self, replies=()):
+        self.replies = iter(replies)
+        self.requests = []
+        self.batches = []
+
+    def __call__(self, request, timeout):
+        self.requests.append(request)
+        if request.data is None:
+            return self.response({"models": [
+                {"name": f"models/{name}", "supportedGenerationMethods": ["generateContent"]}
+                for name in ("gemini-2.5-pro", MODEL, "gemma-3-27b-it")
+            ]})
+        prompt = json.loads(request.data)["contents"][0]["parts"][0]["text"]
+        listings = prompt.split("\nListings:\n")[1].splitlines()[0]
+        batch = json.loads(listings)
+        self.batches.append(batch)
+        reply = next(self.replies, None)
+        if isinstance(reply, int):
+            raise HTTPError(request.full_url, reply, "test error", {}, io.BytesIO(b"quota"))
+        if reply == "fix":
+            assert "Fix the JSON" in prompt
+        rows = [dict(id=row["id"], fit=3, category="Search", disposition="complements",
+                     license="MIT", reason="Matches the public requirement.") for row in batch]
+        return self.response({"candidates": [{"content": {"parts": [
+            {"text": "broken {" if reply == "bad" else json.dumps(rows)}
+        ]}}]})
+
+    @staticmethod
+    def response(value):
+        return io.BytesIO(json.dumps(value).encode())
+
+
+class TriageTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.directory = self.root / "research/tools/inventory"
+        self.solutions = self.root / "research/solutions"
+        self.directory.mkdir(parents=True)
+        self.solutions.mkdir()
+        (self.solutions / "R0_inputs_test.md").write_text(
+            "# Requirements\n- **P1** Public search\n- D2 Citations\n- N3 Hosted only\n"
+            "Unrelated line\n", encoding="utf-8",
+        )
+        self.state = self.directory / "triage_state.jsonl"
+
+    def listings(self, count):
+        with (self.directory / "a.csv").open("w", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["name", "url", "description", "private_test_field"])
+            for index in range(count):
+                writer.writerow([f"Tool {index}", f"https://example.org/{index}",
+                                 "Licensed MIT.", "Not in request"])
+
+    def run_triage(self, fake, cap=300):
+        with patch.object(triage, "urlopen", fake), patch.object(triage.time, "sleep"):
+            triage.run(self.root, "fake", ["gemini-2.5-pro", MODEL], cap, 10)
+
+    def test_model_discovery_skips_pro(self):
+        fake = FakeHTTP()
+        with patch.object(triage, "urlopen", fake):
+            self.assertEqual(
+                triage.select_model(lambda path: triage.api_call("fake", path),
+                                    ["gemini-2.5-pro", MODEL]), MODEL,
+            )
+        self.assertTrue(fake.requests[0].full_url.endswith("models?pageSize=100"))
+        self.assertNotIn("fake", fake.requests[0].full_url)
+
+    def test_batches_outputs_dedupe_and_resume(self):
+        self.listings(42)
+        (self.directory / "b.csv").write_text(
+            "name,url,description\nDuplicate,http://EXAMPLE.ORG/41/?utm_source=test,MIT\n"
+            "Extra,https://example.org/42,Licensed MIT. Contact owner@example.org\n",
+            encoding="utf-8",
+        )
+        self.state.write_text(json.dumps(dict(
+            name="Existing", url="https://example.org/0", fit=2, category="Other",
+            disposition="skip", license="", reason="Previously scored",
+        )) + "\n")
+        fake = FakeHTTP()
+        self.run_triage(fake)
+        self.assertEqual([len(batch) for batch in fake.batches], [20, 20, 2])
+        self.assertEqual(set(fake.batches[0][0]), {"id", "name", "url", "description"})
+        self.assertEqual(fake.batches[0][0]["name"], "Tool 1")
+        self.assertEqual(fake.batches[-1][-1]["description"], "Licensed MIT. Contact [redacted]")
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 43)
+        top = (self.solutions / "TRIAGE_top50_2026-12.md").read_text()
+        self.assertIn("## Search", top)
+        self.assertIn("## Other", top)
+        self.assertEqual(top.count("\n- "), 43)
+        again = FakeHTTP()
+        self.run_triage(again)
+        self.assertEqual(again.requests, [])
+
+    def test_quota_saves_completed_batches_and_pauses_same_day(self):
+        for code in (429, 403):
+            with self.subTest(code=code):
+                self.state.unlink(missing_ok=True)
+                self.listings(41)
+                fake = FakeHTTP([None, code])
+                self.run_triage(fake)
+                self.assertEqual(len(fake.batches), 2)
+                events = [json.loads(line) for line in self.state.read_text().splitlines()]
+                self.assertEqual(len(next(event["scores"] for event in events if "scores" in event)), 20)
+                self.assertTrue(events[-1]["quota"])
+                same_day = FakeHTTP()
+                self.run_triage(same_day)
+                self.assertEqual(same_day.requests, [])
+
+    def test_bad_json_gets_one_fix_attempt(self):
+        self.listings(2)
+        fake = FakeHTTP(["bad", "fix"])
+        self.run_triage(fake)
+        self.assertEqual(len(fake.batches), 2)
+        self.state.unlink()
+        fake = FakeHTTP(["bad", "bad"])
+        with self.assertRaises(triage.TriageError):
+            self.run_triage(fake)
+        self.assertEqual(len(fake.batches), 2)
+
+    def test_daily_cap_includes_discovery_and_retry(self):
+        self.listings(21)
+        fake = FakeHTTP(["bad", "fix"])
+        self.run_triage(fake, cap=3)
+        self.assertEqual(len(fake.requests), 3)
+        self.assertEqual(len(fake.batches), 2)
+        same_day = FakeHTTP()
+        self.run_triage(same_day, cap=3)
+        self.assertEqual(same_day.requests, [])
+
+    def test_missing_key_message(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(sys, "argv", ["triage.py"]):
+            with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                self.assertEqual(triage.main(), 0)
+                self.assertEqual(stdout.getvalue().strip(), triage.MISSING_KEY)
+
+    def test_missing_requirements_never_sends_listings(self):
+        self.listings(1)
+        (self.solutions / "R0_inputs_test.md").unlink()
+        fake = FakeHTTP()
+        with self.assertRaises(triage.TriageError):
+            self.run_triage(fake)
+        self.assertEqual(fake.requests, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
