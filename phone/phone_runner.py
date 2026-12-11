@@ -358,7 +358,7 @@ def _redact_log(text):
 def _short_commit(directory, run=None, ref="HEAD", *, abbreviation="--short"):
     try:
         result = (run or run_cmd)(
-            ["git", "-C", str(directory), "rev-parse", abbreviation, ref]
+            ["git", "-C", str(directory), "rev-parse", *([abbreviation] if abbreviation else []), ref]
         )
     except OSError:
         return "unknown"
@@ -1126,10 +1126,16 @@ class PhoneRunner:
             lines.append(f"Warning: {len(workers)} bridge workers are running.")
         lines.extend(f"Bridge worker {worker.summary()}, argv {worker.display_argv()}" for worker in workers)
         worker_args = None
+        bridge_dir = (self.home / BRIDGE_HOME_DIR).resolve()
+        bridge_head = self._bridge_head(bridge_dir)
+        lines.append(f"Bridge checkout {bridge_dir}: HEAD {bridge_head}")
+        for folder in self._bridge_worker_folders(workers):
+            head = bridge_head if folder == bridge_dir else self._bridge_head(folder)
+            lines.append(f"Bridge worker folder {folder}: HEAD {head}")
         if workers:
             worker_pid, worker_args = workers[0].pid, workers[0].argv
             source = self._bridge_worker_commit(worker_pid, worker_args)
-            checkout = self._bridge_head(self.home / BRIDGE_HOME_DIR)
+            checkout = bridge_head
             script = self._bridge_script(worker_args, worker_pid)
             version = self._bridge_version(script.parent, source) if script and source else None
             lines.append(f"Bridge worker source: {self._bridge_source_line(source, version)}")
@@ -1160,10 +1166,8 @@ class PhoneRunner:
         lines.append(f"Shell: {'on' if access['enabled'] else 'off'}")
         accounts = ", ".join(sorted(access["allowed"])) or "(none)"
         lines.append(f"Shell allowed accounts: {accounts}")
-        lines.append("")
         lines.append(f"Last {log_limit} lines of ~/bridge.log:")
         lines.extend(self._read_bridge_log(log_limit))
-        lines.append("")
         lines.append(f"Last {SHELL_AUDIT_LINES} lines of ~/{SHELL_AUDIT_NAME}:")
         lines.extend(self._read_shell_audit_tail())
         return lines
@@ -3962,32 +3966,45 @@ class PhoneRunner:
             self.log(f"bridge watchdog failed: {self._safe_error(error)}")
             return None
 
-    def _bridge_pull(self, bridge_dir):
-        status = self.run(["git", "-C", str(bridge_dir), "status", "--porcelain"])
+    def _bridge_worker_folders(self, workers):
+        start_script = self._bridge_script(self._bridge_worker_start_argv())
+        folders = [start_script.resolve().parent]
+        for worker in workers:
+            script = self._bridge_script(worker.argv, worker.pid)
+            folder = script.resolve().parent if script else worker.cwd
+            if folder is not None and (folder / ".git").exists() and folder not in folders:
+                folders.append(folder)
+        return folders
+
+    def _bridge_pull(self, bridge_dir, lines, source=None, target="origin/main"):
+        git = ["git", "-C", str(bridge_dir)]
+        origin = self.run(git + ["remote", "get-url", "origin"])
+        if origin.returncode != 0 or not _bridge_origin_matches(origin.stdout):
+            raise GitHubError(f"the bridge checkout origin is not {OWNER}/{BRIDGE_REPO}")
+        old_commit = self._bridge_head(bridge_dir)
+        fetch_args = ["fetch"] if source is None else ["fetch", str(source), target]
+        if self.run(git + fetch_args).returncode != 0:
+            raise GitHubError("git fetch failed in the bridge checkout")
+        status = self.run(git + ["status", "--porcelain"])
         if status.returncode != 0:
             raise GitHubError("could not read the bridge checkout status")
         if _bridge_tree_is_dirty(status.stdout):
-            raise GitHubError("the bridge working tree is dirty")
-        origin = self.run(["git", "-C", str(bridge_dir), "remote", "get-url", "origin"])
-        if origin.returncode != 0:
-            raise GitHubError("the bridge checkout has no origin remote")
-        if not _bridge_origin_matches((origin.stdout or "").strip()):
-            raise GitHubError(
-                f"the bridge checkout origin is not {OWNER}/{BRIDGE_REPO}"
-            )
-        old_commit = self._bridge_head(bridge_dir)
-        fetch = self.run(["git", "-C", str(bridge_dir), "fetch"])
-        if fetch.returncode != 0:
-            raise GitHubError("git fetch failed in the bridge checkout")
-        merge = self.run(
-            ["git", "-C", str(bridge_dir), "merge", "--ff-only", "origin/main"]
-        )
-        if merge.returncode != 0:
-            raise GitHubError(
-                "origin/main is not a fast-forward of the bridge checkout"
-            )
-        new_commit = self._bridge_head(bridge_dir)
-        return old_commit, new_commit
+            # Check ancestry before moving local changes or resetting the checkout.
+            if self.run(git + ["merge-base", "--is-ancestor", "HEAD", target]).returncode != 0:
+                raise GitHubError(f"{target} is not a fast-forward of the bridge checkout")
+            stamp = self.now().strftime("%Y%m%dT%H%M%S%f")
+            backup = f"bridge-update backup/{stamp}"
+            if self.run(git + ["stash", "push", "--all", "-m", backup]).returncode != 0:
+                raise GitHubError(f"could not stash local changes in {bridge_dir}")
+            lines.append(f"Backed up local changes in {bridge_dir} to Git stash ({backup}).")
+            remaining = self.run(git + ["status", "--porcelain", "--ignored"])
+            if remaining.returncode != 0 or (remaining.stdout or "").strip():
+                raise GitHubError(f"could not verify a clean working tree in {bridge_dir} after backup")
+            if self.run(git + ["reset", "--hard", target]).returncode != 0:
+                raise GitHubError(f"git reset failed in {bridge_dir}")
+        elif self.run(git + ["merge", "--ff-only", "--no-overwrite-ignore", target]).returncode != 0:
+            raise GitHubError(f"{target} is not a fast-forward of the bridge checkout")
+        return old_commit, _short_commit(bridge_dir, self.run, abbreviation=None)
 
     def _stop_process(self, pid):
         try:
@@ -4227,15 +4244,28 @@ class PhoneRunner:
         raise GitHubError("old bridge workers are still running")
 
     def job_bridge_update(self, fields):
-        bridge_dir = self.home / BRIDGE_HOME_DIR
-        try:
-            old_commit, new_commit = self._bridge_pull(bridge_dir)
-        except GitHubError as error:
-            return f"refused: {self._safe_error(error)}"
-
-        lines = [f"Bridge checkout updated: {old_commit} -> {new_commit}"]
+        bridge_dir = (self.home / BRIDGE_HOME_DIR).resolve()
         workers = self._bridge_workers()
         worker_args = self._bridge_worker_start_argv()
+        folders = self._bridge_worker_folders(workers)
+        lines = []
+        try:
+            old_commit, target = self._bridge_pull(bridge_dir, lines)
+            if target == "unknown":
+                raise GitHubError(f"could not read updated HEAD in {bridge_dir}")
+            new_commit = target[:10]
+            lines.append(f"Bridge checkout updated: {old_commit} -> {new_commit}")
+            for folder in folders:
+                if folder != bridge_dir:
+                    lines.append(f"Bridge checkout {bridge_dir} differs from worker folder {folder}.")
+                    _, worker_head = self._bridge_pull(folder, lines, source=bridge_dir, target=target)
+                    if worker_head != target:
+                        raise GitHubError(f"worker folder {folder} did not reach {new_commit}")
+                lines.append(f"worker folder {folder} now at {new_commit}")
+        except (GitHubError, OSError) as error:
+            lines.append(f"refused: {self._safe_error(error)}")
+            return "\n".join(lines)
+
         try:
             self._stop_bridge_workers(workers)
         except (GitHubError, OSError) as error:
