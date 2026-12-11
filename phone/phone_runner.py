@@ -3129,7 +3129,7 @@ class PhoneRunner:
                 if login == OWNER.lower() and "/oc" in body:
                     prompt = body
                     waiting_at = None
-                elif login == "github-actions[bot]" and body == WAITING_MESSAGE:
+                elif login == "github-actions[bot]" and body.startswith(WAITING_MESSAGE):
                     waiting_at = _parse_time(comment.get("created_at"))
             if not prompt or AUTO_MERGE_REVIEW_MARKER in prompt or waiting_at is None:
                 continue

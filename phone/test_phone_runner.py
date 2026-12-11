@@ -1800,6 +1800,29 @@ class QueueDispatchTest(unittest.TestCase):
         comments.append({"user": {"login": OWNER}, "body": prompt})
         self.assertIsNone(self.runner.dispatch_next_queued_job())
 
+    def test_waiting_lane_retry_matches_the_longer_author_lane_message(self):
+        # opencode.yml's author lane adds a clause to the waiting message.
+        issue = self.queue_issue(10)
+        issue["labels"] = [{"name": "waiting-lane"}]
+        prompt = "/oc Update the caselaw index."
+        comments = [
+            {"user": {"login": OWNER}, "body": prompt},
+            {"user": {"login": "github-actions[bot]"},
+             "body": phone_runner.WAITING_MESSAGE + " or on Gemini for owner-cleared public work",
+             "created_at": "2026-12-06T06:00:01Z"},
+        ]
+        self.route_queue([])
+        self.route_runs()
+        self.fake.route(
+            lambda args: any("labels=waiting-lane" in arg for arg in args),
+            json_result([[issue]]),
+        )
+        endpoint = f"repos/{OWNER}/Opencode-/issues/10/comments"
+        self.fake.route(contains(endpoint + "?per_page=100"),
+                        lambda args: json_result([comments]))
+        self.fixed_now = phone_runner._parse_time("2026-12-06T12:00:01Z")
+        self.assertEqual(self.runner.dispatch_next_queued_job()["number"], 10)
+
     def test_hold_legal_stays_out_of_the_dispatch_queue(self):
         issue = self.queue_issue(10)
         issue["labels"].extend([{"name": "hold-legal"}, {"name": "oc-priority"}])
