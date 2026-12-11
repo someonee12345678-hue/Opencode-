@@ -1,0 +1,2 @@
+source,name,url,description,stars,last_push_date,archived,spdx_license,topics,score,reason
+topic:attention-curve,Alpha-Park/genpark-lost-in-the-middle-context-reordering-skill,https://github.com/Alpha-Park/genpark-lost-in-the-middle-context-reordering-skill,GenPark AI Agent Skill - Document attention curve reorderer mitigating lost-in-the-middle degradation by placing high-relevance evidence at prompt head and tail.,0,2026-09-06,False,,attention-curve; genpark-agent; lost-in-the-middle; mcp-server; prompt-reordering; rag-optimizer,12,rag+agent+optimizer+skill; pushed 2026-09
