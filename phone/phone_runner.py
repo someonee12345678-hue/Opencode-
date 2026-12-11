@@ -57,6 +57,7 @@ BRIDGE_HOME_DIR = "deepseek-github-bridge"
 BRIDGE_PROCESS_MARKER = f"{BRIDGE_HOME_DIR}/bridge.py"
 BRIDGE_LOG_NAME = "bridge.log"
 BRIDGE_LOG_LINES = 20
+BRIDGE_BUILD_LOG_LINES = 40
 BRIDGE_START_COMMAND = (
     "python",
     f"~/{BRIDGE_PROCESS_MARKER}",
@@ -1200,6 +1201,32 @@ class PhoneRunner:
                                  f"line {number}: {shown}")
         return found
 
+    def _bridge_build_log_tail(self, number=None, limit=BRIDGE_BUILD_LOG_LINES):
+        """Last lines of a bridge APK build log, redacted.
+
+        Inputs: number, the build issue number (None: the newest apk-build-*.log in ~); limit.
+        Outputs: (log name, list of lines), or (None, []) when there is no log.
+        Errors: none; an unreadable log gives (name, ["could not read the log"]).
+        """
+        if number is not None:
+            path = self.home / f"apk-build-{number}.log"
+            if not path.is_file():
+                return None, []
+        else:
+            try:
+                logs = [entry for entry in self.home.glob("apk-build-*.log") if entry.is_file()]
+            except OSError:
+                return None, []
+            if not logs:
+                return None, []
+            path = max(logs, key=lambda entry: entry.stat().st_mtime)
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return path.name, ["could not read the log"]
+        entries = [entry for entry in text.splitlines() if entry.strip()]
+        return path.name, [_redact_log(entry)[:300] for entry in entries[-limit:]]
+
     def _bridge_lock_refusal_line(self):
         for entry in reversed(self._read_bridge_log(200)):
             if "another worker is running" in entry:
@@ -1276,6 +1303,10 @@ class PhoneRunner:
         lines.extend(self._read_bridge_log(log_limit))
         lines.append(f"Last {SHELL_AUDIT_LINES} lines of ~/{SHELL_AUDIT_NAME}:")
         lines.extend(self._read_shell_audit_tail())
+        name, tail = self._bridge_build_log_tail()
+        if name:
+            lines.append(f"Last {len(tail)} lines of ~/{name}:")
+            lines.extend(tail)
         return lines
 
     def job_status(self, fields):
@@ -3959,7 +3990,11 @@ class PhoneRunner:
                 source = re.search(r"^Source: ([0-9a-f]{7,40})\s*$", text, re.MULTILINE)
                 staged = re.search(r"^In-app update: version (.+) \((\d+)\) is ready", text, re.MULTILINE)
                 if "APK build failed" in text:
-                    return "Build check: FAILED: " + text.strip().splitlines()[0][:200]
+                    line = "Build check: FAILED: " + text.strip().splitlines()[0][:200]
+                    name, tail = self._bridge_build_log_tail(int(number))
+                    if name:
+                        line += f"\nLast {len(tail)} lines of ~/{name}:\n" + "\n".join(tail)
+                    return line
                 if not source or source[1] != full:
                     built = source[1][:10] if source else "unknown"
                     return (f"Build check: WRONG APP: built from {built}, not {full[:10]}. "
