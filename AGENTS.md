@@ -14,3 +14,5 @@ The same rules as Micah's apccs and uclrcde repositories (apccs plan/RULEBOOK.md
 6. **GitHub won't let this repository's own token change `.github/workflows/`.** Put new workflow files under `runner/`; Claude moves them into place in a reviewed PR.
 
 7. Owner-only models and adapters in models.json are never added to OmniRoute, Conductor, builder or kid-profile routes, never shown in the kid profile, and only the Owner turns them on by hand.
+
+8. Legal content never goes to a DeepSeek-served model (DeepSeek web, DeepSeek API, OpenCode Zen DeepSeek), real or made-up.

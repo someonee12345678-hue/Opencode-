@@ -17,6 +17,8 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
+from legal_matcher import HOLD_LABEL, WAITING_LABEL, WAITING_MESSAGE, WAITING_SECONDS, is_legal
+
 OWNER = "someonee12345678-hue"
 WORKFLOWS = "workflows"
 ALLOWED_REPOS = ("apccs", "uclrcde", "workflows", "Opencode-", "deepseek-phone-bridge")
@@ -40,7 +42,7 @@ TEST_COMMANDS = {
     "uclrcde": ["python3", "tools/run_all_tests.py"],
     "Opencode-": ["sh", "-c", OPENCODE_TEST_SCRIPT],
 }
-STOP_LABELS = {"hold", "do-not-merge", "do not merge"}
+STOP_LABELS = {"hold", HOLD_LABEL, "do-not-merge", "do not merge"}
 READY_TEXT = "Ready to merge."
 CLAUDE_MARKER = "Generated with [Claude Code]"
 CODEX_TEXT = "Didn't find any major issues"
@@ -2296,12 +2298,40 @@ class PhoneRunner:
             lines.append(f"  and {len(merges) - max_items} more")
         return lines
 
+    @staticmethod
+    def _waiting_for_lane(item):
+        return any(label.get("name") == WAITING_LABEL for label in item.get("labels") or [])
+
+    def _legal_review(self, repo, number, pr):
+        comments = [comment.get("body") for comment in pr.get("comments") or []]
+        paths = self._auto_merge_files(pr)
+        if is_legal(pr.get("title"), pr.get("body"), paths,
+                    labels=pr.get("labels") or [], comments=comments):
+            return True
+        if "changedFiles" in pr:
+            entries = self._flatten_event_pages(self._gh_json([
+                "api", f"repos/{OWNER}/{repo}/pulls/{number}/files?per_page=100",
+                "--paginate", "--slurp",
+            ]))
+            if len(entries) != pr["changedFiles"] or {entry.get("filename") for entry in entries} != set(paths):
+                return True
+            if is_legal(paths=[entry["previous_filename"] for entry in entries
+                               if entry.get("previous_filename")]):
+                return True
+        source = re.match(r"opencode/issue(\d+)-", pr.get("headRefName") or "")
+        if source and int(source[1]) != number:
+            issue = self._gh_json(["api", f"repos/{OWNER}/{repo}/issues/{source[1]}"])
+            return not isinstance(issue, dict) or is_legal(
+                issue.get("title"), issue.get("body"), labels=issue.get("labels") or []
+            )
+        return False
+
     def _start_auto_merge_review(self, repo, number, pr, newest):
         if getattr(self, "_review_started_in_sweep", False):
             return
         if getattr(self, "_queue_dispatch_in_sweep", False):
             return
-        if self._review_request_after(pr, newest):
+        if self._review_request_after(pr, newest) or self._waiting_for_lane(pr):
             return
         try:
             if self._opencode_run_is_going():
@@ -2320,7 +2350,7 @@ class PhoneRunner:
                 f"auto-merge: {repo}#{number} has no author lane record; needs Micah"
             )
             return
-        review_lane = _other_lane(author_lane)
+        review_lane = "nvidia" if self._legal_review(repo, number, pr) else _other_lane(author_lane)
         self._comment_pull_request(
             repo, number, self._review_prompt(author_lane, review_lane)
         )
@@ -2367,7 +2397,10 @@ class PhoneRunner:
                     f"{len(requests)} review runs without a verdict"
                 )
             return
-        if not timed_out and (self.now() - finished).total_seconds() < REVIEW_RETRY_WAIT_SECONDS:
+        elapsed = (self.now() - finished).total_seconds()
+        if self._waiting_for_lane(pr) and elapsed < WAITING_SECONDS:
+            return
+        if not timed_out and elapsed < REVIEW_RETRY_WAIT_SECONDS:
             return
         if getattr(self, "_queue_dispatch_in_sweep", False) or getattr(
             self, "_review_started_in_sweep", False
@@ -2388,7 +2421,7 @@ class PhoneRunner:
             _normalize_lane(self._lane_value((comment or {}).get("body"), REVIEW_LANE_LABEL))
             for _, comment in requests
         ]
-        lane = _retry_lane(author_lane, tried)
+        lane = "nvidia" if self._legal_review(repo, number, pr) else _retry_lane(author_lane, tried)
         self._comment_pull_request(repo, number, self._review_prompt(author_lane, lane))
         self._review_started_in_sweep = True
         self.log(
@@ -2830,7 +2863,7 @@ class PhoneRunner:
                 str((label or {}).get("name", "")).lower()
                 for label in (issue.get("labels") or [])
             }
-            if QUEUE_LABEL not in labels:
+            if QUEUE_LABEL not in labels or labels & {HOLD_LABEL, WAITING_LABEL}:
                 continue
             number = int(issue.get("number") or 0)
             if not self._queue_label_added_by_owner(number):
@@ -2849,7 +2882,48 @@ class PhoneRunner:
                     "position": position if position is not None else number,
                 }
             )
+        queued.extend(self._waiting_author_jobs())
         return sorted(queued, key=lambda item: (item["position"], item["number"]))
+
+    def _waiting_author_jobs(self):
+        # The issues API also returns PRs, including failed author/fix runs.
+        # A trusted workflow comment anchors the delay across runner restarts.
+        endpoint = f"repos/{OWNER}/{CARD_REPO}/issues"
+        issues = self._flatten_event_pages(self._gh_json([
+            "api", f"{endpoint}?state=open&labels={WAITING_LABEL}&per_page=100",
+            "--paginate", "--slurp",
+        ]))
+        for issue in issues:
+            if any(label.get("name") == HOLD_LABEL for label in issue.get("labels") or []):
+                continue
+            number = issue["number"]
+            comments = self._flatten_event_pages(self._gh_json([
+                "api", f"{endpoint}/{number}/comments?per_page=100",
+                "--paginate", "--slurp",
+            ]))
+            prompt = None
+            waiting_at = None
+            for comment in comments:
+                login = (comment.get("user") or {}).get("login", "").lower()
+                body = comment.get("body") or ""
+                if login == OWNER.lower() and "/oc" in body:
+                    prompt = body
+                    waiting_at = None
+                elif login == "github-actions[bot]" and body == WAITING_MESSAGE:
+                    waiting_at = _parse_time(comment.get("created_at"))
+            if not prompt or AUTO_MERGE_REVIEW_MARKER in prompt or waiting_at is None:
+                continue
+            if (self.now() - waiting_at).total_seconds() < WAITING_SECONDS:
+                continue
+            position = self._queue_position(issue.get("body"))
+            yield {
+                "number": number,
+                "title": issue["title"],
+                "queue_position": position,
+                "position": position if position is not None else number,
+                "retry_prompt": prompt,
+                "body": str(issue.get("body") or ""),
+            }
 
     def _queue_dispatches_today(self):
         today = self.now().date().isoformat()
@@ -2865,20 +2939,26 @@ class PhoneRunner:
 
     def _dispatch_queued_issue(self, issue):
         number = issue["number"]
-        self.comment_issue(number, QUEUE_PROMPT, repo=CARD_REPO)
-        self._gh(
-            [
-                "issue",
-                "edit",
-                str(number),
-                "--repo",
-                f"{OWNER}/{CARD_REPO}",
-                "--remove-label",
-                QUEUE_LABEL,
-                "--add-label",
-                QUEUE_STARTED_LABEL,
-            ]
-        )
+        if "retry_prompt" in issue:
+            self._gh([
+                "api", f"repos/{OWNER}/{CARD_REPO}/issues/{number}/comments",
+                "-f", f"body={issue['retry_prompt']}",
+            ])
+        else:
+            self.comment_issue(number, QUEUE_PROMPT, repo=CARD_REPO)
+            self._gh(
+                [
+                    "issue",
+                    "edit",
+                    str(number),
+                    "--repo",
+                    f"{OWNER}/{CARD_REPO}",
+                    "--remove-label",
+                    QUEUE_LABEL,
+                    "--add-label",
+                    QUEUE_STARTED_LABEL,
+                ]
+            )
         state = self._load_queue_state()
         at = self._epoch()
         state["dispatches"].append(at)
