@@ -19,6 +19,13 @@ QUANTS = ("UD-IQ1_S", "UD-IQ2_XXS")
 PROMPT_TOKENS = 128
 GEN_TOKENS = 64
 PROMPT = "Write a readable Python function with tests. "
+CODER_CONTEXT = 4096
+CODER_RSS_LIMIT_KIB = 8192 * 1024
+CODER_PROMPT = (
+    "Review this Python function and write unit tests for empty and repeated values.\n"
+    "def unique_in_order(items):\n"
+    "    return list(dict.fromkeys(items))\n\n"
+)
 NPU_ERROR = re.compile(
     r"(?:libcdsprpc|fastrpc|remote_handle|htp|session).*"
     r"(?:failed|error|denied|not found|unable)|"
@@ -216,7 +223,11 @@ def summary(rows, supports_mtp=True):
         return f"{value:.2f}" if isinstance(value, float) else str(value)
 
     has_bigmoe = any(row["backend"] == "bigmoe" for row in rows)
-    output = [f"Phone speed test | llama.cpp {BUILD} | 128 prompt / 64 generated"]
+    workload = "128 prompt / 64 generated"
+    if any(row["mode"] == "coder" for row in rows):
+        workload = (f"{CODER_CONTEXT} context | {CODER_CONTEXT - GEN_TOKENS} prompt / "
+                    f"{GEN_TOKENS} generated | peak RSS limit {CODER_RSS_LIMIT_KIB // 1024} MiB")
+    output = [f"Phone speed test | llama.cpp {BUILD} | {workload}"]
     if has_bigmoe:
         output.append(f"BigMoeOnEdge {BIGMOE_BUILD} | fixed text prompt / 64 target generated")
     output.extend([
@@ -264,21 +275,21 @@ def wait_ready(connection, process):
     raise RuntimeError("llama-server exited or did not become ready within 240 seconds")
 
 
-def generate(sock, process):
+def generate(sock, process, prompt_tokens=PROMPT_TOKENS, prompt=PROMPT, timeout=240):
     with_socket = LocalHTTP(sock, 5)
     try:
         wait_ready(with_socket, process)
         with request(with_socket, "/tokenize", {
-            "content": PROMPT * PROMPT_TOKENS,
+            "content": prompt * prompt_tokens,
             "add_special": True,
         }) as response:
-            tokens = json.load(response)["tokens"][:PROMPT_TOKENS]
-        if len(tokens) != PROMPT_TOKENS:
-            raise RuntimeError("Could not prepare exactly 128 prompt tokens")
+            tokens = json.load(response)["tokens"][:prompt_tokens]
+        if len(tokens) != prompt_tokens:
+            raise RuntimeError(f"Could not prepare exactly {prompt_tokens} prompt tokens")
     finally:
         with_socket.close()
 
-    connection = LocalHTTP(sock, 240)
+    connection = LocalHTTP(sock, timeout)
     first_read = first_count = None
     try:
         with request(connection, "/completion", {
@@ -286,7 +297,7 @@ def generate(sock, process):
             "cache_prompt": False, "temperature": 0, "stream": True,
             "timings_per_token": True,
         }) as response:
-            deadline = time.monotonic() + 240
+            deadline = time.monotonic() + timeout
             for line in response:
                 if time.monotonic() > deadline:
                     raise RuntimeError("Completion timed out")
@@ -304,13 +315,17 @@ def generate(sock, process):
         connection.close()
 
 
-def benchmark(root, quant, device, threads, mtp):
+def benchmark(root, quant, device, threads, mtp, *, coder=False):
     package = root / f"phone-llm-{BUILD}"
     lib = str(package / "lib")
     env = dict(os.environ, LD_LIBRARY_PATH=lib, ADSP_LIBRARY_PATH=lib,
                GGML_HEXAGON_NDEV=str(len(device.split(","))) if device.startswith("HTP") else "0")
     model = root / "models" / quant / f"Qwen4-35B-A3B-{quant}-00001-of-00002.gguf"
     draft = ["--spec-type", "draft-mtp", "--spec-draft-n-max", "2"] if mtp else []
+    context = CODER_CONTEXT if coder else 256
+    prompt_tokens = context - GEN_TOKENS if coder else PROMPT_TOKENS
+    prompt_text = CODER_PROMPT if coder else PROMPT
+    timeout = 900 if coder else 240
     final = rss = first_read = last_read = first_count = exit_status = None
     problem = ""
     with tempfile.TemporaryDirectory(prefix="bench-", dir=root) as scratch, tempfile.TemporaryFile() as log:
@@ -322,13 +337,15 @@ def benchmark(root, quant, device, threads, mtp):
             process = subprocess.Popen([
                 str(package / "bin/llama-server"), "--host", str(sock), "-m", str(model),
                 "--device", device, "-ngl", "0" if device == "none" else "4",
-                "-c", "256", "-np", "1", "-b", "128", "-ub", "128",
+                "-c", str(context), "-np", "1", "-b", "128", "-ub", "128",
                 "-t", str(threads), "-tb", str(threads), "--fit", "off",
                 "--load-mode", "mmap", "--lazy-mode", "on", "--no-warmup",
                 "--verbose", *draft,
             ], env=env, stdout=log, stderr=subprocess.STDOUT)
             try:
-                final, first_read, last_read, first_count = generate(sock, process)
+                final, first_read, last_read, first_count = generate(
+                    sock, process, prompt_tokens, prompt_text, timeout,
+                )
             finally:
                 rss = proc_value(process.pid, "status", "VmHWM")
                 exit_status = process.poll()
@@ -344,6 +361,7 @@ def benchmark(root, quant, device, threads, mtp):
         log.seek(0)
         result = parse_result(
             final, log.read().decode(errors="replace"), rss, first_read, last_read, first_count, exit_status,
+            expected_prompt=prompt_tokens,
         )
     if problem:
         result["errors"].append(problem)
@@ -353,8 +371,14 @@ def benchmark(root, quant, device, threads, mtp):
         result["status"] = "Offload unconfirmed"
     if mtp and result["status"] == "ok" and not result["draft_tokens"]:
         result["status"] = "MTP unconfirmed"
+    if coder:
+        result.update(context_tokens=context, peak_rss_limit_kib=CODER_RSS_LIMIT_KIB)
+        if rss is not None and rss > CODER_RSS_LIMIT_KIB:
+            result["status"] = "Over RSS budget"
+        elif rss is None and result["status"] == "ok":
+            result["status"] = "RSS unavailable"
     return dict(result, quant=quant, backend=device if device != "none" else "CPU",
-                threads=threads, mode="MTP" if mtp else "baseline")
+                threads=threads, mode="coder" if coder else "MTP" if mtp else "baseline")
 
 
 def main(choice):
@@ -368,7 +392,7 @@ def main(choice):
     destination = Path(tempfile.mkdtemp(prefix="results-", dir=root))
     rows = []
     supports_mtp = None
-    if choice != "bigmoe":
+    if choice not in ("bigmoe", "coder"):
         try:
             help_result = subprocess.run(
                 [str(server), "--help"],
@@ -399,6 +423,12 @@ def main(choice):
 
     def run(quant, device, threads=4, mtp=False):
         return save(benchmark(root, quant, device, threads, mtp))
+
+    if choice == "coder":
+        passed = save(benchmark(root, "UD-IQ2_XXS", "none", 4, False, coder=True))
+        print(summary(rows), end="")
+        print(f"Results directory {destination}")
+        return 0 if passed else 1
 
     for quant in QUANTS:
         if choice in ("cpu", "all"):
