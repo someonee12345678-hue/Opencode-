@@ -1,6 +1,7 @@
 # OpenCode's official GitHub agent (https://opencode.ai/docs/github), set up for Micah's private repository.
 # Start it by commenting "/oc" and the task on an issue (OpenCode needs a comment, not just a new issue).
-# It tries NVIDIA first. Legal work can fall back to Groq and other work can fall back to Zen.
+# It tries NVIDIA first, then Groq for legal work and Gemini for owner-cleared public work.
+# Non-legal work can also fall back to Zen.
 #
 # This copy splits the run into two jobs so the auto-merge gate can trust the review:
 #   - "author" writes a branch/PR and records the lane that did the work as
@@ -29,7 +30,7 @@ jobs:
     # Lanes: NVIDIA 45 + Zen 60 + about 5 minutes of setup and hand-over. Opencode- is public, so
     # Actions minutes are free. Raised from 75 on 2026-12-09: #261 timed out on every lane
     # (NVIDIA took 1-4 minutes per model call; Zen was working well when its 20 minutes ran out).
-    timeout-minutes: 120
+    timeout-minutes: 150
     permissions:
       contents: write
       pull-requests: write
@@ -105,8 +106,37 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Hand Groq's unpushed work to the last lane
-        if: steps.legal.outputs.legal == 'false' && steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && !github.event.issue.pull_request
+      - name: Hand Groq's unpushed work to Gemini or Zen
+        if: steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && !github.event.issue.pull_request
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
+            git reset --soft "$GITHUB_SHA"
+            echo "Kept earlier lanes' work as unsaved changes for the last lane:"
+          fi
+          git status --short | head -40
+      # /gemini-public attests that the issue and its context are public-only,
+      # with no case files, personal data, confidential data, or kid-profile work.
+      - name: Run OpenCode (Gemini free tier)
+        id: gemini
+        if: steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && !github.event.issue.pull_request && contains(github.event.comment.body, '/gemini-public')
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL_PREFERENCES: ${{ vars.GEMINI_MODEL_PREFERENCES }}
+          USE_GITHUB_TOKEN: "true"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then exit 0; fi
+          model=$(python3 research/tools/inventory/triage.py --select-model --agent-model)
+          export GOOGLE_GENERATIVE_AI_API_KEY="$GEMINI_API_KEY"
+          export MODEL="google/$model"
+          echo "OpenCode Gemini model: $MODEL"
+          opencode github run
+          echo 'completed=true' >> "$GITHUB_OUTPUT"
+
+      - name: Hand Gemini's unpushed work to Zen
+        if: steps.legal.outputs.legal == 'false' && steps.gemini.outcome == 'failure' && !github.event.issue.pull_request
         run: |
           if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
             git reset --soft "$GITHUB_SHA"
@@ -115,7 +145,7 @@ jobs:
           git status --short | head -40
       - name: Run OpenCode (fallback, OpenCode Zen free)
         id: zen
-        if: steps.legal.outputs.legal == 'false' && steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success'
+        if: steps.legal.outputs.legal == 'false' && steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && steps.gemini.outputs.completed != 'true'
         timeout-minutes: 60
         run: opencode github run
         env:
@@ -126,21 +156,21 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Mark legal work waiting for a lane
-        if: steps.legal.outputs.legal == 'true' && steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success'
+        if: steps.legal.outputs.legal == 'true' && steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && steps.gemini.outputs.completed != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ISSUE: ${{ github.event.issue.number }}
         run: |
           if ! gh api "repos/$REPO/labels/waiting-lane" >/dev/null 2>&1; then
-            gh label create waiting-lane --repo "$REPO" --description "Waiting for an NVIDIA or Groq lane" --color FBF1A8 ||
+            gh label create waiting-lane --repo "$REPO" --description "Waiting for an NVIDIA, Groq or Gemini lane" --color FBF1A8 ||
               gh api "repos/$REPO/labels/waiting-lane" >/dev/null
           fi
           gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=waiting-lane' >/dev/null
-          gh api "repos/$REPO/issues/$ISSUE/comments" -f body="Waiting: legal work doesn't go to DeepSeek; will retry on NVIDIA/Groq" >/dev/null
+          gh api "repos/$REPO/issues/$ISSUE/comments" -f body="Waiting: legal work doesn't go to DeepSeek; will retry on NVIDIA/Groq or on Gemini for owner-cleared public work" >/dev/null
 
       - name: Clear the waiting label after success
-        if: (steps.nvidia.outcome == 'success' || steps.groq.outcome == 'success') && contains(github.event.issue.labels.*.name, 'waiting-lane')
+        if: (steps.nvidia.outcome == 'success' || steps.groq.outcome == 'success' || steps.gemini.outputs.completed == 'true') && contains(github.event.issue.labels.*.name, 'waiting-lane')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -159,11 +189,13 @@ jobs:
           IS_PR: ${{ github.event.issue.pull_request && 'true' || 'false' }}
           NVIDIA: ${{ steps.nvidia.outcome }}
           GROQ: ${{ steps.groq.outcome }}
+          GEMINI: ${{ steps.gemini.outputs.completed }}
           ZEN: ${{ steps.zen.outcome }}
         run: |
           lane=""
           [ "$NVIDIA" = "success" ] && lane="nvidia"
           [ -z "$lane" ] && [ "$GROQ" = "success" ] && lane="groq"
+          [ -z "$lane" ] && [ "$GEMINI" = "true" ] && lane="gemini"
           [ -z "$lane" ] && [ "$ZEN" = "success" ] && lane="zen"
           if [ -z "$lane" ]; then
             echo "No lane succeeded; not recording an author lane."
@@ -190,7 +222,7 @@ jobs:
       # from the workflow token). Start "PR tests" on the branch so the phone runner's
       # auto-merge sees a real test run on the newest commit.
       - name: Start PR tests on the opencode branch
-        if: always() && (steps.legal.outputs.legal == 'false' || steps.nvidia.outcome == 'success' || steps.groq.outcome == 'success')
+        if: always() && (steps.legal.outputs.legal == 'false' || steps.nvidia.outcome == 'success' || steps.groq.outcome == 'success' || steps.gemini.outputs.completed == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
