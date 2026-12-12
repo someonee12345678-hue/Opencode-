@@ -55,6 +55,11 @@ KEEP_WAITING = 5
 OVERFLOW_ABOVE = 5
 GEMINI_MAX = 3
 TOKEN_CAP = 190_000_000
+# Micah, 12 Dec 2026: "Gemini keeps failing ... If Muse does not work use chatgdp".
+# The Gemini lane is parked: jobs stay with Muse and the feeder only sends notices.
+GEMINI_PARKED = True
+MAX_BATCH = 50_000_000   # one Muse batch is well under this; bigger numbers are allowances, not usage
+PARSER_VERSION = 2
 WAITING_HOURS = 48
 NEW_ROWS_PER_RUN = 5
 BUNDLE_ROWS = 5
@@ -115,27 +120,42 @@ def _amount(number, unit):
     return int(value)
 
 
+def _sane_total(text, m):
+    after = (text or "")[m.end():m.end() + 25].lower()
+    return not any(w in after for w in ("cap", "limit", "allowance", "left"))
+
+
 def parse_tokens(text):
-    """Return (batch tokens, running total) from a Muse reply; either may be None."""
+    """Return (batch tokens, running total) from a Muse reply; either may be None.
+
+    Muse's replies also quote allowances ("94% left of 500 million tokens", "the 200 million cap");
+    numbers like those are never usage, so they are skipped.
+    """
     batch = total = None
     for m in re.finditer(r"running total[^0-9]{0,25}" + _NUM, text or "", re.IGNORECASE):
-        total = _amount(m.group(1), m.group(2))
+        if _sane_total(text, m):
+            total = _amount(m.group(1), m.group(2))
     for m in re.finditer(r"tokens?\s*used[^0-9]{0,15}" + _NUM, text or "", re.IGNORECASE):
-        batch = _amount(m.group(1), m.group(2))
-        break
+        value = _amount(m.group(1), m.group(2))
+        if value <= MAX_BATCH:
+            batch = value
+            break
     if batch is None:
         for m in re.finditer(_NUM + r"\s*tokens", text or "", re.IGNORECASE):
-            before = (text or "")[max(0, m.start() - 30):m.start()].lower()
-            if "total" in before or "cap" in before or "budget" in before:
+            around = (text or "")[max(0, m.start() - 30):m.end() + 25].lower()
+            if any(w in around for w in ("total", "cap", "budget", "left", "allowance", "limit", "%")):
                 continue
-            batch = _amount(m.group(1), m.group(2))
-            break
+            value = _amount(m.group(1), m.group(2))
+            if value <= MAX_BATCH:
+                batch = value
+                break
     return batch, total
 
 
 def parse_budget(body):
     m = re.search(r"about\s*\**\s*" + _NUM + r"\s*tokens", body or "", re.IGNORECASE)
-    return _amount(m.group(1), m.group(2)) if m else None
+    value = _amount(m.group(1), m.group(2)) if m else None
+    return value if value and value <= MAX_BATCH else None
 
 
 def gemini_ok(issue):
@@ -335,6 +355,11 @@ class Feeder:
             self.state = {}
         for key in ("tokens", "stall_notices", "daily", "handoffs", "apccs_links", "waiting_moved"):
             self.state.setdefault(key, {})
+        if self.state.get("parser") != PARSER_VERSION:
+            # Counts read by the old parser took allowances for usage; read them again.
+            self.state["tokens"] = {}
+            self.state["stall_notices"].pop("cap", None)
+            self.state["parser"] = PARSER_VERSION
 
     def save_ledger(self):
         rows = sorted(self.state["tokens"].items(), key=lambda kv: kv[1].get("date", ""))
@@ -405,6 +430,9 @@ class Feeder:
 
     def to_gemini(self, issue, why):
         n = issue["number"]
+        if GEMINI_PARKED:
+            # No label moves: the job stays with Muse, and the notice tells Micah.
+            return "it stays with Muse, because the Gemini lane is parked"
         ok, reason = gemini_ok(issue)
         if why == "stall":
             self.owner_side.add_labels(REPO, n, [STALLED])
@@ -434,7 +462,8 @@ class Feeder:
                 self.state["stall_notices"][key] = iso(self.now)
                 self.notify(f"Muse stalled on #{issue['number']} since {local_clock(since)}; {outcome}. "
                             "If Muse is waiting on a permission prompt, open Muse and pick Always allow.")
-            status[issue["number"]] = ("moved", since)
+            if not GEMINI_PARKED:
+                status[issue["number"]] = ("moved", since)
         # Muse taking nothing at all while jobs wait.
         waiting = [i for i in open_jobs if status[i["number"]][0] == "waiting"]
         taken_marks = [s for st, s in status.values() if st == "taken"]
@@ -445,7 +474,8 @@ class Feeder:
             if working_minutes(last, self.now) >= IDLE_MINUTES and self.once_today("idle"):
                 oldest = min(waiting, key=lambda i: i["number"])
                 outcome = self.to_gemini(oldest, "idle")
-                status[oldest["number"]] = ("moved", None)
+                if not GEMINI_PARKED:
+                    status[oldest["number"]] = ("moved", None)
                 self.notify(f"Muse hasn't taken a job since {local_clock(last)} and {len(waiting)} wait. "
                             f"#{oldest['number']}: {outcome}. Open Muse to check it is running.")
         return status
@@ -455,6 +485,8 @@ class Feeder:
         return [i for i in self.gh.issues(REPO, labels=FOR_GEMINI) if not self.gh.has_pr(REPO, f"gemini/{i['number']}")]
 
     def overflow(self, open_jobs, status, capped):
+        if GEMINI_PARKED:
+            return
         waiting = [i for i in open_jobs if status[i["number"]][0] == "waiting" and not is_build(i)]
         extra = waiting if capped else sorted(waiting, key=lambda i: i["number"])[OVERFLOW_ABOVE:]
         room = GEMINI_MAX - len(self.gemini_in_flight())
@@ -600,7 +632,8 @@ class Feeder:
         if capped and "cap" not in self.state["stall_notices"]:
             self.state["stall_notices"]["cap"] = iso(self.now)
             self.notify(f"Muse reached its research cap ({self.running_total():,} of {TOKEN_CAP:,} tokens). "
-                        "New research goes to Gemini from now on.")
+                        "New research goes to Gemini from now on." if not GEMINI_PARKED else
+                        "Jobs stay with Muse; check Muse's own usage page.")
         open_jobs = [i for i in self.gh.issues(REPO, labels=FOR_MUSE) if i["number"] != self.ledger]
         status = self.check_muse(open_jobs)
         self.overflow(open_jobs, status, capped)

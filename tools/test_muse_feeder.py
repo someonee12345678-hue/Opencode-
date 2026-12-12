@@ -1,6 +1,7 @@
 """Offline tests for tools/muse_feeder.py (apccs #430). No network: a fake GitHub."""
 import os
 import sys
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -183,7 +184,65 @@ class Helpers(unittest.TestCase):
         self.assertFalse(mf.gemini_ok({**ok, "body": ok["body"] + " uses the kid's profile data"})[0])
 
 
-class Stalls(unittest.TestCase):
+class GeminiOn(unittest.TestCase):
+    """The Gemini hand-off path, kept tested for the day the lane is turned back on."""
+    def setUp(self):
+        self._parked = mf.GEMINI_PARKED
+        mf.GEMINI_PARKED = False
+
+    def tearDown(self):
+        mf.GEMINI_PARKED = self._parked
+
+
+class Parked(unittest.TestCase):
+    """Micah, 12 Dec 2026: Gemini keeps failing. Jobs stay with Muse; the feeder only tells him."""
+    def test_lane_is_parked(self):
+        self.assertTrue(mf.GEMINI_PARKED)
+
+    def test_stall_sends_a_notice_and_moves_nothing(self):
+        gh = world()
+        gh.add(mf.REPO, 470, "Muse bundle B470", [mf.FOR_MUSE, mf.TAKEN], "see https://example.org/page",
+               events={mf.FOR_MUSE: t(10), mf.TAKEN: t(10)}, created=t(10))
+        run(gh, t(13, 5))
+        self.assertEqual(sorted(gh.repos[mf.REPO][470]["labels"]), sorted([mf.FOR_MUSE, mf.TAKEN]))
+        self.assertEqual(gh.dispatched, [])
+        self.assertEqual(len(notices(gh)), 1)
+        self.assertIn("stays with Muse", notices(gh)[0][4])
+        run(gh, t(14))
+        self.assertEqual(len(notices(gh)), 1)
+
+    def test_overflow_and_cap_move_nothing(self):
+        gh = world()
+        for n in range(500, 508):
+            gh.add(mf.REPO, n, f"Muse bundle {n}", [mf.FOR_MUSE], "https://example.org",
+                   events={mf.FOR_MUSE: t(10, 50)}, created=t(10, 50))
+        gh.add(mf.REPO, 403, "Muse research M1", [mf.TAKEN], state="closed", updated=t(9),
+               comments=[{"user": mf.OWNER, "body": "Tokens used: 1M. Running total: 191 million",
+                          "created_at": iso(t(9))}])
+        run(gh, t(11))
+        self.assertEqual(gh.dispatched, [])
+        for n in range(500, 508):
+            self.assertIn(mf.FOR_MUSE, gh.repos[mf.REPO][n]["labels"])
+
+    def test_allowances_are_not_usage(self):
+        self.assertEqual(mf.parse_tokens('Micah: "Muse has 94% left of 500 million tokens"'), (None, None))
+        self.assertEqual(mf.parse_tokens("tokens used and your running total toward the 200 million cap"),
+                         (None, None))
+        self.assertEqual(mf.parse_tokens("Budget about 500 million tokens; this batch used 0.4M tokens"),
+                         (400000, None))
+        self.assertIsNone(mf.parse_budget("About **500 million tokens** left"))
+
+    def test_old_ledger_counts_are_read_again(self):
+        gh = world()
+        state = {"tokens": {"413": {"batch": 500000000, "total": None, "date": "2026-12-12"}},
+                 "stall_notices": {"cap": "x"}}
+        gh.add(mf.REPO, 482, mf.LEDGER_TITLE, [mf.LEDGER], "<!-- feeder-state " + json.dumps(state) + " -->")
+        feeder, _ = run(gh, t(10))
+        self.assertNotIn("413", feeder.state["tokens"])
+        self.assertLess(feeder.running_total(), mf.TOKEN_CAP)
+
+
+class Stalls(GeminiOn):
     def taken(self, gh, number, at, body="see https://example.org/page", **kw):
         return gh.add(mf.REPO, number, f"Muse bundle B{number}", [mf.FOR_MUSE, mf.TAKEN], body,
                       events={mf.FOR_MUSE: at, mf.TAKEN: at}, created=at, **kw)
@@ -249,7 +308,7 @@ class Stalls(unittest.TestCase):
         self.assertEqual(len(notices(gh)), 1)
 
 
-class Feeding(unittest.TestCase):
+class Feeding(GeminiOn):
     def test_cap_stops_muse_and_notices_once(self):
         gh = world()
         gh.add(mf.REPO, 403, "Muse research M1", [mf.TAKEN], state="closed", updated=t(9),
