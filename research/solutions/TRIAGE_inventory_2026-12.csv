@@ -1,7 +1,7 @@
 name,url,fit,category,disposition,license,reason
 awesome.re/badge.svg,https://awesome.re/badge.svg,0,Badge,skip,,Irrelevant badge asset.
 awesome.re,https://awesome.re,0,List,skip,,General awesome list entry.
-img.shields.io/github/stars/yenanjing/awesome-model-routing,https://img.shields.io/github/stars/yenanjing/awesome-model-routing,0,Badge,skip,,Stars badge image.
+img.shields.io/github/stars/yenanjing/awesome-model-routing,https://img.shields.io/github/stars/yenanjing/awesome-model-routing,0,badge image,skip,,"Description missing, NOT CHECKED; a stars badge is not a tool."
 cheaper-inference/OmniRoute,https://github.com/cheaper-inference/OmniRoute,3,AI Router,complements,MIT,"Provides quota-aware fallback, caching, and token compression to handle limits and routing."
 tashfeenahmed/freellmapi,https://github.com/tashfeenahmed/freellmapi,2,AI Router,complements,,Offers multiple free providers and endpoints with smart routing and failover.
 justlovemaki/AIClient2API,https://github.com/justlovemaki/AIClient2API,2,AI Proxy,complements,,Self-hosted proxy with multi-protocol support and automatic failover.
@@ -59,8 +59,6 @@ martin-ger/esp32_nat_router,https://github.com/martin-ger/esp32_nat_router,0,har
 crshdn/mission-control,https://github.com/crshdn/mission-control,2,autonomous-engine,complements,,"Autonomous product engine with crash recovery, cost tracking, and PR generation."
 gege-circle/.github,https://github.com/gege-circle/.github,0,misc,skip,,"Listing description contains mixed unrelated Chinese tutorials, templates, and code repos."
 open-compress/claw-compactor,https://github.com/open-compress/claw-compactor,3,token-compression,complements,MIT,Fusion pipeline for LLM token compression with AST-aware code analysis and content routing.
-img.shields.io/github/stars/yenanjing/awesome-model-routing,https://img.shields.io/github/stars/yenanjing/awesome-model-routing?style=flat-square,0,badge image,skip,,"Description missing, NOT CHECKED; a stars badge is not a tool."
-img.shields.io/badge/last%20updated-2026-12-09-blue,https://img.shields.io/badge/last%20updated-2026-12-09-blue?style=flat-square,0,badge image,skip,,"Description missing, NOT CHECKED; a date badge is not a tool."
 TimefoldAI/timefold-solver,https://github.com/TimefoldAI/timefold-solver,1,constraint solver,complements,Apache-2.0,"Task-assignment optimisation could inform queue scheduling for P7/N12, but it is Java/Kotlin planning software, not agent routing."
 NVIDIA/Personal-AI-Router,https://github.com/NVIDIA/Personal-AI-Router,2,home inference router,complements,Apache-2.0,Distributing inference across home devices complements P11/P12/D18 local and phone AI.
 APIParkLab/APIPark,https://github.com/APIParkLab/APIPark,2,LLM API gateway,complements,Apache-2.0,Multi-provider gateway with load balancing and fallback complements P7/D12; enterprise weight means copy the idea if too heavy.
@@ -144,7 +142,7 @@ aklivity/zilla,https://github.com/aklivity/zilla,2,multi-protocol gateway,comple
 bricks-cloud/BricksLLM,https://github.com/bricks-cloud/BricksLLM,2,LLM cost-limit gateway,complements,MIT,"Per-key cost and rate limits complement N22/P9; pre-2026 push (2025-01), so the idea scores, not the freshness."
 jzyong/game-server,https://github.com/jzyong/game-server,0,game server,skip,MIT,Pre-2026 push (2025-12); a fishing game server addresses no R0 problem.
 licensebuttons.net/p/zero/1.0/88x31.png,https://licensebuttons.net/p/zero/1.0/88x31.png,0,licence badge image,skip,,"Description missing, NOT CHECKED; a badge image is not a tool."
-creativecommons.org/publicdomain/zero/1.0,https://creativecommons.org/publicdomain/zero/1.0/,0,licence deed page,skip,,"Description missing, NOT CHECKED; a licence page is not a tool."
+creativecommons.org/publicdomain/zero/1.0,https://creativecommons.org/publicdomain/zero/1.0,0,licence deed page,skip,,"Description missing, NOT CHECKED; a licence page is not a tool."
 claude.ai/claude-code,https://claude.ai/claude-code,0,product web page,skip,,"Description missing, NOT CHECKED; a bare product link cannot be judged from this row."
 neo4j/parents,https://github.com/neo4j/parents,0,build configuration,skip,,Archived and pre-2026 push (2019); Neo4j build config addresses no R0 problem.
 neo4j/neo4j.github.com,https://github.com/neo4j/neo4j.github.com,0,website resources,skip,,Pre-2026 push (2021); published web resources address no R0 problem.
@@ -313,7 +311,7 @@ stardog-union/knowledge-kits,https://github.com/stardog-union/knowledge-kits,2,k
 stardog-union/stardog-cloud-mcp,https://github.com/stardog-union/stardog-cloud-mcp,2,mcp,complements,,"D11 MCP access lets agents query the legal knowledge graph; cloud price flagged, not a rejection."
 stardog-union/stardog-langchain,https://github.com/stardog-union/stardog-langchain,2,search-rag,complements,,D11 LangChain integration connects the knowledge graph to RAG workflows.
 stardog-union/voicebox-api-demo,https://github.com/stardog-union/voicebox-api-demo,1,voice-ui,complements,,Weak D17 voice API TUI demo only.
-trust.openrouter.ai,https://trust.openrouter.ai/,0,web-link,skip,,"NOT CHECKED, no description; trust page shows no-fit for R0."
+trust.openrouter.ai,https://trust.openrouter.ai,0,web-link,skip,,"NOT CHECKED, no description; trust page shows no-fit for R0."
 status.openrouter.ai,https://status.openrouter.ai,1,status,complements,,"NOT CHECKED, no description; name only suggests P1/P7 provider-status monitoring."
 discord.gg/fVyRaUDgxW,https://discord.gg/fVyRaUDgxW,0,social-link,skip,,"NOT CHECKED, no description; community invite shows no-fit for R0."
 github.com/OpenRouterTeam,https://github.com/OpenRouterTeam,0,web-link,skip,,"NOT CHECKED, no description; organisation page shows no-fit as a tool for R0."
@@ -322,9 +320,9 @@ twitter.com/openrouter,https://twitter.com/openrouter,0,social-link,skip,,"NOT C
 www.youtube.com/@OpenRouterAI,https://www.youtube.com/@OpenRouterAI,0,social-link,skip,,"NOT CHECKED, no description; video channel shows no-fit for R0."
 github.com/pinggy-io,https://github.com/pinggy-io,1,tunnelling,complements,,"NOT CHECKED, no description; name only suggests possible P12 own-server exposure."
 discord.com/invite/KX5DpTs3xx,https://discord.com/invite/KX5DpTs3xx,0,social-link,skip,,"NOT CHECKED, no description; community invite shows no-fit for R0."
-twitter.com/share,https://twitter.com/share?url=https%3a%2f%2fpinggy.io%2fblog%2fbest_open_source_jev_alternatives_self_hosted_decision_models%2f&text=Best%20Open%20Source%20Jev%20Alternatives%3a%207%20Self-Hosted%20Decision%20Models,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
-www.linkedin.com/shareArticle,https://www.linkedin.com/shareArticle?mini=true&url=https%3a%2f%2fpinggy.io%2fblog%2fbest_open_source_jev_alternatives_self_hosted_decision_models%2f&title=Best%20Open%20Source%20Jev%20Alternatives%3a%207%20Self-Hosted%20Decision%20Models,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
-www.facebook.com/sharer.php,https://www.facebook.com/sharer.php?u=https%3a%2f%2fpinggy.io%2fblog%2fbest_open_source_jev_alternatives_self_hosted_decision_models%2f,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+twitter.com/share,https://twitter.com/share,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+www.linkedin.com/shareArticle,https://www.linkedin.com/shareArticle,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+www.facebook.com/sharer.php,https://www.facebook.com/sharer.php,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
 huggingface.co/spaces/multimodalart/jev-decision-index,https://huggingface.co/spaces/multimodalart/jev-decision-index,1,decision-model,complements,,"NOT CHECKED, no description; name and source context only suggest P10/D13 decision-model indexing."
 artificialanalysis.ai/articles/decision-index-v2,https://artificialanalysis.ai/articles/decision-index-v2,1,benchmarking,complements,,"NOT CHECKED, no description; name only suggests P5/D14 decision-model measurement."
 huggingface.co/MachinePulseAI/karpo-decision-31B,https://huggingface.co/MachinePulseAI/karpo-decision-31B,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests P12/D13 decision model, with 31B size difficulty flagged."
@@ -339,27 +337,27 @@ www.latent.space/p/ainews-here-are-6-clones-of-jev-in,https://www.latent.space/p
 openrouter.ai/rankings/decisions,https://openrouter.ai/rankings/decisions,1,benchmarking,complements,,"NOT CHECKED, no description; name only suggests P5/D14 decision-model rankings."
 huggingface.co/fastino/GLiDE/blob/main/LICENSE,https://huggingface.co/fastino/GLiDE/blob/main/LICENSE,0,license-file,skip,,"NOT CHECKED, no description; licence file alone shows no-fit as a tool for R0."
 decision.vllm-sr.ai,https://decision.vllm-sr.ai,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests D4/N20 decision routing."
-www.baseten.co/blog/the-best-decision-models-in-the-world-mammoth-1-and-elephant-1,https://www.baseten.co/blog/the-best-decision-models-in-the-world-mammoth-1-and-elephant-1/,1,article,complements,,"NOT CHECKED, no description; title in URL only suggests P5/D13 decision-model comparison, hosting price flagged."
+www.baseten.co/blog/the-best-decision-models-in-the-world-mammoth-1-and-elephant-1,https://www.baseten.co/blog/the-best-decision-models-in-the-world-mammoth-1-and-elephant-1,1,article,complements,,"NOT CHECKED, no description; title in URL only suggests P5/D13 decision-model comparison, hosting price flagged."
 huggingface.co/decisionmodels/REAX-1.3,https://huggingface.co/decisionmodels/REAX-1.3,1,decision-model,complements,,"NOT CHECKED, no description; name and source context only suggest D13 decision modelling."
 github.com/TheoLeeCJ/SemIf-OpenJev,https://github.com/TheoLeeCJ/SemIf-OpenJev,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests D13 open decision modelling."
 github.com/TianyuCodings/NanoJev,https://github.com/TianyuCodings/NanoJev,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests possible P11/D13 small decision modelling."
 github.com/vinnylarouge/jevlike,https://github.com/vinnylarouge/jevlike,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests D13 decision modelling."
-www.linkedin.com/company/pinggy,https://www.linkedin.com/company/pinggy/,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
+www.linkedin.com/company/pinggy,https://www.linkedin.com/company/pinggy,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
 x.com/pinggyio,https://x.com/pinggyio,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
-forum.pinggy.io,https://forum.pinggy.io/,0,forum,skip,,"NOT CHECKED, no description; support forum shows no-fit for R0."
+forum.pinggy.io,https://forum.pinggy.io,0,forum,skip,,"NOT CHECKED, no description; support forum shows no-fit for R0."
 rapport.rezolve.ai,https://rapport.rezolve.ai,0,web-link,skip,,"NOT CHECKED, no description; unknown subdomain shows no-fit for R0."
 clocked.rezolve.ai,https://clocked.rezolve.ai,0,web-link,skip,,"NOT CHECKED, no description; unknown subdomain shows no-fit for R0."
 docs.rezolve.ai,https://docs.rezolve.ai,1,api-docs,complements,,"NOT CHECKED, no description; source context only suggests D13 decision-model API docs."
-status.rezolve.ai,https://status.rezolve.ai/,0,status,skip,,"NOT CHECKED, no description; status page alone shows no-fit for R0."
-www.linkedin.com/sharing/share-offsite,https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.rezolve.ai%2Fblog%2Fjev-alternatives,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
-twitter.com/intent/tweet,https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.rezolve.ai%2Fblog%2Fjev-alternatives&text=Jev%20alternatives%20in%202026%3A%20hosted%20and%20open-source%20decision%20models%20compared,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
-www.facebook.com/sharer/sharer.php,https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fwww.rezolve.ai%2Fblog%2Fjev-alternatives,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+status.rezolve.ai,https://status.rezolve.ai,0,status,skip,,"NOT CHECKED, no description; status page alone shows no-fit for R0."
+www.linkedin.com/sharing/share-offsite,https://www.linkedin.com/sharing/share-offsite,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+twitter.com/intent/tweet,https://twitter.com/intent/tweet,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+www.facebook.com/sharer/sharer.php,https://www.facebook.com/sharer/sharer.php,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
 docs.perplexity.ai/docs/resources/changelog,https://docs.perplexity.ai/docs/resources/changelog,1,provider-docs,complements,,"NOT CHECKED, no description; name only suggests P7/D12 provider-change monitoring."
-www.linkedin.com/in/shanothewriter,https://www.linkedin.com/in/shanothewriter/,0,social-link,skip,,"NOT CHECKED, no description; personal profile shows no-fit for R0."
+www.linkedin.com/in/shanothewriter,https://www.linkedin.com/in/shanothewriter,0,social-link,skip,,"NOT CHECKED, no description; personal profile shows no-fit for R0."
 www.facebook.com/RezolveAI,https://www.facebook.com/RezolveAI,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
 twitter.com/rezolve_ai,https://twitter.com/rezolve_ai,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
-www.instagram.com/rezolve_ai,https://www.instagram.com/rezolve_ai/,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
-www.linkedin.com/company/rezolveai,https://www.linkedin.com/company/rezolveai/,0,none,skip,,"Missing description, NOT CHECKED, so no R0 fit can be established."
+www.instagram.com/rezolve_ai,https://www.instagram.com/rezolve_ai,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
+www.linkedin.com/company/rezolveai,https://www.linkedin.com/company/rezolveai,0,none,skip,,"Missing description, NOT CHECKED, so no R0 fit can be established."
 www.youtube.com/channel/UCfcuFhPiCkdhSVg13qNVEjA/featured,https://www.youtube.com/channel/UCfcuFhPiCkdhSVg13qNVEjA/featured,0,none,skip,,"Missing description, NOT CHECKED, so no R0 fit can be established."
 spring-ai-community/spring-ai-agent-utils,https://github.com/spring-ai-community/spring-ai-agent-utils,2,agent-tools,complements,Apache-2.0,"Claude Code-style tools, skills and context management complement APCCS agent work under P3/P9/P10."
 agenticloops-ai/agentic-ai-engineering,https://github.com/agenticloops-ai/agentic-ai-engineering,1,agent-tutorial,complements,MIT,Generic agent tutorials only weakly inform P10 agent-loop design.
@@ -682,7 +680,6 @@ minjunnzheng/scholarly-paper-scout,https://github.com/minjunnzheng/scholarly-pap
 shahi-rabin/research-forge,https://github.com/shahi-rabin/research-forge,2,P7-routing-providers,complements,MIT,Budget-aware multi-agent research with verified citations via OpenRouter and DeepSeek informs P7 cost routing.
 sinkomr/OpenPaperReviewer,https://github.com/sinkomr/OpenPaperReviewer,2,P10-reliability-review,complements,MIT,Claim-by-claim review as a Claude and Codex skill is a useful P10 judge pattern for papers and reports.
 xiaolei-aba/research-evidence-agent,https://github.com/xiaolei-aba/research-evidence-agent,3,D11-RAG,complements,Apache-2.0,"Evidence-grounded multi-step retrieval with citation verification, reproducible evaluation, and llama.cpp/Qwen support fits local D11 and P11."
-1438388098-glitch/legal-hallu-guard,https://github.com/1438388098-glitch/legal-hallu-guard,3,D7-verification,complements,MIT,"Deterministic legal citation guardrails checking existence, quote fidelity, and claim coverage are directly on target for UCLRCDE D7."
 tomax31/references-checker,https://github.com/tomax31/references-checker,1,D7-verification,complements,MIT,Bibliography consistency checking alone is too narrow for legal citation verification.
 freaks0/realcite,https://github.com/freaks0/realcite,1,D7-verification,complements,MIT,Academic reference web app offers little beyond generic fake-citation detection.
 samasarvii/literature-review,https://github.com/samasarvii/literature-review,2,D7-verification,complements,MIT,"Source ladder, claim cards, folklore labelling, and derived confidence make a strong evidence-review skill pattern for D7."
@@ -1059,3 +1056,806 @@ shanhe-engine/shanhe-engine,https://github.com/shanhe-engine/shanhe-engine,1,sym
 BrewtaniusAI/collectiveos-isomorphic-core,https://github.com/BrewtaniusAI/collectiveos-isomorphic-core,1,governed-ai-system,complements,,"Constraint-first governed AI claims touch P5/P10 without concrete mechanism, license missing flag."
 umi-standard/umi-standard,https://github.com/umi-standard/umi-standard,1,compliance-traces,complements,,"Deterministic compliance-trace standard touches P10/D4 audit only, license unclear flag."
 qazaq-ai/adam,https://github.com/qazaq-ai/adam,2,offline-kernel,complements,,"CPU-only zero-network deterministic kernel complements P6/D9/D13/N7 instant offline brain patterns, license unclear flag."
+tpierrain/kenjaku,https://github.com/tpierrain/kenjaku,1,LLM wiki,complements,,Implements a Karpathy-style LLM wiki reinforced with local RAG.
+Balchandar/Architect-Studio-X,https://github.com/Balchandar/Architect-Studio-X,1,architecture workspace,complements,,Visual architecture workspace with deterministic validation and proposal-gated AI changes.
+sowerkoku/knowledge-kernel,https://github.com/sowerkoku/knowledge-kernel,1,knowledge kernel,complements,,Deterministic factual substrate for multi-agent AI with reproducible grounding.
+sprawl-software/sprawl-cli,https://github.com/sprawl-software/sprawl-cli,1,Workspace Sandboxing,complements,,Provides local-first workspace sandboxing aligned with secure agent execution.
+compiled-ai-labs/compiled-ai,https://github.com/compiled-ai-labs/compiled-ai,2,Compiled LLM Systems,complements,,"Addresses moving LLM processing to compile time, matching determinism goals."
+j-manchesterllc/SETH,https://github.com/j-manchesterllc/SETH,1,Brand Audit & Context,complements,,Deterministic context orchestration aligns with agent verification requirements.
+ACB-CORE-Labs/core,https://github.com/ACB-CORE-Labs/core,0,Geometric Cognitive Architecture,skip,,Geometrical Clifford algebra architecture is not directly relevant to project needs.
+compiled-ai-labs/terraform-policy-compiler,https://github.com/compiled-ai-labs/terraform-policy-compiler,1,Policy Compilation,complements,,"Compiles policy specs into gate-verified runtimes, matching validation workflows."
+oKarismatic/TCGAnalysisFramework,https://github.com/oKarismatic/TCGAnalysisFramework,0,TCG Logic Framework,skip,,Domain-specific framework for trading card game logic.
+compiled-ai-labs/semgrep-rule-compiler,https://github.com/compiled-ai-labs/semgrep-rule-compiler,2,Rule Compilation,complements,,Compiles rules from incidents via LLM with gate verification before commit.
+papajo/AnchorMesh,https://github.com/papajo/AnchorMesh,1,Agent Planning,complements,,Provides anchor tags for deterministic agent planning and validation.
+lbdremy/phax,https://github.com/lbdremy/phax,2,Verified Delegation,complements,,Verified delegation for coding agents handling Claude Code and Codex tasks.
+JamesTheGiblet/Axiom,https://github.com/JamesTheGiblet/Axiom,1,Epistemic Infrastructure,complements,,Provides deterministic and auditable epistemic infrastructure.
+muhammadnavas/Universal-Document-Intelligence-Platform,https://github.com/muhammadnavas/Universal-Document-Intelligence-Platform,1,Document Intelligence,complements,,Extracts structured information from digital documents for export.
+StefanRohringer/me-system,https://github.com/StefanRohringer/me-system,1,Knowledge Network,complements,,Local-first knowledge network running on low-resource hardware like a Raspberry Pi.
+Dominionai/RULE-BASED-AI-CHATBOT,https://github.com/Dominionai/RULE-BASED-AI-CHATBOT,1,Rule-Based Chatbot,complements,,Deterministic control flow chatbot demonstrating guardrail foundations.
+vasymusprime/Tesseract-HDC,https://github.com/vasymusprime/Tesseract-HDC,0,Hyperdimensional Computing,skip,,Hyperdimensional computing vector architectures are outside core software tasks.
+karimbaidar/concordIQ,https://github.com/karimbaidar/concordIQ,1,Semantic Firewall,complements,,Detects semantic conflicts and gates canonical meaning to the human owner.
+bh3r1th/ragbolt,https://github.com/bh3r1th/ragbolt,2,RAG Repair Layer,complements,,Lightweight RAG repair layer detecting retrieval errors and applying bounded repairs.
+Zierax/Axiom-Earth2,https://github.com/Zierax/Axiom-Earth2,0,Astronomical Search,skip,,Search for Earth-2 using logic is unrelated to software factory or legal RAG needs.
+AnluYaens/audit-compliance-crew,https://github.com/AnluYaens/audit-compliance-crew,1,Audit Compliance,complements,,Fail-closed decision routing and source provenance scoring.
+chopinregis/SenescenceOS-LongevityGovernance,https://github.com/chopinregis/SenescenceOS-LongevityGovernance,0,Longevity Governance,skip,,Longevity research governance architecture is outside technical scope.
+matt-huang1/tutor-analytics,https://github.com/matt-huang1/tutor-analytics,1,Learning Analytics,complements,,Evaluates answers and detects misconceptions using deterministic rule-based analysis.
+piotrpietruszewski-research/idda-boundary-console,https://github.com/piotrpietruszewski-research/idda-boundary-console,1,Governance,complements,,Addresses probabilistic and multi-agent AI governance aligning with agent reliability and verification needs.
+buubear14/structural-prompting-framework,https://github.com/buubear14/structural-prompting-framework,1,Prompts,complements,,Provides deterministic structural prompting via Ollama for reliable parsing.
+Tech4Biz-Solutions-Pvt-Ltd/-Tech4Biz-Determ8,https://github.com/Tech4Biz-Solutions-Pvt-Ltd/-Tech4Biz-Determ8,2,Agent Gates,complements,,Implements deterministic gates for agentic systems where the agent proposes and the pipeline proves.
+Ajordon30005/marvosa,https://github.com/Ajordon30005/marvosa,0,Empty,skip,,Listing has no description or content.
+JohnLinotte/ddh-website,https://github.com/JohnLinotte/ddh-website,2,Harness,complements,CC-BY 4.0,"Author workshop on agent harnesses, agentivity, and deterministic-first pipelines."
+zrt219/KV-CompLens,https://github.com/zrt219/KV-CompLens,1,Underwriting,complements,,"Deterministic, auditable underwriting-support product addressing KV context lenses."
+anushtup-nandy/Deterministic-Sampling-based-Planner,https://github.com/anushtup-nandy/Deterministic-Sampling-based-Planner,0,Motion Planning,skip,,"Motion planning library in C++17, irrelevant to requirements."
+TutorIAOficial/master,https://github.com/TutorIAOficial/master,1,Framework,complements,,Deterministic AI interaction framework for structured sessions and prompt orchestration.
+faraa2m/promptc,https://github.com/faraa2m/promptc,1,Optimization,complements,,Deterministic compiler for cost-aware prompt optimization addressing token costs.
+Jasonleonardvolk/svr-verify,https://github.com/Jasonleonardvolk/svr-verify,1,Verification,complements,,Signed Verification Receipts for deterministic AI verification.
+halvrenofviryel/phionyx-mcp-server,https://github.com/halvrenofviryel/phionyx-mcp-server,1,Trust Boundary,complements,,MCP trust boundary with descriptor hash pinning and evidence envelopes.
+jcrump97/the-bench,https://github.com/jcrump97/the-bench,2,Legal Simulation,complements,,Simulates a California criminal case where the user acts as the judge ruling on evidence and sentencing.
+DigiEmu/digiemu-secure,https://github.com/DigiEmu/digiemu-secure,1,Security,complements,,Cryptographic protection layer for evidence artifacts.
+mohamadmeri/scrygent,https://github.com/mohamadmeri/scrygent,1,Compiler,complements,,Deterministic compiler engine translating natural language into Pydantic IR graphs with zero hallucinated math.
+chopinregis/Marine-BloomOS-PSPGovernance,https://github.com/chopinregis/Marine-BloomOS-PSPGovernance,1,Process Governance,complements,,Process governance architecture with pre-mortem validation and immutable audit trails.
+chopinregis/WaterOS-WildfireTreatability,https://github.com/chopinregis/WaterOS-WildfireTreatability,1,Process Governance,complements,,Operating system process governance architecture with immutable audit trails.
+chopinregis/BloomOS-CyanoHAB,https://github.com/chopinregis/BloomOS-CyanoHAB,1,Process Governance,complements,,Deterministic validator pipeline and immutable audit trail for monitoring.
+Grounded-DI/Social-Media-Posts-July-2026,https://github.com/Grounded-DI/Social-Media-Posts-July-2026,0,Social Media,skip,,Social media posts repository.
+neevmodh/redrob-candidate-ranker,https://github.com/neevmodh/redrob-candidate-ranker,1,Ranking,complements,,Fast CPU-based candidate ranking with zero API calls and zero model downloads.
+dyber-pqc/NXPU-public,https://github.com/dyber-pqc/NXPU-public,1,Hardware,complements,,Silicon-validated neurosymbolic inference chip and causal-discovery reports.
+dpan538/browser-local-hybrid-rag-lanes,https://github.com/dpan538/browser-local-hybrid-rag-lanes,2,browser-local RAG,complements,,Aligns with browser-local small-model RAG and hybrid answer lanes.
+KshitijAng/vendor-onboarding-validator,https://github.com/KshitijAng/vendor-onboarding-validator,1,vendor validation,complements,,Provides deterministic and LLM hybrid validation pipeline logic.
+zenitheditor/zenith-showcase,https://github.com/zenitheditor/zenith-showcase,0,showcase,skip,,Unrelated UI showcase repository.
+Vikki-T47/viki_sdk,https://github.com/Vikki-T47/viki_sdk,1,behavioral middleware,complements,,Deterministic behavioral middleware for agentic workflows.
+TengKianBoon/180climate-app,https://github.com/TengKianBoon/180climate-app,0,climate app,skip,,Domain-specific carbon and geospatial tooling.
+subether-labs/obfus-link-mcp,https://github.com/subether-labs/obfus-link-mcp,2,MCP developer tools,complements,,Remote MCP endpoint keeping agent context smaller via deterministic developer tools.
+ao-labs-123/ao-labs-123,https://github.com/ao-labs-123/ao-labs-123,0,cognitive architecture,skip,,Micro-scale cognitive architecture research.
+halvrenofviryel/phionyx-pipeline-mcp,https://github.com/halvrenofviryel/phionyx-pipeline-mcp,2,agent verification,complements,,Verifies agent claims against actual repository diffs for Claude Code.
+gioblu/NPC-Forge,https://github.com/gioblu/NPC-Forge,1,agent framework,complements,,Neuro-symbolic AI agent framework.
+ali-ulu/huqan,https://github.com/ali-ulu/huqan,2,verification layer,complements,,Local-first verification layer for AI agents with trust receipts and evidence.
+holland202/principia-artificialis,https://github.com/holland202/principia-artificialis,0,artificial thought,skip,,Theoretical mathematics of artificial thought.
+Cordango/cordango,https://github.com/Cordango/cordango,0,full-stack compiler,skip,,YAML-based full-stack application compiler.
+QSOLKCB/QSOL-NEXUS,https://github.com/QSOLKCB/QSOL-NEXUS,0,shared evidence,skip,,Vague collaborative description without direct tooling relevance.
+gaiaftcl-sudo/uum8dSolarResearch,https://github.com/gaiaftcl-sudo/uum8dSolarResearch,1,math court MCP,complements,,Deterministic integer math MCP clients.
+wixregiga/arclint,https://github.com/wixregiga/arclint,1,architectural linting,complements,,Agentic architectural linting.
+AXIOVEX/noerelay,https://github.com/AXIOVEX/noerelay,2,local AI routing,complements,,"Local AI routing, agent execution, and managed coding clients."
+eljaplacido/gnomonharness,https://github.com/eljaplacido/gnomonharness,2,terminal coding agent,complements,,"Token-efficient, capability-gated, deterministic terminal coding agent."
+olgavasilievaveg-hash/continuum,https://github.com/olgavasilievaveg-hash/continuum,2,encrypted memory,complements,,"Local-first, encrypted and verifiable memory system with deterministic retrieval."
+holland202/slc-v12-,https://github.com/holland202/slc-v12-,2,edge AI runtime,complements,,Hardware-bound deterministic AI runtime for edge devices with governance.
+Lorelys/maat-benchmarks,https://github.com/Lorelys/maat-benchmarks,2,runtime governance,complements,,Runtime governance validating agent handoffs against versioned contracts deterministically.
+proteendas/cognifina-ai,https://github.com/proteendas/cognifina-ai,2,Compliance/Forensic AI,complements,,"Provides deterministic compliance workflows with page-cited findings, matching verification needs."
+compiled-ai-labs/tax-rules-compiler,https://github.com/compiled-ai-labs/tax-rules-compiler,1,Tax Law Compiler,complements,,"Compiles tax law into a deterministic package with verbatim provenance, but specialized for tax rules."
+QSOLKCB/BRAINROTLLM,https://github.com/QSOLKCB/BRAINROTLLM,0,Meme/Experimental,skip,,Irrelevant experimental repository.
+3ksoft/DebIl,https://github.com/3ksoft/DebIl,0,Language Runtime,skip,,Unrelated execution boundary language.
+Grounded-DI/GroundedDI-Desktop-Builds,https://github.com/Grounded-DI/GroundedDI-Desktop-Builds,0,Desktop App,skip,,Desktop application build repository without direct agent requirement alignment.
+compiled-ai-labs/trial-eligibility-compiler,https://github.com/compiled-ai-labs/trial-eligibility-compiler,1,Clinical Trial Compiler,complements,,"Compiles criteria into verifiable cohorts with ambiguity handling, but domain-specific."
+ApertaCodex/article-the-moderna-effect-orchestrating-ai-agent-fleets,https://github.com/ApertaCodex/article-the-moderna-effect-orchestrating-ai-agent-fleets,1,Article/Documentation,complements,,Article discussing agent fleet orchestration.
+luohechentim/east-west-gate,https://github.com/luohechentim/east-west-gate,3,Review & Repair Loop,complements,,Directly aligns with deterministic review and repair loop requirements for LLM outputs.
+zrk222/harness-factory,https://github.com/zrk222/harness-factory,2,Harness Factory,complements,,"Compiles workflows into signed, gate-tested Python artifacts with receipts."
+Grounded-DI/Synthetic_Data_With_Auditable_Receipts-,https://github.com/Grounded-DI/Synthetic_Data_With_Auditable_Receipts-,1,Data Validation,complements,,Provides auditable receipts and validation for information processing.
+arponbiswasanik/state-compiler,https://github.com/arponbiswasanik/state-compiler,2,State Machine Compiler,complements,,Replaces chaotic routing with strict state machine compilation and context limits.
+jackylawck/PCPD_ai_protection_framework,https://github.com/jackylawck/PCPD_ai_protection_framework,1,AI Governance,complements,,Enterprise AI governance pre-audit sandbox based on frameworks.
+seninalikp/lucy,https://github.com/seninalikp/lucy,2,Autonomous OS,complements,,Safety-first autonomous AI operating system with zero-leak secrets vault and test stages.
+ApertaCodex/article-deterministic-ai-disaster-response-framework,https://github.com/ApertaCodex/article-deterministic-ai-disaster-response-framework,1,Article/Documentation,complements,,Article covering deterministic AI disaster response framework.
+duke-of-beans/Gregore,https://github.com/duke-of-beans/Gregore,2,Cognitive OS,complements,,Persistent autonomous AI with fleet dispatch and federated recall.
+ApertaCodex/article-deterministic-response-systems-fda-recall,https://github.com/ApertaCodex/article-deterministic-response-systems-fda-recall,1,Article/Documentation,complements,,Article on deterministic response systems.
+pinklightultra/doc-type-classifier,https://github.com/pinklightultra/doc-type-classifier,1,Document Classifier,complements,,Zero-dependency Python classifier sorting documentation without LLM calls.
+StevenACoffman/skillet,https://github.com/StevenACoffman/skillet,1,Knowledge Artifacts,complements,,Shared library for knowledge artifacts and verification.
+Azzt17/fast-and-slow-hermes-agent,https://github.com/Azzt17/fast-and-slow-hermes-agent,2,Memory Provider,complements,,Dual-process memory provider with hot-tier capture and deterministic consolidation.
+ApertaCodex/article-deterministic-guardrail-framework-managing-ai-agent-volatili,https://github.com/ApertaCodex/article-deterministic-guardrail-framework-managing-ai-agent-volatili,1,Article/Documentation,complements,,Article on deterministic guardrail frameworks for managing agent volatility.
+jagp/cc-gitflow-regulator,https://github.com/jagp/cc-gitflow-regulator,1,gitflow,complements,,Enforces GitFlow conventions deterministically.
+mujeeb-k/workforce-planning-agent,https://github.com/mujeeb-k/workforce-planning-agent,0,workforce,skip,,Exec workforce planning briefing.
+abdelhalimrekab/execution-boundary-eval,https://github.com/abdelhalimrekab/execution-boundary-eval,1,eval,complements,,Reproducible consequence-boundary benchmark for agentic AI execution.
+ApertaCodex/article-automating-high-velocity-product-recalls-deterministic-agent,https://github.com/ApertaCodex/article-automating-high-velocity-product-recalls-deterministic-agent,1,agent,complements,,Deterministic Agent Workflows for Food Safety.
+retracn/rag-reliability-boilerplate,https://github.com/retracn/rag-reliability-boilerplate,1,rag,complements,,RAG reliability boilerplate.
+Omni-Kernel/OS,https://github.com/Omni-Kernel/OS,1,os,competes,,Autonomous Revenue Operating System powered by a 5-node AI swarm.
+ApertaCodex/article-case-study-deterministic-agent-orchestration-for-food-safety,https://github.com/ApertaCodex/article-case-study-deterministic-agent-orchestration-for-food-safety,1,agent,complements,,Deterministic agent orchestration for food safety.
+SuperInstance/conservation-enforcer,https://github.com/SuperInstance/conservation-enforcer,1,governance,complements,,FLUX bytecode conservation-law enforcement for LLM outputs.
+ApertaCodex/article-deterministic-agent-governance-framework,https://github.com/ApertaCodex/article-deterministic-agent-governance-framework,1,governance,complements,,Deterministic Agent Governance Framework.
+EHCOnomics-Systems/EHCOsystem,https://github.com/EHCOnomics-Systems/EHCOsystem,1,architecture,complements,,Public technical architecture and evidence for EHCOsystem.
+kujolang/siteprobe,https://github.com/kujolang/siteprobe,1,crawler,complements,,Deterministic website-intelligence crawler.
+hihewh-byte/agent-harness,https://github.com/hihewh-byte/agent-harness,1,harness,complements,,Portable fail-closed harness for agents that must not invent numbers/IDs.
+waalwalker1/regulated-mcp-insurance-deployment,https://github.com/waalwalker1/regulated-mcp-insurance-deployment,1,insurance,complements,,Open-source reference architecture for deterministic insurance quotation workflows.
+msstrategies/factorywaste-copilot,https://github.com/msstrategies/factorywaste-copilot,1,copilot,complements,,"Deterministic core, LLM only at the narration edge. Runs offline."
+sxc3030-eng/mat-nexus-showcase,https://github.com/sxc3030-eng/mat-nexus-showcase,1,llm,complements,,Fail-safe verified-expert layer for local LLMs.
+MineardAI/presence-lattice,https://github.com/MineardAI/presence-lattice,1,policy,complements,,Contract-defined deterministic semantic field composition.
+SAVANT-FRAMEWORK/savant-demo,https://github.com/SAVANT-FRAMEWORK/savant-demo,1,governance,complements,,Zero-dependency falsifiability interface for constitutional AI governance.
+Grounded-DI/financewise-auditable-market-review,https://github.com/Grounded-DI/financewise-auditable-market-review,1,finance,complements,,Auditable market-review architecture for frozen evidence.
+vlad-public-code/org.json-kula.valem,https://github.com/vlad-public-code/org.json-kula.valem,1,runtime,complements,,Deterministic reactive computation runtime for AI-generated structured data models.
+ao-labs-123/topological-mapper,https://github.com/ao-labs-123/topological-mapper,1,mapper,complements,,Generates topological graph networks from particle objects.
+ashucfx/vera-ai-growth-engine,https://github.com/ashucfx/vera-ai-growth-engine,0,Merchant Growth,skip,,Merchant growth assistant irrelevant to requirements.
+bgts-ai-org/bgts-context-engine,https://github.com/bgts-ai-org/bgts-context-engine,1,Code Graph Context,complements,,Provides local code-graph context for agents using PostgreSQL and pgvector.
+Sega757/meta-core,https://github.com/Sega757/meta-core,1,Telemetry & Control,complements,,Deterministic control plane and event bus fits multi-agent workflow requirements.
+alexvinola/stemma-cli,https://github.com/alexvinola/stemma-cli,1,Config Compiler,complements,,Deterministic compiler for coding-agent configuration.
+rickey1990/THREADS-reasoning-engine,https://github.com/rickey1990/THREADS-reasoning-engine,1,Reasoning Engine,complements,,Temporal and relational reasoning with exact multi-hop reasoning.
+ronininc/kingmaker,https://github.com/ronininc/kingmaker,2,Local AI Agent,complements,,Free governed local AI agent with private open-weight models and approval-gated automation.
+bospaladin34-crypto/Sovereign-Manifold-V30-A.P.H.U.S-,https://github.com/bospaladin34-crypto/Sovereign-Manifold-V30-A.P.H.U.S-,0,AI Framework,skip,,Experimental AI framework without direct alignment to core specifications.
+Univers42/graph_render,https://github.com/Univers42/graph_render,0,Graph Layout,skip,,Graph and diagram layout engine in Rust.
+sakellarioug/semaino,https://github.com/sakellarioug/semaino,0,Language Analyzer,skip,,Hybrid Greek language analyzer.
+ssmurfgg04-gif/context-m,https://github.com/ssmurfgg04-gif/context-m,2,Agent Memory,complements,,"Free, local, forever deterministic agent memory matching memory requirements."
+jayakhan/experiment-agent-evals,https://github.com/jayakhan/experiment-agent-evals,0,Evaluation Framework,skip,,A/B test analysis agent evaluation framework.
+pCwOrM/answerr,https://github.com/pCwOrM/answerr,1,Reflex AI,complements,,Dual-cognition reflex AI for sub-millisecond typed decisions.
+culerobc-hue/zyrion,https://github.com/culerobc-hue/zyrion,2,Cognitive Architecture,complements,,"Offers 3D memory with SQLite, vector projection in Qdrant, zero-trust execution, and 100% local RAG."
+abood879/zero-data-intent-gateway,https://github.com/abood879/zero-data-intent-gateway,1,Governance Middleware,complements,,Zero-data intent architecture and deterministic AI governance middleware.
+chris-page-gov/govuk-webmcp,https://github.com/chris-page-gov/govuk-webmcp,1,Evidence RAG,complements,,Deterministic evidence retrieval for personal AI.
+LILFEDE126/BOTTEGA-,https://github.com/LILFEDE126/BOTTEGA-,2,Hybrid RAG,complements,,Deterministic hybrid RAG with PostgreSQL/pgvector and closed-loop diagnostic solver.
+aigensys-labs/oraiflow,https://github.com/aigensys-labs/oraiflow,1,Agent Control Plane,complements,,Deterministic workflow orchestration running locally with Ollama.
+thejeffreyerlangen-netizen/Omni-Quantum-Dual-Helix-Core-OQ-DHC-,https://github.com/thejeffreyerlangen-netizen/Omni-Quantum-Dual-Helix-Core-OQ-DHC-,0,Experimental Core,skip,,Unrelated high-level theoretical core architecture.
+gainratio/agentic-saga,https://github.com/gainratio/agentic-saga,1,Workflow Orchestrator,complements,,Deterministic Saga orchestrator with automatic LIFO compensation and rollback.
+xDarkicex/libra-skill,https://github.com/xDarkicex/libra-skill,2,Agent Skills,complements,,Versioned queryable AI agent skills and durable workflows compatible with Claude Code and Codex.
+imMamdouhaboammar/Flowrail,https://github.com/imMamdouhaboammar/Flowrail,1,Context Management,complements,,"Focuses on providing less context, aligning with reducing token costs and token management."
+SvatahLabs/Yam,https://github.com/SvatahLabs/Yam,2,Automation Runtime,complements,,"Provides a deterministic automation runtime for agents, matching agent reliability and execution needs."
+prsws/oyepepa,https://github.com/prsws/oyepepa,0,Voice Assistant,skip,,Voice corpus and local assistant for aging in place are irrelevant to the requirements.
+AncientMystic/TheHive,https://github.com/AncientMystic/TheHive,2,Local AI,complements,,Sovereign local AI system relates to own server and local model execution requirements.
+yashh-stack/traceops-ai,https://github.com/yashh-stack/traceops-ai,2,Circuit Breaker,complements,,"Deterministic agent circuit-breaker matches error handling, tier switching, and recovery requirements."
+jakejb53/inject-file,https://github.com/jakejb53/inject-file,2,Context Injection,complements,,"Injects files into context with zero tool calls or retries, aligning with token cost and efficiency goals."
+xiaoyang-student/so-agent,https://github.com/xiaoyang-student/so-agent,2,Agent Runtime,complements,,Governed multi-agent execution runtime with zero-trust tool grants fits agent reliability requirements.
+saroshfarhan/hackerrank-orchestrate-sep26,https://github.com/saroshfarhan/hackerrank-orchestrate-sep26,0,Hackathon Submission,skip,,Generic hackathon submission with no specified relevance to requirements.
+tejo1990/sovereign-fortress-open-core,https://github.com/tejo1990/sovereign-fortress-open-core,2,Document Parsing / Eval,complements,,"Features pure-Python document parsers, statutory risk radars, and local LLM evaluation harnesses."
+emprendimientojuliogallardo4-oss/efectral-dsl,https://github.com/emprendimientojuliogallardo4-oss/efectral-dsl,1,DSL,complements,,Deterministic meta-language for AI cognition touches on deterministic agent flows.
+TurabiOzturk/before-you-agree,https://github.com/TurabiOzturk/before-you-agree,2,Agreement Analyzer,complements,,Deterministic agreement analyzer with eval engineering and classifiers aligns with verification needs.
+alhaj-ai/Mutahakkim-AI,https://github.com/alhaj-ai/Mutahakkim-AI,2,Browser Automation,complements,,"Compiles VLM workflows into deterministic replayable graphs with zero LLM calls, aiding efficiency."
+ApertaCodex/article-analysis-llm-failures-in-fluid-dynamics--deterministic-solut,https://github.com/ApertaCodex/article-analysis-llm-failures-in-fluid-dynamics--deterministic-solut,1,Analysis,complements,,Provides analysis on LLM failures and deterministic solutions relevant to error management.
+MikeLegemah5799/langgraph-patterns,https://github.com/MikeLegemah5799/langgraph-patterns,2,Orchestration Patterns,complements,,"Contains supervisor/worker routing, human-in-the-loop interrupts, and escalation algorithms."
+CovD831/ohs-report,https://github.com/CovD831/ohs-report,1,Engineering Evaluation,complements,,Deterministic EHS engineering evaluation engine with provenance tracking.
+sparkgrin-labs/action-ledger,https://github.com/sparkgrin-labs/action-ledger,2,Transactional Idempotency,complements,,Transactional idempotency gate and SQLite WAL execution ledger for agent tools ensures reliability.
+ScFamicom/ami-local-runtime,https://github.com/ScFamicom/ami-local-runtime,2,Sovereign Analytics,complements,,Sovereign local AI analytical runtime for spreadsheets using offline Ollama translation.
+Grounded-DI/DI-External-Control-Audits,https://github.com/Grounded-DI/DI-External-Control-Audits,1,Audits,complements,,Public engineering audits of AI control systems relate to verification and testing requirements.
+mzeeshanh-dev/laptop-finder-rag,https://github.com/mzeeshanh-dev/laptop-finder-rag,1,Retrieval,complements,,Deterministic conversational finder without LLMs aligns with non-AI paid service retrieval.
+loubuilds/uk-labour-market-navigator,https://github.com/loubuilds/uk-labour-market-navigator,0,Labour Market Research,skip,,UK labour market research tool is unrelated to the technical and legal agent requirements.
+scursel/hermes-jev-fastpath,https://github.com/scursel/hermes-jev-fastpath,1,Middleware,complements,,Provides fail-open deterministic fast paths before LLM execution.
+AHMADALIPARR/sovereign-composite,https://github.com/AHMADALIPARR/sovereign-composite,1,Architecture,complements,,Verified composite model architecture with GGUF parser and governed serving.
+Borealiscodes/alignment-lock-audit-kit,https://github.com/Borealiscodes/alignment-lock-audit-kit,1,Audit Kit,complements,,Empirical specimen auditing across legal research and guardrail testing.
+ScFamicom/caio-release-gate,https://github.com/ScFamicom/caio-release-gate,1,Release Gate,complements,,Zero-credit deterministic repository auditing and HITL verification gates.
+string-MFathi/cxcoast-whatsapp-agent,https://github.com/string-MFathi/cxcoast-whatsapp-agent,1,Support Agent,complements,,Deterministic WhatsApp AI Support Agent with pre-LLM guardrails.
+ao-labs-123/particle-encapsulation,https://github.com/ao-labs-123/particle-encapsulation,1,Engine,complements,,Encapsulates structured context logs into algebraic particle objects.
+kodense-ai/.github,https://github.com/kodense-ai/.github,0,Consulting,skip,,Forward deployed AI agents and engineers for business pilots.
+FAAS19/tensorforge-blueprints,https://github.com/FAAS19/tensorforge-blueprints,0,Workflows,skip,,Self-hosted n8n workflow blueprints with Australian checksum gates.
+NS-Vandana/ambiguity-gate,https://github.com/NS-Vandana/ambiguity-gate,1,Router,complements,,Deterministic constraint-solving and reversibility risk router for tool calls.
+teddiesloco/teddiesloco,https://github.com/teddiesloco/teddiesloco,0,Profile,skip,,Personal maintainer profile and local-first systems.
+ApertaCodex/article-framework-deterministic-guardrails-for-autonomous-agents,https://github.com/ApertaCodex/article-framework-deterministic-guardrails-for-autonomous-agents,1,Framework,complements,,Deterministic guardrails for autonomous agents.
+digital-tennis/digital-tennis-ai,https://github.com/digital-tennis/digital-tennis-ai,0,Game AI,skip,,Standalone deterministic tennis AI.
+VikasPatel22/agent-skills,https://github.com/VikasPatel22/agent-skills,1,Agent Skills,complements,,Production-grade skills including loop-governor and grounding-verifier.
+AshayK003/internsafe,https://github.com/AshayK003/internsafe,0,Scam Checker,skip,,Deterministic internship scam checker without AI.
+TAM-DS/ballast,https://github.com/TAM-DS/ballast,1,Control Tower,complements,,Supply-chain control tower with approval-gated mitigation.
+Aravcode2005/DishariV1,https://github.com/Aravcode2005/DishariV1,0,Official Repo,skip,,Official repository for Dishari at Google.
+yashh-stack/redrob-ranker,https://github.com/yashh-stack/redrob-ranker,1,Ranker,complements,,Deterministic candidate discovery engine combining BM25 and neural reranking.
+tanmiemie/auditable-ecommerce-analytics-agent,https://github.com/tanmiemie/auditable-ecommerce-analytics-agent,1,Analytics Agent,complements,,Reliability-first analytics agent with data-quality gates and abstention.
+NS-Vandana/undo-graph,https://github.com/NS-Vandana/undo-graph,1,Rollback Engine,complements,,Deterministic causal blast-radius DAG and compensating rollback engine.
+Nananananana/tsumugi,https://github.com/Nananananana/tsumugi,1,Context Infrastructure,complements,,Local-first context infrastructure keeping evidence attached.
+ApertaCodex/article-architecture-unified-command-voice-for-ai-agent-fleets,https://github.com/ApertaCodex/article-architecture-unified-command-voice-for-ai-agent-fleets,1,Architecture,complements,,Unified command voice for AI agent fleets.
+sparkgrin-labs/agent-fsm,https://github.com/sparkgrin-labs/agent-fsm,1,Gatekeeper,complements,,Deterministic state machine and action gatekeeper for local AI agents.
+PRONGS-CHIRAG/bmw_decision_studio,https://github.com/PRONGS-CHIRAG/bmw_decision_studio,0,Decision Support,skip,,Decision Support System specifically for BMW product managers.
+Lannistersyh/MarkForge,https://github.com/Lannistersyh/MarkForge,0,GUI Agents,skip,,Auditable visual grounding for GUI agents with zero model downloads.
+grujicjovana44/support-reliability-lab,https://github.com/grujicjovana44/support-reliability-lab,1,Support,complements,,"AI support assistant with local retrieval, fallbacks, and regression testing."
+NS-Vandana/chrono-state,https://github.com/NS-Vandana/chrono-state,1,Memory,complements,,Bitemporal agent memory store and hallucination quarantine engine.
+riefer02/laya-call-router,https://github.com/riefer02/laya-call-router,0,Call Routing,skip,,Dealership call-routing research demo.
+JesusAs2019/chemdata-asset-integrity-engine,https://github.com/JesusAs2019/chemdata-asset-integrity-engine,0,Asset Integrity,skip,,Asset integrity and pipeline prognostics engine for upstream/midstream energy.
+Grounded-DI/Benchmarks-Cross-Domain,https://github.com/Grounded-DI/Benchmarks-Cross-Domain,0,Benchmarks,skip,,Auditable benchmark records evaluating Grounded DI.
+Borealiscodes/accessible-provenance-emblem,https://github.com/Borealiscodes/accessible-provenance-emblem,1,Provenance,complements,,Generates provenance emblems and SHA-256 receipts under Berne Convention.
+Grounded-DI/Grounded-DI-Public-Record-2026-09,https://github.com/Grounded-DI/Grounded-DI-Public-Record-2026-09,0,Records,skip,,Monthly public record for Grounded DI LLC.
+bibishaki/zamicore,https://github.com/bibishaki/zamicore,1,Cognitive OS,complements,,Cognitive OS decoupling reasoning and Merkle-DAG memory from neural weights.
+DIAO1218/medcheck,https://github.com/DIAO1218/medcheck,0,Medication,skip,,Medication interaction and dose-ceiling adjudication engine.
+compiled-ai-labs/reg-to-jdm-pack,https://github.com/compiled-ai-labs/reg-to-jdm-pack,1,Rules,complements,,"Compiled rule pack with its receipts, tests and verifier."
+Sockshare/skillforge-ai,https://github.com/Sockshare/skillforge-ai,1,Skill Builder,complements,,Skill Builder Studio and sequential multi-skill orchestrator supporting multiple models.
+makki-endibat-kw/endibat-record-matcher-sdk-examples,https://github.com/makki-endibat-kw/endibat-record-matcher-sdk-examples,0,Record Matcher,skip,,SDK examples for entity resolution and data deduplication.
+86sunbot/caldera-monitoring-triage,https://github.com/86sunbot/caldera-monitoring-triage,1,Clinical,complements,,Clinical monitoring report triage system with zero-hallucination source attribution.
+NS-Vandana/drip-guard,https://github.com/NS-Vandana/drip-guard,1,Privacy,complements,,Multi-turn cumulative PII leakage graph and local token re-hydration firewall.
+NBrain-Studio/nbrain-arabic-deterministic-rag,https://github.com/NBrain-Studio/nbrain-arabic-deterministic-rag,1,RAG,complements,,"Arabic orthography normalizer, retriever, and SHA-256 citation-lock engine."
+Signal-Ecology/DSLO-v0.8-Semantic-Substrate-Specification,https://github.com/Signal-Ecology/DSLO-v0.8-Semantic-Substrate-Specification,1,Knowledge Graph,complements,,Sovereign Knowledge Graph and Deterministic Semantic Substrate for zero-drift AI retrieval.
+HAZIRLIKLI/r6-deterministic-ai-benchmark,https://github.com/HAZIRLIKLI/r6-deterministic-ai-benchmark,1,benchmark,complements,,Provides deterministic rule-gating benchmarking relevant to accuracy standards.
+ApertaCodex/article-deterministic-agent-orchestration-disaster-response,https://github.com/ApertaCodex/article-deterministic-agent-orchestration-disaster-response,0,article,skip,,General article on disaster response orchestration.
+ApertaCodex/article-the-dolly-parton-paradox-deterministic-ai-personas,https://github.com/ApertaCodex/article-the-dolly-parton-paradox-deterministic-ai-personas,0,article,skip,,Article discussing AI personas.
+Graphene-Lab/the-sixth-industrial-revolution,https://github.com/Graphene-Lab/the-sixth-industrial-revolution,1,book,complements,,"Covers edge AI, private zero-knowledge cloud, and deterministic AI."
+QWED-AI/qwed-verification,https://github.com/QWED-AI/qwed-verification,2,verification,complements,,Provides verification infrastructure for LLM outputs and agent state.
+antonio0720/writing-intelligence,https://github.com/antonio0720/writing-intelligence,1,writing,complements,,Ties claims to source lines and traces edits.
+stpku/GeoTask,https://github.com/stpku/GeoTask,0,context-engine,skip,,Spatiotemporal task context engine for AI agents.
+Codoop/codoop-flow,https://github.com/Codoop/codoop-flow,1,pipeline,complements,,Ticket pipeline with guardrails and deterministic verification.
+QWED-AI/qwed-finance,https://github.com/QWED-AI/qwed-finance,0,finance,skip,,Financial decision verification layer.
+umutcantezgel-cpu/Starpi,https://github.com/umutcantezgel-cpu/Starpi,2,knowledge-assistant,complements,,Local-first AI knowledge assistant with deterministic source checks and on-device capability.
+QWED-AI/qwed-legal,https://github.com/QWED-AI/qwed-legal,2,legal,complements,,Deterministic rejection layer for computational legal claims and constraints.
+Krypto-Whitehat/fable-mythos-opencode,https://github.com/Krypto-Whitehat/fable-mythos-opencode,2,harness,complements,,"Reliability harness featuring task contracts, least-privilege sub-agents, and done-gates."
+mattijsmoens/logicshield,https://github.com/mattijsmoens/logicshield,1,firewall,complements,,Deterministic validation firewall verifying AI proposals against ground truth.
+mattijsmoens/sovereign-mcp,https://github.com/mattijsmoens/sovereign-mcp,1,security,complements,,Deterministic MCP security architecture for tool verification.
+codedByBurhan/VernacTriage,https://github.com/codedByBurhan/VernacTriage,0,nlp,skip,,Enterprise lexical compiler and ingestion gateway.
+Krypto-Whitehat/fable-mythos-zcode,https://github.com/Krypto-Whitehat/fable-mythos-zcode,1,harness,complements,,Reliability harness for ZCode with orthogonal sub-agents and done-gates.
+VascendTechnologies/Vascend-Official-Plugins,https://github.com/VascendTechnologies/Vascend-Official-Plugins,1,prompts,complements,,"Structured prompts, goal tracking, signed traces, and memory."
+QWED-AI/qwed-infra,https://github.com/QWED-AI/qwed-infra,0,infrastructure,skip,,Deterministic verification layer for infrastructure as code.
+HawkinsOperations/hawkinsoperations-validation,https://github.com/HawkinsOperations/hawkinsoperations-validation,0,validation,skip,,Validation harnesses and test cases for detection quality.
+careb36/ai_entreprise,https://github.com/careb36/ai_entreprise,1,platform,complements,,Platform for running IT projects with AI agents and recording verifiable evidence.
+QWED-AI/qwed-ucp,https://github.com/QWED-AI/qwed-ucp,1,Verification,complements,,Offers deterministic verification for UCP checkouts but lacks direct connection to legal AI workflows.
+mrojefe/Oway,https://github.com/mrojefe/Oway,2,Governance Engine,complements,,Provides deterministic git hooks and multi-agent verification supporting agent reliability.
+fapostolo/Proxeus-2018-Document-Service,https://github.com/fapostolo/Proxeus-2018-Document-Service,0,Document Service,skip,,Outdated legacy document service from 2018 with no relevance to current AI software factory or legal requirements.
+LE0ST/autonomous-multi-agent-software-factory,https://github.com/LE0ST/autonomous-multi-agent-software-factory,2,Software Factory,complements,,Aligns with software factory requirements featuring deterministic verification gates and execution budgets.
+QWED-AI/qwed-tax,https://github.com/QWED-AI/qwed-tax,1,Tax Verification,complements,,"Provides deterministic verification for tax decisions using Z3, orthogonal to core legal RAG needs."
+mohamedelghazali/GENCODE-GOV,https://github.com/mohamedelghazali/GENCODE-GOV,1,Software Governance,complements,,"Engineering governance framework for AI-generated code, useful for software factory oversight."
+Kreo-one/kreo-meta-factura-verificada,https://github.com/Kreo-one/kreo-meta-factura-verificada,1,Invoicing Guardrail,complements,,Agentic invoicing guardrail with deterministic tools and zero-float checks.
+HawkinsOperations/hawkinsoperations-platform,https://github.com/HawkinsOperations/hawkinsoperations-platform,0,Platform Architecture,skip,,Generic platform architecture description lacking specific utility for requirements.
+mohamad-shafeez/planproof,https://github.com/mohamad-shafeez/planproof,0,Room Planning,skip,,"Focused entirely on AI-assisted room planning and procurement, irrelevant to legal or software factory requirements."
+careb36/la-fabrique,https://github.com/careb36/la-fabrique,2,AI Software Factory,complements,,Records verifiable evidence of agent actions with deterministic verification and audit chains.
+demidgost-sys/lessonproof,https://github.com/demidgost-sys/lessonproof,0,Educational Workflow,skip,,TypeScript workflow tailored specifically for educational content releases.
+JWHaan/half-life,https://github.com/JWHaan/half-life,1,Autonomy Runtime,complements,,Proved-then-perishable autonomy mission runtime with deterministic checkers and drift watch.
+suyog19/agent-documentation-workflow-demo,https://github.com/suyog19/agent-documentation-workflow-demo,1,Documentation Workflow,complements,,Connects repository knowledge and deterministic checks for coding agents.
+physics-bounded-systems/constraint-proofs,https://github.com/physics-bounded-systems/constraint-proofs,0,Thermal Physics,skip,,"Deals with fluidic cavitation models for thermal architectures, irrelevant to project goals."
+sadpig70/QPGF,https://github.com/sadpig70/QPGF,0,Quantum Verification,skip,,Targeted specifically at FTQC quantum modules.
+darkmatter2222/opencode_mastergoal,https://github.com/darkmatter2222/opencode_mastergoal,1,Goal Orchestration,complements,,Goal orchestration with deterministic verification and persistent goal files.
+Krypto-Whitehat/fable-mythos-grok,https://github.com/Krypto-Whitehat/fable-mythos-grok,2,Reliability Harness,complements,,"Reliability harness featuring task contracts, least-privilege sub-agents, and a deterministic done-gate."
+QWED-AI/qwed-dashboard,https://github.com/QWED-AI/qwed-dashboard,1,Verification Dashboard,complements,,"Dashboard for viewing verification decision ledgers, audit trails, and records."
+AdemVessell/proofrail-isaac,https://github.com/AdemVessell/proofrail-isaac,0,Game Agent Run,skip,,"Inspectable Pokee Isaac agent run, unrelated to software factory or legal requirements."
+PHM-Audit/PHM-Audit,https://github.com/PHM-Audit/PHM-Audit,1,Audit Layer,complements,,Evidence-first deterministic verification layer featuring an internal ledger.
+falsable/compiled-policies,https://github.com/falsable/compiled-policies,1,Policy verification,complements,,Provides executable business policy contracts and Z3/SMT slicing.
+lakshmi-bhuvana/reclaro,https://github.com/lakshmi-bhuvana/reclaro,1,Evidence matching,complements,,Combines cloud ambiguity resolution with deterministic verification.
+QWED-AI/qwed-finance-docs,https://github.com/QWED-AI/qwed-finance-docs,0,Documentation,skip,,Official documentation for QWED financial systems.
+sudo-ai-git/hybrid-agi-vre,https://github.com/sudo-ai-git/hybrid-agi-vre,1,Hybrid AGI engine,complements,AGPL-3.0,Verifiable reasoning engine with deterministic reproducible fingerprinting.
+selfradiance/agent-reality-check,https://github.com/selfradiance/agent-reality-check,1,Proof harness,complements,,Local proof harness for verifying AI recommendations against source-of-truth.
+QWED-AI/docs,https://github.com/QWED-AI/docs,0,Documentation,skip,,Documentation and architecture hub for verification ecosystem.
+demidgost-sys/neja-ready,https://github.com/demidgost-sys/neja-ready,0,TypeScript workflow,skip,,Source-linked TypeScript readiness workflow with verification checks.
+Sandeep332005/Crucible-,https://github.com/Sandeep332005/Crucible-,1,Security verification,complements,,Deterministic AI security verification harness with Rust and Python.
+PabloFLPs/Zollama,https://github.com/PabloFLPs/Zollama,0,SDK,skip,,Typed SDK for structured output using Zod schemas.
+takutakutakkun0420-hue/incident-evidence-review,https://github.com/takutakutakkun0420-hue/incident-evidence-review,0,Incident review,skip,,Incident evidence review workbench with deterministic validation and offline HTML.
+8xJwd/reliability-kernel,https://github.com/8xJwd/reliability-kernel,1,Agent harness,complements,,Deterministic safety and self-judgment harness for AI coding agents.
+Fernando-Roque-Original/agente-modular,https://github.com/Fernando-Roque-Original/agente-modular,0,Agent execution,skip,,TypeScript execution core for agents with hash-chain receipts.
+QWED-AI/qwed-verification-action,https://github.com/QWED-AI/qwed-verification-action,1,CI verification,complements,,Deterministic witness for CI pipelines verifying LLM outputs with Z3/SymPy.
+Borealiscodes/edge-sovereign-audit,https://github.com/Borealiscodes/edge-sovereign-audit,0,Specification archive,skip,,Paused specification archive for edge-sovereign deterministic verification.
+nutstrut/verified-task,https://github.com/nutstrut/verified-task,1,Verification pattern,complements,,Universal verification pattern for AI agent workflows before trust or payment.
+sisyphus-iambe/northstar-exam,https://github.com/sisyphus-iambe/northstar-exam,1,Trust checkpoint,complements,,Trust checkpoint for AI-generated code with programmatic statistical exams.
+spoon-t8i/omp-governance-scaffold,https://github.com/spoon-t8i/omp-governance-scaffold,1,Agent harness,complements,,Receipt-governed local AI agent harness with mutation-testing gates.
+tanbopiao/guibiao-invariant,https://github.com/tanbopiao/guibiao-invariant,0,AIOS toolset,skip,,Invariant verification toolset for AI agents.
+degencodebeast/proof-arena,https://github.com/degencodebeast/proof-arena,0,Solana agent runner,skip,,Deploy and run Solana agents with fixed policy checks and hashed evidence.
+stratomarco/vais-boundary,https://github.com/stratomarco/vais-boundary,1,Authority enforcement,complements,,Deterministic authority enforcement and protected-effect verification.
+yahiaongh/image-unit-tests,https://github.com/yahiaongh/image-unit-tests,1,Verification,complements,,Self-verifying image generation agent and verifier reliability evaluation.
+Born14/verify,https://github.com/Born14/verify,2,Verification,complements,,"PR change receipt showing checked, found, and unchecked items matching verification lanes."
+gonzo-max2/gonzo-max2,https://github.com/gonzo-max2/gonzo-max2,1,Architecture,complements,,Systems engineering profile for local-first agent runtimes and deterministic execution.
+QWED-AI/qwed-mcp,https://github.com/QWED-AI/qwed-mcp,2,Gateway,complements,,Risk-gated execution gateway with code/SQL verification engines and provenance guard.
+evidencebound/evidencebound-core,https://github.com/evidencebound/evidencebound-core,2,Runtime,complements,,"Framework-agnostic runtime for provenance, executable policy, and deterministic verification."
+yasinemirkutlu44/AgenticAI_LLMOrchestration_CVChatbot,https://github.com/yasinemirkutlu44/AgenticAI_LLMOrchestration_CVChatbot,0,Chatbot,skip,,Resume chatbot with evaluator-optimiser workflow; unrelated to legal tech or core requirements.
+Metaworkers-ai/governedmemory,https://github.com/Metaworkers-ai/governedmemory,2,Memory,complements,,"Governed memory with prompt-injection resistance, purpose-bound retrieval, and audit."
+Glucksberg/cristalina-v4,https://github.com/Glucksberg/cristalina-v4,2,Memory,complements,,Governed memory kernel with semantic maturation and auditable canon/wiki.
+BrightbeamAI/metis,https://github.com/BrightbeamAI/metis,1,Memory,complements,,Governed tacit memory for AI agents.
+cainstudio/cain-42-governed-memory-evidence,https://github.com/cainstudio/cain-42-governed-memory-evidence,1,Memory,complements,,Governed shared-memory sealed records.
+cainstudio/cain-42-a75-055-memory-evaluation-review,https://github.com/cainstudio/cain-42-a75-055-memory-evaluation-review,1,Memory,complements,,Multi-session memory evaluation with offline verifier.
+cainstudio/cain-42-memory-provenance-line,https://github.com/cainstudio/cain-42-memory-provenance-line,1,Memory,complements,,Governed memory and provenance registries.
+cainstudio/cain-42-benchmark-memory-sanitizer,https://github.com/cainstudio/cain-42-benchmark-memory-sanitizer,2,Memory,complements,Apache-2.0,Prompt-injections benchmark and sanitizer with held-out results and provenance harness.
+ke1364155-web/jarvis-cognitive-workbench,https://github.com/ke1364155-web/jarvis-cognitive-workbench,1,Workbench,complements,,Cognitive workbench architecture preview for personal AI.
+cainstudio/cain-42-collective-intelligence-evidence,https://github.com/cainstudio/cain-42-collective-intelligence-evidence,1,Memory,complements,,Collective intelligence and memory-scaling sealed records.
+cainstudio/cain-42-aether33-memory,https://github.com/cainstudio/cain-42-aether33-memory,1,Memory,complements,,Governed memory with offline-verifiable tenant export.
+cainstudio/cain-42-governed-memory-rsi,https://github.com/cainstudio/cain-42-governed-memory-rsi,1,Memory,complements,,"Cross-mission, cross-host governed shared memory scaling and partition recovery."
+cainstudio/cain-42-real-workloads-line,https://github.com/cainstudio/cain-42-real-workloads-line,1,Workloads,complements,,Real workloads covering multi-agent memory and precision repair.
+cainstudio/cain-42-a75-014-memory-authority-audit,https://github.com/cainstudio/cain-42-a75-014-memory-authority-audit,1,Memory,complements,,"Persistent, correction-aware agent memory with offline verifier."
+cainstudio/cain-42-ksr-governed-memory-rsi,https://github.com/cainstudio/cain-42-ksr-governed-memory-rsi,1,Memory,complements,,Recursive self-improvement over one governed memory across missions.
+cainstudio/cain-42-claim-real-workloads,https://github.com/cainstudio/cain-42-claim-real-workloads,1,agent-governance,complements,,Exercises governed boundary and memory on real workloads.
+cainstudio/cain-42-real-workload-evidence,https://github.com/cainstudio/cain-42-real-workload-evidence,1,security-memory,complements,,Provides sealed real-workload evidence and secret scanning.
+cainstudio/cain-42-governed-shared-memory,https://github.com/cainstudio/cain-42-governed-shared-memory,1,shared-memory,complements,,Implements governed shared memory with verification and compaction.
+cainstudio/cain-42-competitive-landscape,https://github.com/cainstudio/cain-42-competitive-landscape,0,landscape,skip,,Competitive landscape overview with limited direct requirement overlap.
+cainstudio/cain-42-quorum-memory-rsi,https://github.com/cainstudio/cain-42-quorum-memory-rsi,1,rsi-evidence,complements,,Sealed quorum memory and RSI evidence repository.
+alignment-farm/gm-continuity-fixture,https://github.com/alignment-farm/gm-continuity-fixture,1,testing,complements,,System-neutral fixture for testing governed continuity across model invocations.
+cainstudio/cain-42-claim-cross-host-durability,https://github.com/cainstudio/cain-42-claim-cross-host-durability,1,distributed-memory,complements,,Covers cross-host memory replication and recovery.
+aohaerion/ao-haerion,https://github.com/aohaerion/ao-haerion,0,general,skip,,High-level description without specific technical alignment.
+cainstudio/cain-42-a75-016-memory-consolidation-review,https://github.com/cainstudio/cain-42-a75-016-memory-consolidation-review,1,memory-consolidation,complements,,Provides offline memory consolidation and verification.
+cainstudio/cain-42-claim-governed-memory,https://github.com/cainstudio/cain-42-claim-governed-memory,1,shared-memory,complements,,Explores team capability scaling via governed shared memory.
+ollaya-dev/ollaya,https://github.com/ollaya-dev/ollaya,2,model-serving,complements,,Serves 29 decision model families locally or self-hosted.
+feder-cr/jev,https://github.com/feder-cr/jev,2,decision-models,complements,,Provides yes/no decisions and scores with probabilities on laptop CPU.
+v-modal/awesome-jev-tools,https://github.com/v-modal/awesome-jev-tools,1,curated-list,complements,,Curated list of tools for decision models.
+allebee/jevk5,https://github.com/allebee/jevk5,2,decision-models,complements,Apache-2.0,Open-weight alternative for typed decisions with Apache-2.0 license.
+lawrence3699/jev-style,https://github.com/lawrence3699/jev-style,2,local-server,complements,Apache-2.0,Local decision models and routing with Apache-2.0 license.
+andyrewlee/awesome-system-one,https://github.com/andyrewlee/awesome-system-one,1,curated-list,complements,,List of system one decision models and benchmarks.
+ikermoel/open-alternative-jev,https://github.com/ikermoel/open-alternative-jev,2,decision-models,complements,,Open-source system one decision layer for open-weights LLMs.
+alanhuangyoo/OpenJev,https://github.com/alanhuangyoo/OpenJev,2,decision-models,complements,,Local alternative for typed decisions and browser-agent steps.
+shamspias/laya-bangla,https://github.com/shamspias/laya-bangla,1,decision-models,complements,,Bangla adaptation for typed decisions and routing.
+9pings/notjev,https://github.com/9pings/notjev,2,model-server,complements,,Model agnostic server working with OpenAI compatible endpoints.
+sgstq0811/VerdictAD-Jev-AD,https://github.com/sgstq0811/VerdictAD-Jev-AD,0,Anomaly Detection,skip,,Unrelated industrial anomaly detection library.
+jev-ai/jev-agent-skill,https://github.com/jev-ai/jev-agent-skill,0,Agent Skill,skip,,Generic agent skill repository with no direct mapping to project requirements.
+SamratDuttaOfficial/WaterSheep,https://github.com/SamratDuttaOfficial/WaterSheep,1,Decision Model,complements,,Calibrated decision model for various question types.
+yohanargentina-oss/Foq,https://github.com/yohanargentina-oss/Foq,2,Decision Model,complements,,"Free, local, open-source decision model with no per-token cost."
+DreamBlooms/dohnuts.cpp,https://github.com/DreamBlooms/dohnuts.cpp,1,CPU Inference,complements,,System One model running locally on CPU.
+stefanwebb/meta-awesome-jev,https://github.com/stefanwebb/meta-awesome-jev,0,Awesome List,skip,,Meta list of lists.
+rupeshpoojary9/poorjev,https://github.com/rupeshpoojary9/poorjev,2,Decision Model,complements,,"Local decision layer with calibrated confidence, runs offline without API keys."
+cafe3310/decision-cli,https://github.com/cafe3310/decision-cli,1,CLI Utility,complements,,Local LLM deployment tool for decision models on macOS.
+rcarmo/go-system-one,https://github.com/rcarmo/go-system-one,0,Port,skip,,Go port wrapper with insufficient detail.
+ILuce/deqio,https://github.com/ILuce/deqio,1,API Gateway,complements,,Fast typed AI decision models behind a single API.
+netanel-haber/jab,https://github.com/netanel-haber/jab,0,Browser Extension,skip,,Chrome extension for smart tabs.
+leo1394/oh-my-laya,https://github.com/leo1394/oh-my-laya,2,ML Integration,complements,,"Native MLX integration for squad agents in Codex, Claude Code, and DeepSeek Harness."
+tamkimd/tamev,https://github.com/tamkimd/tamev,2,Decision Model,complements,Apache-2.0,Open-source multi-device decision model runnable on single CPU thread.
+duberblock/JEVals,https://github.com/duberblock/JEVals,2,Evaluation,complements,,Playground for evaluating System One models with semantic judging and verification.
+alexdoandev/jev-laya-dsh,https://github.com/alexdoandev/jev-laya-dsh,2,Decision Layer,complements,MIT,Local System-1 decision layer for DeepSeek Harness agents with zero token cost.
+Zuhair-01/laya-windows,https://github.com/Zuhair-01/laya-windows,1,Inference Port,complements,,Windows port of typed-decision AI running via ONNX Runtime / DirectML.
+saugataroyarghya/nlp-serving,https://github.com/saugataroyarghya/nlp-serving,0,NLP Serving,skip,,Empty description.
+amyrmahdy/decima,https://github.com/amyrmahdy/decima,2,Guards & Judges,complements,,Small local judges and guards for prompt injection and leak checks on CPU.
+DreamBlooms/Jev-AutoLaya,https://github.com/DreamBlooms/Jev-AutoLaya,2,Fine-Tuning,complements,,Automated decision modeling solution for building fine-tuned models quickly.
+47thtechcorner/RayCodes_LayaAI,https://github.com/47thtechcorner/RayCodes_LayaAI,2,Decision Model,complements,,Open-weight System 1 decision model with fast response times.
+DreamBlooms/ifReflex.cpp,https://github.com/DreamBlooms/ifReflex.cpp,1,local inference,complements,,Allows any LLM as a SystemOne decision model on a personal computer.
+pawanptu/dev-decide,https://github.com/pawanptu/dev-decide,2,decision engine,complements,,"Open-source decision engine to route requests to agents and skills, triage issues, and gate PRs."
+flov-ai/snake-arena,https://github.com/flov-ai/snake-arena,0,benchmark,skip,,A benchmark where LLMs play Snake; irrelevant to requirements.
+dabaicai001/jeves-desk,https://github.com/dabaicai001/jeves-desk,0,customer service,skip,,General customer service platform with ChatKit and Qwen.
+underlabs-ai/decisor,https://github.com/underlabs-ai/decisor,1,inference server,complements,,Minimal Python SDK and patched SGLang server for typed-decision models.
+kyr0/typed-decision-bench,https://github.com/kyr0/typed-decision-bench,0,benchmark,skip,,Large typed decision model evaluation benchmark.
+nsh1999/AgentSmith,https://github.com/nsh1999/AgentSmith,1,testing tool,complements,,Zero code tool to test Jev decision clones running on Ollama.
+devrecated/jev-alternative,https://github.com/devrecated/jev-alternative,1,fine-tuning,complements,,Fine-tune open decision models with Unsloth with a RunPod spend cap.
+wdonega/rest-laya,https://github.com/wdonega/rest-laya,1,API service,complements,,Dockerized REST service serving the Laya decision model.
+rtuszik/salt,https://github.com/rtuszik/salt,0,insights,skip,,Clanker frustration insights powered by on-device decision model.
+caelum0x/umpirix,https://github.com/caelum0x/umpirix,2,decision engine,complements,Apache-2.0,Typed decisions from a CPU ONNX engine with an MCP server.
+vishvaRam/LLM-Benchmarks,https://github.com/vishvaRam/LLM-Benchmarks,0,benchmarking,skip,,High-performance benchmarking and evaluation playground for LLMs.
+BuddyLabsAI/dgateway,https://github.com/BuddyLabsAI/dgateway,2,gateway,complements,,"Unified, self-hosted AI gateway for classifications and scores."
+thesyedyahya/llev,https://github.com/thesyedyahya/llev,2,classification,complements,Apache-2.0,Self-hosted LLM classification API for content moderation and agent guardrails.
+NoNFake/job-classifier-search,https://github.com/NoNFake/job-classifier-search,0,job search,skip,,Job search tool in Denmark.
+ancientcomputing/jevdk,https://github.com/ancientcomputing/jevdk,0,tools,skip,,Public repository for Jev tools without specific matching features.
+hhchuan89/claude-model-router,https://github.com/hhchuan89/claude-model-router,2,router,complements,,"Local, private model router for Claude Code with self-escalation and savings meter."
+wkzhang81/JLDM,https://github.com/wkzhang81/JLDM,0,decision machine,skip,,Fast decision machine with image support.
+DestroyerDarkNess/TurboJev,https://github.com/DestroyerDarkNess/TurboJev,1,rust engine,complements,,Rust engine for typed decisions and structured generation across platforms.
+RadinRavankhah/Najva,https://github.com/RadinRavankhah/Najva,0,decision model,skip,,System One decision model finetuned on Persian data.
+Hagetino/von-shadow,https://github.com/Hagetino/von-shadow,2,Decision Model,complements,,Runs an open decision model on laptop in shadow mode with an honest eval harness.
+raindrum/citeurl,https://github.com/raindrum/citeurl,1,Legal Citations,complements,,Generates hyperlinks from legal citations.
+kiersch/jura_regex,https://github.com/kiersch/jura_regex,1,Legal Regex,complements,,Finds German laws in texts using regular expressions.
+KarlHegbloom/zotero-texmacs-integration,https://github.com/KarlHegbloom/zotero-texmacs-integration,1,Reference Manager,complements,,Integrates reference manager with TeXmacs for CSL citation styles.
+athityakumar/harvey,https://github.com/athityakumar/harvey,1,Legal Network,complements,,Analyzes legal case citation networks.
+kiersch/parse_ecli,https://github.com/kiersch/parse_ecli,1,Legal Parsing,complements,,"Parses, normalizes, and annotates German ECLI identifiers."
+gregorynicholas/gregorynicholas.github.io,https://github.com/gregorynicholas/gregorynicholas.github.io,0,Personal Site,skip,,Personal site and writings.
+raindrum/gnome-citeurl-search-provider,https://github.com/raindrum/gnome-citeurl-search-provider,1,Search Provider,complements,,GNOME Search provider for CiteURL.
+john-walkoe/courtlistener_citations_mcp,https://github.com/john-walkoe/courtlistener_citations_mcp,3,Citation Validator,complements,,MCP server validating legal citations against 9M+ opinion database and detecting hallucinations.
+mkoniari/Solon,https://github.com/mkoniari/Solon,1,Legal Sources,complements,,"Companion site for modelling, managing, and mining legal sources."
+delschlangen/bluebook-cite,https://github.com/delschlangen/bluebook-cite,2,Citation Formatter,complements,,Automated legal citation formatter extracting citations and completing incomplete ones via free databases.
+a-tokyo/packages-list-extractor,https://github.com/a-tokyo/packages-list-extractor,0,Package Extractor,skip,,Extracts packages from package.json.
+liujunchao-nju/cn-legal-citation,https://github.com/liujunchao-nju/cn-legal-citation,2,Legal Citation Engine,complements,,Chinese legal citation engine and MCP server.
+yubow47-bot/cite-counsel-web,https://github.com/yubow47-bot/cite-counsel-web,2,Citation Tool,complements,,Looks up legal items in public legal databases before formatting.
+kyle0622-beep/taiwan-legal-citation-secretary,https://github.com/kyle0622-beep/taiwan-legal-citation-secretary,1,Legal Citation,complements,,Taiwan legal citation secretary.
+jurahare/taiwan-law-journals-csl,https://github.com/jurahare/taiwan-law-journals-csl,1,CSL Style,complements,,Unofficial CSL style for Taiwan Law Journals.
+RatioJuris/RefIndia,https://github.com/RatioJuris/RefIndia,1,Legal Citations,complements,,Citations for Indian law and academia running in browser.
+docrealm/book-legal-citation,https://github.com/docrealm/book-legal-citation,1,Legal Citation,complements,,Manual of Legal Citation book.
+jurahare/public-law-csl,https://github.com/jurahare/public-law-csl,1,CSL Style,complements,,Unofficial CSL style for Public Law.
+sanchom/allard-writing-tools,https://github.com/sanchom/allard-writing-tools,1,Writing Tools,complements,,Tools for plain text writing and document rendering for law school styles.
+ABeehive/leidraad-juridische-auteurs-2025-zotero,https://github.com/ABeehive/leidraad-juridische-auteurs-2025-zotero,0,citation,skip,,Not relevant to core system requirements.
+Albertito-AI/atlas-footnote-organiser,https://github.com/Albertito-AI/atlas-footnote-organiser,0,citation,skip,,Not relevant to core system requirements.
+lszoszk/generalcomments,https://github.com/lszoszk/generalcomments,1,legal database,complements,,"Provides paragraph-level search for UN human rights law, aligning with search needs."
+rohid001/Dataset-Narkotika_092_074,https://github.com/rohid001/Dataset-Narkotika_092_074,0,dataset,skip,,Specific Indonesian narcotics dataset not directly required by specs.
+LexCraft-IT/lexcraft-core,https://github.com/LexCraft-IT/lexcraft-core,1,legal core,complements,,"Offers sources, scrapers, server, and database infrastructure."
+mt019/law-item-labeler,https://github.com/mt019/law-item-labeler,1,userscript,complements,MIT,"Fixes un-copyable paragraph numbers in legal text, aiding accurate text extraction."
+lszoszk/UnitedNations_recommendations,https://github.com/lszoszk/UnitedNations_recommendations,1,legal search,complements,,Large-scale UN recommendations search and analytics.
+palaseus/public-notices,https://github.com/palaseus/public-notices,1,record preservation,complements,,Document hashes and OpenTimestamps proofs for verification (D7).
+api-evangelist/vlex,https://github.com/api-evangelist/vlex,1,legal API,competes,,Global legal intelligence platform API profile.
+dngettler/virtual_paralegal,https://github.com/dngettler/virtual_paralegal,0,marketing,skip,,Commercial website landing page.
+mt019/fjud-userscript,https://github.com/mt019/fjud-userscript,1,userscript,complements,MIT,Quick keyboard shortcut to judgment database search.
+MKLambda/US-Code-Browser,https://github.com/MKLambda/US-Code-Browser,1,legal corpus,complements,,US Code browser with diff visualization.
+Haiku-Legal/legaleval,https://github.com/Haiku-Legal/legaleval,2,evaluation,complements,,"Framework for evaluation of legal LLMs and reasoning capabilities (D3, D5)."
+v-lawyer/v-lawyer-docs,https://github.com/v-lawyer/v-lawyer-docs,0,docs,skip,,General platform documentation.
+afzal-hosen-tipu/afzal,https://github.com/afzal-hosen-tipu/afzal,0,blog,skip,,Community discussions and blog posts.
+CSlawyer1985/china-lawyer-analyst,https://github.com/CSlawyer1985/china-lawyer-analyst,0,skill,skip,,China lawyer analysis skill.
+jonashertner/opencaselaw,https://github.com/jonashertner/opencaselaw,3,legal corpus MCP,complements,MIT,"Open Swiss legal corpus with 1M+ decisions, citation graph, and 45 MCP tools."
+open-agreements/open-agreements,https://github.com/open-agreements/open-agreements,2,legal content,complements,,Primary-source-backed U.S. legal content built for legal teams and agents.
+akashshrx/OpenSpecter,https://github.com/akashshrx/OpenSpecter,1,workspace,competes,AGPL-3.0,Self-hostable enterprise AI workspace for legal teams.
+mikhashev/law7,https://github.com/mikhashev/law7,2,legal MCP,complements,,MCP server and core engine providing up-to-date legal database for AI assistants.
+CSlawyer1985/case-type-guide,https://github.com/CSlawyer1985/case-type-guide,1,legal AI assistant,complements,,Offers AI-based case type recognition and audit checklist generation matching legal requirements.
+Dahliyaal/justicelibre,https://github.com/Dahliyaal/justicelibre,2,legal MCP server,complements,,Provides free-access legal database (jurisprudence and French laws) via MCP for multiple AIs.
+OneC0de/legal-ai-architect-toolkit,https://github.com/OneC0de/legal-ai-architect-toolkit,1,legal AI prompts,complements,,Provides curated prompts and workflows for lawyers using Claude AI.
+Vaquill-AI/canlii-mcp,https://github.com/Vaquill-AI/canlii-mcp,2,legal MCP server,complements,,"MCP server for Canadian legal database (CanLII), helpful for legal research requirements like D8."
+malkreide/fedlex-mcp,https://github.com/malkreide/fedlex-mcp,2,legal MCP server,complements,,MCP server for Swiss federal law (Fedlex) enabling search and monitoring via Claude.
+DefendTheDisabled/courtlistener-mcp,https://github.com/DefendTheDisabled/courtlistener-mcp,2,legal MCP server,complements,,Provides AI agent access to CourtListener database with semantic search and citation verification.
+arnabdeypolimi/your-ai-lawyer,https://github.com/arnabdeypolimi/your-ai-lawyer,2,legal assistant,complements,,"Open source legal assistant with cited answers, contract reviews, and private-by-design architecture."
+shihanqu/ArgumentLab,https://github.com/shihanqu/ArgumentLab,1,legal reasoning,complements,,Adversarial legal reasoning system to stress-test arguments.
+niranjanxprt/Lexagent,https://github.com/niranjanxprt/Lexagent,1,legal research agent,complements,,Goal-plan-execute legal research AI agent built with FastAPI and Tavily.
+Vaquill-AI/courtlistener-mcp,https://github.com/Vaquill-AI/courtlistener-mcp,2,legal MCP server,complements,,CourtListener MCP server with bring-your-own-key auth for US federal/state courts.
+bharatkse/juris-ai,https://github.com/bharatkse/juris-ai,1,legal AI assistant,complements,,AI legal assistant for Indian law reviewing contracts using real statutes.
+siruihan2024/LexMind,https://github.com/siruihan2024/LexMind,1,legal research framework,complements,,Open-source AI legal research framework.
+SpartanAltsoba/child-welfare-decision-chains,https://github.com/SpartanAltsoba/child-welfare-decision-chains,2,legal knowledge graph,complements,CC BY-SA 4.0,"Structured, AI-traversable legal knowledge graph with explicit license and decision nodes."
+sungjunlee/beopsuny-skill,https://github.com/sungjunlee/beopsuny-skill,2,Claude Code skill,complements,,"Korean legal research skill for Claude Code covering statute, case law, and contract review."
+chigwell/legalysis,https://github.com/chigwell/legalysis,1,case text extraction,complements,,"Extracts parties, issues, outcomes, and lessons from case texts into a structured format."
+ksliao0314/judicial-search-tool,https://github.com/ksliao0314/judicial-search-tool,1,judicial search tool,complements,,Judicial judgment AI screening tool using keyword search and Claude close reading.
+ijlalbintariq/alwakeeloneon,https://github.com/ijlalbintariq/alwakeeloneon,0,empty,skip,,No description provided in listing.
+AtharvaKhanvilkar/DelhiTSR,https://github.com/AtharvaKhanvilkar/DelhiTSR,1,loan underwriting engine,complements,,Title Verification Engine powered by a rule engine with predefined checks.
+carlymariec/carlymariec.github.io,https://github.com/carlymariec/carlymariec.github.io,0,profile,skip,,Personal profile README.
+pawelojdowski/uodo-mcp,https://github.com/pawelojdowski/uodo-mcp,2,legal MCP server,complements,,MCP server for searching and analyzing Polish Data Protection Authority decisions.
+openbankruptcyproject/1328f-org,https://github.com/openbankruptcyproject/1328f-org,1,legal research,complements,,"Analyzes federal court cases and discharge rates, matching bankruptcy research context."
+fo22Alfaro/INVESTIGACI-N-FORENSE-COMPUTACI-NAL-EPISTEMOLOG-CO-AOTS-.-CANADA-Y-EL-ROBO-DE-PI.-FORENSE-DOCTORAL.,https://github.com/fo22Alfaro/INVESTIGACI-N-FORENSE-COMPUTACI-NAL-EPISTEMOLOG-CO-AOTS-.-CANADA-Y-EL-ROBO-DE-PI.-FORENSE-DOCTORAL.,0,academic,skip,,Doctoral forensic research thesis not directly relevant to technical tool requirements.
+hsigstad/brazil-institutions,https://github.com/hsigstad/brazil-institutions,0,legal reference,skip,,"Brazilian legal institutions reference, out of scope for current requirements."
+openbankruptcyproject/bankruptcy-discharge-screener,https://github.com/openbankruptcyproject/bankruptcy-discharge-screener,1,bankruptcy screener,complements,,Free tool screening 4.9M bankruptcy cases for discharge bar violations.
+paritoshtripathi935/MiniHarvery,https://github.com/paritoshtripathi935/MiniHarvery,1,AI legal workbench,complements,,AI research workbench using LLaMA 3.1 70B for legal briefs and live citations.
+Corvian-Partners/auslegal,https://github.com/Corvian-Partners/auslegal,2,MCP server,complements,,"Remote MCP server for legal research, citations, and matter tracking for Claude."
+bright-data-de/US-Lawyers-Directory-dataset-samples,https://github.com/bright-data-de/US-Lawyers-Directory-dataset-samples,0,dataset,skip,,US lawyer directory dataset samples accessed via Bright Data API.
+luminati-io/US-Lawyers-Directory-dataset-samples,https://github.com/luminati-io/US-Lawyers-Directory-dataset-samples,0,dataset,skip,,Duplicate US lawyer directory dataset samples.
+Audrent-hq/federal-register-mcp,https://github.com/Audrent-hq/federal-register-mcp,1,MCP server,complements,,Paid MCP server for U.S. Federal Register documents and search.
+chevriercedric/LexAssist,https://github.com/chevriercedric/LexAssist,1,AI legal assistant,complements,,Swiss legal research AI assistant reducing research time.
+RKTanwri/vakilpro-releases,https://github.com/RKTanwri/vakilpro-releases,0,practice management,skip,,"Law firm practice management system, out of scope."
+bright-kr/US-Lawyers-Directory-dataset-samples,https://github.com/bright-kr/US-Lawyers-Directory-dataset-samples,0,dataset,skip,,Korean localization of US lawyer directory dataset samples.
+bright-jp/US-Lawyers-Directory-dataset-samples,https://github.com/bright-jp/US-Lawyers-Directory-dataset-samples,0,dataset,skip,,Japanese localization of US lawyer directory dataset samples.
+miguelfg/courtlistener-cli,https://github.com/miguelfg/courtlistener-cli,2,CLI tool,complements,,Python CLI for CourtListener API shipping as a Claude/Codex/Gemini skill.
+CRAJKUMARSINGH/legal-luminaire,https://github.com/CRAJKUMARSINGH/legal-luminaire,1,legal workbench,complements,,Evidence-first legal research workbench with citation verification engine.
+stuhamz/ecourts-research-toolkit,https://github.com/stuhamz/ecourts-research-toolkit,1,court records,complements,,Collection and screening of public court records for digital forensics.
+lowtidebuild/data-protection-agent,https://github.com/lowtidebuild/data-protection-agent,2,privacy agent,complements,,Privacy research agent for GDPR/PIPA/CCPA built for Claude Code.
+azizafarrag/compliance-research-portfolio,https://github.com/azizafarrag/compliance-research-portfolio,0,compliance portfolio,skip,,Compliance research portfolio and risk case studies.
+Sah-arch/legalysis,https://github.com/Sah-arch/legalysis,1,legal analysis,complements,,Extracts key elements from legal cases for structured insights.
+GlacierEQ/glaciereq-mcp-stack,https://github.com/GlacierEQ/glaciereq-mcp-stack,1,MCP router,complements,,MCP tool router with allow-list portfolio.
+malkreide/swiss-courts-mcp,https://github.com/malkreide/swiss-courts-mcp,2,legal-data-mcp,complements,,"Swiss court decision search over MCP adds jurisdiction coverage; no quote verification, citator, or privacy features stated."
+aa0101181514/tw-legal-rag,https://github.com/aa0101181514/tw-legal-rag,2,legal-data-mcp,complements,,Taiwan judgments with full-text search and citation verification; requires login and is jurisdiction-limited.
+ThomasMoreAI/legal-skills-open,https://github.com/ThomasMoreAI/legal-skills-open,2,legal-skills,complements,Apache-2.0,"Large multi-jurisdiction skill library for MCP agents; broad coverage but no model, cost, or privacy controls stated."
+ZongziForu/cn-law-hub,https://github.com/ZongziForu/cn-law-hub,2,legal-skills,complements,,Official-source Chinese statute retrieval with current-validity checks; narrow scope and no case-law citator.
+JustVugg/judicex,https://github.com/JustVugg/judicex,2,legal-workspace,complements,,"Open-source evidence-grounded drafting and verifiable answers; no phone, cost, or offline details given."
+wanshuiyin/ARIS-Anything,https://github.com/wanshuiyin/ARIS-Anything,2,workflow-skills,complements,,Five-step plan-draft-adversarial-review loop matches write-then-check reliability; no legal data or phone support.
+wxlawyers/lawyer-knowledge-graph,https://github.com/wxlawyers/lawyer-knowledge-graph,1,legal-skills,complements,,"Claims broad case-workflow skills and efficiency gains; marketing-level detail only, no verifiable features."
+silvrblt/legal-case-research,https://github.com/silvrblt/legal-case-research,1,legal-research,complements,,"Case-type judgment-rule research reports; no API, quote verification, or integration detail."
+beerbottle90/ArthurLegal,https://github.com/beerbottle90/ArthurLegal,1,legal-workspace,competes,,Desktop legal AI workspace requiring paid Opus-class models; conflicts with free/local phone and cost goals.
+StefanCHEN2026/foreign-law-research-skill-,https://github.com/StefanCHEN2026/foreign-law-research-skill-,2,legal-skills,complements,,"Six-part foreign-law opinion plus research log over 121 free databases; supports judge-viewpoint, facts-first workflow."
+Stunspot/stunspots-guide-to-legal-mastery,https://github.com/Stunspot/stunspots-guide-to-legal-mastery,1,prompt-manual,complements,,"Model-facing legal reasoning manual; guidance only, with no tooling, data, or verification mechanism."
+sboghossian/mena-legal-atlas,https://github.com/sboghossian/mena-legal-atlas,2,data-map,complements,,"Map of legal data sources across 25 MENA jurisdictions; useful for source discovery, not retrieval or citator."
+huodebing-alt/agentic-china-lawyer,https://github.com/huodebing-alt/agentic-china-lawyer,2,multi-agent,complements,,"Model-agnostic multi-agent Chinese-law assistant fits bring-your-own-model; no privacy, cost, or phone detail."
+spearb0lt/LitigatAI,https://github.com/spearb0lt/LitigatAI,2,tool-suite,complements,,Indian practice toolset with case-law search and judgment summarisation; no word-for-word quote or citator detail.
+api-evangelist/legora,https://github.com/api-evangelist/legora,0,product-profile,skip,,"Third-party profile of a commercial legal AI platform; no usable tool, data, or integration."
+cyanheads/courtlistener-mcp-server,https://github.com/cyanheads/courtlistener-mcp-server,3,legal-data-mcp,complements,,"MCP access to 9M+ US opinions with citation networks; strongest case-law, citator, and overruled-check fit."
+api-evangelist/harvey-ai,https://github.com/api-evangelist/harvey-ai,0,product-profile,skip,,"Profile of a commercial legal AI suite for large firms; no open tool, data, or pricing detail."
+mclaramunt/PoderJudicialMCPServer,https://github.com/mclaramunt/PoderJudicialMCPServer,2,legal-data-mcp,complements,,Spanish case-law search via CENDOJ over MCP; adds jurisdiction coverage with no verification features stated.
+Kokai-Data/japan-business-data,https://github.com/Kokai-Data/japan-business-data,2,legal-data-mcp,complements,Apache 2.0,AI-citable Japanese business data with authority chain and MCP server; business rather than case-law content.
+TechnoOptics/legal-data,https://github.com/TechnoOptics/legal-data,2,legal-data,complements,CC BY 4.0,Free citeable US limitation statutes and lawyer-reviewed templates; reference data without search or verification layer.
+api-evangelist/leya,https://github.com/api-evangelist/leya,0,API profile,skip,,Third-party profile of a commercial legal AI API; no runnable tool or code.
+huodebing-alt/Agentic-Law-Firm,https://github.com/huodebing-alt/Agentic-Law-Firm,1,agent orchestration,complements,,"Multi-agent orchestration patterns, but tied to a paid coding agent with no local-model, privacy, or quote-fidelity evidence."
+EmanueleCell4/lex-ai,https://github.com/EmanueleCell4/lex-ai,1,legal ops platform,complements,,"Temporal-validity retrieval supports rule-as-of-date checks; no quote, privacy, or local-model evidence."
+johnisanerd/n8n-nodes-google-scholar-case-law-api,https://github.com/johnisanerd/n8n-nodes-google-scholar-case-law-api,2,case-law API node,complements,,Agent-usable case-law search with full details; pay-per-result conflicts with low-cost goals.
+api-evangelist/paxton-ai,https://github.com/api-evangelist/paxton-ai,0,API profile,skip,,Profile of a commercial legal AI product only; nothing runnable or reusable.
+baimaolv-cloud/consumer-protection-law-litigation-cn,https://github.com/baimaolv-cloud/consumer-protection-law-litigation-cn,1,research report,skip,,"Static Chinese consumer-law report; no retrieval, quote, or verification tooling."
+api-evangelist/casetext,https://github.com/api-evangelist/casetext,0,API profile,skip,,Profile of a legal search company only; no usable tool.
+api-evangelist/alexi,https://github.com/api-evangelist/alexi,0,API profile,skip,,Profile only; single-tenant private platform noted but no runnable component.
+rnckp/opencaselaw-client,https://github.com/rnckp/opencaselaw-client,2,case-law API client,complements,,"Free public API client for Swiss decisions with citations; no AI, quote, or privacy features."
+getsimpledirect/flash-1-mini,https://github.com/getsimpledirect/flash-1-mini,3,legal AI model,complements,,Open-weights bilingual legal AI model enables free local evaluation; license and size unstated.
+YONHKAN11/child-abduction-family-law-research,https://github.com/YONHKAN11/child-abduction-family-law-research,1,research notes,skip,,"Static family-law research notes; no tooling for retrieval, quotes, or verification."
+metavacua/legal-theory,https://github.com/metavacua/legal-theory,0,scholarship repo,skip,,"Legal scholarship repository with no tool, model, or API functionality."
+sagar-tech-coder/project-sathi,https://github.com/sagar-tech-coder/project-sathi,1,citizen assistant,complements,,"Instant citizen guidance pattern fits the accessibility goal; no quote, privacy, or local-model evidence."
+OnionMadder/docketdrift,https://github.com/OnionMadder/docketdrift,2,case-law navigator,complements,,"Organized state appellate opinions aid case-law retrieval; no citator, quote, or verification features."
+api-evangelist/legora-ai,https://github.com/api-evangelist/legora-ai,0,API profile,skip,,Profile of a commercial legal AI workspace only; nothing runnable.
+jthorvaldur/legal-symmetries,https://github.com/jthorvaldur/legal-symmetries,0,comparative scholarship,skip,,Comparative legal theory content with no tool or model component.
+Wolfgangrush/sc-ai-regulations-2026-mapping,https://github.com/Wolfgangrush/sc-ai-regulations-2026-mapping,1,regulatory mapping,complements,,"Dated clause-by-clause mapping supports rule-as-of-date checks; static document, no tooling."
+AntiAlienate/knowledge,https://github.com/AntiAlienate/knowledge,2,knowledge base,complements,CC-BY-4.0,"Open-licensed case-law and statute corpus across 77 jurisdictions; no AI, quote, or citator features."
+Sharondroid/legal-research-ai,https://github.com/Sharondroid/legal-research-ai,2,RAG research assistant,complements,,"RAG case-law research implementation; no quote fidelity, privacy, or local-model evidence."
+Casenode-AI/casenode,https://github.com/Casenode-AI/casenode,3,case-law plugin,complements,,Cite-check and treatment tracing support overruled checks; requires a paid coding agent and lacks privacy/local-model evidence.
+Stories-with-afzal/afzalhosen,https://github.com/Stories-with-afzal/afzalhosen,0,portfolio,skip,,"Personal portfolio site; no tool, API or verification capability described."
+blonderoofrat/pet-freedom,https://github.com/blonderoofrat/pet-freedom,1,legal-research skill,skip,,"Niche Claude Code skill for pet legal status; no quote, verification or model-quality features."
+johnisanerd/Apify-Google-Scholar-Case-Law-API,https://github.com/johnisanerd/Apify-Google-Scholar-Case-Law-API,2,case-law API,complements,,Retired wrapper pointing to a Google Scholar case-law API; usable only as a search source.
+infolegalge/legal.ge-mcp,https://github.com/infolegalge/legal.ge-mcp,2,legal MCP,complements,,"Georgian legal MCP with statutes, historical wording and Supreme Court decisions; OAuth access."
+sudip0789/Legal-DB-Recommender,https://github.com/sudip0789/Legal-DB-Recommender,1,database recommender,skip,,"Recommends legal databases; no quote fidelity, verification or model controls."
+YASSERRMD/Verdex,https://github.com/YASSERRMD/Verdex,3,judicial reasoning platform,competes,,"Model-agnostic, citation-backed, adversarially tested case analysis with human sign-off."
+atlaslaw2026/Atlas-Law-Viewer,https://github.com/atlaslaw2026/Atlas-Law-Viewer,2,case-law viewer,complements,,Local-first search and reading of recent federal opinions supports privacy and case-law sourcing.
+crafter-research/brand,https://github.com/crafter-research/brand,1,brand system,skip,,Brand assets for a research lab; no functional legal-research tooling described.
+api-evangelist/midpage,https://github.com/api-evangelist/midpage,2,legal research platform,competes,,AI legal research platform with its own multi-jurisdiction US database; overlaps core search and drafting.
+Mahmud-Kandawala/Caselaw-Research-Agent,https://github.com/Mahmud-Kandawala/Caselaw-Research-Agent,2,legal research agent,competes,,Slack agent with retrieval-grounded citations and traces; no quote-fidelity or certification evidence.
+huanghe/startup-equity-guide,https://github.com/huanghe/startup-equity-guide,1,legal guide,complements,,"Equity-law guide with judicial-document research; no verification, quote or model-quality features."
+Vaquill-AI/ms-word-addin,https://github.com/Vaquill-AI/ms-word-addin,1,legal add-in,competes,,Word add-in for legal drafting and research; desktop-only with no quote or verification guarantees.
+CSlawyer1985/legal-skillhub,https://github.com/CSlawyer1985/legal-skillhub,1,skill catalog,complements,,Catalog of legal agent skills and deployment entry point; supports job-fit and skill matching.
+taxwoong/nts-tax-mcp,https://github.com/taxwoong/nts-tax-mcp,2,legal MCP,complements,,"Korean tax/law MCP with statutes, rulings and precedents; jurisdiction-specific, no quote or verification claims."
+VictorTran1023/law-paper-writing-skill,https://github.com/VictorTran1023/law-paper-writing-skill,2,writing skill,complements,,Citation-verified legal writing skill with peer-review feedback; no phone or model-certification support.
+lucianumm/AuditorProcessual,https://github.com/lucianumm/AuditorProcessual,2,case-analysis skill,complements,,"Reads case files and annexes, checks grounds against official sources, produces traceable drafting."
+DocketDrafter/docketdrafter-plugins,https://github.com/DocketDrafter/docketdrafter-plugins,1,agent plugins,complements,,"Legal research plugins for agent harnesses; no stated quote, privacy or verification features."
+ChangkeunJ/australian-law-mcp,https://github.com/ChangkeunJ/australian-law-mcp,3,legislation MCP,complements,,Point-in-time legislation reads and official citation checks support as-of rules and quote fidelity.
+eulogik/LexRAG,https://github.com/eulogik/LexRAG,2,legal RAG,competes,,Hybrid RAG terminal for UAE and Indian law; overlaps main-brain retrieval without certification or privacy detail.
+kkellyoffical/chinese-political-science-and-law-researching-skill,https://github.com/kkellyoffical/chinese-political-science-and-law-researching-skill,1,research skill,complements,,"Codex skill for Chinese legal research and citations; no quote-fidelity, verification or routing details."
+code-lawyer/Legal-Agent-Skills,https://github.com/code-lawyer/Legal-Agent-Skills,2,legal agent skills,complements,,Skill packs for contract review and legal research plug into existing agent workflows.
+Eysn0130/DeepLaw,https://github.com/Eysn0130/DeepLaw,3,local-first knowledge OS,complements,,"Local-first long-term memory, bounded context and verifiable evidence match privacy, memory and verification needs."
+sergeionlyart/minius_codex_lab,https://github.com/sergeionlyart/minius_codex_lab,2,agent workspace and document tooling,complements,,Verifiable-document tooling for evidence-grounded legal work supports the verification lane.
+legaltechtw/taiwan-law-mcp,https://github.com/legaltechtw/taiwan-law-mcp,2,legal search MCP,complements,,"Free keyless MCP for statutes, decisions and legislative history complements legal search needs."
+Darhous/arabic-legal-research-skill,https://github.com/Darhous/arabic-legal-research-skill,1,legal research skill,complements,,Validation and DOCX pipeline touch evidence quality but cover only a narrow language and format.
+Dekkon717/Case-Search-in-Chinese-Intellectual-Property,https://github.com/Dekkon717/Case-Search-in-Chinese-Intellectual-Property,2,case search skill,complements,,Locally traceable IP case search complements software-found case law and source proof needs.
+kingselyjoe/legal-research-dsh,https://github.com/kingselyjoe/legal-research-dsh,2,research workflow,complements,,Reproducible research workflow for a model harness complements reliability and reproducibility goals.
+tyche66/AI-Legal-Advisor,https://github.com/tyche66/AI-Legal-Advisor,1,legal advisor workbench,complements,,"Business-facing advisory workbench overlaps only loosely with research, verification and privacy needs."
+cyanheads/ris-austria-mcp-server,https://github.com/cyanheads/ris-austria-mcp-server,2,legal search MCP,complements,,Keyless official-source access to consolidated statutes and decisions complements search and rule-version needs.
+liudejun0306-cyber/codex-skills-archive,https://github.com/liudejun0306-cyber/codex-skills-archive,2,skill archive,complements,,Broad Mainland China legal skill set complements knowledge-base research and drafting workflows.
+teakesdev/corpus-agent-kit,https://github.com/teakesdev/corpus-agent-kit,2,legal search MCP,complements,Apache-2.0,Hash-locked human gate on every filing complements owner-approval and safe-merge controls.
+vul-os/molao,https://github.com/vul-os/molao,3,case law corpus and citator,complements,,Free decentralized corpus with citation graph and citator directly supports citator and overruled checks.
+AlbertaLawReview/ALR-Verifier,https://github.com/AlbertaLawReview/ALR-Verifier,3,citation and quote verifier,complements,,Citation and quotation verification directly supports word-for-word quotes and citator requirements.
+yonathanarbel/legal-ai-skills,https://github.com/yonathanarbel/legal-ai-skills,2,agent skills and deterministic tools,complements,,Deterministic tools for scholarship workflows complement verification and reproducibility needs.
+Dysen177/docket-observatory,https://github.com/Dysen177/docket-observatory,2,docket workbench,complements,,Source-linked bilingual docket analysis complements document linking and source verification.
+mcdougald/judge.me.at,https://github.com/mcdougald/judge.me.at,2,case workspace,complements,,"Linking public records to firm files complements document linking, though privacy handling is unstated."
+Hylouis233/mcodeforlegal,https://github.com/Hylouis233/mcodeforlegal,2,workflow plugins,complements,,Statute checks and citation gates complement verification-lane and citator requirements.
+api-evangelist/nexmind,https://github.com/api-evangelist/nexmind,1,commercial legal AI platform,competes,,Commercial drafting and research platform overlaps the offering but states no open verification or privacy detail.
+Ocean82/LegalLens,https://github.com/Ocean82/LegalLens,2,legal research platform,complements,,Free open-source statute and case search with library building complements legal research needs.
+sophiasummers971-del/Stars-we-stand-for-your-rights,https://github.com/sophiasummers971-del/Stars-we-stand-for-your-rights,0,unclear,skip,,"Vague promotional text with no identifiable research, verification or tooling features."
+corpusiuris-mx/corpus-iuris-mcp,https://github.com/corpusiuris-mx/corpus-iuris-mcp,2,legal research MCP,complements,,Free-account MCP with dated SCJN authority and citable URLs supports verifiable research.
+GlacierEQ/lockheed-evidence-binding-gateway,https://github.com/GlacierEQ/lockheed-evidence-binding-gateway,2,evidence binding,complements,,Content-bound evidence snapshots and hash checks fit the verification lane.
+nuko-nova-dynamics/nuko-nova-legal,https://github.com/nuko-nova-dynamics/nuko-nova-legal,1,workflow plugin,complements,,"Skills-only plugin adds workflow but states no verification, privacy, or model controls."
+intellegal/ai-native-legal-consultant,https://github.com/intellegal/ai-native-legal-consultant,2,legal consultation workspace,complements,,Voice fact intake plus verifiable statute and case research matches the gather-facts-first workflow.
+NickGillArizona/Duty-Without-Data,https://github.com/NickGillArizona/Duty-Without-Data,0,document archive,skip,,Static archive of case materials offers no tool capability for the stated requirements.
+api-evangelist/bench-iq,https://github.com/api-evangelist/bench-iq,2,judicial analytics,complements,,Judge-reasoning analytics complements viewpoint analysis; no free/local-model or privacy claims.
+VuongNM/lawgical-claude-plugin,https://github.com/VuongNM/lawgical-claude-plugin,1,legal plugin,complements,,"Article-cited Vietnamese law plugin, but depends on hosted Claude rather than local models."
+legal-expert-ai/marketplace,https://github.com/legal-expert-ai/marketplace,1,plugin marketplace,complements,,Romanian research and OCR plugins add coverage but rely on hosted ChatGPT/Codex.
+kalainilavan314/lexsl-ai-legal-research-assistant,https://github.com/kalainilavan314/lexsl-ai-legal-research-assistant,2,RAG research assistant,complements,,Citation-backed RAG with own vector database and OCR ingestion matches main-brain RAG needs.
+api-evangelist/responsiv,https://github.com/api-evangelist/responsiv,1,regulatory intelligence,complements,,"Regulatory change monitoring supports rule tracking; no verification, privacy, or local-model claims."
+taitran501/vietnam-legal-agent,https://github.com/taitran501/vietnam-legal-agent,1,legal research app,complements,,"Source-grounded Vietnamese lookup complements research; no certification, privacy, or local-model support."
+imkpk/National-Smartphone-Software-Support-Regulation,https://github.com/imkpk/National-Smartphone-Software-Support-Regulation,0,legal research repository,skip,,"Repository on smartphone support standards, not a tool for the stated requirements."
+lawyer-not-liar/regulatory-harvest,https://github.com/lawyer-not-liar/regulatory-harvest,2,regulatory research,complements,,"Evidence-grounded, storage-neutral regulatory research fits verifiable rule lookup."
+bangchuiLee/yuandian-current-law-verifier,https://github.com/bangchuiLee/yuandian-current-law-verifier,2,law version verifier,complements,,"Checks current validity, original statute text, and historical versions of Chinese rules."
+api-evangelist/trellis-research,https://github.com/api-evangelist/trellis-research,2,court research API,complements,,Broad U.S. trial-court dataset complements case-law retrieval; no free tier or privacy claims.
+bruce-antley/carla-legal,https://github.com/bruce-antley/carla-legal,2,legal research system,complements,,Verified-authority-only citations and knowledge graph fit proof-grade research.
+XIaoyu7879/legal-paper-frontier,https://github.com/XIaoyu7879/legal-paper-frontier,1,paper digest workflow,complements,,"Reusable bilingual paper-digest skill; no verification, privacy, or cost controls stated."
+Incogneat01234/fair-use-database-site,https://github.com/Incogneat01234/fair-use-database-site,2,case law database,complements,,Free full-text database of U.S. fair-use opinions complements software-found case law.
+lszoszk/hrc-voting,https://github.com/lszoszk/hrc-voting,0,voting dataset,skip,,"Human-rights voting dataset, unrelated to case-law verification or model requirements."
+kvasir-legal/kvasir-mcp,https://github.com/kvasir-legal/kvasir-mcp,2,legal MCP,complements,,Citation resolution and verification against official sources across four jurisdictions.
+rlfordon/descrybe-constellation,https://github.com/rlfordon/descrybe-constellation,2,citation-network research,complements,,Explainable citation-network signals over CourtListener support software-found case law and citator-style discovery.
+evgeniy-yudin/legal-google-chatgpt-gemini-source-overlap,https://github.com/evgeniy-yudin/legal-google-chatgpt-gemini-source-overlap,2,evaluation dataset,complements,,"Open citation-overlap dataset supports quality measurement, certification baselines, and drift canaries."
+thomasunise/casecite,https://github.com/thomasunise/casecite,2,self-hosted legal RAG,complements,,"Self-hosted RAG caselaw platform matches own-server, own-database, and cross-document linking needs."
+FuturixAI-and-Quantum-Works/Prism-Legal-OS,https://github.com/FuturixAI-and-Quantum-Works/Prism-Legal-OS,1,legal AI platform,competes,,"Broad end-user legal AI suite overlaps research and analysis but lacks quote, privacy, and routing detail."
+metaneutrons/german-legal-mcp,https://github.com/metaneutrons/german-legal-mcp,1,legal research MCP,complements,,MCP research server for German/Austrian/EU law; jurisdiction mismatch limits direct fit.
+sysoebuilder/chinese-legal-agent,https://github.com/sysoebuilder/chinese-legal-agent,1,legal research agent,complements,,Large Chinese legal corpus agent for retrieval and case analysis; jurisdiction mismatch.
+lttxzmj/chinese-law-mcp,https://github.com/lttxzmj/chinese-law-mcp,1,statutes MCP,complements,,"Article-level statute MCP needing no API key reduces search cost, but jurisdiction mismatch."
+Gwonk1/syfert-mcp,https://github.com/Gwonk1/syfert-mcp,2,citator MCP,complements,,"Citation verification, good-law checks, and brief auditing directly serve citator and judge-viewpoint needs."
+cyanheads/uk-legislation-mcp-server,https://github.com/cyanheads/uk-legislation-mcp-server,2,legislation versioning,complements,,Point-in-time legislation reads plus amendment tracking mirror rule-version history requirements.
+williamhorschak-dev/wisconsin-legal-ai-skills,https://github.com/williamhorschak-dev/wisconsin-legal-ai-skills,1,drafting skills,complements,,Citation checking and court-document drafting skills help document workflows; jurisdiction-specific.
+whisperithq/whisperit,https://github.com/whisperithq/whisperit,1,legal workspace,competes,,Commercial legal workspace with drafting and research overlaps the product space; no verification detail.
+hburaktasyurek/MutalaaMCP,https://github.com/hburaktasyurek/MutalaaMCP,1,local legal MCP,complements,,Locally run Turkish law MCP supports own-server and privacy posture; jurisdiction mismatch.
+legalize-dev/mcp,https://github.com/legalize-dev/mcp,2,corpus MCP,complements,,Point-in-time open-corpus search supports as-of-date research and rule applicability checks.
+adamksn/aturanorg,https://github.com/adamksn/aturanorg,1,legal search API,complements,,Semantic legal search with MCP and REST access is a usable search backend; jurisdiction mismatch.
+NyayAssist/nyayassist-mcp,https://github.com/NyayAssist/nyayassist-mcp,1,legal MCP connector,complements,,Indian legal research and drafting connector; limited fit for target jurisdictions.
+Giancyril/Precedent,https://github.com/Giancyril/Precedent,2,legal research workspace,competes,,"CourtListener-grounded research and provenance aid verification, but it is a competing workspace on paid models."
+elyse-deq/Case-Matter-Brief,https://github.com/elyse-deq/Case-Matter-Brief,1,matter brief,competes,,"Auto-updating matter briefs fit forced continuous linking, but the service is paid and closed."
+prodelt/yurko,https://github.com/prodelt/yurko,2,quote verification,complements,,Checking every quote against official text directly matches the word-for-word quote requirement.
+briannag1692/ms-word-addin,https://github.com/briannag1692/ms-word-addin,1,Word add-in,complements,,"Open-source Word plugin aids drafting and review; no quote, privacy, or routing detail."
+api-evangelist/co-legal-be,https://github.com/api-evangelist/co-legal-be,0,commercial vendor,skip,,"Truncated vendor description with no usable tool, verification, or deployment detail."
+pakistancaselaw/pakistan-case-law-mcp,https://github.com/pakistancaselaw/pakistan-case-law-mcp,2,case-law MCP,complements,,Free read-only MCP over 230k judgments supports sourced case-law retrieval without paid APIs.
+kevanwee/citecheck,https://github.com/kevanwee/citecheck,2,citation verification,complements,,Deterministic citation existence and support checks fit the verification lane and citator needs.
+didou92i/juriste-territorial,https://github.com/didou92i/juriste-territorial,1,legal research skill,complements,,"Traceable-evidence method for French local authorities helps rule-and-date sourcing, but scope is narrow."
+RegAI-tw/regai-legal-mcp,https://github.com/RegAI-tw/regai-legal-mcp,2,case-law MCP,complements,,"Read-only statutes and rulings MCP supports dated, sourced case-law retrieval."
+ElevenFlo/elevenflo-antigravity-plugin,https://github.com/ElevenFlo/elevenflo-antigravity-plugin,1,research plugin,complements,,"Bankruptcy research plugin adds case-law sourcing, but a remote MCP server conflicts with file privacy."
+suhasagg/AI-Driven-Legal-Document-Analyzer,https://github.com/suhasagg/AI-Driven-Legal-Document-Analyzer,0,document analyzer,skip,,"Listing gives no verifiable detail on quotes, verification, or deployment."
+a1531307144-cell/LexBench,https://github.com/a1531307144-cell/LexBench,2,legal workbench,complements,,Local-first workbench with full-text search and notes supports private RAG and fact gathering.
+Saurabhtbj1201/LexiShield-Legal-AI-Platform,https://github.com/Saurabhtbj1201/LexiShield-Legal-AI-Platform,1,legal AI platform,complements,,"Prompt-injection challenge framing hints at hidden-instruction defenses, but details are unverified."
+mksd0398/dpdp-act-skill,https://github.com/mksd0398/dpdp-act-skill,1,privacy compliance skill,complements,,Privacy-law compliance skill is adjacent to privacy requirements but is not an implementation of them.
+UpGrowth-dz/algeria-open-data,https://github.com/UpGrowth-dz/algeria-open-data,1,open legal datasets,complements,,Dated official indexes and nomenclatures support rule-number-and-date proof.
+shoaibkhan-sde/LegalLens,https://github.com/shoaibkhan-sde/LegalLens,1,document explainer,complements,,"Plain-language agreement translation helps non-expert access, not the core research pipeline."
+5tnb6xgsm5-ops/legal-research,https://github.com/5tnb6xgsm5-ops/legal-research,2,research skill,complements,,"Search-first, no-fabrication method matches gather-facts-first and verbatim-quote goals."
+modusensus/ai-governance-compare,https://github.com/modusensus/ai-governance-compare,2,law comparison tool,complements,,"Graded, dated, source-traceable comparisons fit rule-as-of-when and quality grading needs."
+ablakateam/courtlistenerdash,https://github.com/ablakateam/courtlistenerdash,2,case-law research platform,complements,,"CourtListener research, monitoring and citation verification fit citator and drift-watch needs."
+yubow47-bot/cite-counsel,https://github.com/yubow47-bot/cite-counsel,0,plugin harness,skip,,Listing states no capabilities beyond a generic legal harness.
+mkant18/zotero_law,https://github.com/mkant18/zotero_law,1,citation manager,complements,,Structured case metadata and Bluebook style support citation and quote handling.
+suryapamungkas/lexindonesia-legal-platform,https://github.com/suryapamungkas/lexindonesia-legal-platform,2,legal research platform,complements,,Indexed law search plus browser extension supports sourced retrieval and easy access.
+asimokat/imzala-eklenti,https://github.com/asimokat/imzala-eklenti,2,legal AI extension,complements,,"Works across many clients including bring-your-own models, supporting provider breadth."
+BernydotJar/Rag_Abogados_Col,https://github.com/BernydotJar/Rag_Abogados_Col,2,browser RAG,complements,,Browser-side RAG over official sources with citations supports privacy and evidence grounding.
+pntrungbk15/vietnamese-legal-intelligence-showcase,https://github.com/pntrungbk15/vietnamese-legal-intelligence-showcase,1,showcase (private source),skip,,"Source is private and only documentation is shown, so it cannot be used or verified."
+jacob-601injured/mississippi-cmv-digital-evidence,https://github.com/jacob-601injured/mississippi-cmv-digital-evidence,1,evidence guide,complements,,"Source-linked CMV evidence guide; reference content only, no AI, quote-proof, or verification features."
+LexDino-Global/lexdino,https://github.com/LexDino-Global/lexdino,2,legal research plugin,competes,,Legal research for Claude/ChatGPT overlaps the planned search-and-memorandum pipeline.
+burk84707/federal-judicial-process-wiki,https://github.com/burk84707/federal-judicial-process-wiki,1,legal wiki,complements,,Authority-linked criminal-process guide adds sourced background but no tooling.
+EconLearn/community-property-data,https://github.com/EconLearn/community-property-data,2,versioned legal dataset,complements,CC BY 4.0,"Versioned, checksummed datasets with review dates and no client data fit rule-version and privacy needs."
+apoorvsingh090/india-law-radar,https://github.com/apoorvsingh090/india-law-radar,1,legal change monitoring,complements,,"India-only legal change monitor (MVP); no model-quality, quote, or verification support."
+themineworks/courtlistener-scraper,https://github.com/themineworks/courtlistener-scraper,2,case law data API,complements,,"Structured case-law JSON feeds software-found research, but pay-per-result and no citator or overruling check."
+jerthermit/blackletter-hermitedge,https://github.com/jerthermit/blackletter-hermitedge,2,legal research assistant,competes,,Source-grounded case-law research with streamed LLM memoranda overlaps the core product.
+yzsp-studio/compliance-assessment-public,https://github.com/yzsp-studio/compliance-assessment-public,1,compliance report generator,competes,,Sourced compliance-report generator overlaps output; listing offers little verifiable detail.
+simondalmasso/cerrar-cuenta-bancaria-ar,https://github.com/simondalmasso/cerrar-cuenta-bancaria-ar,1,agent skill,complements,,Narrow account-closure skill with official sources and human control; little overlap with core needs.
+attorneynate/oyez-mcp,https://github.com/attorneynate/oyez-mcp,2,MCP case law server,complements,,"Oyez MCP supplies Supreme Court metadata, decisions, and transcripts for source-grounded research."
+atjbiondo/regulating-the-feed,https://github.com/atjbiondo/regulating-the-feed,0,empirical legal study,skip,,Comparative social-media regulation study; no tool capability relevant to the requirements.
+attorneynate/legal-skills,https://github.com/attorneynate/legal-skills,2,agent skills collection,complements,,Multi-provider legal agent skills support bring-your-own-model and provider breadth.
+Kuifje23/fermat360-mcp,https://github.com/Kuifje23/fermat360-mcp,2,MCP legal research,competes,,"Dutch-law MCP answers with citations for Claude/ChatGPT, overlapping legal research."
+jacob-601injured/cmv-record-retention-matrix,https://github.com/jacob-601injured/cmv-record-retention-matrix,1,retention matrix,complements,,Federal retention and preservation matrix is useful reference data only.
+smrht/ai-rechtshulp-mcp,https://github.com/smrht/ai-rechtshulp-mcp,3,MCP case law search,complements,,ECLI-sourced Dutch/EU search with quote verification against judgments directly matches word-for-word quote proof.
+quocbao201104/vietnam-business-law-skills,https://github.com/quocbao201104/vietnam-business-law-skills,2,agent skill,complements,,Live-law verification skill supports rule-as-of-date checks for business law.
+afzal-hosen-tipu/personal-hindu-family-law-bangladesh,https://github.com/afzal-hosen-tipu/personal-hindu-family-law-bangladesh,1,legal research guide,complements,,Jurisdiction-specific family-law research content only; no tooling for the stated requirements.
+kelvengps7-coder/kelvengps7-coder.github.io,https://github.com/kelvengps7-coder/kelvengps7-coder.github.io,2,litigation workflow,complements,,"Fact-to-evidence mapping and human review support fact-first, review-gated workflows."
+stepuplaw/fl-local-codes,https://github.com/stepuplaw/fl-local-codes,1,local codes index,complements,CC BY 4.0,Index of Florida local code publishers and currency; reference only.
+Paragrafiq/claude-plugin,https://github.com/Paragrafiq/claude-plugin,1,Claude plugin,complements,,"Czech-law Claude plugin adds a jurisdiction connector, not core capability."
+lo-pei/China-ASEAN-Laws-and-Regulations-Database,https://github.com/lo-pei/China-ASEAN-Laws-and-Regulations-Database,1,legal database,complements,,Cross-border regulation search and clause comparison; no quote verification or model evaluation stated.
+lrehmann/ecfr-mcp,https://github.com/lrehmann/ecfr-mcp,1,legal search MCP,complements,,Federal regulation search with citations and source links; no word-for-word or reliability features stated.
+ishandutta2007/Awesome-Legal-Research-AI,https://github.com/ishandutta2007/Awesome-Legal-Research-AI,0,curated list,skip,,Link collection only; no tool functionality described.
+cotadavidch-ctrl/swiss-legal-mcp-public,https://github.com/cotadavidch-ctrl/swiss-legal-mcp-public,2,legal MCP,complements,,Modular MCP over verified legal sources with research workflows; jurisdiction-limited and no benchmarking.
+zahinmorshed21/Notes-from-the-Bar,https://github.com/zahinmorshed21/Notes-from-the-Bar,0,notes,skip,,Personal reflections and commentary; no research or verification tooling.
+Anlexis/agentic-star-law-regulation-knowledge-search-agent,https://github.com/Anlexis/agentic-star-law-regulation-knowledge-search-agent,1,search agent,complements,,"Knowledge-base search agent; no quote checking, citator, or quality-measurement features stated."
+api-evangelist/01mind-net,https://github.com/api-evangelist/01mind-net,1,paid API,competes,,"Paid per-call legal answers conflict with free, cost-controlled, privacy-first evaluation goals."
+G-BUZZ/article267-audit,https://github.com/G-BUZZ/article267-audit,2,audit dataset,complements,,Reproducible issue-level audit of court reasoning supports verification and as-of analysis; narrow scope.
+lrehmann/uscode-mcp,https://github.com/lrehmann/uscode-mcp,2,legal search MCP,complements,,Free hosted and local statute search with linked citations; no quote-verification or drift features stated.
+SureForgeTech/sureforge-cfr,https://github.com/SureForgeTech/sureforge-cfr,1,legal search MCP,complements,,"Local regulation research for MCP and CLI, but coverage limited to one title."
+mihirkavi/indian-law-official-sources,https://github.com/mihirkavi/indian-law-official-sources,3,legal research skill,complements,,Saved originals with hashes plus exact quote and page checks directly match word-for-word and verification needs.
+legal-skill-lab/legal-pdf-triage,https://github.com/legal-skill-lab/legal-pdf-triage,3,legal PDF skill,complements,,On-disk indexing of large PDFs with Bluebook citations and CourtListener validity checks addresses long-context and citator needs.
+RosenAdvertising/vlex-mcp,https://github.com/RosenAdvertising/vlex-mcp,1,legal search MCP,complements,,"Commercial legal-research API coverage only; no verification, privacy, or evaluation features stated."
+JeffreyWWWWW/legal-entity-key-people-investigation,https://github.com/JeffreyWWWWW/legal-entity-key-people-investigation,1,investigation plugin,complements,,"Traceable-evidence entity research; outside the case-law, quote, and model-quality pipeline."
+YichiZ/ai-lawyer,https://github.com/YichiZ/ai-lawyer,3,RAG guide,complements,,Code-checked quotes and human review match word-for-word and verification-lane requirements.
+RosenAdvertising/lexmachina-mcp,https://github.com/RosenAdvertising/lexmachina-mcp,1,litigation analytics MCP,complements,,"Read-only litigation analytics; no quote, citator, or model-quality features stated."
+coden607/nextlaw607,https://github.com/coden607/nextlaw607,3,research terminal,complements,,"Verified-citation gates, CourtListener harvest, and planner-executor-critic triad match verification and agent-reliability needs."
+stepuplaw/legal-empirics,https://github.com/stepuplaw/legal-empirics,2,empirical dataset,complements,,Opinion datasets tracking litigated language and changed statutes support rule-version and as-of analysis.
+suyu-emu/LEGAL.MD,https://github.com/suyu-emu/LEGAL.MD,0,legal notice,skip,,Legal notice text only; no research or verification tooling.
+ishandutta2007/Awesome-Legal-Research-Platform,https://github.com/ishandutta2007/Awesome-Legal-Research-Platform,0,curated list,skip,,Link collection only; no tool functionality described.
+NHPT/China-Legal-Assistant,https://github.com/NHPT/China-Legal-Assistant,2,legal-research-mcp,complements,,China-mainland legal research MCP skill adds jurisdiction coverage.
+GlacierEQ/APEX-IMPACT-ENGINE,https://github.com/GlacierEQ/APEX-IMPACT-ENGINE,2,quality-gate-engine,complements,,Evidence-based quality gates and continuous state checks fit the build/repair workflow.
+asimokat/imzala-claude-eklenti,https://github.com/asimokat/imzala-claude-eklenti,2,legal-research-extension,complements,,Turkish archive search and research skills extend Claude-side legal lookup.
+ykarapazar/fontes,https://github.com/ykarapazar/fontes,3,legal-search-mcp,complements,,Free live court and government search across 130 jurisdictions complements the capped search API.
+prathikcannotcode/Vigil,https://github.com/prathikcannotcode/Vigil,2,compliance-agent,complements,,Compliance auditing with exact statutory citations and schema-validated logs.
+pandex-io/pandex-mcp,https://github.com/pandex-io/pandex-mcp,2,legal-data-api,complements,,Official legislation and court decisions over MCP and API across 25 countries plus the EU.
+OctavioPB/Legal_AI_Assistant,https://github.com/OctavioPB/Legal_AI_Assistant,3,local-legal-assistant,complements,,Runs locally with code-checked citations and refuses answers unsupported by loaded law.
+ManuelConejo/VanishingPoint-DeepResearch-Skill,https://github.com/ManuelConejo/VanishingPoint-DeepResearch-Skill,3,research-verification-skill,complements,,Date-bounded research with separate verification and exact source passages behind each claim.
+kevanwee/sg-legalresearch-skill,https://github.com/kevanwee/sg-legalresearch-skill,3,citation-verification-skill,complements,,"Citation verification, version checks and evidence records match rule-version and as-of needs."
+rohitjain-rohitjain/global-case-law-tracker,https://github.com/rohitjain-rohitjain/global-case-law-tracker,2,case-law-tracker,complements,,Court feeds give instant software-found case law with little setup.
+efeketket/Turkish-Legal-Skills,https://github.com/efeketket/Turkish-Legal-Skills,2,legal-research-skills,complements,,Turkish legal research and privacy-law review skills add jurisdiction coverage.
+HawklLab/global-legal-policy-research,https://github.com/HawklLab/global-legal-policy-research,2,research-skill,complements,,Cross-jurisdiction source discovery and verification skill usable from coding agents.
+isaiah76/ph-compliance-scanner,https://github.com/isaiah76/ph-compliance-scanner,2,privacy-compliance-skill,complements,,Verbatim law quotes and file-level personal-data mapping support quote and privacy requirements.
+LetaoOuyang/LAW-Who-May-Choose-the-Lesser-Risk,https://github.com/LetaoOuyang/LAW-Who-May-Choose-the-Lesser-Risk,0,legal-article,skip,,"Scholarly article repository, not a research, verification or monitoring tool."
+mehbul/counsel-workspace,https://github.com/mehbul/counsel-workspace,2,legal-workspace,competes,Apache-2.0,Free self-hosted legal workspace with MCP is a partial competitor to the planned product.
+cyanheads/denmark-legislation-mcp-server,https://github.com/cyanheads/denmark-legislation-mcp-server,2,legislation-mcp,complements,,Danish legislation search with citation resolution and amendment tracing supports versioned rules.
+cyanheads/brazil-legislation-mcp-server,https://github.com/cyanheads/brazil-legislation-mcp-server,2,legislation-mcp,complements,,Brazilian legislation search with published and consolidated texts plus amendment tracing.
+LetaoOuyang/LAW-Autonomous-Authority-in-Space,https://github.com/LetaoOuyang/LAW-Autonomous-Authority-in-Space,0,legal-article,skip,,"Scholarly article repository, not a research, verification or monitoring tool."
+Albertito-AI/law-phd-thesis-template,https://github.com/Albertito-AI/law-phd-thesis-template,1,thesis-toolkit,skip,,"Academic writing and citation template, not legal research or answer verification."
+cyanheads/norway-legislation-mcp-server,https://github.com/cyanheads/norway-legislation-mcp-server,2,legislation-mcp,complements,,"Norwegian law search with citation resolution, sub-regulations and amendment tracing."
+bright-cn/US-Lawyers-Directory-dataset-samples,https://github.com/bright-cn/US-Lawyers-Directory-dataset-samples,0,lawyer directory data,skip,,"Directory of lawyer profiles via a paid data API; no case law, quotes, or verification tooling."
+jerrytrans/gidocs-claude,https://github.com/jerrytrans/gidocs-claude,1,legal research MCP,complements,,"Vietnam statute lookup only; no stated quote fidelity, verification, or privacy features."
+directcase/legal-mcp,https://github.com/directcase/legal-mcp,2,legal research MCP,complements,,Multi-provider legal search with linked sources; no stated word-for-word guarantee or cap handling.
+bentito/free-legal-assist,https://github.com/bentito/free-legal-assist,3,legal drafting workspace,complements,open-source,Free local-first workspace with grounded discovery and second-chair review matches privacy and verification needs.
+cyanheads/finland-law-mcp-server,https://github.com/cyanheads/finland-law-mcp-server,2,legal research MCP,complements,,"Finnish statutes, decisions, citation resolution and amendment tracing; jurisdiction-limited."
+helloWorld20484096/hk-criminal-law-mcp,https://github.com/helloWorld20484096/hk-criminal-law-mcp,2,legal research MCP,complements,,Local-first official corpus with citation verification; narrow jurisdiction and no model-quality evidence.
+LetaoOuyang/LAW-Mangrove-Restoration-and-the-Limits-of-Compensatory-Mitigation,https://github.com/LetaoOuyang/LAW-Mangrove-Restoration-and-the-Limits-of-Compensatory-Mitigation,1,legal argument map,complements,,Argument map and sources for a single article; not a reusable search or verification component.
+LegalMikeAI/legalmike-plugins,https://github.com/LegalMikeAI/legalmike-plugins,1,legal research plugin,complements,,"Dutch/EU lookup with sources; no stated quote, privacy, or reliability features."
+LetaoOuyang/LAW-Small-States-and-the-Governance-of-Strategic-Space-Dependence,https://github.com/LetaoOuyang/LAW-Small-States-and-the-Governance-of-Strategic-Space-Dependence,1,legal argument map,complements,,Single-article argument map and sources; no reusable research or verification tooling.
+cyanheads/italy-legislation-mcp-server,https://github.com/cyanheads/italy-legislation-mcp-server,2,legal research MCP,complements,,Italian legislation in force by date with citation and amendment tracing; jurisdiction-limited.
+second-desk-data/court-records-search,https://github.com/second-desk-data/court-records-search,2,court records search,complements,,Free keyless read-only federal court search; small bundled sample and no quote guarantees.
+trzz333/glo-law-plugin,https://github.com/trzz333/glo-law-plugin,2,legal research connector,complements,,Free US legal research connector and skill; no stated word-for-word or second-review guarantees.
+ForeverSynn/ontario-law-check,https://github.com/ForeverSynn/ontario-law-check,3,legal research CLI/MCP,complements,,Official-site verbatim quotes with not-in-force and pending-change warnings match quote and rule-date needs.
+cyristal-gems/the-docket,https://github.com/cyristal-gems/the-docket,1,legal research platform,complements,,"Supreme Court exploration platform; interactive UI with no API, quote, or verification details."
+wnallen/market-position-lookup,https://github.com/wnallen/market-position-lookup,2,contract analytics,complements,,"Verbatim exemplars, hard insufficiency gate and offline workbench support quote and floor checks."
+denmarkamanodaya/lexph,https://github.com/denmarkamanodaya/lexph,1,legal research assistant,complements,,"PDF research with citations; no stated verification, privacy, or model-quality features."
+Ordinarylawyer/saiken-haitou,https://github.com/Ordinarylawyer/saiken-haitou,0,calculator app,skip,,"Child-support calculator web app; unrelated to research, verification, or model requirements."
+LV-webstudio/shania-legal-info,https://github.com/LV-webstudio/shania-legal-info,2,legal research MCP,complements,,Spanish/EU legislation search with deterministic citation checker; jurisdiction-limited.
+Ordinarylawyer/houjin-daihyosha,https://github.com/Ordinarylawyer/houjin-daihyosha,1,legal reference app,complements,,"Japanese judgment-rule data and web app; no stated API, quote, or verification features."
+MitralexUA/mitralex-mcp,https://github.com/MitralexUA/mitralex-mcp,2,legal research MCP,complements,,Ukrainian legislation by date and court positions; remote service with no stated privacy or quote guarantees.
+Tonypost949/OsintNeoAi2,https://github.com/Tonypost949/OsintNeoAi2,2,legal research mirror,complements,,"Redacted, source-cited mirror supports privacy and citation verification."
+berildogan/turkish-legal-resources,https://github.com/berildogan/turkish-legal-resources,1,legal resources,complements,open-source,"Adds Turkish statutes and terminology; no AI, verification, or model details."
+Ordinarylawyer/kenu-haitou,https://github.com/Ordinarylawyer/kenu-haitou,2,legal calculator,complements,,Browser-only real-estate distribution calculator keeps case data on device.
+trygotham-ai/gotham-claude-plugin,https://github.com/trygotham-ai/gotham-claude-plugin,2,legal research plugin,complements,,MCP legal research with owner approval fits workflow; private preview limits use.
+kvngnsn/patentassist,https://github.com/kvngnsn/patentassist,2,legal workflow skill,complements,,Model-agnostic patent workflow supports local and bring-your-own-model routing.
+Just4Stickman/ELAS,https://github.com/Just4Stickman/ELAS,1,analysis framework,complements,,"Transparent evidence framework aids verification but gives no model, cost, or ops detail."
+iqbaltaha3/courtroom-ai-GCP,https://github.com/iqbaltaha3/courtroom-ai-GCP,1,legal research app,complements,,"Source-cited legal research, but depends on paid Vertex AI instead of local or free models."
+HEYLER1/ResoNet-AI,https://github.com/HEYLER1/ResoNet-AI,2,legal reasoning model,complements,,Trainable neuro-symbolic legal model supports own-model and evidence-based goals.
+avvohacker/international-law-corpus,https://github.com/avvohacker/international-law-corpus,3,legal corpus,complements,,Pinpoint citations and source hashes enable word-for-word quotes and verification.
+giao-123-sun/treelaw-legal-skills,https://github.com/giao-123-sun/treelaw-legal-skills,2,legal skills and prompts,complements,,Reusable legal skills and evidence workflows complement research and drafting.
+Subhadeep998/Law-Firm-Radar,https://github.com/Subhadeep998/Law-Firm-Radar,1,firm directory,skip,,Firm directory and deal news; little overlap with core research and verification needs.
+lawdiver/next-of-kin-by-state,https://github.com/lawdiver/next-of-kin-by-state,1,statute reference,skip,,"Narrow inheritance statutes via API; no AI, quote, or verification features."
+klaracase/klaracase-rust,https://github.com/klaracase/klaracase-rust,2,legal API SDK,complements,,German case-law API SDK gives a search and download route whose caps must be managed.
+klaracase/klaracase-go,https://github.com/klaracase/klaracase-go,2,legal API SDK,complements,,Go SDK for German case-law and statutes API; useful route subject to usage caps.
+chanvireak/cambodian-judgment-briefs,https://github.com/chanvireak/cambodian-judgment-briefs,1,case briefs,complements,,"AI-generated briefs aid orientation but are summaries, not word-for-word verified sources."
+WindoC/macau-law-mcp,https://github.com/WindoC/macau-law-mcp,3,legal MCP,complements,,"Retrieves original articles and verifies official sources, matching quote and citator needs."
+Umutoku/acik-dava-hukuk-mcp-public,https://github.com/Umutoku/acik-dava-hukuk-mcp-public,2,legal MCP,complements,,Local stdio MCP over official sources supports privacy and self-hosting.
+mirkotappini/avvuchet,https://github.com/mirkotappini/avvuchet,2,legal MCP,complements,,Official-source MCP for Italian and EU law supports citation checking.
+lexifina/global-law-plugin,https://github.com/lexifina/global-law-plugin,2,hosted legal MCP,complements,,"Broad multi-jurisdiction coverage, but hosting conflicts with privacy and own-server goals."
+Ordinarylawyer/calc64,https://github.com/Ordinarylawyer/calc64,2,legal calculator,complements,,Browser-only litigation-cost calculator keeps inputs local and phone-friendly.
+coparley/custody-law,https://github.com/coparley/custody-law,2,legal research plugin,complements,,Checked statute pages with citations for all US states support sourced legal research.
+klaracase/klaracase-node,https://github.com/klaracase/klaracase-node,2,legal API SDK,complements,,German case-law and statutes API SDK adds a usable search source for the main stack.
+habbine/Publications-,https://github.com/habbine/Publications-,0,publications,skip,,Publication list only; no tool functionality for the requirements.
+aaryanbindage/lawlens,https://github.com/aaryanbindage/lawlens,2,legal search and chat,competes,,"US law search plus free-key summarization overlaps the core assistant, with saved progress."
+wordstodata/sleuth-pi,https://github.com/wordstodata/sleuth-pi,0,dataset tooling,skip,,Dataset research tooling with no legal or model-evaluation function.
+rexlawson/agi-law-research,https://github.com/rexlawson/agi-law-research,0,AI governance research,skip,,Notes on AI regulation and liability rather than a usable legal research tool.
+VideoCourts/virtual-court-system,https://github.com/VideoCourts/virtual-court-system,0,unspecified,skip,,Tagline-only description with no verifiable legal research capability.
+Getkonnekted-AI/getlawed-mcp,https://github.com/Getkonnekted-AI/getlawed-mcp,2,legal MCP server,complements,,"Verified South African sources, current wording and citation checks support verification needs."
+denis-solodov/prawnik-pl,https://github.com/denis-solodov/prawnik-pl,2,legal skill,complements,open-source,Open-source Polish law skill with legal bases and deadlines adds jurisdiction coverage.
+MMinasyan/arm-law,https://github.com/MMinasyan/arm-law,2,legal plugin,complements,,Armenian legal search and document retrieval tools extend source coverage.
+klaracase/klaracase-python,https://github.com/klaracase/klaracase-python,2,legal API SDK,complements,,Python SDK for the German case-law API fits the likely integration path.
+Graphene-Lab/LegalAssistantTool,https://github.com/Graphene-Lab/LegalAssistantTool,2,legal MCP tool,complements,,Verified Italian statutes and case law with exact citations aid quote-proof sourcing.
+ens2020/dayanak-mcp,https://github.com/ens2020/dayanak-mcp,1,legal MCP server,complements,,Turkish legal MCP server adds coverage but the listing only shows setup examples.
+klaracase/klaracase-php,https://github.com/klaracase/klaracase-php,1,legal API SDK,complements,,German law API SDK is usable but off-stack for the main toolchain.
+20101112xyz-sys/BharatLegal,https://github.com/20101112xyz-sys/BharatLegal,3,legal verification skill,complements,,"Date-aware commencement checks, official registries and a test suite match verification and drift-watch needs."
+Leksio-pl/leksio-antigravity-plugin,https://github.com/Leksio-pl/leksio-antigravity-plugin,1,legal plugin,complements,,Polish legal sources via an IDE-specific plugin give narrow integration value.
+Footloose9/pro-se-legal-assistant,https://github.com/Footloose9/pro-se-legal-assistant,2,legal research project,competes,,"Free, privacy-conscious legal research project targets the same space but is early-stage."
+sepehr071/qavanin-mcp,https://github.com/sepehr071/qavanin-mcp,2,legal MCP server,complements,,"Read-only large corpus with amendments and status supports dated, privacy-safe retrieval."
+sh1ro676/lvzheng-evidence-workbench,https://github.com/sh1ro676/lvzheng-evidence-workbench,2,evidence workbench,complements,,Official-text retrieval and clause-by-clause citation verification match quote-proof requirements.
+Floernt/jerlash-labs,https://github.com/Floernt/jerlash-labs,0,research lab,skip,,Lab description only; no concrete tool or data functionality.
+omkarshirole/lexiai,https://github.com/omkarshirole/lexiai,2,legal RAG assistant,competes,,Document-grounded legal RAG with a mobile app overlaps the planned phone-first legal assistant.
+Sulaimannnnnn/saudi-legal,https://github.com/Sulaimannnnnn/saudi-legal,2,legal research skill,complements,,Saudi statute extraction and legal search skill supports rule-lookup and judge-viewpoint workflows.
+klaracase/skills,https://github.com/klaracase/skills,2,citation-check plugin,complements,,Citation-check skills for German legal research align with verbatim-quote and citator needs.
+klaracase/examples,https://github.com/klaracase/examples,1,API examples,complements,,Sample calls for a German case-law and statute API help integrate rule and citator lookups.
+20101112xyz-sys/Proofline,https://github.com/20101112xyz-sys/Proofline,1,case workspace demo,complements,,"Source-linked case room shows evidence linking, but only with fictional case material."
+anthroposphillia-ai/retribution-and-justice,https://github.com/anthroposphillia-ai/retribution-and-justice,0,legal archive,skip,,Death-penalty review archive with no stated overlap with the required legal-AI tooling.
+psikan/psikan,https://github.com/psikan/psikan,2,case-law search API,complements,,"Case-law search SDK, CLI and agent skill support software-found case law and rule lookup."
+Ordinarylawyer/judge388,https://github.com/Ordinarylawyer/judge388,2,browser legal calculator,complements,,Browser-only statutory-limit calculator supports offline fallback and non-technical access.
+OWASP/www-project-agent-memory-guard,https://github.com/OWASP/www-project-agent-memory-guard,2,agent security,complements,,Runtime memory-poisoning defense supports hidden monitoring and safe memory handling.
+28naem-del/mnemosyne,https://github.com/28naem-del/mnemosyne,2,agent memory,complements,,Local-first auditable SQLite memory supports forced memory and privacy-before-real-files goals.
+ayazelrico/Milyonus-Agent-5.5,https://github.com/ayazelrico/Milyonus-Agent-5.5,1,autonomous agent,complements,,Verified-memory agent claims touch verification and memory needs but the listing shows no evidence.
+govinargo-labs/cheesedb,https://github.com/govinargo-labs/cheesedb,2,memory database,complements,,"Provenance-aware embedded memory database supports auditable, revocable agent memory."
+admiralpunk/Provena,https://github.com/admiralpunk/Provena,2,agent memory,complements,,Self-hosted MCP memory with evidence-backed retrieval supports the verification lane and privacy goals.
+Krishita17/PoisonRecall,https://github.com/Krishita17/PoisonRecall,1,security research,complements,,"Memory-poisoning taxonomy and defenses inform agent-integrity testing, not legal answer quality."
+debesheedas/trojan-hippo-benchmark,https://github.com/debesheedas/trojan-hippo-benchmark,1,benchmark,complements,,Memory-exfiltration benchmark supports agent security testing but not answer-quality measurement.
+gensecaihq/mcpscc,https://github.com/gensecaihq/mcpscc,2,agent security monitoring,complements,,Local-only MCP exposure mapping with drift and policy-as-code supports drift-watch and privacy needs.
+tech4biz-yasha/agent-memory-integrity,https://github.com/tech4biz-yasha/agent-memory-integrity,2,conformance testing,complements,,Memory-integrity conformance suite offers a certification-style pattern for drift and tamper checks.
+BryanFiFife/AgentInterdict,https://github.com/BryanFiFife/AgentInterdict,2,runtime policy enforcement,complements,,Authority checks and action blocking support safe auto-merge and owner-only secret handling.
+sunilgentyala/ZKP-RA,https://github.com/sunilgentyala/ZKP-RA,0,crypto security,skip,,DeFi zero-knowledge anchoring is out of scope for legal research and phone-first tooling.
+mguard-ai/mguard,https://github.com/mguard-ai/mguard,2,agent security,complements,,Zero-dependency memory-poisoning defense complements agent-integrity and verification requirements.
+chuhaijian/memguard-agent,https://github.com/chuhaijian/memguard-agent,2,memory security,complements,,Real-time poisoning detection and alerting fit the passive monitor and verification lane.
+juraj-jumic/memdebug,https://github.com/juraj-jumic/memdebug,2,memory debugging,complements,,Local-first memory inspection and restore support privacy and automatic context cleanup.
+azizjonrahimov/barrier,https://github.com/azizjonrahimov/barrier,2,agent security,complements,,Four screening tiers between learning and acting fit the verification lane.
+SoulOfNeverender/lethe,https://github.com/SoulOfNeverender/lethe,2,memory integrity,complements,,Information-flow control guards against poisoned context entering agent memory.
+npow/memshield,https://github.com/npow/memshield,1,memory security,complements,,"Generic poisoning defense with no stated verification, privacy, or monitoring features."
+tonglynn/attest-agent-memory,https://github.com/tonglynn/attest-agent-memory,2,memory governance,complements,,"Scoped, retractable, human-governed memory fits owner-controlled agent workflows."
+zhangjunmengyang/awesome-ai-agent-security,https://github.com/zhangjunmengyang/awesome-ai-agent-security,0,security research,skip,,"Learning-oriented attack and defense collection, not a usable tool."
+giriaryan694-a11y/MemoryPoison,https://github.com/giriaryan694-a11y/MemoryPoison,1,attack documentation,skip,,Documents a poisoning technique only; no defensive tool or workflow.
+SaravanavelE/ulockai,https://github.com/SaravanavelE/ulockai,1,security SDK,complements,,"Broad security SDK with no stated fit to verification, privacy, or memory requirements."
+lavkaznahara-lgtm/memtrace,https://github.com/lavkaznahara-lgtm/memtrace,2,memory auditing,complements,,Append-only provenance ledger of reads and writes fits the step record and audit trail.
+arsenis-cmd/assay,https://github.com/arsenis-cmd/assay,0,archived tool,skip,,"Archived and superseded, so there is nothing to adopt."
+efij/AARF-Agentic-AI-Request-Forgery,https://github.com/efij/AARF-Agentic-AI-Request-Forgery,1,threat research,skip,,"Red-team playbooks and threat models, not an operational component."
+goweft/ratine,https://github.com/goweft/ratine,2,memory scanning,complements,,"Scans persistent memory for injected instructions, hidden payloads, and credential leakage."
+amurlaniakea/memlineage,https://github.com/amurlaniakea/memlineage,2,memory defense,complements,AGPL-3.0,"Provenance, lineage, and trajectory detection support memory integrity monitoring."
+LabsKrishna/kalairos,https://github.com/LabsKrishna/kalairos,2,memory engine,complements,,"Private, durable, time-aware memory fits forced memory and the local main brain."
+uncensored-waterford179/mguard,https://github.com/uncensored-waterford179/mguard,2,memory defense,complements,,Zero-dependency poisoning shield plugs into common memory backends.
+gbayerv26/memwall,https://github.com/gbayerv26/memwall,2,memory firewall,complements,,Scanner plus MCP firewall blocks poisoned memory at the tool boundary.
+mac146/memxray,https://github.com/mac146/memxray,2,memory health check,complements,,Read-only health and trust check supports automatic context cleanup and monitoring.
+jedi-master-council/Memory-Poisoning-Test,https://github.com/jedi-master-council/Memory-Poisoning-Test,0,test demo,skip,,Demo and homework only; no production capability.
+inboxpraveen/relock,https://github.com/inboxpraveen/relock,2,memory repair,complements,,In-place correction on trusted evidence fits the fix-it loop and failure recovery.
+IamHarrie-Labs/deen,https://github.com/IamHarrie-Labs/deen,1,memory provenance,complements,,"Memory provenance only; no legal search, quote, or phone-model support."
+sohumsawantt/aegis-care,https://github.com/sohumsawantt/aegis-care,1,memory repair,complements,,"Local counterfactual confirmation and clean-room replay fit the verification lane, but scope is clinical."
+arsenis-cmd/assay-gate,https://github.com/arsenis-cmd/assay-gate,2,memory write gate,complements,,Write admission gate matches write-then-check loops and forced-memory hygiene.
+semantichor/boundary-defense-agent,https://github.com/semantichor/boundary-defense-agent,0,specification,skip,License acceptance at semantichor.com,Normative spec only; no runnable component for the legal pipeline.
+prem0210/MemPoisonGuard,https://github.com/prem0210/MemPoisonGuard,1,memory poisoning defense,complements,,"Provenance-based poisoning mitigation; no quote, search, or token-cost features."
+semantichor/session-state-continuity-anchor-replay-family,https://github.com/semantichor/session-state-continuity-anchor-replay-family,0,specification,skip,License acceptance at semantichor.com,Spec-only package; no executable component for the stated requirements.
+KhaiB10/lamprey,https://github.com/KhaiB10/lamprey,2,persistence test harness,complements,,Cross-session persistence tests fit canary/drift checks and pre-merge verification.
+Euraika-Labs/memory-poisoning,https://github.com/Euraika-Labs/memory-poisoning,1,research,skip,,Research write-up in progress; no usable tool or stated license.
+yksanjo/agent-memory-scan,https://github.com/yksanjo/agent-memory-scan,2,offline memory scanner,complements,,"Offline, model-free scan fits privacy-first passive monitoring and canary checks."
+Obaddd/memwax,https://github.com/Obaddd/memwax,1,provenance and scanning,complements,,Tamper-evident memory provenance; no legal or model-cost features.
+0xDanielSec/mulebench,https://github.com/0xDanielSec/mulebench,1,offline test harness,complements,,"Reproducible offline harness could support canary/certification runs, but is finance-specific."
+harshbhx/probate,https://github.com/harshbhx/probate,0,multi-agent experiment,skip,,"Experimental email-agent setup; no legal-research, quote, or verification features."
+Pranavsingh431/Obex,https://github.com/Pranavsingh431/Obex,1,memory firewall,complements,,Memory firewall and auditable beliefs support write-then-check; no legal-search support.
+rexcoleman/memory-poisoning-persistence,https://github.com/rexcoleman/memory-poisoning-persistence,1,scorer,complements,,Persistence scoring aids canary checks; narrow to memory poisoning.
+Azizbek-Analyst/maef,https://github.com/Azizbek-Analyst/maef,1,eval suite,complements,,"Eval design reusable for canaries, but depends on paid frontier models."
+NukaNarendra/Pegasus_Chronous,https://github.com/NukaNarendra/Pegasus_Chronous,0,research and containment,skip,,Frontier-model research needing paid hosted models; no legal-pipeline fit.
+semantichor/verified-rehydration-agent,https://github.com/semantichor/verified-rehydration-agent,0,specification,skip,License acceptance at semantichor.com,Spec-only; no runnable implementation.
+poudelsubhan/engram,https://github.com/poudelsubhan/engram,2,memory trust layer,complements,,Trust-ranked retrieval with quarantine fits forced memory and local RAG hygiene.
+ansabmoeen444/HOM-AIMOS,https://github.com/ansabmoeen444/HOM-AIMOS,1,secure memory and actions,complements,,Auditable persistent memory and safeguards aid reliability; no legal or cost features.
+boolybmc/agent-memory-poison-guard,https://github.com/boolybmc/agent-memory-poison-guard,2,memory guard,complements,,Zero-dependency provenance and injection firewall suit phone/Termux deployment.
+iluxu/memory-integrity-benchmark,https://github.com/iluxu/memory-integrity-benchmark,2,memory-poisoning benchmark,complements,,Reproducible poisoning benchmark with per-trial evidence supports hidden-instruction and verification testing.
+semantichor/freshness-portability-agent,https://github.com/semantichor/freshness-portability-agent,0,specification package,skip,,"Execution-neutral spec only; no implementation, model, or legal-research capability stated."
+SanyamWadhwa07/memparole,https://github.com/SanyamWadhwa07/memparole,2,memory trust layer,complements,,Quarantine and re-trust layer for always-on memory plus a benchmark fits forced-memory and reliability needs.
+Pranavsingh431/Nous_Agent_Memory_poisoning,https://github.com/Pranavsingh431/Nous_Agent_Memory_poisoning,1,security demo,skip,,Interactive demo of poisoning and provenance defense; no usable runtime or pipeline integration.
+CSOAI-ORG/memory-poisoning-axis,https://github.com/CSOAI-ORG/memory-poisoning-axis,2,prompt-injection measurement,complements,,"Deterministic prompt-injection measurement with signed receipts aids canary and drift checks, though not certification."
+Itz-Agasta/kintsugi,https://github.com/Itz-Agasta/kintsugi,2,memory repair,complements,,Provenance-graph repair of shared memory matches the fix-it loop and memory-cleanup requirements.
+DheerajPranav/mnemo-ir,https://github.com/DheerajPranav/mnemo-ir,2,memory incident response,complements,,"Tracing, quarantining, repairing, and verifying agent state aligns with the verification lane and failure triage."
+MtForme/lagrange,https://github.com/MtForme/lagrange,2,consensus validation,complements,,Three-node validation before memory writes mirrors write-then-check and second-review patterns.
+semantichor/audit-replay-agent,https://github.com/semantichor/audit-replay-agent,0,specification package,skip,,Execution-neutral spec only; no runnable tooling or stated legal-search features.
+AK20202007/Antivenom,https://github.com/AK20202007/Antivenom,2,memory repair,complements,,Surgical removal of poisoned belief lineages supports self-repair and automatic context cleanup.
+SaharZargarzadeh/AgentShield-AI,https://github.com/SaharZargarzadeh/AgentShield-AI,2,agent security framework,complements,,"Prompt-injection detection, RAG/memory validation, and runtime policy cover hidden web instructions and privacy gating."
+selfradiance/agentgate-epistemic-poisoning,https://github.com/selfradiance/agentgate-epistemic-poisoning,1,research design,skip,,Design-stage study of knowledge integrity; no deployable component or stated legal workflow.
+MysticX662/MemShieldResearch,https://github.com/MysticX662/MemShieldResearch,2,memory defense architecture,complements,,Layered defense for persistent memory poisoning supports reliability and passive monitoring goals.
+semantichor/truth-arbitration-agent,https://github.com/semantichor/truth-arbitration-agent,0,specification package,skip,,"Execution-neutral spec only; no implementation, model, or legal-research capability stated."
+vaibhav4046/hydrasentry,https://github.com/vaibhav4046/hydrasentry,2,red-team harness,complements,,"Replays poisoned context, traces paths, blocks tool calls, and signs certificates, matching verification and certification needs."
+nkandagatla/self-knowledging-apis,https://github.com/nkandagatla/self-knowledging-apis,1,governed runtime memory,complements,,Governed runtime memory is relevant but described only as a conference artifact with no stated features.
+stewardmem/stewardmem,https://github.com/stewardmem/stewardmem,3,local-first memory governance,complements,,"Local-first governed memory with human gating, provenance, and audit best matches offline, privacy, and forced-memory needs."
+poudelsubhan/precedent,https://github.com/poudelsubhan/precedent,0,undocumented listing,skip,,"No description supplied, so fit cannot be established from the listing text."
+saluca-labs/soulguard,https://github.com/saluca-labs/soulguard,2,memory trust and identity layer,complements,,"Open tamper-evident memory, agent identity, and capability governance aid reliability and secret-handling controls."
+mawlamyinebrake1621/recontrail,https://github.com/mawlamyinebrake1621/recontrail,0,photogrammetry workbench,skip,,"Offline 3D photo reconstruction tool with no stated legal, memory, or agent-reliability function."
+aws-samples/sample-agentcore-memory-sidecar,https://github.com/aws-samples/sample-agentcore-memory-sidecar,2,memory versioning,complements,,"Memory version history, correction flagging, and restore support drift watch and forced memory, but it is AWS-hosted rather than own-server."
+aika-algorithm/aika-java,https://github.com/aika-algorithm/aika-java,1,model architecture research,skip,,"Sparse network architecture research with no legal, phone, certification, or verification features stated."
+dathere/qsv,https://github.com/dathere/qsv,1,data wrangling toolkit,skip,,"Vague data-wrangling toolkit; no evidence of legal QA, quote fidelity, verification, or phone support."
+NucleoidAI/Nucleoid,https://github.com/NucleoidAI/Nucleoid,1,logic language,skip,,"Logic-language project with no stated legal, verification, offline, or routing features."
+AbductiveLearning/ABLkit,https://github.com/AbductiveLearning/ABLkit,1,reasoning toolkit,skip,,"Logical-reasoning toolkit could aid rule application, but no citator, date-proof, or reliability features stated."
+bio-ontology-research-group/mowl,https://github.com/bio-ontology-research-group/mowl,1,ontology ML library,skip,,"Ontology/ML library could support rule linking, but no case-law, drift, or verification features stated."
+nerdimite/neuro-symbolic-ai-soc,https://github.com/nerdimite/neuro-symbolic-ai-soc,0,research benchmark,skip,,"Visual question-answering research benchmark, unrelated to legal text, quotes, or phone deployment."
+IBM/LOA,https://github.com/IBM/LOA,0,reinforcement learning research,skip,,"Text-game RL research; no error-code routing, halt/recover, or certification features stated."
+eubinean/politely,https://github.com/eubinean/politely,0,text styler,skip,,"Politeness styler for rewriting text; irrelevant to legal research, quote fidelity, or reliability needs."
+namin/relaxed-machines,https://github.com/namin/relaxed-machines,1,program synthesis research,skip,,"Program-synthesis research with no stated fix-it loop, self-repair, or merge-safety integration."
+IBM/nesa-demo,https://github.com/IBM/nesa-demo,1,agent demo,skip,,"Agent demo only; no write-then-check, second-reviewer, or provider-routing features stated."
+bio-ontology-research-group/EmbedPVP,https://github.com/bio-ontology-research-group/EmbedPVP,0,biomedical prediction,skip,,"Biomedical variant predictor; unrelated to legal research, privacy, or phone requirements."
+kracr/el-embeddings,https://github.com/kracr/el-embeddings,1,description-logic reasoner,skip,,"Description-logic reasoner could help rule applicability, but no citator, rule-version history, or date-proof features."
+PeteNaJaXD/mt-code,https://github.com/PeteNaJaXD/mt-code,1,coding environment,skip,,"Terminal editor with LSP support; no agent reliability, safe auto-merge, or offline backup features stated."
+miranthajayatilake/ViOCE,https://github.com/miranthajayatilake/ViOCE,1,few-shot learning research,skip,,"Few-shot ontology embedding research with no legal, phone, drift, or certification features stated."
+jeanbou/t-dts--tree-like-divide-to-simplify,https://github.com/jeanbou/t-dts--tree-like-divide-to-simplify,0,legacy MATLAB framework,skip,,"Legacy MATLAB classification framework; no agent, phone, privacy, or legal features."
+SynaLinks/synalinks-skills,https://github.com/SynaLinks/synalinks-skills,2,agent skills,complements,,"Coding-agent skill packaging fits job-fit checks and self-repair lanes, but no verification or certification details stated."
+neulab/knn-transformers,https://github.com/neulab/knn-transformers,1,retrieval-augmented LM,complements,,"Automaton-augmented retrieval could cut token cost in a main-brain RAG, but research code only with no legal or phone features."
+neulab/retomaton,https://github.com/neulab/retomaton,1,retrieval-augmented LM,complements,,"RetoMaton retrieval code could support main-brain RAG and caching, but no legal, privacy, or phone features stated."
+FutureComputing4AI/Hrrformer,https://github.com/FutureComputing4AI/Hrrformer,1,attention model research,skip,,"Self-attention model research with no stated long-context, drift-watch, or certification features."
+xufangzhi/Symbol-LLM,https://github.com/xufangzhi/Symbol-LLM,0,research repo,skip,,"Only a project title is given; no legal, phone, privacy, or verification capability is stated."
+jxzhangjhu/awesome-LLM-controlled-decoding-generation,https://github.com/jxzhangjhu/awesome-LLM-controlled-decoding-generation,1,curated list,complements,,"Constrained-generation references may help enforce exact quotations, but no implementation is stated."
+itl-ed/llm-dp,https://github.com/itl-ed/llm-dp,0,planner research,skip,,"Embodied-task planning does not address legal retrieval, phone deployment, or agent verification."
+MahmudulAlam/Holographic-Reduced-Representations,https://github.com/MahmudulAlam/Holographic-Reduced-Representations,0,representation method,skip,,"A representation method with no stated legal, privacy, reliability, or phone features."
+snap-stanford/zeroc,https://github.com/snap-stanford/zeroc,0,vision research,skip,,Visual concept recognition is unrelated to the stated legal and phone requirements.
+ema-marconato/NeSy-CL,https://github.com/ema-marconato/NeSy-CL,0,continual learning,skip,,"Continual-learning research with no stated canary, drift, or legal workflow support."
+mihaela-stoian/ConstrainedDGM,https://github.com/mihaela-stoian/ConstrainedDGM,0,synthetic data,skip,,"Synthetic tabular-data constraints do not provide anonymisation, certification, or legal retrieval."
+UMass-Embodied-AGI/genome,https://github.com/UMass-Embodied-AGI/genome,0,research code,skip,,"No stated features map to the legal, phone, privacy, or reliability requirements."
+WellyZhang/ALANS,https://github.com/WellyZhang/ALANS,0,reasoning research,skip,,"Abstract-reasoning research with no stated legal, verification, or deployment features."
+GeekAlexis/neurosymbolic-dialog,https://github.com/GeekAlexis/neurosymbolic-dialog,1,chatbot framework,complements,,"Rule-augmented chatbot may support rule application, but no legal, privacy, or phone features are stated."
+andrearafanelli/Neural-Logic-Reinforcement-Learning,https://github.com/andrearafanelli/Neural-Logic-Reinforcement-Learning,0,reinforcement learning,skip,,"Logic-reinforcement-learning code with no stated legal, verification, or phone capability."
+FutureComputing4AI/Connectionist-Symbolic-Pseudo-Secrets,https://github.com/FutureComputing4AI/Connectionist-Symbolic-Pseudo-Secrets,1,privacy research,complements,,"Pseudo-secret inference could support privacy-preserving document handling, but no legal or phone workflow is stated."
+tailintalent/concept_library,https://github.com/tailintalent/concept_library,0,reasoning library,skip,,"Concept composition library with no stated legal retrieval, verification, or deployment features."
+HannaAbiAkl/PSYCHIC,https://github.com/HannaAbiAkl/PSYCHIC,0,model repository,skip,,Only a model repository is named; no requirement-relevant capability is stated.
+MahmudulAlam/Subitizing,https://github.com/MahmudulAlam/Subitizing,0,representation research,skip,,"Subitizing research with no stated legal, privacy, reliability, or phone features."
+LuisaWerner/kegnn,https://github.com/LuisaWerner/kegnn,0,graph neural network,skip,,"Knowledge-enhanced graph networks are not stated to support case-law linking, citation checks, or phone use."
+debryu/RS-DAS,https://github.com/debryu/RS-DAS,0,interpretability research,skip,,"Concept-inspection research with no stated verification lane, canary, or legal workflow."
+LuisaWerner/reproducibility-aaai24,https://github.com/LuisaWerner/reproducibility-aaai24,1,reproducibility tooling,complements,,"Reproducibility workflow may support drift canaries and repeatable evaluations, but no legal or phone features are stated."
+SynaLinks/synalinks,https://github.com/SynaLinks/synalinks,1,ML framework,complements,,"Neuro-symbolic LM framework could support rule-grounded checks, but no legal, privacy, or phone features are stated."
+LAMDA-NeSy/Awesome-LLM-Reasoning-with-NeSy,https://github.com/LAMDA-NeSy/Awesome-LLM-Reasoning-with-NeSy,1,curated list,complements,,"Survey may inform rule-grounded reasoning research, but provides no deployable legal or phone capability."
+sair-lab/flax,https://github.com/sair-lab/flax,1,task planning,skip,,"Neuro-symbolic task-planning research; no legal search, phone deployment, certification, or cost features stated."
+LinaNoor-AGI/noor-research,https://github.com/LinaNoor-AGI/noor-research,0,research metapage,skip,,Listing gives only a project metapage title with no described tooling or capabilities.
+Hoar012/ABIL-KDD-2025,https://github.com/Hoar012/ABIL-KDD-2025,0,paper implementation,skip,,"Only an 'official implementation' label; no features matching legal RAG, verification, or offline use."
+neuro-symbolic-ai/explanation_refinement,https://github.com/neuro-symbolic-ai/explanation_refinement,1,explanation verification,complements,,"LLM-symbolic verification and refinement of explanations could support a verification lane; no legal, phone, or cost features stated."
+adaminsky/nesy_prompting,https://github.com/adaminsky/nesy_prompting,1,prompting evaluation,complements,,Constructing and evaluating prompting methods could aid per-model accuracy benchmarking and canary testing; no deployment features stated.
+ds-jrg/CQD-SHAP,https://github.com/ds-jrg/CQD-SHAP,1,explainable query answering,complements,,Explainable complex query answering with attribution could aid cross-document linking and 'show the text read'; no legal or phone features stated.
+peiyu-cn/FoVer,https://github.com/peiyu-cn/FoVer,1,logic verification,complements,,"First-order logic verification of natural-language reasoning could back a second-pass verifier; no legal, cost, or offline features stated."
+DevashishX/LTNcoder,https://github.com/DevashishX/LTNcoder,0,process mining anomaly detection,skip,,"Anomaly detection in process mining is unrelated to legal research, verification, or phone deployment."
+Tobi-Tob/CausalAbstraction,https://github.com/Tobi-Tob/CausalAbstraction,2,evaluation and shortcut detection,complements,,Exposing hidden reasoning shortcuts and testing trustworthy evaluation fits canary/drift and certification work; no legal or phone features stated.
+SrabanMondal/NSHG-RAG,https://github.com/SrabanMondal/NSHG-RAG,2,RAG framework,complements,,"Policy-based retrieval with evaluation and ablation could support main-brain RAG and reliability analysis; no legal, privacy, or phone specifics stated."
+NeuralBlitz/ReflexiveOracle,https://github.com/NeuralBlitz/ReflexiveOracle,0,unspecified,skip,,Empty description provides no evidence of any relevant capability.
+its-not-rocket-science/koios,https://github.com/its-not-rocket-science/koios,1,ontology-grounded language model,complements,,"Ontology-grounded modelling could help rule and fact grounding for judge-viewpoint tasks; no legal search, phone, or certification features stated."
+EthanThatOneKid/gemini-corrector,https://github.com/EthanThatOneKid/gemini-corrector,1,knowledge-graph self-correction,complements,,"Validation-driven self-correction resembles a fix-it loop, but depends on a hosted model and states no legal, privacy, or offline features."
+Arjun-Sivasankar/MasterThesis,https://github.com/Arjun-Sivasankar/MasterThesis,0,medical prediction,skip,,"Clinical EHR diagnosis prediction is outside the legal research, verification, and phone-deployment scope."
+evanfollis/crypto-agent-dp-lab,https://github.com/evanfollis/crypto-agent-dp-lab,0,trading prototype,skip,,"Listing states the prototype is archived, unvalidated, and superseded, with no relevant features."
+neuro-symbolic-ai/faithful_and_robust_nli_refinement,https://github.com/neuro-symbolic-ai/faithful_and_robust_nli_refinement,1,faithfulness and robustness,complements,,"Faithful and robust LLM-driven proving could strengthen quote fidelity and verifier checks; no legal, cost, or phone features stated."
+its-not-rocket-science/veloclade,https://github.com/its-not-rocket-science/veloclade,1,knowledge-graph ontology control,complements,,Hierarchical ontology control could support rule-version tracking and fact linking; no legal search or deployment features stated.
+Heisnotanimposter/ARC-AGI-HIN,https://github.com/Heisnotanimposter/ARC-AGI-HIN,0,program synthesis benchmark,skip,,"ARC-style program synthesis in Rust offers no stated legal RAG, verification, or phone-runtime capability."
+NullLabTests/AlphaGeometryPlusPlus,https://github.com/NullLabTests/AlphaGeometryPlusPlus,0,geometry solver,skip,,"Geometry solving with explainability does not address legal retrieval, certification, or offline phone use."
+neura-asi/MeRNSTA,https://github.com/neura-asi/MeRNSTA,1,memory architecture,complements,,"SQL working memory and belief consolidation could inform forced memory and offline main-brain design; no legal, privacy, or phone specifics stated."
