@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Offline tests for the provider table and the escalation ladder."""
 
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 CASE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CASE_DIR))
@@ -64,6 +66,56 @@ class LadderTests(unittest.TestCase):
     def test_unknown_step_is_refused(self):
         with self.assertRaises(errors.PipelineError):
             models.ladder("not-a-step", ("nvidia", "groq"))
+
+
+CANDIDATE = "deepseek-ai/deepseek-v4.1-flash"
+CANDIDATE_2 = "deepseek-ai/deepseek-v4-pro-0813"
+
+
+class CandidateModelTests(unittest.TestCase):
+    def test_the_three_nvidia_deepseek_models_are_candidates(self):
+        self.assertEqual(
+            tuple(models.CANDIDATE_MODELS),
+            ("deepseek-ai/deepseek-v4.1-flash",
+             "deepseek-ai/deepseek-v4-pro-0813",
+             "deepseek-ai/deepseek-v3.2"))
+
+    def test_a_candidate_replaces_the_better_model_on_the_nvidia_rung(self):
+        attempts = models.ladder("answer", ("nvidia", "groq"),
+                                 {"answer": CANDIDATE})
+        nvidia = [attempt for attempt in attempts
+                  if attempt.provider == "nvidia"]
+        self.assertEqual(nvidia[0].model,
+                         models.STEP_MODELS["answer"]["nvidia"][0])
+        self.assertEqual(nvidia[1].model, CANDIDATE)
+        self.assertEqual(nvidia[1].tier, "better")
+
+    def test_a_candidate_only_changes_the_step_it_names(self):
+        attempts = models.ladder("critic", ("nvidia", "groq"),
+                                 {"answer": CANDIDATE})
+        self.assertEqual(
+            [attempt.model for attempt in attempts],
+            [models.STEP_MODELS["critic"]["nvidia"][0],
+             models.STEP_MODELS["critic"]["nvidia"][1],
+             models.STEP_MODELS["critic"]["groq"][0],
+             models.STEP_MODELS["critic"]["groq"][1]])
+
+    def test_the_environment_variable_names_the_candidates(self):
+        spec = f"answer={CANDIDATE},critic={CANDIDATE_2}"
+        with patch.dict(os.environ, {"CASELAW_CANDIDATE_MODELS": spec}):
+            self.assertEqual(models.ladder("answer")[1].model, CANDIDATE)
+            self.assertEqual(models.ladder("critic")[1].model, CANDIDATE_2)
+
+    def test_an_unlisted_model_name_is_refused_with_a_clear_error(self):
+        with self.assertRaises(errors.PipelineError) as caught:
+            models.parse_candidates("answer=deepseek-ai/not-a-real-model")
+        self.assertIn("deepseek-ai/not-a-real-model",
+                      caught.exception.message)
+
+    def test_an_unknown_step_is_refused_with_a_clear_error(self):
+        with self.assertRaises(errors.PipelineError) as caught:
+            models.parse_candidates(f"not-a-step={CANDIDATE}")
+        self.assertIn("not-a-step", caught.exception.message)
 
 
 if __name__ == "__main__":

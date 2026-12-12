@@ -9,6 +9,7 @@ ladder is: retry the cheap model, try the better model on the same
 provider, try the other provider, then stop with an error code.
 """
 
+import os
 from dataclasses import dataclass
 
 from errors import PipelineError
@@ -33,6 +34,16 @@ GROQ = Provider("groq", "GROQ_API_KEY", "https://api.groq.com/openai/v1")
 PROVIDERS = (NVIDIA, GROQ)
 
 MODEL_STEPS = ("understand", "queries", "keep", "read", "answer", "critic")
+
+# DeepSeek models hosted for free on NVIDIA Build (build.nvidia.com, checked
+# 9 Dec 2026). They are candidates to measure, not defaults: a run uses one
+# only when CASELAW_CANDIDATE_MODELS names it for a step.
+CANDIDATE_ENV = "CASELAW_CANDIDATE_MODELS"
+CANDIDATE_MODELS = (
+    "deepseek-ai/deepseek-v4.1-flash",
+    "deepseek-ai/deepseek-v4-pro-0813",
+    "deepseek-ai/deepseek-v3.2",
+)
 
 # step -> provider -> (cheap model, better model)
 # NVIDIA model names checked against the live catalogue on 2026-12-08;
@@ -77,15 +88,62 @@ def provider_by_name(name):
     raise PipelineError("UC-M1", f"unknown provider {name}")
 
 
-def ladder(step, provider_order=("nvidia", "groq")):
-    """The rungs to try for one step: cheap, better, other provider, stop."""
+def validate_candidates(candidates):
+    """Refuse a candidate map that names an unknown step or model."""
+    clean = {}
+    for step, model in (candidates or {}).items():
+        if step not in MODEL_STEPS:
+            raise PipelineError(
+                "UC-M1", f"unknown step {step} in {CANDIDATE_ENV}")
+        if model not in CANDIDATE_MODELS:
+            raise PipelineError(
+                "UC-M1",
+                f"unknown candidate model {model}; expected one of "
+                + ", ".join(CANDIDATE_MODELS))
+        clean[step] = model
+    return clean
+
+
+def parse_candidates(spec):
+    """Read `step=model,step=model` from CASELAW_CANDIDATE_MODELS."""
+    candidates = {}
+    for entry in (spec or "").split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        if "=" not in entry:
+            raise PipelineError(
+                "UC-M1",
+                f"candidate models are step=model pairs, got {entry!r}")
+        step, model = (part.strip() for part in entry.split("=", 1))
+        candidates[step] = model
+    return validate_candidates(candidates)
+
+
+def candidates_from_environment():
+    """The candidate map for this run, from CASELAW_CANDIDATE_MODELS."""
+    return parse_candidates(os.environ.get(CANDIDATE_ENV, ""))
+
+
+def ladder(step, provider_order=("nvidia", "groq"), candidates=None):
+    """The rungs to try for one step: cheap, better, other provider, stop.
+
+    A candidate replaces the better model on the NVIDIA rung for the steps
+    it names. Passing `candidates` explicitly keeps tests off the real
+    environment; when it is None the environment variable is used.
+    """
     if step not in STEP_MODELS:
         raise PipelineError("UC-M1", f"unknown step {step}")
+    if candidates is None:
+        candidates = candidates_from_environment()
+    candidates = validate_candidates(candidates)
     attempts = []
     for name in provider_order:
         cheap, better = STEP_MODELS[step].get(name, (None, None))
         if not cheap:
             continue
+        if name == "nvidia" and step in candidates:
+            better = candidates[step]
         attempts.append(Attempt(name, cheap, "cheap"))
         attempts.append(Attempt(name, better, "better"))
     return attempts

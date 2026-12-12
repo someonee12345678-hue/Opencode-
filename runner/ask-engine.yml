@@ -14,6 +14,10 @@ on:
         description: "A made-up family-law scenario (20,000 characters at most)"
         required: true
         type: string
+      candidate_models:
+        description: "Optional candidates: answer=deepseek-ai/deepseek-v4.1-flash, critic=..."
+        required: false
+        type: string
 
 # Least privilege: read the code, write the answer. Nothing else.
 permissions:
@@ -53,6 +57,8 @@ jobs:
           # this script, so issue text cannot inject shell commands.
           CASELAW_TIME_BUDGET_SECONDS: "2400"
           SCENARIO: ${{ github.event.issue.body || github.event.inputs.scenario }}
+          # DeepSeek candidates are opt-in; empty on the issue path.
+          CASELAW_CANDIDATE_MODELS: ${{ github.event.inputs.candidate_models }}
         run: |
           report="$RUNNER_TEMP/case-law-engine-report.md"
           python3 research/prototypes/caselaw_v0/cli.py "$SCENARIO" > "$report" || true

@@ -16,7 +16,8 @@ import urllib.error
 import urllib.request
 
 from errors import PipelineError
-from models import ladder, provider_by_name
+from models import (candidates_from_environment, ladder, provider_by_name,
+                    validate_candidates)
 
 # The most an empty-answer retry may ask for (see LLMClient.call).
 MAX_TOKEN_BUDGET = 8000
@@ -91,12 +92,20 @@ class LLMClient:
     """One client for the free lanes, with the escalation ladder inside."""
 
     def __init__(self, opener=None, timeout=120, sleep=None, key_lookup=None,
-                 clock=None, time_budget=None):
+                 clock=None, time_budget=None, candidates=None):
         self.opener = opener or urllib.request.urlopen
         self.timeout = timeout
         self.sleep = sleep or time.sleep
         self.key_lookup = key_lookup or (lambda env: os.environ.get(env, ""))
         self.clock = clock or time.monotonic
+        # None means "read CASELAW_CANDIDATE_MODELS at call time"; tests can
+        # pass a map instead of touching the real environment.
+        self.candidates = (validate_candidates(candidates)
+                           if candidates is not None else None)
+        # Candidates skipped this run, as (step, provider, model, why).
+        self.skipped = []
+        self._listed = {}
+        self._skipped_seen = set()
         # Third live run (#285, 9 Dec) hit the workflow's 20-minute limit and was
         # cancelled with no report. With a time budget (seconds; from
         # CASELAW_TIME_BUDGET_SECONDS when not given) the engine stops itself with
@@ -152,6 +161,45 @@ class LLMClient:
         except (json.JSONDecodeError, UnicodeDecodeError):
             return None, True, 0
 
+    def _listed_on_models(self, provider, model):
+        """Check GET /v1/models once per run, without ever crashing it."""
+        key = (provider.name, model)
+        if key in self._listed:
+            return self._listed[key]
+        url = provider.base_url.rstrip("/") + "/models"
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Authorization": "Bearer " + self._key(provider.key_env),
+                "User-Agent": "UCLRCDE-caselaw-v0/0.1",
+            },
+            method="GET",
+        )
+        try:
+            with self.opener(request, timeout=self.timeout) as response:
+                body = response.read().decode("utf-8")
+            payload = json.loads(body)
+            data = payload.get("data") if isinstance(payload, dict) else []
+            listed = isinstance(data, list) and any(
+                isinstance(item, dict) and str(item.get("id")) == model
+                for item in data)
+            reason = "" if listed else "not listed on /v1/models"
+        except urllib.error.HTTPError as exc:
+            listed = False
+            reason = f"not listed on /v1/models (HTTP {exc.code})"
+        except Exception:  # a failed check must never stop the run
+            listed = False
+            reason = "could not check /v1/models"
+        self._listed[key] = (listed, reason)
+        return listed, reason
+
+    def _note_skip(self, step, provider, model, reason):
+        key = (step, provider, model)
+        if key in self._skipped_seen:
+            return
+        self._skipped_seen.add(key)
+        self.skipped.append((step, provider, model, reason))
+
     def call(self, step, prompt, provider_order=("nvidia", "groq"),
              max_retries=2, max_tokens=2000, temperature=0, accept=None):
         """Run the ladder until one rung gives an answer the step can use.
@@ -160,7 +208,21 @@ class LLMClient:
         object). An empty or unusable answer is a failed try, like a timeout.
         """
         self.prompts.append(prompt)
-        attempts = ladder(step, provider_order)
+        candidates = (self.candidates if self.candidates is not None
+                      else candidates_from_environment())
+        candidates = validate_candidates(candidates)
+        active = dict(candidates)
+        if "nvidia" in provider_order and step in active:
+            provider = provider_by_name("nvidia")
+            if self._key(provider.key_env):
+                listed, reason = self._listed_on_models(
+                    provider, active[step])
+                if not listed:
+                    self._note_skip(
+                        step, "nvidia", active[step],
+                        reason + "; fell back to the normal rung")
+                    active.pop(step)
+        attempts = ladder(step, provider_order, active)
         for attempt in attempts:
             provider = provider_by_name(attempt.provider)
             if not self._key(provider.key_env):
