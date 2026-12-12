@@ -3,18 +3,14 @@
 # Free tier, sources-given mode only (no Search grounding on the free tier); research/gemini-harness/.
 name: Gemini research lane
 
+# Parked 12 Dec 2026 on Micah's word ("Gemini keeps failing"): it starts only by hand now.
 on:
-  issues:
-    types: [labeled]
   workflow_dispatch:
     inputs:
       issue:
         description: "Issue number (empty = every waiting for-gemini batch)"
         required: false
         default: ""
-  schedule:
-    # 00:20 Pacific, just after Google's daily quota resets: picks up batches that waited for it.
-    - cron: '20 8 * * *'
 
 # One run at a time (the harness's per-minute limits live in one process). Each run takes every
 # waiting batch, so a queued run that GitHub replaces loses nothing.
