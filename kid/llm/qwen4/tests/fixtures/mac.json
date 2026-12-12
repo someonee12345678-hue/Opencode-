@@ -1,0 +1,18 @@
+{
+  "os": "Darwin",
+  "arch": "arm64",
+  "ram": 16000000000,
+  "free": 11000000000,
+  "cores": 8,
+  "power": "ac",
+  "disk": 80000000000,
+  "managed": false,
+  "metered": false,
+  "gpus": [
+    {
+      "unified": true,
+      "vram": 16000000000,
+      "vendor": "Apple"
+    }
+  ]
+}
