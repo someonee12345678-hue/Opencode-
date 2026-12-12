@@ -32,6 +32,14 @@ jobs:
         run: python3 -m unittest discover -s phone/harvest/tests
       - name: Phone runner tests
         run: python3 phone/test_phone_runner.py
+      - name: Muse feeder tests
+        run: python3 tools/test_muse_feeder.py
+      - name: Gemini lane tests
+        working-directory: research/gemini-harness
+        run: |
+          pip install "pydantic>=2.7,<3"
+          python3 tests/test_harness.py
+          python3 tests/test_bundle.py
       - name: Case-law engine tests
         working-directory: research/prototypes/caselaw_v0
         run: python3 -m unittest discover -s tests

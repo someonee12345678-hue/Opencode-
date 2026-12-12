@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.env
+# Opencode- is public: the ledger and raw results stay out of git. Only the report file goes in the PR.
+runs/
