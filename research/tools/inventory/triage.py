@@ -2,6 +2,7 @@
 import argparse
 import csv
 import datetime as dt
+import glob
 import ipaddress
 import json
 import os
@@ -41,6 +42,10 @@ class Pause(TriageError):
 
 class DailyQuota(TriageError):
     pass
+
+
+class ModelGone(TriageError):
+    """The model answered 404: it is listed but cannot generate, so retrying it only wastes time."""
 
 
 class InvalidScores(TriageError):
@@ -101,6 +106,8 @@ def api_call(key, path, body=None):
             except ValueError:
                 payload = None
         check_rate_limit(payload, error.code)
+        if error.code == 404:
+            raise ModelGone("Gemini HTTP 404: model cannot generate.") from None
         raise TriageError(f"Gemini HTTP {error.code}.") from None
     except (URLError, OSError, ValueError):
         raise TriageError("Gemini request or response failed.") from None
@@ -292,11 +299,33 @@ def write_outputs(directory, scored):
     (directory / "TRIAGE_top50_2026-12.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+def known_scores(paths):
+    """Rows from scores CSVs (a path may be a glob such as research/muse/tools_*.csv); later files win."""
+    expanded = []
+    for path in paths:
+        path = str(path)
+        expanded.extend(sorted(glob.glob(path)) if any(char in path for char in "*?[") else [path])
+    for path in expanded:
+        path = Path(path)
+        if not path.is_file():
+            continue
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            for row in csv.DictReader(stream):
+                url = normalize_url(row.get("url") or "")
+                try:
+                    fit = int(row.get("fit", ""))
+                except ValueError:
+                    continue
+                if url and 0 <= fit <= 3:
+                    yield {**{field: row.get(field) or "" for field in FIELDS}, "url": url, "fit": fit}
+
+
 def markdown(value):
     return re.sub(r"([\\`*_\[\]<>])", r"\\\1", value)
 
 
-def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None, extra_lanes=(), minutes=None):
+def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None, extra_lanes=(), minutes=None,
+        known=()):
     """Score pending listings. One error never ends the run: the batch is retried, then the
     next model or lane takes over; a batch no lane can score is skipped and retried next run."""
     directory = root / "research/tools/inventory"
@@ -327,6 +356,10 @@ def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None,
                 paused |= entry.get("quota", False) and entry.get("kind") == "perday"
             for row in entry.get("scores", [entry] if "url" in entry else []):
                 scored[normalize_url(row["url"])] = row
+    if not select_only:
+        # Scores already merged on main (for example Muse's daily batch) count as done and win on overlap.
+        for row in known_scores(known):
+            scored[row["url"]] = row
 
     def call(path, body=None):
         nonlocal calls, last_call, active_rpm
@@ -408,22 +441,34 @@ def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None,
         print("No scoring lane is available this run.")
     offset = 0
     quota_models = 0
-    bad = {}
     out_of_time = False
+
+    def lane_generate(lane):
+        nonlocal active_rpm
+        if lane[0] == "gemini":
+            model = lane[1]
+            active_rpm = rpm if rpm is not None else (4 if model.startswith("gemini-") else 8)
+            return f"Gemini {model}", gemini_generate(model)
+        name, url, model, lane_key, lane_rpm = lane[1:]
+        return f"{name} {model}", openai_generate(name, url, model, lane_key, lane_rpm)
+
+    def score_elsewhere(number, batch):
+        """One batch a lane could not score goes to the later lanes; the fast lane keeps the rest."""
+        for other in lanes[number + 1:]:
+            other_label, other_generate = lane_generate(other)
+            try:
+                return other_label, score_text(other_generate, requirements, batch)
+            except TriageError as error:
+                print(f"{other_label}: {error} (this batch only)", flush=True)
+        return None, None
+
     try:
         for number, lane in enumerate(lanes):
-            last_lane = number == len(lanes) - 1
+            label, generate = lane_generate(lane)
             if lane[0] == "gemini":
-                model = lane[1]
-                active_rpm = rpm if rpm is not None else (4 if model.startswith("gemini-") else 8)
-                label = f"Gemini {model}"
-                print(f"Gemini triage model: {model} (highest available configured priority for daily free-tier volume)")
-                generate = gemini_generate(model)
+                print(f"Gemini triage model: {lane[1]} (highest available configured priority for daily free-tier volume)")
             else:
-                name, url, model, lane_key, lane_rpm = lane[1:]
-                label = f"{name} {model}"
                 print(f"Fallback lane: {label}")
-                generate = openai_generate(name, url, model, lane_key, lane_rpm)
             failures = 0
             try:
                 while offset < len(rows):
@@ -436,15 +481,19 @@ def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None,
                     try:
                         results = score_text(generate, requirements, batch)
                     except InvalidScores as error:
-                        bad[offset] = bad.get(offset, 0) + 1
-                        if bad[offset] >= 2 or last_lane:
-                            print(f"{label}: {error} Skipped {len(batch)} listings until the next run.")
+                        helper, results = score_elsewhere(number, batch)
+                        label, generate = lane_generate(lane)
+                        if results is None:
+                            print(f"{label}: {error} No lane could score it; skipped {len(batch)} listings "
+                                  "until the next run.", flush=True)
                             offset += BATCH
                             continue
-                        print(f"{label}: {error} Trying the next lane.")
-                        break
+                        print(f"{label}: {error} {helper} scored that batch; back on {label}.", flush=True)
                     except (Pause, DailyQuota):
                         raise
+                    except ModelGone as error:
+                        print(f"{label}: {error} Trying the next lane.", flush=True)
+                        break
                     except TriageError as error:
                         failures += 1
                         if failures > TRANSIENT_RETRIES:
@@ -502,7 +551,8 @@ def main():
         preferences = [model for model in preferences if model.startswith("gemini-")]
     try:
         run(ROOT, key, preferences, args.daily_cap, args.rpm, select_only=args.select_model,
-            extra_lanes=extra, minutes=args.minutes)
+            extra_lanes=extra, minutes=args.minutes,
+            known=[part for part in os.getenv("TRIAGE_KNOWN_SCORES", "").split(os.pathsep) if part])
     except TriageError as error:
         print(error, file=sys.stderr)
         return 1
