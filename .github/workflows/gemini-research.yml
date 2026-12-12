@@ -1,0 +1,58 @@
+# Gemini lane: the automatic backup for Muse (apccs #430). Chain: Codex -> Muse -> Gemini API harness.
+# The Muse feeder (muse-feeder.yml) labels a stalled or overflow batch `for-gemini` and starts this run.
+# Free tier, sources-given mode only (no Search grounding on the free tier); research/gemini-harness/.
+name: Gemini research lane
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "Issue number (empty = every waiting for-gemini batch)"
+        required: false
+        default: ""
+  schedule:
+    # 00:20 Pacific, just after Google's daily quota resets: picks up batches that waited for it.
+    - cron: '20 8 * * *'
+
+# One run at a time (the harness's per-minute limits live in one process). Each run takes every
+# waiting batch, so a queued run that GitHub replaces loses nothing.
+concurrency:
+  group: gemini-research
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+  statuses: write
+
+jobs:
+  research:
+    if: >-
+      github.repository == 'someonee12345678-hue/Opencode-' &&
+      (github.event_name != 'issues' || github.event.label.name == 'for-gemini')
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the harness
+        run: pip install -r research/gemini-harness/requirements.txt
+      - name: Offline tests
+        working-directory: research/gemini-harness
+        run: |
+          python tests/test_harness.py
+          python tests/test_bundle.py
+      - name: Run waiting batches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GOOGLE_API_KEY }}
+          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+        run: python3 -u research/gemini-harness/github_lane.py "$ISSUE"

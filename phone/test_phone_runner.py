@@ -1883,6 +1883,13 @@ class QueueDispatchTest(unittest.TestCase):
         self.route_events(10, [self.owner_labeled(10)])
         self.assertEqual(self.runner.list_queued_jobs(), [])
 
+    def test_muse_lane_stays_out_of_the_dispatch_queue(self):
+        issue = self.queue_issue(10)
+        issue["labels"].append({"name": "muse-lane"})
+        self.route_queue([issue])
+        self.route_events(10, [self.owner_labeled(10)])
+        self.assertEqual(self.runner.list_queued_jobs(), [])
+
     def test_queue_dispatches_while_one_run_is_in_progress(self):
         self.route_queue([self.queue_issue(10)])
         self.route_events(10, [self.owner_labeled(10)])
