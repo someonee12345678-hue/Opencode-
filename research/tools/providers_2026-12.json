@@ -1,18 +1,18 @@
 {
   "meta": {
     "title": "Case-law search provider sweep 2026-12",
-    "date_checked": "2026-12-07",
+    "date_checked": "2026-12-11",
     "currency": "USD",
-    "notes": "Prices are USD per 1M tokens unless a model sets its own currency. Every non-null price carries a source URL, a short quote and a date checked. Null prices carry a written reason. Rows are listed cheapest tier first. CNY prices are quoted in CNY and not converted; the markdown report says so."
+    "notes": "Prices are USD per 1M tokens unless a model sets its own currency. Every non-null price carries a source URL, a short quote and a date checked. Null prices carry a written reason. Rows are listed cheapest tier first. CNY prices are quoted in CNY and not converted; the markdown report says so. The nine shortlisted providers carry a 2026-12-11 depth pass (data_terms_detail, legal_scores, rate_limit, survival, extras); the other rows keep their earlier dates."
   },
   "providers": [
     {
       "provider": "Anthropic",
       "group": "frontier",
       "legal_score": 88.56,
-      "legal_score_reason": "Fable 5 scores 88.56% on LegalBench; the priced 5.5 tiers are unmeasured",
-      "data_terms": "No training on API data by default; inputs/outputs auto-deleted within 30 days",
-      "canada_residency": "not stated",
+      "legal_score_reason": "Claude Fable 5 scores 88.56% on the Vals LegalBench leaderboard (2026-12-03); the priced 5.5 tiers are unmeasured",
+      "data_terms": "No training on commercial inputs/outputs by default; opt-in only via feedback. Inputs/outputs deleted within 30 days; feedback kept up to 5 years.",
+      "canada_residency": "No first-party Canadian region; direct API data stored in the US. Canada only through Amazon Bedrock Canada CRIS (ca-central-1/ca-west-1) for Claude Haiku 5.5; Vertex and Foundry exclude Canada.",
       "product_api": "yes",
       "survival_risk": "low",
       "notes": "Claude 4.7+ tokenizer produces about 30% more tokens for the same text; measure per model",
@@ -53,15 +53,65 @@
           "date_checked": "2026-12-06",
           "unknown_reason": ""
         }
-      ]
+      ],
+      "data_terms_detail": {
+        "trains": "No by default; opt-in only via feedback or bug reports",
+        "retention": "inputs/outputs auto-deleted within 30 days; feedback up to 5 years; policy-violation data up to 2 years",
+        "zdr": "per-organisation by agreement",
+        "canada_region": "none first-party; Bedrock ca-central-1 / ca-west-1",
+        "canada_models": "Claude Haiku 5.5 via Bedrock Canada CRIS",
+        "pipeda": "Anthropic DPA; PIPEDA not named; no Canada-specific addendum",
+        "source": "https://platform.claude.com/docs/en/manage-claude/api-and-data-retention",
+        "quote": "automatically delete inputs and outputs on our backend within 30 days",
+        "date_checked": "2026-12-11"
+      },
+      "legal_scores": {
+        "legalbench": {
+          "score": 88.56,
+          "model": "Claude Fable 5"
+        },
+        "legalbench_rag": "none published",
+        "casehold": "none published (encoder benchmark)",
+        "lexglue": "none published (encoder benchmark)",
+        "vals": "Vals LegalBench leaderboard, updated 2026-12-03",
+        "source": "https://www.vals.ai/benchmarks/legal_bench",
+        "quote": "Claude Fable 5 ranks first on LegalBench with 88.56%",
+        "date_checked": "2026-12-11"
+      },
+      "rate_limit": {
+        "entry_tier": "Tier 1 (new orgs may start in the lower Evaluation tier)",
+        "rpm": "1,000 (Claude Sonnet 5)",
+        "tpm": "2,000,000 input / 400,000 output (Sonnet 5)",
+        "other": "Evaluation-tier numbers are lower but not published",
+        "source": "https://platform.claude.com/docs/en/api/rate-limits",
+        "quote": "may start in the Evaluation tier, with limits below",
+        "date_checked": "2026-12-11"
+      },
+      "survival": {
+        "founded": "2021-01-26",
+        "age_years": 5,
+        "funding_last_12m": "$65B Series H at $965B post-money (2026-05-28)",
+        "deprecations_last_12m": "Opus 4/Sonnet 4 (2026-06-15), Opus 4.1 (2026-08-05), Sonnet 4.5 (2026-11-30), Haiku 3 (2026-04-20)",
+        "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
+        "quote": "Retired ... June 15, 2026",
+        "date_checked": "2026-12-11"
+      },
+      "extras": {
+        "web_search": "yes (web_search server tool)",
+        "grounding": "yes",
+        "citations": "yes (url_citation annotations)",
+        "source": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool",
+        "quote": "response includes citations for sources drawn from search results",
+        "date_checked": "2026-12-11"
+      }
     },
     {
       "provider": "OpenAI",
       "group": "frontier",
       "legal_score": 86.97,
-      "legal_score_reason": "GPT-5.6 Sol scores 86.97%; the priced GPT-6 models are unmeasured",
-      "data_terms": "No training on API data unless opt-in; abuse logs up to 30 days; ZDR on approval",
-      "canada_residency": "not stated",
+      "legal_score_reason": "GPT-5.6 Sol scores 86.97% on LegalBench; the priced GPT-6 models are unmeasured",
+      "data_terms": "No training on API/business data by default; opt-in only. Abuse logs kept up to 30 days; ZDR on approval.",
+      "canada_residency": "ca.api.openai.com gives Canadian storage but not Canadian processing; content may be processed outside the region. Other regions: us / eu / au / in / jp.",
       "product_api": "yes",
       "survival_risk": "low",
       "notes": "Legal-tuned gpt-6.2-astra-law is the same price and untested on LegalBench",
@@ -102,15 +152,65 @@
           "date_checked": "2026-12-06",
           "unknown_reason": ""
         }
-      ]
+      ],
+      "data_terms_detail": {
+        "trains": "No by default; opt-in only",
+        "retention": "abuse logs retained up to 30 days",
+        "zdr": "by approval; store forced false",
+        "canada_region": "ca.api.openai.com (storage only)",
+        "canada_models": "all models, storage-only; processing may leave Canada",
+        "pipeda": "OpenAI DPA; PIPEDA not stated; no Canada-specific addendum",
+        "source": "https://developers.openai.com/api/docs/guides/your-data",
+        "quote": "We do not train our models on your data by default",
+        "date_checked": "2026-12-11"
+      },
+      "legal_scores": {
+        "legalbench": {
+          "score": 86.97,
+          "model": "GPT-5.6 Sol"
+        },
+        "legalbench_rag": "none published",
+        "casehold": "none published (encoder benchmark)",
+        "lexglue": "none published (encoder benchmark)",
+        "vals": "Vals LegalBench leaderboard, updated 2026-12-03",
+        "source": "https://www.vals.ai/benchmarks/legal_bench",
+        "quote": "Claude Fable 5 ranks first on LegalBench with 88.56%",
+        "date_checked": "2026-12-11"
+      },
+      "rate_limit": {
+        "entry_tier": "Build / Tier 1, reached at $5 in total credit purchases",
+        "rpm": "5,000",
+        "tpm": "1,000,000 (Luna 2,000,000)",
+        "other": "RPD/TPD not listed in the current table",
+        "source": "https://platform.openai.com/docs/guides/rate-limits",
+        "quote": "Build | $5 in total credit purchases",
+        "date_checked": "2026-12-11"
+      },
+      "survival": {
+        "founded": "2015",
+        "age_years": 11,
+        "funding_last_12m": "$122B at $852B post-money (2026-03-31); $11B at $1.25T (2026-11-06)",
+        "deprecations_last_12m": "GPT-4o/4.1/4.1-mini/o4-mini from ChatGPT (2026-02-13), GPT-5/5.1 (2026-03), API gpt-4o-2024-05-13 (2026-10-23)",
+        "source": "https://openai.com/index/retiring-gpt-4o-and-older-models/",
+        "quote": "On February 13, 2026 ... we will retire GPT-4o",
+        "date_checked": "2026-12-11"
+      },
+      "extras": {
+        "web_search": "yes (web_search in Responses API)",
+        "grounding": "yes",
+        "citations": "yes (url_citation annotations)",
+        "source": "https://developers.openai.com/api/docs/guides/tools-web-search",
+        "quote": "provide answers with sourced citations",
+        "date_checked": "2026-12-11"
+      }
     },
     {
       "provider": "Google",
       "group": "frontier",
-      "legal_score": 86.99,
-      "legal_score_reason": "Gemini 3.8 Flash scores 86.99%; Gemini 4 Carbon is unmeasured",
-      "data_terms": "Paid tier is not used to improve Google products; the free tier is used",
-      "canada_residency": "not stated",
+      "legal_score": 88.3,
+      "legal_score_reason": "Gemini 4 Argon scores 88.30% on LegalBench; Gemini 4 Carbon is unmeasured",
+      "data_terms": "Paid services do not use prompts/responses to improve products; unpaid services do. Paid API logs prompts briefly for abuse.",
+      "canada_residency": "Gemini API has no region setting. Vertex/Gemini Enterprise has Montreal northamerica-northeast1 for some Gemini models; Gemini 4 is US/EU only.",
       "product_api": "yes",
       "survival_risk": "low",
       "notes": "Gemini 3.8 Flash is $0.75/$3.75 through 2026-12-31, then doubles on 2027-01-01",
@@ -151,15 +251,65 @@
           "date_checked": "2026-12-06",
           "unknown_reason": ""
         }
-      ]
+      ],
+      "data_terms_detail": {
+        "trains": "No on paid services; yes on unpaid services",
+        "retention": "paid logs prompts/responses for a limited abuse period; exact term not stated",
+        "zdr": "not offered on Gemini API; use Vertex",
+        "canada_region": "Vertex northamerica-northeast1 (Montreal)",
+        "canada_models": "some Gemini models; Gemini 4 US/EU only",
+        "pipeda": "Google Cloud DPA, PIPEDA whitepaper and independent PIA; no Gemini-API addendum",
+        "source": "https://ai.google.dev/gemini-api/terms",
+        "quote": "Google doesn't use your prompts ... or responses to improve our products",
+        "date_checked": "2026-12-11"
+      },
+      "legal_scores": {
+        "legalbench": {
+          "score": 88.3,
+          "model": "Gemini 4 Argon"
+        },
+        "legalbench_rag": "none published",
+        "casehold": "none published (encoder benchmark)",
+        "lexglue": "none published (encoder benchmark)",
+        "vals": "Vals LegalBench leaderboard, updated 2026-12-03",
+        "source": "https://www.vals.ai/benchmarks/legal_bench",
+        "quote": "Claude Fable 5 ranks first on LegalBench with 88.56%",
+        "date_checked": "2026-12-11"
+      },
+      "rate_limit": {
+        "entry_tier": "Tier 1, set up billing and add at least $5",
+        "rpm": "4,500 (example Gemini Decision 1 model)",
+        "tpm": "3,000,000 (example model)",
+        "other": "150,000 RPD example; per-model limits shown in AI Studio; free tier differs",
+        "source": "https://ai.google.dev/gemini-api/docs/rate-limits",
+        "quote": "Tier 1 | Set up billing and add at least $5",
+        "date_checked": "2026-12-11"
+      },
+      "survival": {
+        "founded": "2023-04-20 (Google DeepMind unit)",
+        "age_years": 3,
+        "funding_last_12m": "no Gemini-unit ownership event; Alphabet committed up to $40B to Anthropic (2026-04-24)",
+        "deprecations_last_12m": "gemini-2.0-flash (2026-06-01), gemini-3-pro-preview (2026-03-09), gemini-2.5-pro and 2.5-flash (2026-12-01)",
+        "source": "https://aistudio.google.com/docs/deprecations",
+        "quote": "gemini-2.5-pro is deprecated",
+        "date_checked": "2026-12-11"
+      },
+      "extras": {
+        "web_search": "yes (google_search tool)",
+        "grounding": "yes (Grounding with Google Search)",
+        "citations": "yes (inline url_citation)",
+        "source": "https://ai.google.dev/gemini-api/docs/google-search",
+        "quote": "cite verifiable sources",
+        "date_checked": "2026-12-11"
+      }
     },
     {
       "provider": "DeepSeek",
       "group": "frontier",
       "legal_score": 83.28,
-      "legal_score_reason": "DeepSeek V4.1 Flash scores 83.28%; V4-Pro scores 82.36%",
-      "data_terms": "NOT CHECKED: open-platform training/retention terms not extracted",
-      "canada_residency": "not stated",
+      "legal_score_reason": "DeepSeek V4.1 Flash scores 83.28% on LegalBench; V4 Pro scores 82.36%",
+      "data_terms": "May use de-identified inputs/outputs for training unless there is a written opt-out; retention is 'as long as necessary'; no ZDR; data processed in China.",
+      "canada_residency": "No Canadian region; personal data collected, processed and stored in China.",
       "product_api": "yes",
       "survival_risk": "medium",
       "notes": "Off-peak is half of peak; peak 01:00-04:00 and 06:00-10:00 UTC weekdays",
@@ -200,15 +350,65 @@
           "date_checked": "2026-12-06",
           "unknown_reason": ""
         }
-      ]
+      ],
+      "data_terms_detail": {
+        "trains": "May use inputs/outputs after de-identification unless written opt-out; API scope unclear",
+        "retention": "as long as necessary; no fixed period",
+        "zdr": "no",
+        "canada_region": "none",
+        "canada_models": "none; data processed in China",
+        "pipeda": "no DPA and no PIPEDA statement; governed by PRC law",
+        "source": "https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html",
+        "quote": "we may use ... inputs and corresponding outputs ... for training",
+        "date_checked": "2026-12-11"
+      },
+      "legal_scores": {
+        "legalbench": {
+          "score": 83.28,
+          "model": "DeepSeek V4.1 Flash"
+        },
+        "legalbench_rag": "none published",
+        "casehold": "none published (encoder benchmark)",
+        "lexglue": "none published (encoder benchmark)",
+        "vals": "Vals LegalBench leaderboard, updated 2026-12-03",
+        "source": "https://www.vals.ai/benchmarks/legal_bench",
+        "quote": "Claude Fable 5 ranks first on LegalBench with 88.56%",
+        "date_checked": "2026-12-11"
+      },
+      "rate_limit": {
+        "entry_tier": "no paid tiers",
+        "rpm": "not published",
+        "tpm": "not published",
+        "other": "concurrency limits only: 2,500 (deepseek-flash) and 500 (deepseek-v4-pro); HTTP 429 beyond",
+        "source": "https://api-docs.deepseek.com/quick_start/rate_limit",
+        "quote": "Concurrency Limit ... 2500 ... 500",
+        "date_checked": "2026-12-11"
+      },
+      "survival": {
+        "founded": "2023",
+        "age_years": 3,
+        "funding_last_12m": "first outside investment $7.4B (2026-06); reported $15B at $90B (2026-10); STAR IPO target $250B",
+        "deprecations_last_12m": "deepseek-chat and deepseek-reasoner (2026-07-24), V4-Flash and V4-Flash-Vision (2026-09-10)",
+        "source": "https://biz.chosun.com/en/en-international/2026/12/11/GVONEGYHGBHEDK3OHGSTQMRX7U/",
+        "quote": "first outside investment of $7.4 billion",
+        "date_checked": "2026-12-11"
+      },
+      "extras": {
+        "web_search": "yes (deepseek_web_search, launched 2026-11-13)",
+        "grounding": "yes",
+        "citations": "yes",
+        "source": "https://api-docs.deepseek.com/guides/web_tools",
+        "quote": "answers with citations",
+        "date_checked": "2026-12-11"
+      }
     },
     {
       "provider": "Microsoft (Azure OpenAI / Foundry)",
       "group": "cloud",
       "legal_score": 86.97,
-      "legal_score_reason": "Hosts OpenAI models; GPT-5.6 Sol scores 86.97%, GPT-6 models unmeasured",
-      "data_terms": "Prompts not available to OpenAI and not used to train without permission",
-      "canada_residency": "not stated in cited source (blog lists Global, US and EU Data Zones only)",
+      "legal_score_reason": "Hosts OpenAI models; GPT-5.6 Sol scores 86.97%. No Azure-specific LegalBench score exists",
+      "data_terms": "Prompts/completions are NOT used to train foundation models without permission or instruction, and are not shared with OpenAI.",
+      "canada_residency": "Canada East and Canada Central regions exist. Standard/Regional Provisioned deployments process in-region for older and some GPT-5.x models; Global/DataZone deployments may process anywhere.",
       "product_api": "yes",
       "survival_risk": "low",
       "notes": "Global Standard short context: Astra $10/$50, Sol $2/$10, Luna $0.10/$0.50; US Data Zone +10%, EU +20%. The cited blog lists Global, US and EU Data Zones, not Canada.",
@@ -249,15 +449,65 @@
           "date_checked": "2026-12-07",
           "unknown_reason": ""
         }
-      ]
+      ],
+      "data_terms_detail": {
+        "trains": "No without permission; not shared with OpenAI",
+        "retention": "abuse-monitoring store for a fixed period; modified abuse monitoring by application",
+        "zdr": "modified abuse monitoring (opt-out) by application",
+        "canada_region": "Canada East / Canada Central",
+        "canada_models": "Standard/Regional Provisioned: older and some GPT-5.x models; Global/DataZone models may process anywhere",
+        "pipeda": "Microsoft Products and Services DPA; Canada privacy page references PIPEDA and the OPC",
+        "source": "https://learn.microsoft.com/azure/ai-foundry/responsible-ai/openai/data-privacy",
+        "quote": "are NOT used to train any generative AI foundation models without your permission or instruction",
+        "date_checked": "2026-12-11"
+      },
+      "legal_scores": {
+        "legalbench": {
+          "score": 86.97,
+          "model": "GPT-5.6 Sol (hosted)"
+        },
+        "legalbench_rag": "none published",
+        "casehold": "none published (encoder benchmark)",
+        "lexglue": "none published (encoder benchmark)",
+        "vals": "Vals LegalBench leaderboard, updated 2026-12-03; score is OpenAI's, not Azure's",
+        "source": "https://www.vals.ai/benchmarks/legal_bench",
+        "quote": "Claude Fable 5 ranks first on LegalBench with 88.56%",
+        "date_checked": "2026-12-11"
+      },
+      "rate_limit": {
+        "entry_tier": "Tier 1 (Tier 0 is free and ineligible for increases)",
+        "rpm": "2,500 (gpt-5.2 Global Standard)",
+        "tpm": "250,000 (gpt-5.2 Global Standard)",
+        "other": "DataZone Standard 1,000 RPM / 100,000 TPM; Regional/Provisioned quotas differ",
+        "source": "https://learn.microsoft.com/en-us/azure/ai-foundry/openai/quotas-limits",
+        "quote": "gpt-5.2 | GlobalStandard | 2,500 | 250,000",
+        "date_checked": "2026-12-11"
+      },
+      "survival": {
+        "founded": "2024-03-19 (Microsoft AI unit)",
+        "age_years": 2,
+        "funding_last_12m": "OpenAI amendment; Microsoft stake ~24% by 2026-09-30",
+        "deprecations_last_12m": "gpt-5-chat (2026-06-29), MAI-Image-2e (2026-08-28), MAI-Transcribe-1 (2026-09-15), o1/o3/o4-mini (2026-11-19), claude-sonnet-4-5 (2026-11-30)",
+        "source": "https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule",
+        "quote": "claude-sonnet-4-5 ... 2026-11-30",
+        "date_checked": "2026-12-11"
+      },
+      "extras": {
+        "web_search": "yes (Web Search / Grounding with Bing)",
+        "grounding": "yes (Grounding with Bing Search)",
+        "citations": "yes (url_citation annotations)",
+        "source": "https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/bing-tools",
+        "quote": "Grounding with Bing Search",
+        "date_checked": "2026-12-11"
+      }
     },
     {
       "provider": "Amazon (Bedrock / Nova)",
       "group": "cloud",
       "legal_score": null,
-      "legal_score_reason": "No LegalBench score published for the Nova family",
-      "data_terms": "Does not share prompts/outputs with model providers; does not train; supports ZDR",
-      "canada_residency": "yes: Bedrock ca-central-1",
+      "legal_score_reason": "No LegalBench score published for the Nova family. Bedrock also hosts Claude Fable 5 (88.56%) and GPT-5.6 Sol (86.97%) at the providers' own scores",
+      "data_terms": "Prompts/outputs are not used to improve base models and are not shared with model providers; retention is configurable, including none.",
+      "canada_residency": "ca-central-1 and ca-west-1. Canada CRIS covers Claude Haiku 5.5 only; other models may cross-border via US/global inference profiles.",
       "product_api": "yes",
       "survival_risk": "low",
       "notes": "Bedrock also hosts Llama, Mistral and Nemotron open models. Nova 2 Sonic (speech) is $0.33/$2.75 at 1M; Nova 2.5 Sonic is $0.33/$2.75 at 256K.",
@@ -334,15 +584,62 @@
           "date_checked": "2026-12-07",
           "unknown_reason": "cache read price not captured"
         }
-      ]
+      ],
+      "data_terms_detail": {
+        "trains": "No; not shared with model providers",
+        "retention": "configurable modes, including no durable storage",
+        "zdr": "yes (no request or response data in durable storage)",
+        "canada_region": "ca-central-1 and ca-west-1",
+        "canada_models": "Claude Haiku 5.5 via Canada CRIS; others via us./global profiles",
+        "pipeda": "AWS DPA applies globally; AWS Canada data-privacy page addresses PIPEDA",
+        "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html",
+        "quote": "No request or response data is written to durable storage",
+        "date_checked": "2026-12-11"
+      },
+      "legal_scores": {
+        "legalbench": "none published for Nova",
+        "legalbench_rag": "none published",
+        "casehold": "none published (encoder benchmark)",
+        "lexglue": "none published (encoder benchmark)",
+        "vals": "Nova not listed on the Vals LegalBench leaderboard, updated 2026-12-03",
+        "source": "https://www.vals.ai/benchmarks/legal_bench",
+        "quote": "Claude Fable 5 ranks first on LegalBench with 88.56%",
+        "date_checked": "2026-12-11"
+      },
+      "rate_limit": {
+        "entry_tier": "default on-demand quota, per region",
+        "rpm": "50 (Claude 3.5 Sonnet V2 example)",
+        "tpm": "400,000 (Claude 3.5 Sonnet V2 example)",
+        "other": "Nova Pro 250 RPM / 1,000,000 TPM; quotas are raisable via Service Quotas",
+        "source": "https://docs.aws.amazon.com/general/latest/gr/bedrock.html",
+        "quote": "On-demand ... Claude 3.5 Sonnet V2 ... 50 ... 400,000",
+        "date_checked": "2026-12-11"
+      },
+      "survival": {
+        "founded": "2023 (Amazon AGI unit)",
+        "age_years": 3,
+        "funding_last_12m": "AGI unit placed under Peter DeSantis (2025-12); no Nova/Bedrock ownership change",
+        "deprecations_last_12m": "Nova Premier and Nova Sonic (2026-09-14), Nova Canvas and Nova Reel (2026-09-30)",
+        "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-lifecycle-legacy.html",
+        "quote": "EOL date: September 30, 2026",
+        "date_checked": "2026-12-11"
+      },
+      "extras": {
+        "web_search": "yes (built-in web_search, GA 2026-08-04)",
+        "grounding": "yes",
+        "citations": "yes",
+        "source": "https://docs.aws.amazon.com/bedrock/latest/userguide/web-search.html",
+        "quote": "Responses include citations to the sources the model used",
+        "date_checked": "2026-12-11"
+      }
     },
     {
       "provider": "Cohere",
       "group": "specialist",
-      "legal_score": null,
-      "legal_score_reason": "No LegalBench score captured for Command models",
-      "data_terms": "Opt out of training; logged prompts/generations deleted after 30 days; private deployment sees no inputs",
-      "canada_residency": "not stated in source (Canadian company)",
+      "legal_score": 79.7,
+      "legal_score_reason": "Command A scores 79.70%; Command R+ 68.29%; Command A+ 61.42%",
+      "data_terms": "Opt out of prompt/generation training in the dashboard; if opted in, PII is filtered before training. Logged prompts/generations deleted after 30 days; ZDR by enterprise approval.",
+      "canada_residency": "Canadian company. Model Vault Canada (CAN) region offers Standard Vault on GB200/L4 GPUs; Encrypted Vault is 'coming soon'.",
       "product_api": "yes (trial key non-production)",
       "survival_risk": "medium",
       "notes": "Trial key limited to 1,000 calls/month and 20 chat requests/minute. Current Command per-token rates are not on cohere.com/pricing (Model Vault GPU pricing and legacy FAQ only).",
@@ -383,15 +680,65 @@
           "date_checked": "",
           "unknown_reason": "cohere.com/pricing now lists Model Vault GPU pricing and a legacy-model FAQ only; no current Command A per-token rate was published."
         }
-      ]
+      ],
+      "data_terms_detail": {
+        "trains": "opt out in dashboard; default depends on plan; PII filtered before training if opted in",
+        "retention": "logged prompts/generations deleted after 30 days",
+        "zdr": "enterprise approval",
+        "canada_region": "Model Vault Canada (CAN)",
+        "canada_models": "Standard Vault on NVIDIA GB200/L4 GPUs; Encrypted Vault coming soon",
+        "pipeda": "Canadian company; DPA on request; no PIPEDA-specific addendum",
+        "source": "https://cohere.com/enterprise-data-commitments",
+        "quote": "automatically delete logged prompts and generations after 30 days",
+        "date_checked": "2026-12-11"
+      },
+      "legal_scores": {
+        "legalbench": {
+          "score": 79.7,
+          "model": "Command A"
+        },
+        "legalbench_rag": "none published",
+        "casehold": "none published (encoder benchmark)",
+        "lexglue": "none published (encoder benchmark)",
+        "vals": "Vals LegalBench leaderboard, updated 2026-12-03",
+        "source": "https://www.vals.ai/benchmarks/legal_bench",
+        "quote": "Claude Fable 5 ranks first on LegalBench with 88.56%",
+        "date_checked": "2026-12-11"
+      },
+      "rate_limit": {
+        "entry_tier": "Production is contract-only; the free Trial is the documented entry lane",
+        "rpm": "20 (Trial)",
+        "tpm": "not published",
+        "other": "Trial 1,000 API calls/month; Production rates are not public",
+        "source": "https://docs.cohere.com/docs/rate-limits",
+        "quote": "Trial keys are limited to 20 requests per minute",
+        "date_checked": "2026-12-11"
+      },
+      "survival": {
+        "founded": "2019",
+        "age_years": 7,
+        "funding_last_12m": "Series E initial close targeting CAD $7B at CAD $35.7B (2026-10-29); Aleph Alpha acquisition announced (2026-04-24)",
+        "deprecations_last_12m": "embed v2.0 models, Aya Expanse 8B and Aya Vision 8B (2026-04-04)",
+        "source": "https://docs.cohere.com/docs/deprecations",
+        "quote": "Effective April 4th, 2026 ... will be retired",
+        "date_checked": "2026-12-11"
+      },
+      "extras": {
+        "web_search": "yes (v1 web-search connector; v2 via tools)",
+        "grounding": "yes (RAG connectors)",
+        "citations": "yes (citations to knowledge bases)",
+        "source": "https://docs.cohere.com/docs/rag-citations",
+        "quote": "citations to external public or private knowledge bases",
+        "date_checked": "2026-12-11"
+      }
     },
     {
       "provider": "Mistral",
       "group": "specialist",
-      "legal_score": null,
-      "legal_score_reason": "No LegalBench score captured for the Mistral lineup",
-      "data_terms": "ZDR only for pay-as-you-go stateless API calls; not for Vibe, Chat, agents or batch",
-      "canada_residency": "not stated",
+      "legal_score": 79.14,
+      "legal_score_reason": "Mistral Large 3 scores 79.14%; Mistral Small 3.1 scores 69.16%",
+      "data_terms": "Inputs/outputs used for training unless the customer opts out. Abuse logs kept for 30 rolling days; ZDR only on pay-as-you-go stateless calls.",
+      "canada_residency": "No Canadian region; inference runs in the EU by default or through a US endpoint. No regional storage.",
       "product_api": "yes",
       "survival_risk": "medium",
       "notes": "Also serves DeepSeek V4.1 Flash and GLM 5.3 through its inference API",
@@ -432,15 +779,65 @@
           "date_checked": "2026-12-07",
           "unknown_reason": ""
         }
-      ]
+      ],
+      "data_terms_detail": {
+        "trains": "yes unless the customer opts out",
+        "retention": "30 rolling days to monitor abuse unless ZDR is activated",
+        "zdr": "pay-as-you-go stateless calls only, by request",
+        "canada_region": "none",
+        "canada_models": "none; EU default or US endpoint",
+        "pipeda": "DPA with SCCs; PIPEDA not stated; no Canada addendum",
+        "source": "https://legal.mistral.ai/terms/data-processing-addendum",
+        "quote": "unless Customer is or has opted-out of training",
+        "date_checked": "2026-12-11"
+      },
+      "legal_scores": {
+        "legalbench": {
+          "score": 79.14,
+          "model": "Mistral Large 3"
+        },
+        "legalbench_rag": "none published",
+        "casehold": "none published (encoder benchmark)",
+        "lexglue": "none published (encoder benchmark)",
+        "vals": "Vals LegalBench leaderboard, updated 2026-12-03",
+        "source": "https://www.vals.ai/benchmarks/legal_bench",
+        "quote": "Claude Fable 5 ranks first on LegalBench with 88.56%",
+        "date_checked": "2026-12-11"
+      },
+      "rate_limit": {
+        "entry_tier": "Tier 1, unlocked by enabling pay-as-you-go",
+        "rpm": "not published",
+        "tpm": "not published",
+        "other": "limits are set per model in the logged-in Admin panel",
+        "source": "https://help.mistral.ai/en/articles/698531-why-am-i-hitting-api-rate-limits-and-how-do-i-increase-them",
+        "quote": "Pay-as-you-go: unlocks Tier 1 and above",
+        "date_checked": "2026-12-11"
+      },
+      "survival": {
+        "founded": "2023-04",
+        "age_years": 3,
+        "funding_last_12m": "€3B Series D at over €21B, Samsung-led (2026-09-08)",
+        "deprecations_last_12m": "Mistral NeMo (2026-07-31), Medium 3/3.1 (2026-08-31), OCR 4.0 and Leanstral 1.5 (2026-09-30), Codestral 25.08 (2026-12-31)",
+        "source": "https://docs.mistral.ai/models",
+        "quote": "Mistral NeMo ... Jul 31, 2026",
+        "date_checked": "2026-12-11"
+      },
+      "extras": {
+        "web_search": "yes (web_search / web_search_premium)",
+        "grounding": "yes (RAG tool references)",
+        "citations": "yes",
+        "source": "https://docs.mistral.ai/agents/connectors/websearch",
+        "quote": "provide the source of the information",
+        "date_checked": "2026-12-11"
+      }
     },
     {
       "provider": "Perplexity",
       "group": "specialist",
       "legal_score": null,
-      "legal_score_reason": "No LegalBench score captured for Sonar models",
-      "data_terms": "Zero Data Retention for Sonar API; no training; billing metadata only",
-      "canada_residency": "not stated",
+      "legal_score_reason": "Sonar models do not appear on the Vals LegalBench leaderboard (2026-12-03)",
+      "data_terms": "Does not use Customer Content to train generative models by default. Retention varies; ZDR for eligible accounts by written agreement; Embeddings API ZDR by default.",
+      "canada_residency": "No Canadian region; compute is hosted on AWS in North America.",
       "product_api": "yes",
       "survival_risk": "medium",
       "notes": "docs.perplexity.ai/pricing now covers Orchestrator/Agent/Search/Context/Embeddings/Decisions APIs; it no longer lists Sonar per-token rates. See the Orchestrator model rate card at docs.perplexity.ai/docs/orchestrator/models.",
@@ -481,7 +878,54 @@
           "date_checked": "",
           "unknown_reason": "docs.perplexity.ai/pricing no longer lists Sonar Pro per-token rates; token rates now live on the Orchestrator/Agent model rate cards, where no Sonar model is listed."
         }
-      ]
+      ],
+      "data_terms_detail": {
+        "trains": "No by default",
+        "retention": "varies by API/model/account; ZDR not default",
+        "zdr": "eligible accounts by written agreement; Embeddings API ZDR by default",
+        "canada_region": "none",
+        "canada_models": "none; AWS North America",
+        "pipeda": "DPA with SCCs; PIPEDA not stated; no Canada-specific terms",
+        "source": "https://docs.perplexity.ai/docs/resources/privacy-security",
+        "quote": "Perplexity does not use Customer Content to train generative AI models",
+        "date_checked": "2026-12-11"
+      },
+      "legal_scores": {
+        "legalbench": "none published",
+        "legalbench_rag": "none published",
+        "casehold": "none published (encoder benchmark)",
+        "lexglue": "none published (encoder benchmark)",
+        "vals": "Sonar not listed on the Vals LegalBench leaderboard, updated 2026-12-03",
+        "source": "https://www.vals.ai/benchmarks/legal_bench",
+        "quote": "Claude Fable 5 ranks first on LegalBench with 88.56%",
+        "date_checked": "2026-12-11"
+      },
+      "rate_limit": {
+        "entry_tier": "spend-based tiers ($0 / $50 / $250 / $500 / $1,000 / $5,000 cumulative)",
+        "rpm": "not published",
+        "tpm": "not published",
+        "other": "429 responses carry Retry-After; Sonar Chat Completions ended 2026-09-27",
+        "source": "https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview",
+        "quote": "Sonar Chat Completions support ended on September 27, 2026",
+        "date_checked": "2026-12-11"
+      },
+      "survival": {
+        "founded": "2022-08-22",
+        "age_years": 4,
+        "funding_last_12m": "reported ~$4.5B at $30B, Nvidia-led (2026-10); an earlier $3B round is unconfirmed, treat as reported",
+        "deprecations_last_12m": "Sonar Chat Completions ended 2026-09-27; sonar-pro and sonar-reasoning-pro became unroutable",
+        "source": "https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview",
+        "quote": "Sonar Chat Completions support ended on September 27, 2026",
+        "date_checked": "2026-12-11"
+      },
+      "extras": {
+        "web_search": "yes (search-native; Agent API and Search API)",
+        "grounding": "yes (web-grounded responses)",
+        "citations": "yes (citations / search_results fields)",
+        "source": "https://docs.perplexity.ai/docs/sonar",
+        "quote": "answers with citations",
+        "date_checked": "2026-12-11"
+      }
     },
     {
       "provider": "xAI",
