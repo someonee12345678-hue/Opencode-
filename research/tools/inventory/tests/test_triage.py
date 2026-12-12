@@ -87,12 +87,13 @@ class TriageTests(unittest.TestCase):
                 writer.writerow([f"Tool {index}", f"https://example.org/{index}",
                                  "Licensed MIT.", "Not in request"])
 
-    def run_triage(self, fake, cap=300, preferences=None, rpm=8, key="fake", extra_lanes=()):
+    def run_triage(self, fake, cap=300, preferences=None, rpm=8, key="fake", extra_lanes=(), minutes=None):
         sleeps = []
         if preferences is None:
             preferences = ["gemini-2.5-pro", MODEL]
         with patch.object(triage, "urlopen", fake), patch.object(triage.time, "monotonic", lambda: sum(sleeps)):
-            triage.run(self.root, key, preferences, cap, rpm, sleep=sleeps.append, extra_lanes=extra_lanes)
+            triage.run(self.root, key, preferences, cap, rpm, sleep=sleeps.append, extra_lanes=extra_lanes,
+                       minutes=minutes)
         return sleeps
 
     def test_model_discovery_skips_pro(self):
@@ -275,6 +276,19 @@ class TriageTests(unittest.TestCase):
         self.assertEqual(lane_requests[0].get_header("Authorization"), "Bearer lane-key")
         with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
             self.assertEqual(len(list(csv.DictReader(stream))), 21)
+
+    def test_time_budget_saves_scores_before_the_job_limit(self):
+        self.listings(60)
+        fake = FakeHTTP()
+        self.run_triage(fake, preferences=[MODEL], minutes=0.1)
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 20)
+        saved = [json.loads(line) for line in self.state.read_text().splitlines()]
+        self.assertEqual(sum(len(entry.get("scores", [])) for entry in saved), 20)
+        resumed = FakeHTTP()
+        self.run_triage(resumed, preferences=[MODEL])
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 60)
 
     def test_other_lanes_run_without_a_gemini_key(self):
         self.listings(1)

@@ -296,7 +296,7 @@ def markdown(value):
     return re.sub(r"([\\`*_\[\]<>])", r"\\\1", value)
 
 
-def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None, extra_lanes=()):
+def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None, extra_lanes=(), minutes=None):
     """Score pending listings. One error never ends the run: the batch is retried, then the
     next model or lane takes over; a batch no lane can score is skipped and retried next run."""
     directory = root / "research/tools/inventory"
@@ -310,6 +310,8 @@ def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None,
     active_rpm = rpm if rpm is not None else 8
     if sleep is None:
         sleep = time.sleep
+    # Stop starting new batches before the job's time limit, so the scores get saved and published.
+    deadline = None if minutes is None else time.monotonic() + minutes * 60
 
     def record(entry):
         with state.open("a", encoding="utf-8") as stream:
@@ -407,6 +409,7 @@ def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None,
     offset = 0
     quota_models = 0
     bad = {}
+    out_of_time = False
     try:
         for number, lane in enumerate(lanes):
             last_lane = number == len(lanes) - 1
@@ -424,6 +427,11 @@ def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None,
             failures = 0
             try:
                 while offset < len(rows):
+                    if deadline is not None and time.monotonic() >= deadline:
+                        out_of_time = True
+                        print(f"Time budget of {minutes:g} minutes used; saving {len(scored)} scores. "
+                              f"{len(rows) - offset} listings wait for the next run.", flush=True)
+                        break
                     batch = rows[offset:offset + BATCH]
                     try:
                         results = score_text(generate, requirements, batch)
@@ -449,6 +457,7 @@ def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None,
                     record({"scores": results})
                     scored.update((row["url"], row) for row in results)
                     offset += BATCH
+                    print(f"{label}: scored {min(offset, len(rows))} of {len(rows)} this run.", flush=True)
             except DailyQuota:
                 if lane[0] == "gemini":
                     quota_models += 1
@@ -457,7 +466,7 @@ def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None,
             except Pause as error:
                 print(error)
                 continue
-            if offset >= len(rows):
+            if offset >= len(rows) or out_of_time:
                 break
         if gemini_models and quota_models == len(gemini_models):
             record({"day": day, "quota": True, "kind": "perday", "model": gemini_models[-1]})
@@ -470,11 +479,15 @@ def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None,
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--daily-cap", type=int, default=500)
+    parser.add_argument("--minutes", type=float, default=float(os.getenv("TRIAGE_MINUTES") or 0) or None,
+                        help="Stop starting new batches after this many minutes (default: TRIAGE_MINUTES)")
     parser.add_argument("--rpm", type=float, help="Requests per minute (default: 4 for Gemini, 8 for Gemma)")
     parser.add_argument("--models", default=os.getenv("GEMINI_MODEL_PREFERENCES") or ",".join(FREE_MODELS))
     parser.add_argument("--select-model", action="store_true")
     parser.add_argument("--agent-model", action="store_true", help="Select only models for tool-using agents")
     args = parser.parse_args()
+    if args.minutes is not None and not 0 < args.minutes < float("inf"):
+        parser.error("minutes must be positive")
     if args.daily_cap < 1 or (args.rpm is not None and not 0 < args.rpm < float("inf")):
         parser.error("daily cap and RPM must be positive")
     key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
@@ -489,7 +502,7 @@ def main():
         preferences = [model for model in preferences if model.startswith("gemini-")]
     try:
         run(ROOT, key, preferences, args.daily_cap, args.rpm, select_only=args.select_model,
-            extra_lanes=extra)
+            extra_lanes=extra, minutes=args.minutes)
     except TriageError as error:
         print(error, file=sys.stderr)
         return 1

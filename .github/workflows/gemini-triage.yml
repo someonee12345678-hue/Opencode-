@@ -69,13 +69,16 @@ jobs:
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
       - name: Score public listings
         if: steps.resume.outcome == 'success'
+        # Under the 90-minute job limit, so the publish step below always runs and saves the scores.
+        timeout-minutes: 80
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GOOGLE_API_KEY }}
           GEMINI_MODEL_PREFERENCES: ${{ vars.GEMINI_MODEL_PREFERENCES }}
           # Public tool listings only, so the NVIDIA and Groq lanes may score them too.
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.CLAUDE }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-        run: python3 research/tools/inventory/triage.py
+          TRIAGE_MINUTES: '70'
+        run: python3 -u research/tools/inventory/triage.py
       - name: Publish daily notes draft
         if: ${{ !cancelled() && steps.resume.outcome == 'success' }}
         env:
