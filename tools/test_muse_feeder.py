@@ -242,6 +242,30 @@ class Parked(unittest.TestCase):
         self.assertLess(feeder.running_total(), mf.TOKEN_CAP)
 
 
+class Meter(unittest.TestCase):
+    """Micah, 12 Dec 2026: "It only used 7%". Only real readings count toward the cap."""
+    def test_starts_from_micahs_reading(self):
+        feeder, _ = run(world(), t(17))
+        self.assertEqual(feeder.running_total(), 35_000_000)
+
+    def test_planned_budgets_never_count(self):
+        gh = world()
+        for n in range(403, 420):
+            gh.add(mf.REPO, n, f"Muse research {n}", [mf.TAKEN], "About **50 million tokens**.", state="closed",
+                   updated=t(9, day=13), comments=[{"user": mf.OWNER, "body": "done", "created_at": iso(t(9, day=13))}])
+        feeder, _ = run(gh, t(10, day=13))
+        self.assertEqual(feeder.running_total(), 35_000_000)
+        self.assertFalse([n for n in notices(gh) if "cap" in n[4]])
+
+    def test_new_meter_comment_wins(self):
+        gh = world()
+        feeder, _ = run(gh, t(17))
+        gh.repos[mf.REPO][feeder.ledger]["comments"].append(
+            {"user": mf.OWNER, "body": "Muse meter 12% used", "created_at": iso(t(17, day=13))})
+        feeder2, _ = run(gh, t(18, day=13))
+        self.assertEqual(feeder2.running_total(), 60_000_000)
+
+
 class Stalls(GeminiOn):
     def taken(self, gh, number, at, body="see https://example.org/page", **kw):
         return gh.add(mf.REPO, number, f"Muse bundle B{number}", [mf.FOR_MUSE, mf.TAKEN], body,
@@ -311,14 +335,14 @@ class Stalls(GeminiOn):
 class Feeding(GeminiOn):
     def test_cap_stops_muse_and_notices_once(self):
         gh = world()
-        gh.add(mf.REPO, 403, "Muse research M1", [mf.TAKEN], state="closed", updated=t(9),
+        gh.add(mf.REPO, 403, "Muse research M1", [mf.TAKEN], state="closed", updated=t(9, day=13),
                comments=[{"user": mf.OWNER, "body": "Tokens used: 1M. Running total: 191 million",
-                          "created_at": iso(t(9))}])
+                          "created_at": iso(t(9, day=13))}])
         gh.add(mf.REPO, 450, "Muse build: apccs #421", [mf.QUEUE])
-        run(gh, t(10))
+        run(gh, t(10, day=13))
         self.assertEqual(len([n for n in notices(gh) if "cap" in n[4]]), 1)
         self.assertNotIn(mf.FOR_MUSE, gh.repos[mf.REPO][450]["labels"])
-        run(gh, t(11))
+        run(gh, t(11, day=13))
         self.assertEqual(len([n for n in notices(gh) if "cap" in n[4]]), 1)
 
     def test_reply_without_count_uses_budget(self):
@@ -326,7 +350,9 @@ class Feeding(GeminiOn):
         gh.add(mf.REPO, 404, "Muse research M2", [mf.TAKEN], "About **6 million tokens**.", state="closed",
                updated=t(9), comments=[{"user": mf.OWNER, "body": "done, PR open", "created_at": iso(t(9))}])
         feeder, _ = run(gh, t(10))
-        self.assertEqual(feeder.state["tokens"]["404"]["batch"], 6000000)
+        self.assertIsNone(feeder.state["tokens"]["404"]["batch"])
+        self.assertEqual(feeder.state["tokens"]["404"]["planned"], 6000000)
+        self.assertEqual(feeder.running_total(), mf.FIRST_METER["tokens"])
         self.assertIn("TOKENS.csv", gh.repos[mf.REPO][feeder.ledger]["body"])
 
     def test_overflow_sends_newest_extras_to_gemini(self):
