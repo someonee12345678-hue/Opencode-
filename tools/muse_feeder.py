@@ -59,7 +59,11 @@ TOKEN_CAP = 190_000_000
 # The Gemini lane is parked: jobs stay with Muse and the feeder only sends notices.
 GEMINI_PARKED = True
 MAX_BATCH = 50_000_000   # one Muse batch is well under this; bigger numbers are allowances, not usage
-PARSER_VERSION = 2
+PARSER_VERSION = 3
+MUSE_ALLOWANCE = 500_000_000   # Muse's weekly allowance; Micah reads "N% used" on Muse's own meter
+# Micah's reading on 12 Dec 2026, 4:28 PM: "It only used 7%".
+FIRST_METER = {"tokens": 35_000_000, "at": "2026-12-12T23:28:37Z", "from": "Micah, Muse meter 7%"}
+_METER = re.compile(r"(\d+(?:\.\d+)?)\s*%\s*used|used\s*(?:only\s*)?(\d+(?:\.\d+)?)\s*%", re.IGNORECASE)
 WAITING_HOURS = 48
 NEW_ROWS_PER_RUN = 5
 BUNDLE_ROWS = 5
@@ -370,7 +374,9 @@ class Feeder:
             "Muse feeder ledger (apccs #430). The feeder edits this issue; notices are its comments.",
             "",
             f"- Last run: {local_clock(self.now)} Vancouver, {self.today}",
-            f"- Muse's running total: **{self.running_total():,}** of a {TOKEN_CAP:,}-token research cap",
+            f"- Muse's running total: **{self.running_total():,}** of a {TOKEN_CAP:,}-token research cap "
+            f"(from {self.state.get('meter', FIRST_METER)['from']} plus counts Muse reported since). "
+            "To correct it, comment here like `Muse meter 12% used`.",
             f"- Jobs handed to Gemini: {len(self.state['handoffs'])}",
             "",
             "TOKENS.csv",
@@ -393,10 +399,28 @@ class Feeder:
         return True
 
     def running_total(self):
-        rows = self.state["tokens"].values()
+        """Real counts only: Muse's meter as Micah read it, plus counts Muse reported after that.
+
+        Planned budgets are never usage, so they never push the total toward the cap.
+        """
+        meter = self.state.get("meter") or FIRST_METER
+        rows = [r for r in self.state["tokens"].values() if r.get("at", "") >= meter["at"]]
         totals = [r["total"] for r in rows if r.get("total")]
-        summed = sum(r.get("batch") or 0 for r in rows)
+        summed = meter["tokens"] + sum(r.get("batch") or 0 for r in rows)
         return max(totals + [summed])
+
+    def read_meter(self):
+        """Micah can comment "Muse meter 7% used" on the ledger; the newest reading wins."""
+        meter = self.state.get("meter") or dict(FIRST_METER)
+        for c in self.gh.comments(REPO, self.ledger):
+            if c["user"].endswith("[bot]") or c["created_at"] <= meter["at"]:
+                continue
+            m = _METER.search(c["body"])
+            if m:
+                pct = float(m.group(1) or m.group(2))
+                meter = {"tokens": int(MUSE_ALLOWANCE * pct / 100), "at": c["created_at"],
+                         "from": f"Muse meter {pct:g}%"}
+        self.state["meter"] = meter
 
     # -------------------------------------------------- 1. tokens
     def read_tokens(self):
@@ -410,12 +434,14 @@ class Feeder:
                     continue
                 batch, total = parse_tokens(c["body"])
                 if batch or total:
-                    self.state["tokens"][key] = {"batch": batch, "total": total, "date": c["created_at"][:10]}
+                    self.state["tokens"][key] = {"batch": batch, "total": total, "date": c["created_at"][:10],
+                                                 "at": c["created_at"]}
                     break
             else:
                 if issue["state"] == "closed" or self.gh.has_pr(REPO, f"muse/{issue['number']}"):
-                    self.state["tokens"][key] = {"batch": parse_budget(issue["body"]), "total": None,
-                                                 "date": self.today, "note": "no count in reply; budget used"}
+                    self.state["tokens"][key] = {"batch": None, "planned": parse_budget(issue["body"]),
+                                                 "total": None, "date": self.today,
+                                                 "note": "no count in reply; planned budget, not counted"}
 
     # -------------------------------------------------- 2. look at Muse's queue
     def muse_status(self, issue):
@@ -628,6 +654,7 @@ class Feeder:
         if not self.queue and self.once_today("queue_token_note"):
             self.log(QUEUE_TOKEN_LINE)
         self.read_tokens()
+        self.read_meter()
         capped = self.running_total() >= TOKEN_CAP
         if capped and "cap" not in self.state["stall_notices"]:
             self.state["stall_notices"]["cap"] = iso(self.now)
