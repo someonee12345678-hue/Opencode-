@@ -82,7 +82,7 @@ jobs:
           TRIAGE_MINUTES: '70'
           # Main's merged scores, then Muse's per-batch files on main; later files win.
           TRIAGE_KNOWN_SCORES: ${{ runner.temp }}/main_scores.csv:research/muse/tools_*.csv
-        run: python3 -u research/tools/inventory/triage.py
+        run: python3 -u research/tools/inventory/triage.py | tee "$RUNNER_TEMP/triage.log"
       - name: Publish daily notes draft
         if: ${{ !cancelled() && steps.resume.outcome == 'success' }}
         env:
@@ -111,3 +111,9 @@ jobs:
               --body 'Public inventory scores, top 50 and resumable triage state.'
           fi
           gh workflow run pr-tests.yml --ref "$BRANCH"
+          # GitHub skips or delays scheduled runs here, so a run that stopped at its time budget
+          # with listings left starts the next run itself. It stops chaining once the list is done
+          # or every lane is out for the day.
+          if grep -q '^Time budget of' "$RUNNER_TEMP/triage.log" 2>/dev/null; then
+            gh workflow run gemini-triage.yml --ref main
+          fi
