@@ -46,6 +46,20 @@ SCORE_KEYWORDS = {
         "prompt compression", "instruction hierarchy", "prompt", "compress"],
     7: ["on-device", "device", "mobile", "quantiz", "small language", "distill",
         "edge", "inference"],
+    8: ["program repair", "patch generation", "fault locali", "swe-bench",
+        "software engineering agent", "agentic coding", "issue resolution",
+        "repository-level", "test generation", "unit test generation",
+        "flaky test", "continuous integration", "ci/cd", "build failure",
+        "self-heal", "self-repair", "sandbox", "container",
+        "reproducible build", "verification", "formal verification",
+        "token-efficient", "cost-efficient", "devops", "end-user programming",
+        "novice programmer", "block-based programming",
+        "natural language programming", "child-computer interaction", "children"],
+    9: ["context management", "context window", "compaction", "compress",
+        "summariz", "prune", "pruning", "memory hierarchy", "long-term memory",
+        "session", "handoff", "supervisor", "orchestrat", "cascade", "router",
+        "routing", "local-first", "on-device agent", "offline", "small model",
+        "personaliz", "user model", "child profile", "children"],
 }
 
 

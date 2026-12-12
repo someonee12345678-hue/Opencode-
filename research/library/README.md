@@ -19,6 +19,11 @@ well as on GitHub.
 - `library.db` — the search index. It is rebuilt automatically and is ignored by
   git, so never edit or commit it.
 
+## Topics 8 and 9
+
+- Topic 8 — Software factory: automated, self-repairing coding pipelines.
+- Topic 9 — Offline brain: local controller, project memory and automatic context management.
+
 ## Cards in plain words
 
 A card is a short note that saves you from reading the same paper twice. Write

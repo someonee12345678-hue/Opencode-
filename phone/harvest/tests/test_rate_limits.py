@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -379,6 +380,83 @@ class SemanticScholarTest(unittest.TestCase):
             self.assertLess(later - earlier, 3.0)
 
 
+class PhraseCycleTest(unittest.TestCase):
+    """Adding topics must not add requests, and phrases cycle each night."""
+
+    def fetcher(self, answers):
+        clock = FakeClock()
+        opener = FakeOpener(clock, answers)
+        return harvest.Fetcher(sleeper=clock.sleep, clock=clock, opener=opener), opener
+
+    def test_each_source_sends_the_unchanged_baseline_count(self):
+        fetcher, opener = self.fetcher(
+            {"api.openalex.org": [fixture_bytes("openalex_works.json")]}
+        )
+        harvest.collect_source(
+            fetcher, "openalex", dt.date(2026, 11, 30), dt.date(2026, 12, 6)
+        )
+        self.assertEqual(len(opener.calls), 7)
+
+    def test_the_rotation_reaches_every_topic(self):
+        windows = [
+            set(harvest.nightly_topics(index))
+            for index in range(len(harvest.recon.TOPICS))
+        ]
+        self.assertTrue(all(len(window) == 7 for window in windows))
+        self.assertEqual(set().union(*windows), set(harvest.recon.TOPICS))
+
+    def test_the_new_topics_are_queried_first(self):
+        first = harvest.nightly_topics(0)
+        self.assertIn(8, first)
+        self.assertIn(9, first)
+
+    def test_the_new_topics_are_asked_every_night(self):
+        for index in range(len(harvest.recon.TOPICS)):
+            topics = harvest.nightly_topics(index)
+            self.assertIn(8, topics)
+            self.assertIn(9, topics)
+
+    def test_the_next_night_uses_the_next_phrase_with_the_same_request_count(self):
+        today = dt.date(2026, 12, 6)
+        fetcher0, opener0 = self.fetcher(
+            {"api.openalex.org": [fixture_bytes("openalex_works.json")]}
+        )
+        harvest.collect_source(
+            fetcher0, "openalex", dt.date(2026, 11, 30), today, phrase_index=0
+        )
+        fetcher1, opener1 = self.fetcher(
+            {"api.openalex.org": [fixture_bytes("openalex_works.json")]}
+        )
+        harvest.collect_source(
+            fetcher1, "openalex", dt.date(2026, 11, 30), today, phrase_index=1
+        )
+        self.assertEqual(len(opener0.calls), 7)
+        self.assertEqual(len(opener1.calls), 7)
+        first = [call["url"] for call in opener0.calls]
+        second = [call["url"] for call in opener1.calls]
+        self.assertNotEqual(first, second)
+        self.assertTrue(
+            any(
+                urllib.parse.quote_plus(harvest.topic_query(8, "openalex", 0)) in url
+                for url in first
+            )
+        )
+        self.assertTrue(
+            any(
+                urllib.parse.quote_plus(harvest.topic_query(8, "openalex", 1)) in url
+                for url in second
+            )
+        )
+
+    def test_the_phrase_wraps_around_the_list(self):
+        topic = 1
+        phrases = harvest.recon.TOPICS[topic]["phrases"]
+        self.assertEqual(
+            harvest.topic_phrase(topic, len(phrases)),
+            harvest.topic_phrase(topic, 0),
+        )
+
+
 class NightRunTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -465,8 +543,8 @@ class CollectTest(unittest.TestCase):
         )
         self.assertEqual(errors, [])
         self.assertEqual(fetcher.rate_limited, {"arxiv"})
-        self.assertEqual(len(by_source["openalex"]), 14)
-        self.assertEqual(len(papers), 14)
+        self.assertEqual(len(by_source["openalex"]), 2 * 7)
+        self.assertEqual(len(papers), 2 * 7)
 
     def test_a_rate_limited_source_is_not_an_error(self):
         opener = FakeOpener(

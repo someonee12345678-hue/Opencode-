@@ -4,7 +4,8 @@
 Usage:
     python3 research/library/tools/next_batch.py N [--tier abstract|deep]
 
-abstract tier: unread papers, topic 1 first, then by keyword score.
+abstract tier: unread papers, topic 1 first, then topics 8 and 9, then by
+keyword score.
 deep tier: papers whose cards contain "deep-read candidate".
 
 Standard library only.
@@ -17,8 +18,17 @@ from pathlib import Path
 import common
 
 
+def _topic_rank(topics):
+    """Order topic 1 first, then the software factory and offline brain."""
+    if 1 in topics:
+        return 0
+    if 8 in topics or 9 in topics:
+        return 1
+    return 2
+
+
 def _sort_key(row):
-    return (0 if 1 in row["topics"] else 1,
+    return (_topic_rank(row["topics"]),
             -common.keyword_score(row),
             row.get("date", ""),
             row.get("arxiv_id", ""))

@@ -101,6 +101,46 @@ class NextBatchTests(TempCase):
                                    "abstract")
         self.assertEqual([row["arxiv_id"] for row in picked], ["A", "B"])
 
+    def test_abstract_puts_topics_eight_and_nine_after_topic_one(self):
+        rows = [
+            make_row("T1", "Topic one", "long context context rot", "1"),
+            make_row("T2", "Topic two high score",
+                     "retrieval rag rag retrieval", "2"),
+            make_row("T8", "Software factory",
+                     "program repair patch generation", "8"),
+            make_row("T9", "Offline brain",
+                     "context pruning memory compaction", "9"),
+        ]
+        write_index(self.index_csv, rows)
+        write_status(self.status_csv, rows)
+        loaded = common.load_index(self.index_csv)
+        status = common.load_status(self.status_csv)
+        picked = next_batch.select(loaded, status, self.cards, 4, "abstract")
+        self.assertEqual(
+            [row["arxiv_id"] for row in picked], ["T1", "T9", "T8", "T2"]
+        )
+
+    def test_topics_eight_and_nine_order_by_their_own_keywords(self):
+        rows = [
+            make_row("LOW8", "Weak factory", "a software note", "8"),
+            make_row("HIGH8", "Strong factory",
+                     "program repair patch generation swe-bench", "8"),
+            make_row("LOW9", "Weak brain", "a session note", "9"),
+            make_row("HIGH9", "Strong brain",
+                     "context management memory compaction context summarization",
+                     "9"),
+        ]
+        write_index(self.index_csv, rows)
+        write_status(self.status_csv, rows)
+        loaded = common.load_index(self.index_csv)
+        by_id = {row["arxiv_id"]: row for row in loaded}
+        self.assertGreater(common.keyword_score(by_id["HIGH8"]),
+                           common.keyword_score(by_id["LOW8"]))
+        self.assertGreater(common.keyword_score(by_id["HIGH9"]),
+                           common.keyword_score(by_id["LOW9"]))
+        self.assertGreater(common.keyword_score(by_id["HIGH8"]), 0)
+        self.assertGreater(common.keyword_score(by_id["HIGH9"]), 0)
+
     def test_deep_uses_card_phrase(self):
         (self.cards / "A.md").write_text(
             "# A\n\n## Deep-read decision\n\ndeep-read candidate\n",

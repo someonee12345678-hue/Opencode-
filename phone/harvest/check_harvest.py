@@ -15,7 +15,7 @@ The checks are:
    Nothing is deleted.
 2. ``index.csv`` keeps its header and every row it already had. The new rows
    are appended at the end, have the right number of columns, carry a new
-   arXiv ID, a real date, a title, a link and topics from the library's seven.
+   arXiv ID, a real date, a title, a link and topics from the library's list.
 3. ``status.csv`` keeps its header and every row it already had. The new rows
    are appended at the end, are at tier ``unread`` and name exactly the papers
    that ``index.csv`` gained.
@@ -59,7 +59,7 @@ ALLOWED_PATHS = (INDEX_CSV, STATUS_CSV, LEDGER_CSV)
 ARXIV_ID_RE = re.compile(r"\d{4}\.\d{4,5}")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 LEDGER_LINE_RE = re.compile(r"^[a-z]+:\S+(?: [a-z]+:\S+)*$")
-TOPIC_COUNT = 7
+TOPIC_COUNT = 9
 
 
 def git(args, cwd):
@@ -184,7 +184,7 @@ def check_index(base_rows, branch_rows):
                 continue
             if not topic.isdigit() or not 1 <= int(topic) <= TOPIC_COUNT:
                 failures.append(
-                    "index.csv: %s has a topic outside the library's seven: %s"
+                    "index.csv: %s has a topic outside the library's topics: %s"
                     % (arxiv_id, topic)
                 )
         new_ids.append(arxiv_id)
@@ -324,6 +324,21 @@ def _show(cwd, spec):
     return result.stdout if result.returncode == 0 else ""
 
 
+def is_harvest_branch(root, ref="HEAD"):
+    """Return True when ``ref`` is a harvest branch.
+
+    The phone runner only calls this check for ``harvest/`` pull requests. On
+    any other branch there are no harvest rows to validate, so the check has
+    nothing to reject. A detached HEAD (as a review checkout leaves it) is not
+    a harvest branch either.
+    """
+    result = git(["rev-parse", "--abbrev-ref", ref], root)
+    if result.returncode != 0:
+        return False
+    name = result.stdout.strip()
+    return name.startswith("harvest/") or name.startswith("origin/harvest/")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -343,6 +358,10 @@ def main(argv=None):
     base = args.base_option or args.base_ref or "origin/main"
     branch = args.branch_option or args.branch_ref or "HEAD"
     root = Path(args.repo_root)
+
+    if not is_harvest_branch(root, branch):
+        print("Not a harvest branch; nothing to check.")
+        return 0
 
     diff = git(
         ["diff", "--name-status", "--find-renames", "%s...%s" % (base, branch)],

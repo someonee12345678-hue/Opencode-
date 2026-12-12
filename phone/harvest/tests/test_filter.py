@@ -1,6 +1,7 @@
 """Tests for the harvest topic filter and the de-duplication keys. Offline."""
 
 import datetime as dt
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ if str(HARVEST_DIR) not in sys.path:
 import harvest  # noqa: E402
 
 TODAY = dt.date(2026, 12, 6)
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 def paper(**overrides):
@@ -36,6 +38,20 @@ class TopicTest(unittest.TestCase):
     def test_a_lost_in_the_middle_paper_is_topic_one(self):
         self.assertEqual(harvest.assign_topics(paper()), [1])
 
+    def test_a_software_factory_paper_is_topic_eight(self):
+        factory = paper(
+            title="Automated program repair on SWE-bench",
+            abstract="Patch generation and unit test generation verify each fix.",
+        )
+        self.assertIn(8, harvest.assign_topics(factory))
+
+    def test_an_offline_brain_paper_is_topic_nine(self):
+        brain = paper(
+            title="Automatic context pruning for an offline agent",
+            abstract="Session memory is compacted under an agent supervisor.",
+        )
+        self.assertIn(9, harvest.assign_topics(brain))
+
     def test_a_paper_with_no_topic_words_has_no_topic(self):
         unrelated = paper(
             title="A study of barnacles on ships",
@@ -58,6 +74,36 @@ class TopicTest(unittest.TestCase):
         self.assertGreater(
             harvest.keyword_score(titled, 2), harvest.keyword_score(buried, 2)
         )
+
+
+def _parse_fixture(name):
+    raw = (FIXTURES / name).read_bytes()
+    if name.endswith(".xml"):
+        return harvest.parse_arxiv(raw)
+    payload = json.loads(raw)
+    if name.startswith("openalex"):
+        return harvest.parse_openalex(payload)
+    if name.startswith("semanticscholar"):
+        return harvest.parse_semanticscholar(payload)
+    return harvest.parse_hf_daily(payload)
+
+
+class ExistingFixtureTest(unittest.TestCase):
+    def test_topics_one_to_seven_keep_the_same_assignments(self):
+        expected = {
+            "arxiv_feed.xml": [[1, 6], [7]],
+            "openalex_works.json": [[1], [2]],
+            "semanticscholar_papers.json": [[7], [2, 3]],
+            "hf_daily_papers.json": [[1], [4, 5]],
+        }
+        for name, wanted in expected.items():
+            papers = _parse_fixture(name)
+            got = [
+                [topic for topic in harvest.assign_topics(p)
+                 if 1 <= topic <= 7]
+                for p in papers
+            ]
+            self.assertEqual(got, wanted, name)
 
 
 class KeyTest(unittest.TestCase):
