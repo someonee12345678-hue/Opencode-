@@ -1,0 +1,74 @@
+[
+  {
+    "dataset": "BCCA",
+    "citation_en": "2023 BCCA 101",
+    "name_en": "Sample v. Sample",
+    "document_date_en": "2023-04-14T00:00:00",
+    "snippet": "relocation, parenting time, and the best interests of the child",
+    "url_en": "https://example.invalid/fake-bcca-relocation",
+    "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+  },
+  {
+    "dataset": "BCSC",
+    "citation_en": "2022 BCSC 202",
+    "name_en": "Sample v. Sample",
+    "document_date_en": "2022-09-01T00:00:00",
+    "snippet": "relocation and a new parenting time schedule",
+    "url_en": "https://example.invalid/fake-bcsc-relocation",
+    "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+  },
+  {
+    "dataset": "ONCA",
+    "citation_en": "2021 ONCA 33",
+    "name_en": "Sample v. Sample",
+    "document_date_en": "2021-02-11T00:00:00",
+    "snippet": "relocation and the best interests of the child",
+    "url_en": "https://example.invalid/fake-onca-relocation",
+    "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+  },
+  {
+    "dataset": "BCSC",
+    "citation_en": "2009 BCSC 44",
+    "name_en": "Sample v. Sample",
+    "document_date_en": "2009-03-20T00:00:00",
+    "snippet": "relocation and the best interests of the child",
+    "url_en": "https://example.invalid/fake-old-bcsc",
+    "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+  },
+  {
+    "dataset": "BCCA",
+    "citation_en": "2024 BCCA 7",
+    "name_en": "Sample v. Sample",
+    "document_date_en": "2024-01-19T00:00:00",
+    "snippet": "spousal support, income, and undue hardship",
+    "url_en": "https://example.invalid/fake-bcca-support",
+    "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+  },
+  {
+    "dataset": "BCSC",
+    "citation_en": "2024 BCSC 88",
+    "name_en": "R. v. Sample",
+    "document_date_en": "2024-05-06T00:00:00",
+    "snippet": "criminal sentence and parole",
+    "url_en": "https://example.invalid/fake-criminal",
+    "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+  },
+  {
+    "dataset": "SCC",
+    "citation_en": "2024 SCC 3",
+    "name_en": "Sample v. Sample",
+    "document_date_en": "2024-02-02T00:00:00",
+    "snippet": "best interests of the child and parenting time",
+    "url_en": "https://example.invalid/fake-scc-family",
+    "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+  },
+  {
+    "dataset": "BCSC",
+    "citation_en": "2023 BCSC 9",
+    "name_en": "Sample v. Sample",
+    "document_date_en": "2023-01-10T00:00:00",
+    "snippet": "family violence and decision-making responsibility",
+    "url_en": "https://example.invalid/fake-bcsc-violence",
+    "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+  }
+]
