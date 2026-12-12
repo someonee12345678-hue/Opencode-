@@ -2,6 +2,7 @@
 import argparse
 import csv
 import datetime as dt
+import glob
 import ipaddress
 import json
 import os
@@ -299,7 +300,12 @@ def write_outputs(directory, scored):
 
 
 def known_scores(paths):
+    """Rows from scores CSVs (a path may be a glob such as research/muse/tools_*.csv); later files win."""
+    expanded = []
     for path in paths:
+        path = str(path)
+        expanded.extend(sorted(glob.glob(path)) if any(char in path for char in "*?[") else [path])
+    for path in expanded:
         path = Path(path)
         if not path.is_file():
             continue

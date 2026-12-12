@@ -324,6 +324,13 @@ class TriageTests(unittest.TestCase):
         with patch.object(triage, "urlopen", fake):
             triage.run(self.root, "fake", [MODEL], 300, 8, sleep=lambda delay: None, known=[known, self.root / "missing.csv"])
         self.assertEqual(len(fake.batches[0]), 2)
+        muse = self.root / "muse"
+        muse.mkdir()
+        (muse / "tools_T1.csv").write_text("name,url,fit,category,disposition,license,reason\n"
+                                           "Tool 2,https://example.org/2,3,Search,complements,MIT,Muse batch.\n",
+                                           encoding="utf-8")
+        found = {row["url"]: row for row in triage.known_scores([known, str(muse / "tools_*.csv")])}
+        self.assertEqual(found["https://example.org/2"]["reason"], "Muse batch.")
         with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
             rows = {row["url"]: row for row in csv.DictReader(stream)}
         self.assertEqual(len(rows), 3)

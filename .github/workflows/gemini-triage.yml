@@ -80,7 +80,8 @@ jobs:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.CLAUDE }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           TRIAGE_MINUTES: '70'
-          TRIAGE_KNOWN_SCORES: ${{ runner.temp }}/main_scores.csv
+          # Main's merged scores, then Muse's per-batch files on main; later files win.
+          TRIAGE_KNOWN_SCORES: ${{ runner.temp }}/main_scores.csv:research/muse/tools_*.csv
         run: python3 -u research/tools/inventory/triage.py
       - name: Publish daily notes draft
         if: ${{ !cancelled() && steps.resume.outcome == 'success' }}
