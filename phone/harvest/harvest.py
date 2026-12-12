@@ -63,6 +63,7 @@ ARXIV_PAGE_SIZE = 50
 ARXIV_PAGES = 25
 OPENALEX_PAGE_SIZE = 25
 S2_LIMIT = 20
+NIGHTLY_TOPIC_LIMIT = 7  # requests per API per night, the count before topics 8/9
 S2_GAP = 1.0
 S2_SHARED_GAP = 3.0
 HOST_GAPS = {
@@ -774,6 +775,25 @@ class Fetcher:
         raise HarvestError("%s could not be reached" % host)
 
 
+def nightly_topics(phrase_index=0, limit=NIGHTLY_TOPIC_LIMIT):
+    """Return the topics to ask OpenAlex and Semantic Scholar about tonight.
+
+    Adding topics must not add requests, so at most ``limit`` topics are asked
+    each night. Topics 8 and 9 are asked every night so their first phrase goes
+    out first and each night advances it. The remaining slots rotate through
+    the original topics with ``phrase_index``, so every one is reached again
+    within a week.
+    """
+    newest = [topic for topic in sorted(recon.TOPICS) if topic > 7]
+    core = [topic for topic in sorted(recon.TOPICS) if topic <= 7]
+    slots = max(0, limit - len(newest))
+    if len(core) <= slots:
+        return newest + core
+    start = int(phrase_index) % len(core)
+    rotated = [core[(start + offset) % len(core)] for offset in range(slots)]
+    return newest + rotated
+
+
 def topic_phrase(topic, phrase_index=0):
     """Return one search phrase of a topic, without the quote marks.
 
@@ -871,7 +891,10 @@ def collect_source(
     that are kept, and the other sources carry on. ``max_pages`` caps how
     many arXiv result pages are fetched, for a short test run.
     ``phrase_index`` picks which phrase of each topic is sent, so the wording
-    changes from night to night without adding requests.
+    changes from night to night without adding requests. It also rotates the
+    topics: OpenAlex and Semantic Scholar get at most
+    ``NIGHTLY_TOPIC_LIMIT`` topics a night, the same count as before topics
+    8 and 9 were added.
     """
     papers = []
     try:
@@ -886,7 +909,7 @@ def collect_source(
                     break
             return papers
         if source == "openalex":
-            for topic in sorted(recon.TOPICS):
+            for topic in nightly_topics(phrase_index):
                 url = openalex_url(
                     topic, start_date, end_date, mailto, phrase_index=phrase_index
                 )
@@ -896,7 +919,7 @@ def collect_source(
         if source == "s2":
             fetcher.set_gap(SOURCE_HOSTS["s2"], S2_GAP if s2_key else S2_SHARED_GAP)
             headers = {"x-api-key": s2_key} if s2_key else None
-            for topic in sorted(recon.TOPICS):
+            for topic in nightly_topics(phrase_index):
                 url = s2_url(topic, phrase_index=phrase_index)
                 raw = fetcher.get(url, headers=headers)
                 papers.extend(parse_semanticscholar(_decode_json(raw, source)))
@@ -925,7 +948,8 @@ def collect_papers(
     the errors list instead. A source that stays rate-limited is left for
     the rest of the run and is not an error. ``max_pages`` is passed to
     arXiv only. ``phrase_index`` chooses the phrase sent to OpenAlex and
-    Semantic Scholar for each topic.
+    Semantic Scholar for each topic and rotates which topics are asked, so
+    the nightly request count stays at ``NIGHTLY_TOPIC_LIMIT``.
     """
     start_date, end_date = window
     papers = []
