@@ -59,3 +59,1003 @@ martin-ger/esp32_nat_router,https://github.com/martin-ger/esp32_nat_router,0,har
 crshdn/mission-control,https://github.com/crshdn/mission-control,2,autonomous-engine,complements,,"Autonomous product engine with crash recovery, cost tracking, and PR generation."
 gege-circle/.github,https://github.com/gege-circle/.github,0,misc,skip,,"Listing description contains mixed unrelated Chinese tutorials, templates, and code repos."
 open-compress/claw-compactor,https://github.com/open-compress/claw-compactor,3,token-compression,complements,MIT,Fusion pipeline for LLM token compression with AST-aware code analysis and content routing.
+img.shields.io/github/stars/yenanjing/awesome-model-routing,https://img.shields.io/github/stars/yenanjing/awesome-model-routing?style=flat-square,0,badge image,skip,,"Description missing, NOT CHECKED; a stars badge is not a tool."
+img.shields.io/badge/last%20updated-2026-12-09-blue,https://img.shields.io/badge/last%20updated-2026-12-09-blue?style=flat-square,0,badge image,skip,,"Description missing, NOT CHECKED; a date badge is not a tool."
+TimefoldAI/timefold-solver,https://github.com/TimefoldAI/timefold-solver,1,constraint solver,complements,Apache-2.0,"Task-assignment optimisation could inform queue scheduling for P7/N12, but it is Java/Kotlin planning software, not agent routing."
+NVIDIA/Personal-AI-Router,https://github.com/NVIDIA/Personal-AI-Router,2,home inference router,complements,Apache-2.0,Distributing inference across home devices complements P11/P12/D18 local and phone AI.
+APIParkLab/APIPark,https://github.com/APIParkLab/APIPark,2,LLM API gateway,complements,Apache-2.0,Multi-provider gateway with load balancing and fallback complements P7/D12; enterprise weight means copy the idea if too heavy.
+vercel-labs/coding-agent-template,https://github.com/vercel-labs/coding-agent-template,2,coding agent platform,complements,,"Multi-agent coding with sandboxing complements P10/N4; Vercel hosting is a paid/lock-in flag, so copy the sandbox pattern."
+theopenco/llmgateway,https://github.com/theopenco/llmgateway,3,LLM gateway,complements,,"Routing, managing and analysing requests across providers directly serves P7/D12/N22."
+mithun50/openclaw-termux,https://github.com/mithun50/openclaw-termux,3,Android agent gateway,complements,MIT,One-tap OpenClaw on Android/Termux directly serves P11/N5/D13 phone operation.
+Safe3/uusec-waf,https://github.com/Safe3/uusec-waf,1,web application firewall,complements,BSD-2-Clause,"API security and data masking weakly complement P6/N8, but it guards web apps, not agent handoffs."
+awtkns/fastapi-crudrouter,https://github.com/awtkns/fastapi-crudrouter,0,CRUD route generator,skip,MIT,Pre-2026 push (2023); auto-generated CRUD routes do not address any R0 problem.
+DEEIX-AI/DEEIX-Chat,https://github.com/DEEIX-AI/DEEIX-Chat,2,AI workspace,complements,Apache-2.0,"Model routing plus files, tools and RAG complements P7/D11, though enterprise billing/identity is excess weight."
+Anil-matcha/Uncensored-AI-API,https://github.com/Anil-matcha/Uncensored-AI-API,1,uncensored model API guide,complements,MIT,Another provider endpoint weakly complements D12; pricing is a flag and uncensored models are not an R0 need.
+ASCIT31/Dark-Moon,https://github.com/ASCIT31/Dark-Moon,2,AI pentesting agents,complements,AGPL-3.0,"Evidence-checked specialist agents behind a privacy gateway complement P10/N8 security testing, not core building."
+astaxie/TokenHub,https://github.com/astaxie/TokenHub,2,private AI gateway,complements,Apache-2.0,"Traceable, attributable model access complements P6/P7/N10 governance."
+Paritok-official/paritok-4b-v1,https://github.com/Paritok-official/paritok-4b-v1,3,token compression gateway,complements,Apache-2.0,Claimed large token cuts in long coding sessions directly serve P9/N14/N19.
+respanai/respan-gateway,https://github.com/respanai/respan-gateway,2,LLM gateway,complements,Apache-2.0,"One endpoint for many vendors complements P7/D12, a solid but generic gateway option."
+wouterkool/attention-learn-to-route,https://github.com/wouterkool/attention-learn-to-route,0,vehicle routing model,skip,MIT,Pre-2026 push (2024); learning vehicle routes does not address model or agent routing.
+kerpopule/hermes-jev-skills,https://github.com/kerpopule/hermes-jev-skills,3,agent routing and memory skills,complements,MIT,"Model routing, memory, compaction and skill selection directly serve P9/N14/N20/D16."
+ntegrals/10x,https://github.com/ntegrals/10x,2,self-hosted coding agent,complements,MIT,Smart model routing with BYOK and self-hosting complements P7/D12/P12.
+chubbyguan/chubbyskills,https://github.com/chubbyguan/chubbyskills,1,knowledge-base ingestion skills,complements,MIT,Ingesting feeds into a personal KB with MCP weakly complements D11/N17; the Chinese social-media focus is off-target.
+LiteLLM-Labs/litellm-agent-control-plane,https://github.com/LiteLLM-Labs/litellm-agent-control-plane,3,agent control plane,complements,MIT,One place to call many different agents directly serves P7/N12 and the APCCS queue/swarm panel.
+yukkcat/gemini-business2api,https://github.com/yukkcat/gemini-business2api,2,Gemini API proxy,complements,,"Multi-account load balancing complements P1/P8; account-pooling terms are a flag, so treat as copy-idea only."
+kellyvv/PhoneClaw,https://github.com/kellyvv/PhoneClaw,3,phone agent runtime,complements,Apache-2.0,On-device models and native mobile skills directly serve P11/D18/D17 phone AI.
+fatwang2/search2ai,https://github.com/fatwang2/search2ai,2,search gateway,complements,MIT,Unified search and page extraction with provider fallback complements P4/D7 legal-source retrieval.
+modu-ai/moai-adk,https://github.com/modu-ai/moai-adk,3,agentic development harness,complements,Apache-2.0,SPEC-driven gates plus model/effort routing and cost control directly serve P10/D14/N15.
+pnoker/iot-dc3,https://github.com/pnoker/iot-dc3,1,industrial IoT runtime,complements,,"Traceable MCP control of devices weakly complements Corolla-style hardware work, but industrial protocols are off-target."
+shadcn-ui/chatbot-template,https://github.com/shadcn-ui/chatbot-template,1,chatbot UI template,complements,MIT,"A minimal chat UI weakly complements D17; it adds no routing, memory or checks."
+zexadev/gemini-web2api-go,https://github.com/zexadev/gemini-web2api-go,2,Gemini web proxy,complements,MIT,"Turning web chat into an API with explicit 429 instead of silent downgrade complements P8/D4; cookie use is a terms flag, copy-idea only."
+w8123/EnterpriseAgentFramework,https://github.com/w8123/EnterpriseAgentFramework,1,enterprise agent platform,complements,MIT,RAG and workflow over OA/ERP/CRM weakly complements D11; enterprise business systems are not Micah's products.
+caozhiyuan/copilot-api,https://github.com/caozhiyuan/copilot-api,3,local AI gateway,complements,MIT,"Unifying Copilot, Codex, Gemini and other providers locally directly serves P7/D12/N7."
+fsbolero/Bolero,https://github.com/fsbolero/Bolero,0,F# web framework,skip,Apache-2.0,Web-page routing in F# does not address any R0 problem.
+mozilla-ai/otari,https://github.com/mozilla-ai/otari,3,self-hosted AI gateway,complements,Apache-2.0,"40+ providers with virtual keys, budgets and usage tracking directly serves D12/N22/P9."
+agentic-community/mcp-gateway-registry,https://github.com/agentic-community/mcp-gateway-registry,2,MCP gateway registry,complements,Apache-2.0,"Governed, auditable tool discovery complements N8/N20/P10; enterprise OAuth stack is heavy to copy."
+kittors/CliRelay,https://github.com/kittors/CliRelay,2,coding CLI gateway,complements,MIT,Self-hosted endpoint with request logs and spend quotas complements P7/N22.
+beizhu-1209/AIHelms,https://github.com/beizhu-1209/AIHelms,2,AI resource platform,complements,GPL-3.0,"Token scheduling, cost attribution and security audit complement P9/N22; GPL-3.0 is a licence flag."
+Alice-Marx/dsh-model-router,https://github.com/Alice-Marx/dsh-model-router,1,DeepSeek router plugin,complements,MIT,Model routing inside one harness weakly complements P7; single-ecosystem scope limits reuse.
+Azure-Samples/AI-Gateway,https://github.com/Azure-Samples/AI-Gateway,1,Azure AI gateway labs,complements,MIT,"Gateway labs weakly complement D12 learning; Azure cloud cost/lock-in is a flag, copy ideas only."
+ThinkWatchProject/ThinkWatch-Lite,https://github.com/ThinkWatchProject/ThinkWatch-Lite,3,local AI gateway,complements,MIT,"Switching upstreams while shielding keys, blocking malicious tool calls and tracing requests directly serves P7/N8/N10."
+QuantumNous/new-api,https://github.com/QuantumNous/new-api,3,self-hosted LLM gateway,complements,AGPL-3.0,"Model routing with access control, usage tracking and cost accounting directly serves P7/D12/N22; AGPL-3.0 is a licence flag."
+lidge-jun/opencodex,https://github.com/lidge-jun/opencodex,3,provider proxy for coding CLIs,complements,MIT,Using any LLM inside Codex/Claude Code directly serves P7/N7/D12 throughput and provider escape.
+Portkey-AI/gateway,https://github.com/Portkey-AI/gateway,3,AI gateway with guardrails,complements,MIT,Routing to many LLMs with integrated guardrails directly serves P7/P10/D12.
+coaidev/coai,https://github.com/coaidev/coai,2,multi-provider AI platform,complements,Apache-2.0,"35+ providers, priority routing and model cache complement P7/P9/D12; billing/multi-tenant weight is excess."
+ollama/ollama,https://github.com/ollama/ollama,3,local model runner,complements,MIT,Easy local Qwen and other models directly serve P11/P12/D18/N18 offline and own-server AI.
+vllm-project/vllm,https://github.com/vllm-project/vllm,2,LLM inference server,complements,Apache-2.0,High-throughput serving complements P12 own-server models; GPU demands make it a later-stage option.
+sgl-project/sglang,https://github.com/sgl-project/sglang,2,LLM serving framework,complements,Apache-2.0,Fast multimodal serving complements P12; like vLLM it needs serious GPU hardware.
+GeeeekExplorer/nano-vllm,https://github.com/GeeeekExplorer/nano-vllm,1,mini inference engine,complements,MIT,A small vLLM clone weakly complements P12 as a learning/copy-idea reference; description is sparse.
+NVIDIA/TensorRT-LLM,https://github.com/NVIDIA/TensorRT-LLM,1,GPU inference optimiser,complements,,NVIDIA-only inference weakly complements P12; hardware lock-in limits fit for phone/local goals.
+vllm-project/vllm-omni,https://github.com/vllm-project/vllm-omni,1,omni-modal inference,complements,Apache-2.0,"Efficient omni-modal inference weakly complements P12; no routing, checks or legal fit shown."
+vllm-project/semantic-router,https://github.com/vllm-project/semantic-router,3,semantic model router,complements,Apache-2.0,A programmable decision layer with guardrails directly serves P7/D14/N20 cheapest-capable routing.
+sgl-project/mini-sglang,https://github.com/sgl-project/mini-sglang,1,compact serving implementation,complements,MIT,"A demystifying mini-SGLang weakly complements P12 as copy-idea material, not a deployable win."
+vllm-project/aibrix,https://github.com/vllm-project/aibrix,2,inference infrastructure,complements,Apache-2.0,Cost-efficient pluggable inference components complement P12/D14 own-server economics.
+vllm-project/llm-compressor,https://github.com/vllm-project/llm-compressor,2,model compression toolkit,complements,Apache-2.0,Quantisation/compression complements P11/P12 by shrinking models for local and phone use.
+vllm-project/vllm-ascend,https://github.com/vllm-project/vllm-ascend,0,hardware plugin,skip,Apache-2.0,Huawei Ascend-specific serving does not fit Micah's hardware or any R0 problem.
+datawhalechina/zero-to-sglang,https://github.com/datawhalechina/zero-to-sglang,1,inference course,complements,,A build-from-scratch inference course weakly complements P12 background learning; no licence stated.
+sgl-project/sglang-omni,https://github.com/sgl-project/sglang-omni,1,multimodal serving runtime,complements,Apache-2.0,"Speech/multimodal serving weakly complements P12; no agent, legal or routing fit shown."
+vllm-project/guidellm,https://github.com/vllm-project/guidellm,2,inference evaluator,complements,Apache-2.0,Evaluating real-world LLM deployments complements P1/P5 measurement of speed and reliability.
+waybarrios/vllm-mlx,https://github.com/waybarrios/vllm-mlx,1,Apple Silicon inference server,complements,Apache-2.0,Local OpenAI-compatible serving weakly complements P12; Apple-only hardware limits fit.
+1CatAI/1Cat-vLLM,https://github.com/1CatAI/1Cat-vLLM,0,GPU-specific vLLM fork,skip,Apache-2.0,A V100/SM70-specific fork fits no hardware or R0 problem here.
+weicj/vLLM-2080Ti-Definitive,https://github.com/weicj/vLLM-2080Ti-Definitive,1,GPU-specific local runtime,complements,Apache-2.0,Fast local Qwen on dual 2080 Ti weakly complements P12 as a copy-idea; the exact hardware is niche.
+Ksuriuri/index-tts-vllm,https://github.com/Ksuriuri/index-tts-vllm,0,text-to-speech adapter,skip,Apache-2.0,Faster TTS inference addresses no R0 problem.
+jmaczan/tiny-vllm,https://github.com/jmaczan/tiny-vllm,1,DIY inference engine,complements,Apache-2.0,Building a small inference engine weakly complements P12 learning; C++/CUDA effort is high.
+mode-io/vllm-jev,https://github.com/mode-io/vllm-jev,1,decision-model serving,complements,Apache-2.0,Serving Jev decision models weakly complements P7 routing; description is too sparse to rate higher.
+vllm-project/speculators,https://github.com/vllm-project/speculators,2,speculative decoding library,complements,Apache-2.0,Speculative decoding complements P1/P12 by speeding local model responses.
+musistudio/claude-code-router,https://github.com/musistudio/claude-code-router,3,agent control plane,complements,MIT,Local routing across models with tool orchestration directly serves P7/N12/APCCS control panel.
+deepset-ai/haystack,https://github.com/deepset-ai/haystack,3,RAG orchestration framework,complements,Apache-2.0,"Context-engineered pipelines with retrieval, routing and memory directly serve D11/N17/N14."
+neuml/txtai,https://github.com/neuml/txtai,2,semantic search framework,complements,Apache-2.0,"Embeddings, semantic search and RAG complement D11/N17 main-brain retrieval."
+katanemo/plano,https://github.com/katanemo/plano,3,agentic proxy data plane,complements,Apache-2.0,Smart LLM routing with observability and guardrails directly serves P7/P10/N13.
+IBM/mcp-context-forge,https://github.com/IBM/mcp-context-forge,2,MCP gateway and registry,complements,Apache-2.0,Centralised MCP/A2A discovery with guardrails complements N8/N20 tool governance.
+archestra-ai/archestra,https://github.com/archestra-ai/archestra,2,enterprise AI platform,complements,,"Guardrails, MCP registry and orchestrator complement P10/N8; licence is NOASSERTION, a flag to check."
+foryourhealth111-pixel/Vibe-Skills,https://github.com/foryourhealth111-pixel/Vibe-Skills,3,skill routing framework,complements,Apache-2.0,Skill routing with claimed token savings directly serves N14/N20/P9.
+zhnt/loushang,https://github.com/zhnt/loushang,3,agent harness,complements,Apache-2.0,"Multi-model orchestration with stateful sessions, tool governance and traceable delivery directly serves P7/P10/D16."
+DemonDamon/AgenticX,https://github.com/DemonDamon/AgenticX,2,agent stack,complements,Apache-2.0,"15+ providers, MCP hub, memory and skills complement D12/D16; broad enterprise scope needs trimming."
+proinsight-io/crewmeld,https://github.com/proinsight-io/crewmeld,1,digital workforce platform,complements,,Visual SOP orchestration over 13 providers weakly complements N12; enterprise messaging focus and NOASSERTION licence limit fit.
+AI-QL/tuui,https://github.com/AI-QL/tuui,2,desktop MCP client,complements,Apache-2.0,Cross-vendor LLM orchestration via MCP complements D12/N20 tool access.
+Zyrexnn/Cybermes,https://github.com/Zyrexnn/Cybermes,1,offensive security agents,complements,Apache-2.0,Red-team multi-model orchestration weakly complements N8; offensive focus is not a core need.
+casdoor/casdoor,https://github.com/casdoor/casdoor,2,identity and agent gateway,complements,Apache-2.0,Agent-first IAM and auth complement N10/N11 owner-only access and profile limits.
+InsForge/InsForge,https://github.com/InsForge/InsForge,2,agentic backend platform,complements,Apache-2.0,"Database, auth, storage and AI gateway for coding agents complement APCCS building; hosted-backend weight is a flag."
+langfuse/langfuse,https://github.com/langfuse/langfuse,3,LLM observability and evals,complements,,"Tracing, evals and prompt management directly serve P5/D3/N15/N13 quality measurement."
+langwatch/langwatch,https://github.com/langwatch/langwatch,3,agent observability and evals,complements,Apache-2.0,"Trace, test, route and govern agents directly serves P5/D5/N13 drift and degradation detection."
+ascending-llc/jarvis-registry,https://github.com/ascending-llc/jarvis-registry,2,MCP agent gateway,complements,Apache-2.0,Secure tool access with identity and observability complements N8/N10.
+cpamp-hq/cpamp,https://github.com/cpamp-hq/cpamp,3,AI gateway dashboard,complements,MIT,"Usage, cost, quota, failure and account-health panel directly serves N22/P7 Mission Control monitoring."
+aklivity/zilla,https://github.com/aklivity/zilla,2,multi-protocol gateway,complements,,Routing LLM requests and governing MCP tools complements P7/N8; Kafka/MQTT scope is excess.
+bricks-cloud/BricksLLM,https://github.com/bricks-cloud/BricksLLM,2,LLM cost-limit gateway,complements,MIT,"Per-key cost and rate limits complement N22/P9; pre-2026 push (2025-01), so the idea scores, not the freshness."
+jzyong/game-server,https://github.com/jzyong/game-server,0,game server,skip,MIT,Pre-2026 push (2025-12); a fishing game server addresses no R0 problem.
+licensebuttons.net/p/zero/1.0/88x31.png,https://licensebuttons.net/p/zero/1.0/88x31.png,0,licence badge image,skip,,"Description missing, NOT CHECKED; a badge image is not a tool."
+creativecommons.org/publicdomain/zero/1.0,https://creativecommons.org/publicdomain/zero/1.0/,0,licence deed page,skip,,"Description missing, NOT CHECKED; a licence page is not a tool."
+claude.ai/claude-code,https://claude.ai/claude-code,0,product web page,skip,,"Description missing, NOT CHECKED; a bare product link cannot be judged from this row."
+neo4j/parents,https://github.com/neo4j/parents,0,build configuration,skip,,Archived and pre-2026 push (2019); Neo4j build config addresses no R0 problem.
+neo4j/neo4j.github.com,https://github.com/neo4j/neo4j.github.com,0,website resources,skip,,Pre-2026 push (2021); published web resources address no R0 problem.
+neo4j/maven-skin,https://github.com/neo4j/maven-skin,0,Maven skin,skip,,Pre-2026 push (2017); a documentation skin addresses no R0 problem.
+neo4j/windows-wrapper,https://github.com/neo4j/windows-wrapper,0,Windows service wrapper,skip,,Pre-2026 push (2016); an old service wrapper is not a current fit for P12.
+neo4j/cypher-dsl,https://github.com/neo4j/cypher-dsl,1,graph query DSL,complements,Apache-2.0,A Cypher builder weakly complements D11 only if a graph store is adopted.
+neo4j/docs-maven-plugin,https://github.com/neo4j/docs-maven-plugin,0,Maven docs plugin,skip,,"Description missing, NOT CHECKED, and pre-2026 push (2023)."
+neo4j/license-maven-plugin,https://github.com/neo4j/license-maven-plugin,0,Maven licence plugin,skip,Apache-2.0,Archived and pre-2026 push (2023); licence-header tooling addresses no R0 problem.
+neo4j/licensing-maven-plugin,https://github.com/neo4j/licensing-maven-plugin,1,licensing Maven plugin,complements,,Licence tooling weakly complements licence checking; description is sparse.
+neo4j/jsr311-api,https://github.com/neo4j/jsr311-api,0,legacy API fork,skip,,Pre-2026 push (2023); a legacy JAX-RS fork addresses no R0 problem.
+neo4j/ease-maven-plugin,https://github.com/neo4j/ease-maven-plugin,0,Maven plugin,skip,,"Description missing, NOT CHECKED, and pre-2026 push (2012)."
+neo4j/clirr-maven-plugin,https://github.com/neo4j/clirr-maven-plugin,0,Maven plugin,skip,,"Description missing, NOT CHECKED, and pre-2026 push (2023)."
+neo4j/doctools,https://github.com/neo4j/doctools,0,documentation tools,skip,,"Description missing, NOT CHECKED, and pre-2026 push (2015)."
+neo4j/neo4j,https://github.com/neo4j/neo4j,2,graph database,complements,GPL-3.0,Graph storage complements D11/N17 cross-document relationships; GPL-3.0 and heavyweight ops versus SQLite are flags.
+neo4j/neo4j-ogm,https://github.com/neo4j/neo4j-ogm,1,graph-db mapping,complements,Apache-2.0,"Java OGM could map D11 graph entities, but Java stack is not a core product stack."
+neo4j/neo4j-java-driver,https://github.com/neo4j/neo4j-java-driver,1,graph-db driver,complements,Apache-2.0,Java Bolt driver weakly enables D11 graph access; Python/JS drivers fit better.
+neo4j/docker-neo4j,https://github.com/neo4j/docker-neo4j,2,graph-db container,complements,Apache-2.0,Docker Neo4j supports P12 own-server and N16 containers for a D11/D8 graph brain.
+neo4j/neo4j-python-driver,https://github.com/neo4j/neo4j-python-driver,2,graph-db driver,complements,,Python driver directly enables D11 cross-doc graph and D8 citator queries from UCLRCDE code.
+neo4j/neo4j-javascript-driver,https://github.com/neo4j/neo4j-javascript-driver,2,graph-db driver,complements,Apache-2.0,JavaScript driver enables D11 graph queries from the APCCS panel/UCLRCDE JS side.
+neo4j/neo4j-browser,https://github.com/neo4j/neo4j-browser,2,graph-db UI,complements,GPL-3.0,"Query/visualize/admin UI complements D8 citator and D11 graph inspection; GPL-3.0 flagged, use as separate tool not embedded code."
+neo4j/docs-drivers,https://github.com/neo4j/docs-drivers,0,documentation,skip,,Driver documentation alone addresses no R0 problem.
+neo4j/neo4j-dotnet-driver,https://github.com/neo4j/neo4j-dotnet-driver,0,graph-db driver,skip,Apache-2.0,.NET Bolt driver has no matching product stack or R0 need.
+neo4j/neo4j-spark-connector,https://github.com/neo4j/neo4j-spark-connector,1,data connector,complements,Apache-2.0,"Spark read/write could bulk-load D11/N19 corpora, but Spark is heavy for current scale."
+neo4j/neo4j-jdbc,https://github.com/neo4j/neo4j-jdbc,1,graph-db driver,complements,Apache-2.0,JDBC/SQL access weakly complements D11 reporting/BI over a graph store.
+neo4j/docker-neo4j-publish,https://github.com/neo4j/docker-neo4j-publish,0,container publishing,skip,Apache-2.0,"No description, NOT CHECKED; publishing plumbing shows no R0 fit."
+neo4j/cypher-shell,https://github.com/neo4j/cypher-shell,0,graph-db CLI,skip,,Archived 2023 and moved elsewhere; no current R0 fit.
+neo4j/neo4j-example-auth-plugins,https://github.com/neo4j/neo4j-example-auth-plugins,1,auth example,complements,Apache-2.0,Auth plugin examples are a copyable idea for P6 privacy and N10 owner-only access on a graph service.
+neo4j/neo4j-documentation,https://github.com/neo4j/neo4j-documentation,0,documentation,skip,,"No description, NOT CHECKED; last push 2023 and no R0 fit shown."
+neo4j/azure-neo4j,https://github.com/neo4j/azure-neo4j,0,cloud deployment,skip,,Azure topology files from 2018 do not address R0; own-server P12 path preferred.
+neo4j/cypher-editor,https://github.com/neo4j/cypher-editor,1,query editor,complements,Apache-2.0,Cypher editor with autocomplete weakly complements a D11 query panel; last push 2024.
+neo4j/neo4j-changelog,https://github.com/neo4j/neo4j-changelog,1,changelog tool,complements,,PR-based changelog generation weakly complements P10/N21 records; last push 2022.
+neo4j/tcpy,https://github.com/neo4j/tcpy,0,CI script,skip,MIT,TeamCity build script from 2018 addresses no R0 problem.
+neo4j/neo4j-go-driver,https://github.com/neo4j/neo4j-go-driver,1,graph-db driver,complements,Apache-2.0,Go Bolt driver weakly enables D11 if a Go service is ever used.
+neo4j/sdn-rx,https://github.com/neo4j/sdn-rx,0,graph-db framework,skip,Apache-2.0,Archived 2021 Spring module; no current R0 fit.
+neo4j/neo4j-java-driver-spring-boot-starter,https://github.com/neo4j/neo4j-java-driver-spring-boot-starter,0,graph-db framework,skip,Apache-2.0,Archived 2023 Spring Boot starter; no current R0 fit.
+neo4j/graph-data-science,https://github.com/neo4j/graph-data-science,2,graph algorithms,complements,,Graph algorithms library complements D11 cross-doc analysis and D8 citation-network analysis.
+neo4j/scalastyle,https://github.com/neo4j/scalastyle,0,linting,skip,Apache-2.0,Scala style tool from 2020 addresses no R0 problem.
+neo4j/scalastyle-maven-plugin,https://github.com/neo4j/scalastyle-maven-plugin,0,linting,skip,,Maven Scalastyle plugin from 2020 addresses no R0 problem.
+neo4j/docs-aura,https://github.com/neo4j/docs-aura,0,documentation,skip,,"No description, NOT CHECKED; Aura docs show no R0 fit."
+neo4j/graphql,https://github.com/neo4j/graphql,2,graph API layer,complements,Apache-2.0,GraphQL-to-Cypher layer complements D11 by giving JS products a typed graph query API.
+neo4j/trillion-graph,https://github.com/neo4j/trillion-graph,0,scale demo,skip,Apache-2.0,Trillion-node scale demo (2025) is far beyond P12/D11 needs.
+neo4j/docs-getting-started,https://github.com/neo4j/docs-getting-started,0,documentation,skip,,"No description, NOT CHECKED; getting-started docs show no R0 fit."
+neo4j/docs-http-api,https://github.com/neo4j/docs-http-api,1,documentation,complements,,HTTP API docs weakly complement D11 integration if Neo4j is adopted.
+neo4j/neo4j-ogm-spring,https://github.com/neo4j/neo4j-ogm-spring,0,graph-db framework,skip,Apache-2.0,Legacy Spring/OGM integration addresses no R0 problem.
+neo4j/docs-status-codes,https://github.com/neo4j/docs-status-codes,1,documentation,complements,,Status-code docs weakly inform D4 error-code handling for a Neo4j lane.
+neo4j/docs-java-reference,https://github.com/neo4j/docs-java-reference,0,documentation,skip,,Java reference docs address no R0 problem.
+neo4j/jbang-catalog,https://github.com/neo4j/jbang-catalog,0,catalog,skip,MIT,JBang catalog addresses no R0 problem.
+neo4j/graph-data-science-client,https://github.com/neo4j/graph-data-science-client,2,graph algorithms client,complements,Apache-2.0,Python GDS client complements D11/D8 graph analysis from Python tooling.
+neo4j/helm-charts,https://github.com/neo4j/helm-charts,1,deployment,complements,Apache-2.0,"No description, NOT CHECKED; Helm charts by name weakly suggest P12/N16 deployment."
+neo4j/docs-ops-manager,https://github.com/neo4j/docs-ops-manager,0,documentation,skip,,"No description, NOT CHECKED; ops-manager docs show no R0 fit."
+neo4j/docs-bolt,https://github.com/neo4j/docs-bolt,0,documentation,skip,,Bolt protocol docs alone address no R0 problem.
+neo4j/docs-kerberos-add-on,https://github.com/neo4j/docs-kerberos-add-on,0,documentation,skip,,"No description, NOT CHECKED; Kerberos add-on docs show no R0 fit."
+neo4j/antora-log-analyzer,https://github.com/neo4j/antora-log-analyzer,1,log analysis,complements,,"No description, NOT CHECKED; log analyzer by name weakly suggests N21 failure-log help."
+neo4j/neo4j-ogm-quarkus,https://github.com/neo4j/neo4j-ogm-quarkus,0,graph-db framework,skip,Apache-2.0,Quarkus OGM extension addresses no R0 problem.
+neo4j/.github,https://github.com/neo4j/.github,0,org config,skip,,"No description, NOT CHECKED; last push 2022 and no R0 fit shown."
+neo4j/docs-cypher,https://github.com/neo4j/docs-cypher,1,documentation,complements,Apache-2.0,Cypher docs weakly complement D11/D10 graph query authoring.
+neo4j/apoc,https://github.com/neo4j/apoc,1,graph-db procedures,complements,Apache-2.0,"No description, NOT CHECKED; APOC by name only, capability not verified for D11."
+neo4j/graph-schema-json-js-utils,https://github.com/neo4j/graph-schema-json-js-utils,1,schema utility,complements,Apache-2.0,Graph schema JSON utilities weakly complement D11 schema interchange.
+neo4j/docs-operations,https://github.com/neo4j/docs-operations,1,documentation,complements,,Operations docs weakly complement P12 running an own graph server.
+neo4j/docs-kafka-connector,https://github.com/neo4j/docs-kafka-connector,0,documentation,skip,,"No description, NOT CHECKED; Kafka connector docs show no R0 fit."
+neo4j/cypher-builder,https://github.com/neo4j/cypher-builder,2,query builder,complements,Apache-2.0,Programmatic Cypher builder complements D11/D10 by making graph queries safer to generate in JS.
+neo4j/github-action-traceability,https://github.com/neo4j/github-action-traceability,1,CI traceability,complements,Apache-2.0,"No description, NOT CHECKED; GitHub Action traceability by name weakly suggests P10 audit trails."
+neo4j/graphql-examples,https://github.com/neo4j/graphql-examples,0,examples,skip,Apache-2.0,"Archived 2023 with no description, NOT CHECKED; no R0 fit."
+neo4j/graph-schema-introspector,https://github.com/neo4j/graph-schema-introspector,1,schema tool,complements,Apache-2.0,Schema introspector PoC weakly complements D11 schema discovery; last push 2024.
+neo4j/dappr,https://github.com/neo4j/dappr,1,graph algorithm,complements,,Personalised PageRank weakly complements D11/D8 relevance ranking; last push 2023.
+neo4j/neo4jtester,https://github.com/neo4j/neo4jtester,1,testing,complements,MIT,"Neo4j tester weakly complements P5/N6 graph testing; description is thin, last push 2024."
+neo4j/cypher-language-support,https://github.com/neo4j/cypher-language-support,1,language support,complements,Apache-2.0,Cypher language support weakly complements a D11 query editor in the panel.
+neo4j/docs-graphql,https://github.com/neo4j/docs-graphql,0,documentation,skip,,GraphQL docs alone address no R0 problem.
+neo4j/docs-cdc,https://github.com/neo4j/docs-cdc,1,documentation,complements,,CDC docs weakly complement D8/D11 tracking changes to rules and citations.
+neo4j/NaLLM,https://github.com/neo4j/NaLLM,1,LLM project,complements,Apache-2.0,"Archived 2024 and description does not state capability, NOT CHECKED; possible D11 relevance only."
+neo4j/docs-data-importer,https://github.com/neo4j/docs-data-importer,0,documentation,skip,,"No description, NOT CHECKED; data-importer docs show no R0 fit."
+neo4j/neo4j-kafka-connector,https://github.com/neo4j/neo4j-kafka-connector,1,data connector,complements,Apache-2.0,Kafka connector weakly complements N19/D11 streaming ingest into a graph.
+neo4j/docs-spark,https://github.com/neo4j/docs-spark,0,documentation,skip,,Spark connector docs alone address no R0 problem.
+neo4j/docs-dataflow-connector,https://github.com/neo4j/docs-dataflow-connector,0,documentation,skip,,Dataflow connector docs address no R0 problem; cloud ETL not needed.
+neo4j/docs-tools,https://github.com/neo4j/docs-tools,0,documentation,skip,,"No description, NOT CHECKED; docs tooling shows no R0 fit."
+neo4j/neo4j-cdc-client,https://github.com/neo4j/neo4j-cdc-client,2,change capture,complements,Apache-2.0,CDC client complements D8 rule-version/citator updates and D11 graph change tracking.
+neo4j/neo4j-python-driver-rust-ext,https://github.com/neo4j/neo4j-python-driver-rust-ext,1,driver performance,complements,,Rust speed-up for Python driver weakly complements N7 throughput for D11 queries.
+neo4j/hasura-ndc-neo4j,https://github.com/neo4j/hasura-ndc-neo4j,1,graph API,complements,Apache-2.0,"No description, NOT CHECKED; Hasura connector by name weakly suggests D11 API access."
+neo4j/docs-bloom,https://github.com/neo4j/docs-bloom,0,documentation,skip,,"No description, NOT CHECKED; Bloom docs show no R0 fit."
+neo4j/import-spec,https://github.com/neo4j/import-spec,1,import spec,complements,Apache-2.0,"No description, NOT CHECKED; import spec by name weakly suggests N19 bulk import."
+neo4j/neo4j-graphrag-python,https://github.com/neo4j/neo4j-graphrag-python,3,GraphRAG,complements,,"GraphRAG for Python directly targets D11 RAG brain, P3 long-context retrieval and D16 forced memory."
+neo4j/graphql-toolbox,https://github.com/neo4j/graphql-toolbox,1,graph API tool,complements,Apache-2.0,"No description, NOT CHECKED; GraphQL toolbox by name weakly suggests D11 tooling."
+neo4j/docs-query-api,https://github.com/neo4j/docs-query-api,1,documentation,complements,,Query API docs weakly complement D11 integration.
+neo4j/docs-genai-tutorials,https://github.com/neo4j/docs-genai-tutorials,1,documentation,complements,,"No description, NOT CHECKED; GenAI tutorials by name weakly suggest D11 learning material."
+neo4j/aura-cli,https://github.com/neo4j/aura-cli,1,cloud CLI,complements,Apache-2.0,"Aura cloud CLI weakly complements P12, but paid cloud flagged; free path is self-hosted Docker Neo4j."
+neo4j/drivers-migration-assistant,https://github.com/neo4j/drivers-migration-assistant,0,migration tool,skip,,"No description, NOT CHECKED; driver migration shows no R0 fit."
+neo4j/kafka-connector-workshop,https://github.com/neo4j/kafka-connector-workshop,0,workshop,skip,,"No description, NOT CHECKED; 2024 workshop material shows no R0 fit."
+neo4j/python-graph-visualization,https://github.com/neo4j/python-graph-visualization,2,graph visualization,complements,,Interactive graph visualization complements D8 citator and D11 cross-doc matrix inspection.
+neo4j/caniuse,https://github.com/neo4j/caniuse,1,feature detection,complements,Apache-2.0,Feature-detection library is a copyable idea for D4/P10 capability checks before routing.
+neo4j/bolt-connection-java,https://github.com/neo4j/bolt-connection-java,0,graph-db driver,skip,Apache-2.0,Low-level Java Bolt connection addresses no R0 problem.
+neo4j/docs-genai-plugin,https://github.com/neo4j/docs-genai-plugin,1,documentation,complements,,GenAI plugin docs weakly complement D11 graph-plus-LLM integration.
+neo4j/aura-architecture-diagrams,https://github.com/neo4j/aura-architecture-diagrams,0,diagrams,skip,,"No description, NOT CHECKED; Aura diagrams show no R0 fit."
+neo4j/neo4j-aws-glue,https://github.com/neo4j/neo4j-aws-glue,0,data connector,skip,Apache-2.0,AWS Glue connector addresses no R0 problem; cloud ETL not needed.
+neo4j/connectors-commons,https://github.com/neo4j/connectors-commons,0,shared library,skip,Apache-2.0,Shared connector libraries alone address no R0 problem.
+neo4j/mcp,https://github.com/neo4j/mcp,3,MCP server,complements,,"Official Neo4j MCP server directly gives agents D11/D16 graph memory access, supporting P10 agent reliability."
+neo4j/docs-aws-glue-connector,https://github.com/neo4j/docs-aws-glue-connector,0,documentation,skip,,AWS Glue connector docs address no R0 problem.
+neo4j/docs-mcp,https://github.com/neo4j/docs-mcp,1,documentation,complements,,"No description, NOT CHECKED; MCP docs by name weakly support the D11 MCP server."
+neo4j/agent-skills,https://github.com/neo4j/agent-skills,2,agent skills,complements,MIT,Agent skills for Cypher complement P10 coding-agent reliability and D11 graph querying.
+neo4j/ontology-graph-spec,https://github.com/neo4j/ontology-graph-spec,2,ontology format,complements,Apache-2.0,Ontology graph spec complements D10 which-rule modelling and D11 legal entity schemas.
+neo4j/studio-agent-use-cases,https://github.com/neo4j/studio-agent-use-cases,1,agent use cases,complements,,"No description, NOT CHECKED; agent use cases by name weakly suggest P10/D11 patterns."
+stardog-union/stardog-spring,https://github.com/stardog-union/stardog-spring,1,RDF integration,complements,,Stardog Spring RDF integration weakly complements D10/D11 knowledge graph; last push 2025.
+stardog-union/stardog.js,https://github.com/stardog-union/stardog.js,2,knowledge graph client,complements,,JS knowledge-graph framework complements D10/D11 RDF reasoning from product JS code.
+stardog-union/stardog-groovy,https://github.com/stardog-union/stardog-groovy,0,RDF bindings,skip,,Groovy bindings from 2019 address no R0 problem.
+stardog-union/airline,https://github.com/stardog-union/airline,0,CLI parser,skip,Apache-2.0,Archived Java CLI parser addresses no R0 problem.
+stardog-union/pellet,https://github.com/stardog-union/pellet,2,OWL reasoner,complements,,"OWL 2 reasoner complements D10 which-rule-when inference; old (2017) and AGPL/commercial flagged, free AGPL path or copy the idea."
+stardog-union/stardog-clj,https://github.com/stardog-union/stardog-clj,0,RDF bindings,skip,,"Clojure bindings, last push 2023, address no R0 problem."
+stardog-union/stardog-examples,https://github.com/stardog-union/stardog-examples,1,examples,complements,Apache-2.0,Stardog examples weakly complement D10/D11 knowledge-graph adoption.
+stardog-union/stardog-blog,https://github.com/stardog-union/stardog-blog,0,blog,skip,Apache-2.0,"Archived 2017 with no description, NOT CHECKED; no R0 fit."
+stardog-union/clearbit,https://github.com/stardog-union/clearbit,0,API client,skip,Apache-2.0,Archived 2019 Clearbit API client addresses no R0 problem.
+stardog-union/basecrm,https://github.com/stardog-union/basecrm,0,API client,skip,Apache-2.0,Archived 2015 CRM API client addresses no R0 problem.
+stardog-union/pinto,https://github.com/stardog-union/pinto,1,RDF mapping,complements,Apache-2.0,Java-to-RDF mapping weakly complements D11 knowledge graph ingest; last push 2019.
+stardog-union/stardog-release,https://github.com/stardog-union/stardog-release,0,deployment,skip,Apache-2.0,Archived 2016 BOSH release addresses no R0 problem.
+stardog-union/stardog-graviton,https://github.com/stardog-union/stardog-graviton,0,deployment,skip,Apache-2.0,Deprecated and archived 2023; no R0 fit.
+stardog-union/stardog-vsc,https://github.com/stardog-union/stardog-vsc,1,editor extension,complements,,VS Code Stardog extensions weakly complement D10/D11 knowledge-graph authoring.
+stardog-union/service-broker,https://github.com/stardog-union/service-broker,0,infrastructure,skip,Apache-2.0,"No-fit for R0; archived CloudFoundry service broker, old (2020)."
+stardog-union/docs-stardog,https://github.com/stardog-union/docs-stardog,0,docs,skip,,"NOT CHECKED, no description; no-fit shown, archived and old (2018)."
+stardog-union/cf-example,https://github.com/stardog-union/cf-example,0,example,skip,Apache-2.0,"No-fit for R0; archived CloudFoundry example, old (2017)."
+stardog-union/highlight.js,https://github.com/stardog-union/highlight.js,1,ui,complements,,Weak D17 code-display aid only; old fork (2017).
+stardog-union/integrations-extras,https://github.com/stardog-union/integrations-extras,1,observability,complements,BSD-3-Clause,"Weak P10/N21 monitoring plugins; Datadog price flagged, not a rejection."
+stardog-union/Ontology-based-InformationFlow-Industry-4.0,https://github.com/stardog-union/Ontology-based-InformationFlow-Industry-4.0,1,knowledge-graph,complements,MIT,Weak D11 ontology information-flow idea; old (2018).
+stardog-union/millan,https://github.com/stardog-union/millan,2,knowledge-graph,complements,,D11/D10 SPARQL/RDF parsers support structured legal cross-document querying.
+stardog-union/rocksdb,https://github.com/stardog-union/rocksdb,1,storage,complements,GPL-2.0,"NOT CHECKED, no description; name only suggests possible D18/N17 embedded storage."
+stardog-union/bites-corenlp,https://github.com/stardog-union/bites-corenlp,2,nlp-extraction,complements,GPL-3.0,D11 entity linking and relation extraction can structure legal documents; old (2022) and GPL noted.
+stardog-union/vorpal,https://github.com/stardog-union/vorpal,1,ml,complements,,Weak D13/N20 fast-ML binding idea; old (2018) and no licence shown.
+stardog-union/lucas,https://github.com/stardog-union/lucas,0,build-testing,skip,,"No-fit for R0; archived build-config test repo, old (2019)."
+stardog-union/mersenne,https://github.com/stardog-union/mersenne,0,build-testing,skip,,"No-fit for R0; archived build-config test repo, old (2019)."
+stardog-union/log4cplus,https://github.com/stardog-union/log4cplus,1,logging,complements,,Weak N21 failure-log component; old fork (2022).
+stardog-union/pystardog,https://github.com/stardog-union/pystardog,2,knowledge-graph,complements,,"D11 Python access to a knowledge graph for the RAG brain; Stardog platform price flagged, not a rejection."
+stardog-union/snappy,https://github.com/stardog-union/snappy,1,compression,complements,,Weak P9/N19 compression component; old fork (2020).
+stardog-union/boost,https://github.com/stardog-union/boost,0,library,skip,BSL-1.0,"No-fit for R0; generic C++ library fork, old (2020)."
+stardog-union/stardog-react-example-app,https://github.com/stardog-union/stardog-react-example-app,1,ui-example,complements,Apache-2.0,Weak D17/APCCS panel example only; old (2023).
+stardog-union/toolchain,https://github.com/stardog-union/toolchain,0,build-tooling,skip,,"No-fit for R0; archived Stardog build tooling, old (2020)."
+stardog-union/vowpal_wabbit,https://github.com/stardog-union/vowpal_wabbit,2,ml,complements,,D13/N20 online ML could power instant job-fit routing; old fork (2018) noted.
+stardog-union/stardog-tutorials,https://github.com/stardog-union/stardog-tutorials,1,knowledge-graph,complements,Apache-2.0,Weak D11 tutorial data for knowledge graphs; old (2022).
+stardog-union/stardog-language-servers,https://github.com/stardog-union/stardog-language-servers,2,knowledge-graph,complements,,D11/D10 language servers aid authoring SPARQL legal-graph queries.
+stardog-union/stardog_rb,https://github.com/stardog-union/stardog_rb,1,knowledge-graph,complements,,Weak D11 Ruby binding; old (2019).
+stardog-union/swot,https://github.com/stardog-union/swot,0,identity,skip,MIT,"No-fit for R0; academic email-domain identification, old (2022)."
+stardog-union/contrib,https://github.com/stardog-union/contrib,0,infrastructure,skip,Apache-2.0,"No-fit for R0; generic Kubernetes contrib fork, old (2019)."
+stardog-union/terraform-aws-cloudwatch-slack,https://github.com/stardog-union/terraform-aws-cloudwatch-slack,1,observability,complements,MIT,Weak P10/N21 alarm-to-Slack alerting pattern; old (2019) and AWS price flagged.
+stardog-union/graphql-editor,https://github.com/stardog-union/graphql-editor,1,ui,complements,MIT,Weak D11 visual schema editing idea; old (2019).
+stardog-union/homebrew-tap,https://github.com/stardog-union/homebrew-tap,0,distribution,skip,,"NOT CHECKED, no description; no-fit shown for R0."
+stardog-union/demo-semmeddb,https://github.com/stardog-union/demo-semmeddb,1,knowledge-graph,complements,,Weak D11 graph-exploration demo idea; archived and old (2019).
+stardog-union/stardog-archetypes,https://github.com/stardog-union/stardog-archetypes,2,knowledge-graph,complements,,D11/D8 ontology archetypes could model legal vocabularies and rule versions; old (2020) and no licence shown.
+stardog-union/nifi-stardog-bundle,https://github.com/stardog-union/nifi-stardog-bundle,2,data-ingestion,complements,,N19/D11 NiFi ingestion into a knowledge graph supports bulk legal loading.
+stardog-union/terraform-aws-elasticsearch,https://github.com/stardog-union/terraform-aws-elasticsearch,1,search-infrastructure,complements,Apache-2.0,Weak D11 search-cluster provisioning; old (2020) and AWS price flagged.
+stardog-union/helm-charts,https://github.com/stardog-union/helm-charts,1,infrastructure,complements,Apache-2.0,Weak P12 own-server deployment charts; archived noted.
+stardog-union/helm-hub,https://github.com/stardog-union/helm-hub,0,infrastructure,skip,Apache-2.0,"No-fit for R0; curated Kubernetes apps list, old (2020)."
+stardog-union/rocks_snmp,https://github.com/stardog-union/rocks_snmp,1,observability,complements,Apache-2.0,Weak P5/N22 statistics retrieval pattern; niche RocksDB side channel.
+stardog-union/just-the-docs,https://github.com/stardog-union/just-the-docs,1,docs-ui,complements,MIT,Weak D11 documentation search theme; old fork (2020).
+stardog-union/rules_foreign_cc,https://github.com/stardog-union/rules_foreign_cc,1,build-tooling,complements,Apache-2.0,Weak N4/N16 foreign build-system rules; old (2021).
+stardog-union/import-sort-style-stardog,https://github.com/stardog-union/import-sort-style-stardog,0,dev-tooling,skip,,"NOT CHECKED, no description; no-fit shown for R0."
+stardog-union/portal-sdk,https://github.com/stardog-union/portal-sdk,1,ui-sdk,complements,,Weak D17 front-end portal SDK only.
+stardog-union/aws-lambda-data-loader,https://github.com/stardog-union/aws-lambda-data-loader,1,data-ingestion,complements,,Weak N19/P7 Lambda data-loading pattern; old (2022) and AWS price flagged.
+stardog-union/launchpad-docs,https://github.com/stardog-union/launchpad-docs,1,docs,complements,,Weak D11 Launchpad configuration examples; archived noted.
+stardog-union/JedAI-Spark,https://github.com/stardog-union/JedAI-Spark,2,entity-resolution,complements,Apache-2.0,"D11/D8 entity resolution could deduplicate cases and citations across documents; Spark difficulty flagged, old (2023)."
+stardog-union/txtai.java,https://github.com/stardog-union/txtai.java,2,search-rag,complements,Apache-2.0,D11/P3 semantic search in Java supports the legal RAG brain; old fork (2023).
+stardog-union/txtai,https://github.com/stardog-union/txtai,3,search-rag,complements,Apache-2.0,D11/P2/N19 semantic search directly supports verbatim legal retrieval and bulk reading; old fork push (2023) noted.
+stardog-union/storybook-addon-mock,https://github.com/stardog-union/storybook-addon-mock,0,ui-testing,skip,MIT,"NOT CHECKED, no description; no-fit shown, old (2023)."
+stardog-union/training,https://github.com/stardog-union/training,0,training,skip,,"NOT CHECKED, no description; no-fit shown for R0."
+stardog-union/stardogR,https://github.com/stardog-union/stardogR,1,knowledge-graph,complements,,Weak D11 R wrapper for the Stardog HTTP API.
+stardog-union/llm-benchmarks,https://github.com/stardog-union/llm-benchmarks,1,benchmarking,complements,,"NOT CHECKED, no description; name only suggests possible P5/D14 LLM benchmarking, old (2023)."
+stardog-union/portkey-gateway,https://github.com/stardog-union/portkey-gateway,3,llm-gateway,complements,,P7/D12/D4 gateway routing to 200+ LLMs directly helps route around caps and providers; no licence shown in this fork.
+stardog-union/portkey-ai-gateway,https://github.com/stardog-union/portkey-ai-gateway,3,llm-gateway,complements,MIT,P7/D12/D4 gateway routing to 200+ LLMs directly helps route around caps and providers.
+stardog-union/gradle,https://github.com/stardog-union/gradle,1,build-tooling,complements,Apache-2.0,Weak N16/P10 generic build automation only.
+stardog-union/knowledge-kits,https://github.com/stardog-union/knowledge-kits,2,knowledge-graph,complements,Apache-2.0,"D11/D16 knowledge graphs as code could give forced structured memory; Stardog price flagged, not a rejection."
+stardog-union/stardog-cloud-mcp,https://github.com/stardog-union/stardog-cloud-mcp,2,mcp,complements,,"D11 MCP access lets agents query the legal knowledge graph; cloud price flagged, not a rejection."
+stardog-union/stardog-langchain,https://github.com/stardog-union/stardog-langchain,2,search-rag,complements,,D11 LangChain integration connects the knowledge graph to RAG workflows.
+stardog-union/voicebox-api-demo,https://github.com/stardog-union/voicebox-api-demo,1,voice-ui,complements,,Weak D17 voice API TUI demo only.
+trust.openrouter.ai,https://trust.openrouter.ai/,0,web-link,skip,,"NOT CHECKED, no description; trust page shows no-fit for R0."
+status.openrouter.ai,https://status.openrouter.ai,1,status,complements,,"NOT CHECKED, no description; name only suggests P1/P7 provider-status monitoring."
+discord.gg/fVyRaUDgxW,https://discord.gg/fVyRaUDgxW,0,social-link,skip,,"NOT CHECKED, no description; community invite shows no-fit for R0."
+github.com/OpenRouterTeam,https://github.com/OpenRouterTeam,0,web-link,skip,,"NOT CHECKED, no description; organisation page shows no-fit as a tool for R0."
+www.linkedin.com/company/104068329,https://www.linkedin.com/company/104068329,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
+twitter.com/openrouter,https://twitter.com/openrouter,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
+www.youtube.com/@OpenRouterAI,https://www.youtube.com/@OpenRouterAI,0,social-link,skip,,"NOT CHECKED, no description; video channel shows no-fit for R0."
+github.com/pinggy-io,https://github.com/pinggy-io,1,tunnelling,complements,,"NOT CHECKED, no description; name only suggests possible P12 own-server exposure."
+discord.com/invite/KX5DpTs3xx,https://discord.com/invite/KX5DpTs3xx,0,social-link,skip,,"NOT CHECKED, no description; community invite shows no-fit for R0."
+twitter.com/share,https://twitter.com/share?url=https%3a%2f%2fpinggy.io%2fblog%2fbest_open_source_jev_alternatives_self_hosted_decision_models%2f&text=Best%20Open%20Source%20Jev%20Alternatives%3a%207%20Self-Hosted%20Decision%20Models,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+www.linkedin.com/shareArticle,https://www.linkedin.com/shareArticle?mini=true&url=https%3a%2f%2fpinggy.io%2fblog%2fbest_open_source_jev_alternatives_self_hosted_decision_models%2f&title=Best%20Open%20Source%20Jev%20Alternatives%3a%207%20Self-Hosted%20Decision%20Models,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+www.facebook.com/sharer.php,https://www.facebook.com/sharer.php?u=https%3a%2f%2fpinggy.io%2fblog%2fbest_open_source_jev_alternatives_self_hosted_decision_models%2f,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+huggingface.co/spaces/multimodalart/jev-decision-index,https://huggingface.co/spaces/multimodalart/jev-decision-index,1,decision-model,complements,,"NOT CHECKED, no description; name and source context only suggest P10/D13 decision-model indexing."
+artificialanalysis.ai/articles/decision-index-v2,https://artificialanalysis.ai/articles/decision-index-v2,1,benchmarking,complements,,"NOT CHECKED, no description; name only suggests P5/D14 decision-model measurement."
+huggingface.co/MachinePulseAI/karpo-decision-31B,https://huggingface.co/MachinePulseAI/karpo-decision-31B,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests P12/D13 decision model, with 31B size difficulty flagged."
+huggingface.co/fastino/GLiDE-27B,https://huggingface.co/fastino/GLiDE-27B,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests P12/D13 decision model, with 27B size difficulty flagged."
+huggingface.co/vllm-sr/d3-ultra,https://huggingface.co/vllm-sr/d3-ultra,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests D4/N20 decision routing."
+huggingface.co/baselabs/mammoth-1,https://huggingface.co/baselabs/mammoth-1,1,decision-model,complements,,"NOT CHECKED, no description; name and source context only suggest D13 decision modelling."
+huggingface.co/perplexity-ai/pplx-decider-v1.3,https://huggingface.co/perplexity-ai/pplx-decider-v1.3,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests D13/N20 decision modelling."
+github.com/jaredpalmer/kev,https://github.com/jaredpalmer/kev,1,decision-model,complements,,"NOT CHECKED, no description; source context only suggests D13 decision-model tooling."
+github.com/NandhaKishorM/laya,https://github.com/NandhaKishorM/laya,1,decision-model,complements,,"NOT CHECKED, no description; source context only suggests D13 decision-model tooling."
+docs.typesafe.ai/api,https://docs.typesafe.ai/api,1,api-docs,complements,,"NOT CHECKED, no description; name only suggests possible D7 type-safe API verification."
+www.latent.space/p/ainews-here-are-6-clones-of-jev-in,https://www.latent.space/p/ainews-here-are-6-clones-of-jev-in,1,article,complements,,"NOT CHECKED, no description; title in URL only suggests P10/D13 decision-model survey value."
+openrouter.ai/rankings/decisions,https://openrouter.ai/rankings/decisions,1,benchmarking,complements,,"NOT CHECKED, no description; name only suggests P5/D14 decision-model rankings."
+huggingface.co/fastino/GLiDE/blob/main/LICENSE,https://huggingface.co/fastino/GLiDE/blob/main/LICENSE,0,license-file,skip,,"NOT CHECKED, no description; licence file alone shows no-fit as a tool for R0."
+decision.vllm-sr.ai,https://decision.vllm-sr.ai,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests D4/N20 decision routing."
+www.baseten.co/blog/the-best-decision-models-in-the-world-mammoth-1-and-elephant-1,https://www.baseten.co/blog/the-best-decision-models-in-the-world-mammoth-1-and-elephant-1/,1,article,complements,,"NOT CHECKED, no description; title in URL only suggests P5/D13 decision-model comparison, hosting price flagged."
+huggingface.co/decisionmodels/REAX-1.3,https://huggingface.co/decisionmodels/REAX-1.3,1,decision-model,complements,,"NOT CHECKED, no description; name and source context only suggest D13 decision modelling."
+github.com/TheoLeeCJ/SemIf-OpenJev,https://github.com/TheoLeeCJ/SemIf-OpenJev,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests D13 open decision modelling."
+github.com/TianyuCodings/NanoJev,https://github.com/TianyuCodings/NanoJev,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests possible P11/D13 small decision modelling."
+github.com/vinnylarouge/jevlike,https://github.com/vinnylarouge/jevlike,1,decision-model,complements,,"NOT CHECKED, no description; name only suggests D13 decision modelling."
+www.linkedin.com/company/pinggy,https://www.linkedin.com/company/pinggy/,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
+x.com/pinggyio,https://x.com/pinggyio,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
+forum.pinggy.io,https://forum.pinggy.io/,0,forum,skip,,"NOT CHECKED, no description; support forum shows no-fit for R0."
+rapport.rezolve.ai,https://rapport.rezolve.ai,0,web-link,skip,,"NOT CHECKED, no description; unknown subdomain shows no-fit for R0."
+clocked.rezolve.ai,https://clocked.rezolve.ai,0,web-link,skip,,"NOT CHECKED, no description; unknown subdomain shows no-fit for R0."
+docs.rezolve.ai,https://docs.rezolve.ai,1,api-docs,complements,,"NOT CHECKED, no description; source context only suggests D13 decision-model API docs."
+status.rezolve.ai,https://status.rezolve.ai/,0,status,skip,,"NOT CHECKED, no description; status page alone shows no-fit for R0."
+www.linkedin.com/sharing/share-offsite,https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fwww.rezolve.ai%2Fblog%2Fjev-alternatives,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+twitter.com/intent/tweet,https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.rezolve.ai%2Fblog%2Fjev-alternatives&text=Jev%20alternatives%20in%202026%3A%20hosted%20and%20open-source%20decision%20models%20compared,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+www.facebook.com/sharer/sharer.php,https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fwww.rezolve.ai%2Fblog%2Fjev-alternatives,0,social-link,skip,,"NOT CHECKED, no description; share link shows no-fit for R0."
+docs.perplexity.ai/docs/resources/changelog,https://docs.perplexity.ai/docs/resources/changelog,1,provider-docs,complements,,"NOT CHECKED, no description; name only suggests P7/D12 provider-change monitoring."
+www.linkedin.com/in/shanothewriter,https://www.linkedin.com/in/shanothewriter/,0,social-link,skip,,"NOT CHECKED, no description; personal profile shows no-fit for R0."
+www.facebook.com/RezolveAI,https://www.facebook.com/RezolveAI,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
+twitter.com/rezolve_ai,https://twitter.com/rezolve_ai,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
+www.instagram.com/rezolve_ai,https://www.instagram.com/rezolve_ai/,0,social-link,skip,,"NOT CHECKED, no description; social profile shows no-fit for R0."
+www.linkedin.com/company/rezolveai,https://www.linkedin.com/company/rezolveai/,0,none,skip,,"Missing description, NOT CHECKED, so no R0 fit can be established."
+www.youtube.com/channel/UCfcuFhPiCkdhSVg13qNVEjA/featured,https://www.youtube.com/channel/UCfcuFhPiCkdhSVg13qNVEjA/featured,0,none,skip,,"Missing description, NOT CHECKED, so no R0 fit can be established."
+spring-ai-community/spring-ai-agent-utils,https://github.com/spring-ai-community/spring-ai-agent-utils,2,agent-tools,complements,Apache-2.0,"Claude Code-style tools, skills and context management complement APCCS agent work under P3/P9/P10."
+agenticloops-ai/agentic-ai-engineering,https://github.com/agenticloops-ai/agentic-ai-engineering,1,agent-tutorial,complements,MIT,Generic agent tutorials only weakly inform P10 agent-loop design.
+ThibautMelen/agentic-ai-systems,https://github.com/ThibautMelen/agentic-ai-systems,2,agent-patterns,complements,MIT,Runnable CI-checked agent patterns give testable references for P10 reliability and N6 frozen-test practice.
+aamaragones/frankenst-ai,https://github.com/aamaragones/frankenst-ai,2,agent-workflows,complements,MIT,Testable reusable LLM workflow components complement P10 reliability work.
+danilods/matilha-skills,https://github.com/danilods/matilha-skills,2,agent-skills,complements,MIT,"Cross-tool skills harness for Claude Code, Codex and Gemini CLI complements P10 and N8 handoff practice."
+AdrianTorjKobza/AI_Agents,https://github.com/AdrianTorjKobza/AI_Agents,1,agent-stack,complements,,A stack list including local Ollama only weakly touches P12 server/model choice.
+dbbaskette/herald,https://github.com/dbbaskette/herald,2,agent-memory,complements,MIT,Telegram assistant with compounding file-based memory complements D16 memory and D17 phone UI.
+SageBQ/workbuddy-agentic-patterns,https://github.com/SageBQ/workbuddy-agentic-patterns,2,agent-patterns,complements,,"Executable routing, evaluator-optimizer and evaluation-accounting workflows complement P5/P7/P10."
+robinjose911/agentic-handbook,https://github.com/robinjose911/agentic-handbook,2,agent-reliability,complements,MIT,Reliable-agent playbook with checklists complements P5 quality and P10 reliability.
+TomMaSS/langgraph-workflow-vs-agent,https://github.com/TomMaSS/langgraph-workflow-vs-agent,1,agent-patterns,complements,MIT,"Demo of routing, voting and orchestration only weakly informs P7/P10."
+BootcampToProd/spring-ai-evaluator-optimizer-workflow,https://github.com/BootcampToProd/spring-ai-evaluator-optimizer-workflow,1,evaluator-optimizer,complements,,"Evaluator-optimizer demo weakly informs P5/P10 and is old, last pushed 2025."
+monchrome/ReflectiveAgent,https://github.com/monchrome/ReflectiveAgent,0,none,skip,,"Description is only the project name, NOT CHECKED for any R0 fit."
+Anshu-17/Agentic-AI-Design-Patters-and-Workflows-with-LangGraph,https://github.com/Anshu-17/Agentic-AI-Design-Patters-and-Workflows-with-LangGraph,1,agent-patterns,complements,,From-scratch workflow and agent pattern implementations weakly inform P10.
+TylrDn/multi-agent-reference-architecture,https://github.com/TylrDn/multi-agent-reference-architecture,2,multi-agent,complements,,Orchestrator to planner to executor to reviewer blueprint complements P10 review structure.
+andreibesleaga/agsc-demo-node,https://github.com/andreibesleaga/agsc-demo-node,1,agent-patterns,complements,Apache-2.0,Published pattern cards from a reference engine weakly inform P10.
+PryskaS/calculator-ai-assistant,https://github.com/PryskaS/calculator-ai-assistant,1,tool-use,complements,,"Calculator tool for exact arithmetic weakly informs D7 verification and is old, last pushed 2025."
+CanonTaito/smb-agentic-patterns,https://github.com/CanonTaito/smb-agentic-patterns,2,local-agents,complements,MIT,"Fully local Ollama patterns with routing, eval suites and traces complement P5/P6/P7/P12/D18."
+VasilisaViktoriya/ai-architect-agent,https://github.com/VasilisaViktoriya/ai-architect-agent,1,agent-architecture,complements,MIT,"LLM product architecture agent covering RAG, security and cost weakly informs D11/P6/D14."
+PryskaS/tool_pattern_agent,https://github.com/PryskaS/tool_pattern_agent,1,tool-use,complements,,"Generic tool-selecting agent weakly informs P10 and is old, last pushed 2025."
+alizamani84/skills-workspace,https://github.com/alizamani84/skills-workspace,1,agent-skills,complements,,Reusable skill patterns for reasoning and workflows weakly inform P10.
+ApertaCodex/article-blueprint-multi-agent-orchestration-patterns,https://github.com/ApertaCodex/article-blueprint-multi-agent-orchestration-patterns,1,multi-agent,complements,,Orchestration blueprint article weakly informs P10.
+PryskaS/planning_pattern_agent,https://github.com/PryskaS/planning_pattern_agent,1,agent-planning,complements,,"Planning-agent demo weakly informs P10 and is old, last pushed 2025."
+JigsawFlux/agentic-patterns,https://github.com/JigsawFlux/agentic-patterns,1,agent-patterns,complements,,Compared agent topologies in a mock dispatch setting weakly inform P10.
+ibrahimSumbul/enterprise-ai-orchestra,https://github.com/ibrahimSumbul/enterprise-ai-orchestra,2,privacy-orchestration,complements,,GDPR-aware federated orchestration reference complements P6/D15 privacy and P10.
+PryskaS/reflection_pattern_agent,https://github.com/PryskaS/reflection_pattern_agent,1,self-correction,complements,,"Reflection and self-correction demo weakly informs D7/P10 and is old, last pushed 2025."
+Alpha-Park/genpark-lost-in-the-middle-context-reordering-skill,https://github.com/Alpha-Park/genpark-lost-in-the-middle-context-reordering-skill,3,context-ordering,complements,,Reordering evidence to prompt head and tail directly targets P3/D1 lost-in-the-middle loss.
+inforkgodara/automate-manual-repetitive-data-entry-tasks,https://github.com/inforkgodara/automate-manual-repetitive-data-entry-tasks,0,none,skip,,Old 2021 data-entry automation has no R0 fit.
+shekharmaheshwari/intelligent-search-platform,https://github.com/shekharmaheshwari/intelligent-search-platform,3,hybrid-search,complements,Apache-2.0,Self-hosted hybrid search that skips the LLM by rule and spans Ollama to LiteLLM directly serves P1/P7/D11/D14.
+Sardor-M/lumen,https://github.com/Sardor-M/lumen,3,agent-memory,complements,MIT,Local-first SQLite knowledge graph with replayable trajectories over MCP directly serves D16 and N21 failure logging.
+KremlevLev/Rynne,https://github.com/KremlevLev/Rynne,2,deterministic-agent,complements,,Deterministic UI automation with file rollbacks and human approval complements P10 reliability and N1 recovery.
+Kangkangithub/Shennong-AI,https://github.com/Kangkangithub/Shennong-AI,1,rag,complements,,"Traceable agentic RAG over a cloud graph database weakly informs D11, with cloud privacy to flag under P6."
+raghavvbiyani/xstitch,https://github.com/raghavvbiyani/xstitch,3,agent-memory,complements,MIT,"Cross-tool memory preserving decisions, failed experiments and warnings directly serves D16/N8/N21."
+karginb/Multi-Hop-Question-Answering-with-KG-Infused-RAG,https://github.com/karginb/Multi-Hop-Question-Answering-with-KG-Infused-RAG,1,rag,complements,,Knowledge-graph RAG with local Qwen weakly informs D11/P12.
+suads463/xstitch,https://github.com/suads463/xstitch,2,agent-memory,complements,MIT,Shared memory across agent tools complements D16 and N8 handoff.
+Ashish6298/opensearch,https://github.com/Ashish6298/opensearch,2,private-search,complements,MIT,"Privacy-first self-hostable BM25 search with own crawler complements P6/D15, D6 recency and D11."
+WrenInk/robocon-rag-agent,https://github.com/WrenInk/robocon-rag-agent,1,rag,complements,,Traceable PDF RAG over competition rules weakly informs P2/D11 citation practice.
+ang-XWBWZ/Pwiki,https://github.com/ang-XWBWZ/Pwiki,2,retrieval,complements,,Local-first BM25 and semantic retrieval with reranking over MCP complements D11/D16/P6.
+Nikoo-Asadnejad/Security-Knowledge-Assistant,https://github.com/Nikoo-Asadnejad/Security-Knowledge-Assistant,1,rag,complements,,Local RAG over OWASP LLM security docs weakly informs D11 and N8 injection defence.
+satyam671/financial-hybrid-search-qdrant,https://github.com/satyam671/financial-hybrid-search-qdrant,1,hybrid-search,complements,Apache-2.0,Hybrid BM25 and vector search with evaluation metrics weakly informs D11/P5.
+Nabil-Haddad/AgenticRAG-Router,https://github.com/Nabil-Haddad/AgenticRAG-Router,2,rag-routing,complements,MIT,"Agent choosing its own retrieval strategy, benchmarked on 1000 questions, complements P7/D11/P5."
+terpeterter/polyguide,https://github.com/terpeterter/polyguide,0,none,skip,MIT,University navigator for students has no R0 fit.
+kritikab01/iifl-compliance-assistant,https://github.com/kritikab01/iifl-compliance-assistant,2,cited-rag,complements,,Cited answers from official regulations complement P2/D11 for UCLRCDE-style legal RAG.
+SFETNI/materials-rag-lab,https://github.com/SFETNI/materials-rag-lab,2,rag-evaluation,complements,Apache-2.0,Corrective and adaptive retrieval lab with reproducible evaluation complements D11/P5/D7.
+codebit-hub/RAG-against-the-machine,https://github.com/codebit-hub/RAG-against-the-machine,2,rag-evaluation,complements,,Local grounded repo RAG with Recall@K evaluation complements D11/P5 and P2 grounding.
+Navika-MS/Enterprise-Knowledge-Intelligence-Platform,https://github.com/Navika-MS/Enterprise-Knowledge-Intelligence-Platform,3,cited-rag,complements,,"Local PDF RAG with page citations, refusal on missing evidence, Qwen via Ollama and an eval suite directly serves P2/D7/D11/P6."
+ragulpazhamalai/advanced-rag-assistant,https://github.com/ragulpazhamalai/advanced-rag-assistant,2,rag,complements,,"Hybrid RAG with contextual compression, memory and evaluation complements P3/D11/P5."
+nagendra-kon/repodigest,https://github.com/nagendra-kon/repodigest,3,context-packing,complements,MIT,AST and call-graph context packing under a token budget directly serves P9/N14 and P3.
+MohitVerma007/Forward_prototype,https://github.com/MohitVerma007/Forward_prototype,1,routing,complements,,Deterministic eligibility checks with explainable routing weakly inform P7 in a credit domain.
+Keval2609/resumesort,https://github.com/Keval2609/resumesort,2,offline-ranking,complements,Apache-2.0,Deterministic fully local ranking of 100K profiles with no LLM or network complements P1/D18/N19 bulk reading.
+akshitchoudhary100/Nexus-RAG,https://github.com/akshitchoudhary100/Nexus-RAG,2,rag,complements,,"Agentic RAG with semantic caching, evaluation and local LLMs complements P1/D11/P5."
+harveenkaur282-web/rag-search-engine-faq-dataset,https://github.com/harveenkaur282-web/rag-search-engine-faq-dataset,0,none,skip,MIT,"Missing description, NOT CHECKED, so no R0 fit can be established."
+xlogn/coldslayer,https://github.com/xlogn/coldslayer,2,archive-search,complements,AGPL-3.0,Seekable compressed cold storage with sub-5ms local BM25 complements N19 bulk reading and D16 recall.
+MarselDav/HH-Job-Assistant,https://github.com/MarselDav/HH-Job-Assistant,0,none,skip,,Employment job-search backend has no R0 fit.
+linellazatin/nanomneme,https://github.com/linellazatin/nanomneme,3,agent-memory,complements,MIT,Small deterministic inspectable SQLite memory core across sessions and tools directly serves D16/P6.
+shaswat2031/SearchDocs_New-Era-of-Searching,https://github.com/shaswat2031/SearchDocs_New-Era-of-Searching,2,document-search,complements,MIT,"Full-text search with phrase queries, PDF and DOCX extraction and parallel search complements P2/D11/N19."
+maddycode5/RAG_implementation,https://github.com/maddycode5/RAG_implementation,2,rag,complements,,"Multi-PDF hybrid RAG with parent-child retrieval, compression and local generation complements D11/P3."
+adrianwedd/rlm-mcp,https://github.com/adrianwedd/rlm-mcp,3,long-context,complements,,Recursive chunking with BM25 and artifact provenance for 1M-plus character documents directly serves P3/D1 and P2 provenance.
+theshloksschauhan/multi-domain-support-triage,https://github.com/theshloksschauhan/multi-domain-support-triage,2,triage-routing,complements,,"BM25 triage with safety rules, cost-weighted reply-or-escalate choice and fail-closed index complements P7/D4/P10."
+Senthilsivam41/kinegraph-v,https://github.com/Senthilsivam41/kinegraph-v,1,rag,complements,MIT,"Hybrid vector, graph and vectorless RAG weakly informs D11."
+VrajAshah/RepoSense,https://github.com/VrajAshah/RepoSense,2,code-retrieval,complements,,"AST chunking with hybrid retrieval, memory and bug-triage agent complements D11/D16."
+WhiteJadeWolf/QueryBoost,https://github.com/WhiteJadeWolf/QueryBoost,2,retrieval-benchmark,complements,,Benchmarking fast hybrid search against deep generative pipelines complements P5/D11/D2 sweet-spot choice.
+DishuAiDEV/enterprise-knowledge-assistant-rag,https://github.com/DishuAiDEV/enterprise-knowledge-assistant-rag,1,rag,complements,,Enterprise hybrid RAG with Qwen and reranking weakly informs D11.
+hyperimpose/bm25,https://github.com/hyperimpose/bm25,1,search-library,complements,BSD-3-Clause,Pure Erlang BM25 library is a possible D11 component only.
+OmerBilgin21/persistent-memory,https://github.com/OmerBilgin21/persistent-memory,3,agent-memory,complements,GPL-3.0,"Local long-term memory in one static binary with embedded small model, duplicate rejection and decay, no LLM calls, directly serves D16/P1/P6."
+JoseVelazcoH/rag-retrieval-lab,https://github.com/JoseVelazcoH/rag-retrieval-lab,1,rag,complements,,Vague retrieval experiments weakly inform D11.
+novalo-dev/mcp-tool-discovery,https://github.com/novalo-dev/mcp-tool-discovery,2,tool-discovery,complements,MIT,Structured MCP tool search with compact mode and gating complements P9/N14 context saving and P7 routing.
+akshayaad19/resume-reality-check,https://github.com/akshayaad19/resume-reality-check,1,verification,complements,,Evidence-based claim checking weakly informs D7 in a resume domain.
+P-Karthikeya512/Research-Assistant,https://github.com/P-Karthikeya512/Research-Assistant,2,research-rag,complements,,Paper-to-code research assistant linking RAG answers to GitHub implementations complements D11/N19.
+skaragianis/oracle,https://github.com/skaragianis/oracle,1,rag,complements,MIT,Vague RAG experimentation weakly informs D11.
+lewwai/Findly,https://github.com/lewwai/Findly,1,local-search,complements,,Zero-dependency BM25 over SQLite FTS5 weakly informs D11 local search.
+Thameempp/Practiq,https://github.com/Thameempp/Practiq,0,none,skip,,PDF quiz generation for study has no R0 fit.
+mondalsou/chemkey-rag,https://github.com/mondalsou/chemkey-rag,1,retrieval,complements,,Structure-keyed entity retrieval weakly informs D11 entity resolution.
+ir0nfelix/LangVeyor,https://github.com/ir0nfelix/LangVeyor,2,audited-agent,complements,,Independent auditor LLM cross-checking drafts with human approval complements P10/D7.
+vmitsaras/raveldex,https://github.com/vmitsaras/raveldex,2,local-search,complements,MIT,Dependency-free local BM25 for browser and Node complements D11/D17/D18.
+neerajai97/RAGBench-Lite,https://github.com/neerajai97/RAGBench-Lite,2,rag-benchmark,complements,,Lightweight RAG retrieval benchmarking and optimization complements P5/D11.
+MohamedAkramZidan/deep-learning-rag-assistant,https://github.com/MohamedAkramZidan/deep-learning-rag-assistant,1,rag,complements,,"Hybrid RAG over course notes on cloud Qdrant and Gemini weakly informs D11, with cloud privacy to flag under P6."
+muskaangaur06/counselgraph,https://github.com/muskaangaur06/counselgraph,0,none,skip,MIT,"Missing description, NOT CHECKED, so no R0 fit can be established."
+rguilmain/scifact-rerank,https://github.com/rguilmain/scifact-rerank,2,reranking,complements,,"Decision model used as a reranker on a BEIR test split complements D11/P5, with provider cost to flag under D14."
+pranjay19/RAG_project_1,https://github.com/pranjay19/RAG_project_1,2,cited-rag,complements,MIT,Hybrid RAG with citation grounding complements P2/D11.
+alfrddb/rag-pdf-assistant,https://github.com/alfrddb/rag-pdf-assistant,2,cited-rag,complements,,Lightweight hybrid RAG with strict page-level citations and zero framework overhead complements P2/D11.
+SubramanyaS27/Company-Specific-Hybrid-RAG-api,https://github.com/SubramanyaS27/Company-Specific-Hybrid-RAG-api,3,secure-rag,complements,,"Role-aware RAG with access control enforced at retrieval, guardrails and scoped cache directly serves P6/D15/D11."
+mmnsrti/adaptive-agentic-rag,https://github.com/mmnsrti/adaptive-agentic-rag,3,verified-rag,complements,MIT,"Adaptive agentic RAG with evidence-aware recovery, grounded generation and safety verification in CI directly serves D7/D11/P5."
+harshskumar232/Hybrid-RAG-Pdf-QA,https://github.com/harshskumar232/Hybrid-RAG-Pdf-QA,2,cited-rag,complements,,"Multi-PDF RAG with page-level citations and memory complements P2/D11, though its 70B model is not phone-sized under P11."
+tenebrissilvam/HskllSearchLite,https://github.com/tenebrissilvam/HskllSearchLite,1,search-library,complements,BSD-3-Clause,Persistent ranked text search with highlighting and facets weakly informs D11/P2.
+praneethvardhan11/rag-benchmark,https://github.com/praneethvardhan11/rag-benchmark,2,rag-benchmark,complements,MIT,"Benchmarking BM25, dense and hybrid setups on own documents complements P5/D2/D11."
+ahmedafli/rag-project,https://github.com/ahmedafli/rag-project,2,rag-evaluation,complements,,Grounded PDF QA including tables and figures with an evaluation harness complements D11/P5.
+AbdulKader-devs90/uae-labour-law-rag,https://github.com/AbdulKader-devs90/uae-labour-law-rag,3,legal-rag,complements,,Labour-law RAG from official statutory text with article-level citations directly mirrors P2/D11 for UCLRCDE.
+BasuPatil09/Hybrid-RAG,https://github.com/BasuPatil09/Hybrid-RAG,2,cited-rag,complements,MIT,Hybrid RAG with LLM-verified citations and composite confidence complements P2/D7/P5.
+sivamani-muraboyina/DOCMIND,https://github.com/sivamani-muraboyina/DOCMIND,1,legal-rag,complements,,Vague two-mode legal-document assistant weakly informs D11.
+Valyaevgeorgiy/RAG_EdTech_system,https://github.com/Valyaevgeorgiy/RAG_EdTech_system,0,none,skip,GPL-3.0,Diploma project description gives no function and no R0 fit.
+insha-parveen/SecureCorp-AI,https://github.com/insha-parveen/SecureCorp-AI,0,none,skip,MIT,"Missing description, NOT CHECKED, so no R0 fit can be established."
+ThinkHomeo/indic-search,https://github.com/ThinkHomeo/indic-search,1,search,complements,MIT,Typo-tolerant multilingual BM25F search weakly informs D11.
+G-fatima/AI-Study-Assistant,https://github.com/G-fatima/AI-Study-Assistant,1,rag,complements,,Groq-backed PDF chat weakly informs D11.
+AbdullahAssi/triage-rag,https://github.com/AbdullahAssi/triage-rag,3,adaptive-rag,complements,,Complexity routing with self-graded retrieval and answers measured by an eval harness directly serves P7/D4/P5/D11.
+Apexlify/vaultweaver,https://github.com/Apexlify/vaultweaver,3,knowledge-graph,complements,MIT,"File-to-knowledge-graph wiki compiler with auto-ingest, BM25 and drift detection directly serves D16/P5 drift/D11."
+banalasaisathwik/memory-layer,https://github.com/banalasaisathwik/memory-layer,3,agent-memory,complements,MIT,"Long-term memory with deterministic updates, hybrid retrieval, provenance and evaluation directly serves D16/P2/P5."
+vrraj/axiolex,https://github.com/vrraj/axiolex,3,tool-routing,complements,GPL-3.0,Shared MCP and A2A tool discovery with intent-ranked top-K and centrally managed provider changes directly serves P7/D12/P9.
+Ahmad0Zeeb/thesis-dataset,https://github.com/Ahmad0Zeeb/thesis-dataset,1,citation-dataset,complements,,"Citation source-and-reference dataset weakly informs P2 and is old, last pushed 2024."
+hwfengcs/VeriGraph,https://github.com/hwfengcs/VeriGraph,3,citation-verification,complements,MIT,"Evidence-grounded agent with HITL checkpoints, deterministic replay and guardrail evals directly supports D7 verification and P10 reliability for APCCS."
+Felix-liu0989/MACG_Multi_Agents_for_Citation_Verification,https://github.com/Felix-liu0989/MACG_Multi_Agents_for_Citation_Verification,1,citation-verification,complements,,Traceable related-work generation is tangential to P2 and lacks a licence or legal-source focus for UCLRCDE.
+aiming-lab/AutoResearchClaw,https://github.com/aiming-lab/AutoResearchClaw,2,research-agent,complements,MIT,Autonomous self-evolving research-to-paper pipeline offers N1 and P10 patterns but is far heavier than UCLRCDE citation checking needs.
+chrisryugj/korean-law-mcp,https://github.com/chrisryugj/korean-law-mcp,3,legal-citation-mcp,complements,MIT,Official-source Korean statutes and precedents via MCP with citation checks is a strong copyable pattern for P4 legal APIs and D8 citator work in UCLRCDE.
+federicodeponte/opendraft,https://github.com/federicodeponte/opendraft,2,citation-verification,complements,MIT,Verified-citation paper writing against Crossref and OpenAlex complements D7 checks for research outputs.
+poemswe/co-researcher,https://github.com/poemswe/co-researcher,2,citation-verification,complements,MIT,Claude Code literature and peer-review plugin with multi-source citation checking complements D7 and P10 review.
+AMinerOrg/aminer-research-skills,https://github.com/AMinerOrg/aminer-research-skills,1,research-skills,complements,MIT,Vague AMiner research skills give little concrete help for P2 verbatim quotes or D8 legal citation.
+Hylouis233/bibverify,https://github.com/Hylouis233/bibverify,2,citation-verification,complements,MIT,Cross-platform BibTeX verification via CLI and MCP complements D7 reference checking.
+scvcoder/korean-law-alio-mcp,https://github.com/scvcoder/korean-law-alio-mcp,2,legal-citation-mcp,complements,MIT,Large Korean legal MCP tool surface complements P4 and D8 design patterns despite jurisdiction mismatch.
+kirinccchang/citereview,https://github.com/kirinccchang/citereview,3,legal-citation,complements,AGPL-3.0,"Detecting hallucinated authorities and verifying legal citation accuracy directly serves P2, D7 and D8 for UCLRCDE."
+rpatrik96/research-agora,https://github.com/rpatrik96/research-agora,1,research-skills,complements,MIT,ML paper-writing skills with citation checks are only tangential to P2 legal verbatim needs.
+rpatrik96/hallmark,https://github.com/rpatrik96/hallmark,2,citation-benchmark,complements,MIT,Citation-hallucination benchmark with typed failures complements P5 quality measurement and D7 verifier testing.
+htlin222/audit-oe-skill,https://github.com/htlin222/audit-oe-skill,1,biomedical-citation-audit,complements,MIT,Parallel PubMed citation scoring is a useful audit pattern for P10 but biomedical scope limits UCLRCDE fit.
+FF-TEC/NeuronCite,https://github.com/FF-TEC/NeuronCite,3,local-rag-privacy,complements,AGPL-3.0,"Local privacy-preserving semantic search with citation verification directly supports P6 privacy, D18 offline and N17 offline brain."
+vassiliylakhonin/agenda-intelligence-md,https://github.com/vassiliylakhonin/agenda-intelligence-md,3,citation-verification,complements,MIT,"Flags missing citations, altered quotes and unsupported numbers via CLI and MCP, exactly P2 and D9 verbatim-quote checking."
+aalramadan/PeerCheck,https://github.com/aalramadan/PeerCheck,1,peer-review-integrity,complements,GPL-3.0,Venue submission and conflict checking only weakly relates to P10 review for APCCS.
+htlin222/research-guardian-skill,https://github.com/htlin222/research-guardian-skill,2,verification-gates,complements,,Multi-gate research verification against fabricated citations complements D7 and N2 guard design despite no licence.
+Traviseric/pro-se-ai-toolkit,https://github.com/Traviseric/pro-se-ai-toolkit,2,legal-citation,complements,,Pro se motion drafting with pre-filing citation verification complements D8 and UCLRCDE access-to-justice use.
+PatrickFrankAIU/APA-Coach,https://github.com/PatrickFrankAIU/APA-Coach,0,formatting,skip,GPL-3.0,APA formatting checks do not address any R0 problem beyond superficial P2 citation form.
+xiaweiyi713/citeguard,https://github.com/xiaweiyi713/citeguard,2,citation-verification,complements,MIT,"Skeptical existence, metadata and claim-support checks via MCP complement D7 and P5 quality gates."
+hibou04-ops/antemortem-cli,https://github.com/hibou04-ops/antemortem-cli,2,code-citation-ci,complements,Apache-2.0,Deterministic code-citation verification with CI gates and evidence recomputation complements P10 and N6 frozen tests.
+LawEngine/cite-bench,https://github.com/LawEngine/cite-bench,2,legal-citation-benchmark,complements,Apache-2.0,Blind legal citation verification benchmark complements D7 and P5 evaluation of a UCLRCDE citator.
+docsor1212/pubmed-verifier,https://github.com/docsor1212/pubmed-verifier,1,biomedical-citation,complements,,Batch PubMed verification is domain-specific with only generic D7 value.
+metehanulusoy/rag-hybrid-search,https://github.com/metehanulusoy/rag-hybrid-search,2,rag,complements,MIT,"Hybrid BM25 and dense RAG with reranking, judge verification and an I-don't-know gate complements D11 and P5."
+Delphictunic/ReasonGraph,https://github.com/Delphictunic/ReasonGraph,1,rag,complements,,Enforced-citation RAG reasoning is relevant to D11 but unlicensed and minimally proven.
+eharris128/prereview,https://github.com/eharris128/prereview,2,citation-verification,complements,MIT,Preprint citation verification plus deterministic desk-reject guards complements D7 and N2 guard patterns.
+National-Standard-Consulting/wilson,https://github.com/National-Standard-Consulting/wilson,3,legal-citation,complements,Apache-2.0,"Legal citation auditor verifying existence, quote accuracy and coherence against primary sources directly serves P2, D7 and D8."
+tanishipss/Research_agent_ai,https://github.com/tanishipss/Research_agent_ai,2,research-agent,complements,,Local-first multi-agent research with critic and citation verification complements P6 and P10 despite no licence.
+Garbologywhiteleavedrockrose661/autoresearch,https://github.com/Garbologywhiteleavedrockrose661/autoresearch,1,code-automation,complements,MIT,Branch-based code fixing before merge weakly complements N1 self-repair and P10 merge safety.
+Elvinmystical21/autoresearch-genealogy,https://github.com/Elvinmystical21/autoresearch-genealogy,0,genealogy,skip,MIT,"Genealogy prompt workflows do not serve APCCS, UCLRCDE or other R0 problems."
+Ethanp6729/autoresearch,https://github.com/Ethanp6729/autoresearch,1,agent-optimization,complements,,Autonomous Claude Code optimization loops weakly relate to N7 throughput and P5 quality.
+kgraph57/evidentia,https://github.com/kgraph57/evidentia,1,medical-citation,complements,MIT,Medical DOI and PMID fabrication checks offer only generic D7 patterns.
+doresternutatory21/ex_autoresearch,https://github.com/doresternutatory21/ex_autoresearch,0,ml-research,skip,,"GPU GPT training in Elixir does not address R0 phone, legal or reliability problems."
+Manusights/manusights-citation,https://github.com/Manusights/manusights-citation,0,citation-metadata,skip,,DOI deposit metadata for a manuscript service does not help P2 or D8 verification.
+Shivani-Radhakrishnan/CiteVerify,https://github.com/Shivani-Radhakrishnan/CiteVerify,2,citation-verification,complements,MIT,Fabricated-citation detection with DOI checks and reported benchmark results complements D7.
+kudratsingh/arxiv-research-agent,https://github.com/kudratsingh/arxiv-research-agent,2,research-agent,complements,,"Evidence-grounded research with citation verification, bounded repair and HITL complements P10 and N1 despite no licence."
+daudibrahimhasan/citexai,https://github.com/daudibrahimhasan/citexai,1,citation-platform,complements,,Generic fake-reference platform duplicates stronger D7 tools with unclear licensing.
+borisdev/nobsmed-healthbench-audit,https://github.com/borisdev/nobsmed-healthbench-audit,1,health-audit,complements,CC-BY-4.0,Auditing HealthBench evidence claims is a P5 eval pattern but domain-specific.
+mattheogim/research-verification-system,https://github.com/mattheogim/research-verification-system,1,citation-framework,complements,,Two-level metadata and source-reading framework is relevant to D7 but unlicensed and academic-only.
+RohanRajesh55/MediSense-AI,https://github.com/RohanRajesh55/MediSense-AI,1,medical-safety,complements,MIT,Deterministic red-flag triage is a P5 safety pattern but medication scope is off-target.
+shao3d/Experts_panel,https://github.com/shao3d/Experts_panel,2,source-grounded-research,complements,MIT,Server-verified citations over curated material complements P2 and D7 grounding.
+cpitzi/reference-checker,https://github.com/cpitzi/reference-checker,1,reference-audit,complements,MIT,Prompt-based forensic reference checking is weaker than deterministic D7 alternatives.
+saadyaq/citation-verifier,https://github.com/saadyaq/citation-verifier,2,claim-verification,complements,MIT,Claim extraction with fetched sources and supported or unsupported verdicts complements P2 and D7.
+Rigorous-ly/rigorously,https://github.com/Rigorous-ly/rigorously,2,research-qa,complements,MIT,Research QA catching fabricated citations and irreproducible numbers via pre-commit complements P5 and P10.
+NathS04/policy_copilot_submission,https://github.com/NathS04/policy_copilot_submission,2,policy-rag,complements,MIT,"Policy QA with paragraph citations, evidence checks, abstention and audit trail complements D11 and P10."
+hassanimtiaz158/Islamic-RAG-System,https://github.com/hassanimtiaz158/Islamic-RAG-System,1,rag,complements,,Source-backed religious RAG is a generic D11 pattern with no licence and narrow corpus.
+wp-a/nature-academic-search,https://github.com/wp-a/nature-academic-search,2,literature-search-mcp,complements,MIT,Multi-source literature search with field-level citation verification via MCP complements D7 research work.
+Socialpranker/deepdive,https://github.com/Socialpranker/deepdive,3,research-pipeline,complements,MIT,"Claims-ledger triangulation, red teaming and four-layer citation verification directly support D7 and P10 independent review."
+zoharbabin/web-researcher-mcp,https://github.com/zoharbabin/web-researcher-mcp,3,web-research-mcp,complements,MIT,"Local MCP that reads full primary pages and checks every citation directly supports P2, D7 and P8 web-chat grounding."
+argahv/sisyphus-academica,https://github.com/argahv/sisyphus-academica,2,research-pipeline,complements,MIT,Literature review with citation verification and adversarial review complements P10 critic patterns.
+ShaishavMaisuria/research-paper-lifecycle-skills,https://github.com/ShaishavMaisuria/research-paper-lifecycle-skills,1,research-skills,complements,Apache-2.0,Broad paper-lifecycle skill bundle is diffuse for specific P2 or D8 needs.
+Moonweave-Research/ref-verify,https://github.com/Moonweave-Research/ref-verify,2,citation-verification,complements,MIT,Live reference verification with verbatim abstract traceability and retraction checks complements P2 and D6 recency.
+GEUConn/research-idea-workflow-skill,https://github.com/GEUConn/research-idea-workflow-skill,1,research-workflow,complements,MIT,Research-idea workflow with citation checks only weakly serves D7.
+LucasYeh702/alr-tw,https://github.com/LucasYeh702/alr-tw,2,legal-rag,complements,Apache-2.0,Taiwan legal research framework with trust gates and source grounding complements D8 and P4 patterns.
+docushell/ethos,https://github.com/docushell/ethos,3,document-citation-verifier,complements,Apache-2.0,"Document citation and RAG evidence verifier with built-in parsing directly supports P2, D7 and D11."
+afsozer/ipsa-verba,https://github.com/afsozer/ipsa-verba,2,legal-citation-mcp,complements,AGPL-3.0,Turkish case-law and legislation MCP with citation verification complements D8 design despite jurisdiction and AGPL limits.
+yuyu0529nya/YuResearchAgent,https://github.com/yuyu0529nya/YuResearchAgent,2,deep-research,complements,MIT,Claim-level attribution with gap-driven retrieval and auditable evaluation complements D7 and P10.
+2u39u4/ResearchFlow,https://github.com/2u39u4/ResearchFlow,3,citation-verification,complements,MIT,"Separating LLM generation from deterministic citation verification with a critic and local PDF RAG directly serves P2, D7 and P6."
+mkassaf/CiteSentry,https://github.com/mkassaf/CiteSentry,2,citation-verification,complements,Apache-2.0,CLI library verifying reference lists against open databases complements D7.
+XiangyuJiang01/citeguard,https://github.com/XiangyuJiang01/citeguard,2,rag-faithfulness,complements,MIT,Conformal false-discovery control for faithful RAG complements P5 quality and D11 grounding.
+constructorfabric/reference-audit,https://github.com/constructorfabric/reference-audit,2,reference-audit,complements,Apache-2.0,Zero-setup bulk reference auditing with local ClickHouse complements N19 bulk reading and D7.
+myorange-io/orange-check,https://github.com/myorange-io/orange-check,2,citation-verification,complements,MIT,Source existence and appropriateness checked at page and line pinpoint complements P2 verbatim verification.
+mlava/scholar-sidekick-cli,https://github.com/mlava/scholar-sidekick-cli,1,citation-cli,complements,MIT,Scholarly citation resolving with retraction support weakly complements D6 and D7.
+Jason-0409-G/scriptorium,https://github.com/Jason-0409-G/scriptorium,1,manuscript-skill,complements,MIT,DOI-verified manuscript pipeline is broader than UCLRCDE D7 needs.
+townmeetingferrimagnetism755/open-academic-paper-gen,https://github.com/townmeetingferrimagnetism755/open-academic-paper-gen,1,paper-generation,complements,AGPL-3.0,Draft paper generation with citation checks is tangential to legal P2 work.
+kondratevakate/bib-verify,https://github.com/kondratevakate/bib-verify,2,citation-verification,complements,MIT,BibTeX and Markdown citation verification via CLI and plugin complements D7.
+Moonweave-Research/groundcheck,https://github.com/Moonweave-Research/groundcheck,2,claim-grounding,complements,MIT,Grounding every claim in fetched evidence with contradiction checking complements P2 and D7.
+S-E-C-C/worldwide-council,https://github.com/S-E-C-C/worldwide-council,2,multi-agent-deliberation,complements,MIT,Source-grounded deliberation with fail-closed controls complements N2 guard and P10 review.
+zeroplus657/ai-assistant-demo-pages,https://github.com/zeroplus657/ai-assistant-demo-pages,0,demo-pages,skip,,Interactive citation demo pages provide no reusable tool for R0 problems.
+skirby359/muni-bond-ai-showcase,https://github.com/skirby359/muni-bond-ai-showcase,2,legal-rag,complements,,Citation-grounded tax-law research assistant is a copyable anti-hallucination pattern for D8 and P2.
+JTAHAI/maine-family-law-llm,https://github.com/JTAHAI/maine-family-law-llm,3,legal-research-workbench,complements,Apache-2.0,"Local-first legal research with exact-source verification and review-required drafting directly supports P6, P2 and D8 for UCLRCDE."
+mlava/scholar-sidekick-skills,https://github.com/mlava/scholar-sidekick-skills,1,citation-skills,complements,MIT,Citation formatting and retraction skills weakly complement D6 and D7.
+124-creator/ScholarLoop,https://github.com/124-creator/ScholarLoop,1,academic-search,complements,MIT,Evidence-chain academic search prototype is generic for D7.
+ji-hun-git/ethical-research,https://github.com/ji-hun-git/ethical-research,2,research-integrity,complements,MIT,"Checking references, statistics and hidden prompts while resisting pressure complements N8 injection and D7."
+JeremyGracey-AI/provenance,https://github.com/JeremyGracey-AI/provenance,1,citation-rag,complements,,Textbook page-image RAG with claim verification is a narrow D11 pattern without a licence.
+SuperMarioYL/citeguard,https://github.com/SuperMarioYL/citeguard,1,citation-verification,complements,Apache-2.0,Undescribed CiteGuard gives too little evidence of D7 value.
+jvega017/warrantos,https://github.com/jvega017/warrantos,3,claim-ci,complements,MIT,"CI for claims requiring a source, cite-needed tag or logged block directly supports P10, D7 and N21 failure logging."
+jack0752168/wenshucha-mcp,https://github.com/jack0752168/wenshucha-mcp,1,legal-database,complements,,Paid Chinese judgment database with case-number checks is jurisdiction-specific and unlicensed for P4 use.
+Neuro-S/vericite,https://github.com/Neuro-S/vericite,1,citation-skill,complements,MIT,Lightweight academic reference verification skill duplicates stronger D7 options.
+PPDEGRET/qiro-rag,https://github.com/PPDEGRET/qiro-rag,2,local-evidence-review,complements,Apache-2.0,"Local-first quote-backed substantiation review complements P6, D18 and P2."
+yandong2023/awesome-citation-verification,https://github.com/yandong2023/awesome-citation-verification,1,checklists,complements,MIT,Fake-citation checklists and templates weakly complement D7 process design.
+Zhekinmaksim/Lemma,https://github.com/Zhekinmaksim/Lemma,0,on-chain-verification,skip,,Staked on-chain citation verdicts do not fit P6 privacy or UCLRCDE D8 needs.
+Nishantsgithub/Enterprise-knowledge-copilot,https://github.com/Nishantsgithub/Enterprise-knowledge-copilot,2,hybrid-rag,complements,,Hybrid RAG with NLI citation verification and calibrated confidence complements D11 and P5 despite no licence.
+ekontoTURBO/thesis-citation-audit,https://github.com/ekontoTURBO/thesis-citation-audit,2,citation-audit,complements,MIT,Sentence-by-sentence thesis citation audit against source PDFs with parallel agents complements P2 and N7.
+MostafaHassan82/QuranGuard,https://github.com/MostafaHassan82/QuranGuard,1,verbatim-checking,complements,MIT,Quran citation verification is a verbatim-checking pattern for P2 but domain-specific.
+samarth1412/Context-Trace,https://github.com/samarth1412/Context-Trace,3,rag-reliability,complements,MIT,"Local-first RAG failure debugging with citation verification, failure classification and reliability reports directly supports P10, D7 and N21."
+afsozer/doktor-mcp,https://github.com/afsozer/doktor-mcp,1,legal-mcp,complements,AGPL-3.0,Turkish medical-legal MCP is narrow and AGPL-licensed with limited D8 transfer.
+SebastianBoehler/citeproof,https://github.com/SebastianBoehler/citeproof,2,claim-verification,complements,MIT,Claim-source verification for citation-bearing drafts complements P2 and D7.
+ekontoTURBO/thesis-generator,https://github.com/ekontoTURBO/thesis-generator,1,thesis-generator,complements,MIT,No-API-key thesis swarm weakly complements P1 free-model use but is off-target.
+kayadibi1/fieldatlas,https://github.com/kayadibi1/fieldatlas,2,literature-review,complements,MIT,Claim-verified literature review with citations linted against a real corpus complements D7.
+DavidZ05/multi-agent-literature-review-system,https://github.com/DavidZ05/multi-agent-literature-review-system,2,multi-agent-research,complements,MIT,Local-first auditable literature workflow with human approval and citation verification complements P6 and P10.
+kau10082/EBM_Framework,https://github.com/kau10082/EBM_Framework,1,medical-evidence,complements,MIT,Word-for-word number verification in medicine is a P2 pattern but domain-specific.
+Sahiljangra115/shortlist,https://github.com/Sahiljangra115/shortlist,1,job-fit,complements,MIT,Verbatim resume citations for job-fit verdicts weakly complement N20.
+illiabudzinskyi/rag-with-citation-verifier,https://github.com/illiabudzinskyi/rag-with-citation-verifier,2,rag,complements,,Mandatory citation-verifier loop for document QA complements D11 and D7 despite no licence.
+tvquynh/citation-verifier,https://github.com/tvquynh/citation-verifier,2,citation-verification,complements,MIT,Dependency-free BibTeX verification suits N5 Termux and D7 checking.
+Lateripening-ritual19/sisyphus-academica-902,https://github.com/Lateripening-ritual19/sisyphus-academica-902,1,paper-writing,complements,,Duplicate adversarial paper-writing pipeline adds little beyond stronger D7 tools.
+KalarisLabs/research-agent-skills,https://github.com/KalarisLabs/research-agent-skills,2,research-skills,complements,,Large open research-skill library including citation verification complements D7 despite unclear licensing.
+PerryLink/dsh-research-report,https://github.com/PerryLink/dsh-research-report,3,evidence-ledger,complements,Apache-2.0,"Content-addressed tamper-evident evidence ledger with per-claim verification directly supports D7, P10 and N21 auditability."
+chrisyangsong/citegate,https://github.com/chrisyangsong/citegate,3,citation-ci-gate,complements,MIT,"Citation integrity as a CI gate with retraction alerts directly supports P10, D6 recency and D7."
+AgriciDaniel/anti-slop,https://github.com/AgriciDaniel/anti-slop,2,prose-quality,complements,Apache-2.0,Structural defect tests over LLM judgement complement P10 review and N9 token discipline.
+cabbage2000-lab/paper-tutor-skills,https://github.com/cabbage2000-lab/paper-tutor-skills,1,academic-writing,complements,,Chinese thesis skill suite with API-grounded citation checks aids P2/D7 but domain/language narrow for UCLRCDE/APCCS.
+icerain-cmd/humanities-superpowers,https://github.com/icerain-cmd/humanities-superpowers,1,research-skills,complements,MIT,"Humanities quality gates touch P5/D7 only generically, with no legal or builder mechanism."
+WenzhuoXu/lawgent,https://github.com/WenzhuoXu/lawgent,3,legal-agent,complements,MIT,"Citation-verified agent over 40 official legal databases in 23 jurisdictions directly serves D7/D8/D11/D12 for UCLRCDE, jurisdiction coverage to confirm."
+chenweichiang/research-writing-kit,https://github.com/chenweichiang/research-writing-kit,2,research-writing,complements,MIT,"Verified citations plus retraction, uncited-claim and document-regression scans complement P2/D7 and P5 drift control."
+alessioalionco/high-stakes,https://github.com/alessioalionco/high-stakes,2,multi-model-review,complements,Apache-2.0,Adversarial virtual board for costly decisions complements P5/D3 quality review in APCCS.
+LyraFelix/Academic_Guardrail_Agent,https://github.com/LyraFelix/Academic_Guardrail_Agent,3,citation-verification,complements,MIT,"Tracing cited clauses to exact passages via MCP with offline reports directly serves P2/D9, D7 and D18."
+DrobyshevDev/praxis,https://github.com/DrobyshevDev/praxis,2,legal-rag,complements,Apache-2.0,"Hybrid legal search with reranking and NLI citation verification complements D11/D7, though corpus is Russian law."
+clawnify/OpenCounsel,https://github.com/clawnify/OpenCounsel,3,legal-document-review,complements,MIT,Matter-scoped self-hosted legal review verifying every citation against source serves UCLRCDE D7 and P6/D15 privacy.
+DSL4-Digital/RefExists,https://github.com/DSL4-Digital/RefExists,2,citation-verification,complements,MIT,"Free client-side fabricated-DOI and retraction checker complements P2/D7 and P6, limited to scholarly references."
+Funluned/vetresearch-workbench,https://github.com/Funluned/vetresearch-workbench,2,rag-verification,complements,MIT,"Local RAG with bounded agents, auditable tools, abstention and human review complements D11/D7/P6 despite veterinary domain."
+Drew-Z/anchor,https://github.com/Drew-Z/anchor,1,tutoring,complements,MIT,Source-grounded tutoring is only marginally transferable to P2/D7 and not a builder or legal tool.
+Iso-nomia/Isonomia,https://github.com/Iso-nomia/Isonomia,1,knowledge-provenance,complements,MIT,Vague epistemic infrastructure claim gives no concrete D7 mechanism to adopt.
+igorsaevets/krokai-law,https://github.com/igorsaevets/krokai-law,3,legal-quote-checker,complements,MIT,"Offline word-for-word legal quote checking against on-disk statutes and case law directly serves P2/D9, D7, D18 and P6."
+Chhlafiu4312/citeguard,https://github.com/Chhlafiu4312/citeguard,2,citation-verification,complements,BSD-3-Clause,Citation extraction and evidence verification for DeepSeek Harness complements D7/P8 agent workflows.
+igorsaevets/ai-second-opinion,https://github.com/igorsaevets/ai-second-opinion,3,multi-model-review,complements,MIT,"Multi-model council using own subscriptions first, reporting disagreement and real cited links, serves APCCS P5/D3, P7/N12 and P4."
+deepeshgupta12/agentic-rag-verified-citations,https://github.com/deepeshgupta12/agentic-rag-verified-citations,3,rag-verification,complements,MIT,"Agentic RAG verifying citations, abstaining, self-correcting retrieval and resisting injection serves D11/D7/N8/P5."
+TheDarkniteFalls/detecting-ai-deception,https://github.com/TheDarkniteFalls/detecting-ai-deception,1,verification-benchmark,complements,Apache-2.0,"Synthetic deception-detection method is a D7/N6 reference only, not a reusable tool."
+Lord2709/verified-llm-research-assistant,https://github.com/Lord2709/verified-llm-research-assistant,1,rag-verification,complements,,Scratch hybrid RAG over arXiv with verified citations is a generic D11 example and has no licence stated.
+Florent2025/verity-scribe,https://github.com/Florent2025/verity-scribe,1,academic-writing,complements,MIT,Evidence-first academic writing skill only weakly transfers to P2/D7.
+Cent-Capital/VaultLedger,https://github.com/Cent-Capital/VaultLedger,2,document-qa,complements,Apache-2.0,"Local-first document Q&A with verified citations, hybrid/GraphRAG and manifest eval complements Folder Agent D11/P6/N6."
+sebastienrousseau/draftlib.github.io,https://github.com/sebastienrousseau/draftlib.github.io,1,academic-writing,complements,Apache-2.0,Website/docs for a verbatim-claim editorial CLI is not itself a usable P2/D7 component.
+KnigguKniggu-droid/06-hybrid-search-rag,https://github.com/KnigguKniggu-droid/06-hybrid-search-rag,2,rag-verification,complements,,"BM25+vector RRF, cross-encoder reranking and citation checking complements D11/D7, no licence stated."
+amurlaniakea/citefid,https://github.com/amurlaniakea/citefid,2,citation-verification,complements,AGPL-3.0,"CPU-only NLI citation-fidelity pipeline complements D7/P11, with AGPL licence to respect."
+coolwkx/open-source-research-agent,https://github.com/coolwkx/open-source-research-agent,2,research-agent,complements,MIT,"Evidence-constrained read-only GitHub research agent with plan revision, cancellation and citation audit complements APCCS D7/P10."
+lslb05/sec-filings-agent,https://github.com/lslb05/sec-filings-agent,1,document-agent,complements,MIT,Verified-passage SEC filing diffing is finance-specific with only generic D7 transfer.
+kishuxz/evidence-ops,https://github.com/kishuxz/evidence-ops,3,legal-evidence,complements,Apache-2.0,"Legal prototype with temporal provenance graphs, citation verification and offline evals serves UCLRCDE D7/D8/D18."
+AlveeeRahman/research-hound,https://github.com/AlveeeRahman/research-hound,2,research-workflow,complements,MIT,"Runnable citation, claim-audit, lint and rubric scripts complement D7/N6 research checks."
+hangingahaw/SanctionBench,https://github.com/hangingahaw/SanctionBench,3,legal-benchmark,complements,Apache-2.0,Evidence-traceable benchmark for hallucinated legal authorities directly serves UCLRCDE D7/N6 testing.
+Jessie-jzn/chainlens,https://github.com/Jessie-jzn/chainlens,1,research-agent,complements,,Stock industry-chain multi-model research with chunk evidence is domain-narrow for D7.
+rizavelioglu/bib-verify,https://github.com/rizavelioglu/bib-verify,0,citation-verification,skip,MIT,"NOT CHECKED: description missing, so no R0 fit can be judged."
+docsor1212/cite-holmes,https://github.com/docsor1212/cite-holmes,1,research-skill,complements,MIT,Self-interrogating-citations deep-research skill is vague beyond generic D7.
+Kartikm09/legal-citation-verification-lab,https://github.com/Kartikm09/legal-citation-verification-lab,2,legal-benchmark,complements,Apache-2.0,Deterministic citation-integrity lab on synthetic legal corpus complements D7/N6 with safe made-up data.
+MohammadCZeidan/ragsystems,https://github.com/MohammadCZeidan/ragsystems,1,rag-verification,complements,,Generic production RAG playground with citation verification adds little beyond D11 basics and states no licence.
+AlexandruMihaiVrabie/Hybrid-Search-Rag,https://github.com/AlexandruMihaiVrabie/Hybrid-Search-Rag,2,rag-verification,complements,,"Dense+BM25 RRF with reranking and source-supported citation verification complements D11/D7, no licence stated."
+nadir-ib/pubscope-mcp,https://github.com/nadir-ib/pubscope-mcp,1,mcp-academic,complements,MIT,"No-key journal-trust MCP helps P4/D7 only for scholarly publishing, not legal sources."
+mrmvn/wikiloc,https://github.com/mrmvn/wikiloc,1,citation-parser,complements,MIT,Wikipedia in-source locator parser is a narrow P2/D9 parsing reference.
+tomkd555/research-skill,https://github.com/tomkd555/research-skill,2,research-skill,complements,MIT,Quote-checked citations with sentence-level verification complements P2/D9 and D7.
+sajidmahmoodfarooqi-png/SANAD-thRefGuard,https://github.com/sajidmahmoodfarooqi-png/SANAD-thRefGuard,2,citation-verification,complements,AGPL-3.0,"Local-first Word citation checker that leaves prose untouched complements P6/D7, AGPL to respect."
+AsaifAli/LangGraph-RAG,https://github.com/AsaifAli/LangGraph-RAG,2,rag-verification,complements,MIT,"Hybrid retrieval, reranking, citation verification and fail-closed generation complement D11/D7/P10."
+CodeTonight-SA/inception,https://github.com/CodeTonight-SA/inception,2,provenance,complements,AGPL-3.0,"Zero-install self-verifying witness/provenance stack complements D7/P10, details vague."
+samuvm/citebound,https://github.com/samuvm/citebound,2,legal-rag,complements,Apache-2.0,"Closed-citation tutor that cannot cite unretrieved articles, with literal checks and abstention thresholds, complements D7/P5 pattern."
+nulis-not-just-writing/mcp-writing-toolkit,https://github.com/nulis-not-just-writing/mcp-writing-toolkit,2,mcp-research,complements,,"MCP servers searching scholarly APIs, verifying DOI citations and reading Zotero complement D7/D12, licence unstated."
+Hylouis233/openscience,https://github.com/Hylouis233/openscience,2,research-workflow,complements,MIT,Evidence-first workflow with traceable evidence and human-gated stages complements D7/P5.
+LQ10178/legal-citation-verify,https://github.com/LQ10178/legal-citation-verify,1,legal-skill,complements,,Legal citation skill description is too thin to judge beyond generic D7 and states no licence.
+kau10082/slide-verify,https://github.com/kau10082/slide-verify,1,fact-checking,complements,MIT,Medical slide fact-checking against PubMed is domain-narrow for D7.
+stephs-repos/bearout,https://github.com/stephs-repos/bearout,3,grounding-gate,complements,Apache-2.0,"Fail-closed runtime gate verifying every sentence against its source or suppressing it, publishing error rates, serves N2/D7/P5."
+8BitcloudBot/deepsearch-agents,https://github.com/8BitcloudBot/deepsearch-agents,2,research-agent,complements,,"Fixed-DAG orchestration of local, personal and web evidence with verifiable citation IDs complements D11/P3, no licence stated."
+Synthos-Logic/legal-agent-italian,https://github.com/Synthos-Logic/legal-agent-italian,2,legal-agent,complements,,"Frozen-corpus open-weight legal case study with deterministic citation resolver, human review and full logs complements D7/P6."
+charbelmalo/metamorphosis-research,https://github.com/charbelmalo/metamorphosis-research,0,research-demo,skip,,One-day insect-metamorphosis research demo has no reusable R0 component.
+LAKITALKS/Inspektorium,https://github.com/LAKITALKS/Inspektorium,2,evidence-integrity,complements,Apache-2.0,Fail-closed evidence integrity for AI claims and eval reports complements D7/N2.
+dnhynk/redline,https://github.com/dnhynk/redline,3,fact-checking,complements,MIT,Fact-checker whose verdicts may cite only host-issued evidence IDs is a strong anti-fabrication design for D7/N8.
+BohanSu/verifiable-deep-research-harness,https://github.com/BohanSu/verifiable-deep-research-harness,3,research-harness,complements,,"Verification-centric multi-agent research harness with provenance, citation audit and checkpoint recovery serves P3/D1, D7 and P10, no licence stated."
+ayhamo/governance-rag,https://github.com/ayhamo/governance-rag,2,legal-rag,complements,MIT,Hybrid RAG over EU AI Act with NLI-verified auditable citations complements D11/D7 legal pattern.
+seelpeed-debug/us-law-mcp,https://github.com/seelpeed-debug/us-law-mcp,2,mcp-legal,complements,MIT,"US federal-law MCP searching code, CFR and case law with citation verification complements D8/D12, US-only."
+citestamp/mcp,https://github.com/citestamp/mcp,2,citation-graph,complements,MIT,"No-key CC0 citation-graph MCP showing support, refutation, retraction and unresolved refs complements D8/P4."
+wxxb789/dsh-raven-research,https://github.com/wxxb789/dsh-raven-research,2,research-plugin,complements,MIT,Source-grounded research plugin with steerable checkpoints and verified citations complements P3/D1 and D7.
+Giancyril/Synthis,https://github.com/Giancyril/Synthis,1,research-agent,complements,,"Generic multi-query web research with Gemini/Tavily is duplicative for D7 and may carry API cost, flagged not rejected."
+sirSchrodinger/papers-net-core,https://github.com/sirSchrodinger/papers-net-core,2,research-orchestration,complements,MIT,Multi-provider argue-then-falsify orchestration with chain-of-verification and calibration complements P7/D7.
+sakura-del/Multi-agent-collaborative-automation-task-assistant,https://github.com/sakura-del/Multi-agent-collaborative-automation-task-assistant,1,academic-writing,complements,,PRISMA literature-review workbench is academic-narrow for D7 and states no licence.
+Krusherss/claude-citation-proof,https://github.com/Krusherss/claude-citation-proof,2,agent-hooks,complements,MIT,Citation-proof lifecycle hooks for coding agents complement APCCS N2/D7 guarding.
+mmlong818/open-academic-paper-gen,https://github.com/mmlong818/open-academic-paper-gen,1,academic-writing,complements,AGPL-3.0,Multi-agent academic paper generation with claim checking is off-target and AGPL.
+Pseudo-Lab/Falsify,https://github.com/Pseudo-Lab/Falsify,2,verification-benchmark,complements,,"Red-vs-blue benchmark planting defects and building gates complements N6/D7 testing, no licence stated."
+THUboran/china-law-mcp,https://github.com/THUboran/china-law-mcp,2,mcp-legal,complements,MIT,"Local no-key statute retrieval plus citation-verification MCP complements D12/P4/D18 pattern, corpus is Chinese law."
+MarissaFamularo/citation-verifier,https://github.com/MarissaFamularo/citation-verifier,2,citation-verification,complements,MIT,"Quote-proving citation support check with human decision complements P2/D9/D7, external scorer dependency to check."
+Farisarditiyanto/mesin-bahts,https://github.com/Farisarditiyanto/mesin-bahts,1,academic-writing,complements,AGPL-3.0,Arabic Islamic-studies paper toolkit with page-verified citations is domain-narrow for D7.
+Ramadan-Swedik/elmergib-rag-assistant,https://github.com/Ramadan-Swedik/elmergib-rag-assistant,2,offline-rag,complements,,"Offline rules assistant with verified official citations and zero guessing complements D18/D11 pattern, no licence stated."
+wp-a/dsh-academic-paper-search,https://github.com/wp-a/dsh-academic-paper-search,1,academic-search,complements,MIT,Chinese academic paper search bundle with citation graph is narrow for D7/D8.
+SNatangelo/Callimachus,https://github.com/SNatangelo/Callimachus,2,citation-verification,complements,AGPL-3.0,"Manuscript citation verification combining LLM and deterministic checks complements D7, AGPL to respect."
+masluny/factual-research,https://github.com/masluny/factual-research,3,research-cli,complements,MIT,"Agent research CLI verifying every citation, quote, number and table cell serves P2/D9/D7 for research and APCCS audits."
+PUNCKe/manuscript-context-integrity,https://github.com/PUNCKe/manuscript-context-integrity,2,context-integrity,complements,MIT,Long-cycle context discipline plus mechanized citation/style integrity complements P3/D1 and D7.
+sshah03/use-citations,https://github.com/sshah03/use-citations,3,citation-skill,complements,MIT,Skill answering from source documents and checking every quote against source directly serves P2/D9/D7 for Folder Agent and UCLRCDE.
+khatiwada-bishal/manuview-desktop,https://github.com/khatiwada-bishal/manuview-desktop,1,academic-writing,complements,MIT,Privacy-first scholarly pre-flight diagnostic is academic/clinical-narrow despite P6/D7 elements.
+zakyirsyaad/uii-skripsi-research,https://github.com/zakyirsyaad/uii-skripsi-research,2,research-plugin,complements,,"Citation verification plus cross-session context keeping complements P3/D1/D7 despite thesis-specific framing, no licence stated."
+MoTechSys/Project-Basira,https://github.com/MoTechSys/Project-Basira,2,quote-checker,complements,Apache-2.0,Deterministic exact-match quotation checker against pinned corpora with no generation complements P2/D9/D7 pattern.
+VasaraSujal/Full_Stack_Assignemnt,https://github.com/VasaraSujal/Full_Stack_Assignemnt,2,legal-document-review,complements,,"Legal contract analysis with verified citations and multi-document Q&A complements D11/D7, cloud stack raises P6 flag and no licence stated."
+tmolavi/scholar-provenance,https://github.com/tmolavi/scholar-provenance,2,provenance,complements,MIT,Traceable evidence ledgers with zero citation fabrication complement D7/P3.
+grloper/dsh-deep-research,https://github.com/grloper/dsh-deep-research,3,research-plugin,complements,MIT,"Normalized quotation admission, source anchoring and verified offline workflows serve P2/D9, D18 and D7."
+omnirogue/omniseek,https://github.com/omnirogue/omniseek,3,codebase-discovery,complements,Apache-2.0,Codebase discovery with deterministic citation-grounding verifier and SARIF dossier via MCP/CLI serves APCCS D7/N4.
+25sarvesh2005/VeriRAG,https://github.com/25sarvesh2005/VeriRAG,2,rag-verification,complements,MIT,Hybrid RRF RAG with reranking and claim-level citation verification complements D11/D7.
+altanziya/eu-ai-act-mcp,https://github.com/altanziya/eu-ai-act-mcp,3,mcp-legal,complements,Apache-2.0,Checking legal quotes against correct version/date with signed corpus and browser-verifiable evidence serves UCLRCDE D8/P2/D7.
+Wyrdsekai/researchzosho,https://github.com/Wyrdsekai/researchzosho,2,research-agent,complements,Apache-2.0,"Deep research with citation checking and memory across web, papers and archives complements D7/D16."
+suriyalk/verified-academic-sourcing,https://github.com/suriyalk/verified-academic-sourcing,1,academic-writing,complements,MIT,NZ student academic sourcing tool is vague and domain-narrow for D7.
+mmustafasenoglu/citeguard,https://github.com/mmustafasenoglu/citeguard,2,citation-verification,complements,MIT,"Terminal static analysis for unsupported claims, citation verification and source overlap complements D7."
+xiaobuqiao710-cmd/legal-agent,https://github.com/xiaobuqiao710-cmd/legal-agent,3,legal-agent,complements,MIT,"Four-agent legal retrieval with structured protocol, per-step gates, adversarial audit, statute citation checks and 52 tests serves UCLRCDE D7/N6/P5."
+GrayTell/citation-integrity-llm,https://github.com/GrayTell/citation-integrity-llm,1,citation-benchmark,complements,Apache-2.0,"Empirical citation-accuracy study of frontier models is D7 evidence, not a reusable tool."
+shuchi111/Enterprise-AI-Research-Agent,https://github.com/shuchi111/Enterprise-AI-Research-Agent,1,research-agent,complements,,Generic enterprise RAG research agent with auditable reports adds little beyond D11/D7 and states no licence.
+vadimchernets/docprep,https://github.com/vadimchernets/docprep,2,audit-architecture,complements,MIT,"Isolated generation, blind consolidation and two critics from different vendors complements APCCS P5/D3/D7 audit design."
+mohammedasim10/AI-Research-Agent,https://github.com/mohammedasim10/AI-Research-Agent,1,research-agent,complements,,Telegram research assistant with web RAG and voice is generic for P11/D7 and states no licence.
+e96031413/camera-ready,https://github.com/e96031413/camera-ready,1,academic-writing,complements,MIT,Camera-ready paper gates with live-verified citations are academic-narrow for D7.
+rakib-nyc/verascite,https://github.com/rakib-nyc/verascite,3,legal-citation,complements,Apache-2.0,"Legal citation verification detecting fabricated, misattributed and misrepresented cases with evidence per finding directly serves UCLRCDE D7/D8."
+SumanthMamidi-MNS/TrueCite,https://github.com/SumanthMamidi-MNS/TrueCite,1,rag-verification,complements,MIT,Ayurveda regulatory citation-verified RAG is domain-narrow despite D7 pattern.
+JonasTaube/citation-hallucination-audit,https://github.com/JonasTaube/citation-hallucination-audit,2,citation-verification,complements,MIT,Zero-dependency batch reference verification and hallucination-rate CLI complements D7/N19 bulk checking.
+tjromack/spancheck,https://github.com/tjromack/spancheck,3,evaluation,complements,MIT,"Scoring citation accuracy, abstention, hallucination, cost and latency with audit log serves N6/N22/P9/D7, source-available flag despite listed licence."
+Partha-Shankar/VerdictIQ,https://github.com/Partha-Shankar/VerdictIQ,2,legal-rag,complements,Apache-2.0,"Precedent retrieval with explained similarity and citation-verified agent complements D11/D8 pattern, Indian-law corpus."
+Stephonomon/scribe-verify,https://github.com/Stephonomon/scribe-verify,1,transcript-verification,complements,MIT,Psychiatry scribe-note checking against transcript is medical-narrow despite P2 omission-flag pattern.
+rakib-nyc/taxcite,https://github.com/rakib-nyc/taxcite,1,legal-verification,complements,Apache-2.0,US tax citation/quote verification plus computation is jurisdiction/domain-narrow for D7.
+cmahnke/code-citation-lint,https://github.com/cmahnke/code-citation-lint,0,citation-lint,skip,MIT,Codemeta/CITATION.cff linter has no R0 relevance.
+emmyagama/ng-health-reg-assistant,https://github.com/emmyagama/ng-health-reg-assistant,2,legal-rag,complements,MIT,Regulatory PDF Q&A citing document/section per claim and refusing beyond corpus complements D11/D7 abstention pattern.
+rksudheer/Citation-Verifier,https://github.com/rksudheer/Citation-Verifier,1,citation-verification,complements,MIT,Windows one-click scholarly reference checker is narrow and duplicative for D7.
+yangyue-indream/citation-auditor-agent,https://github.com/yangyue-indream/citation-auditor-agent,1,citation-verification,complements,MIT,PubMed/CrossRef manuscript citation auditor is academic-narrow and duplicative for D7.
+hammasbuilds/deep-research-agent,https://github.com/hammasbuilds/deep-research-agent,3,D7-verification,complements,MIT,"Deduplicates republished sources before counting corroboration, surfaces disagreement, and verifies every quote against fetched text with no API key for UCLRCDE D7/P2."
+alts1450/FireKB,https://github.com/alts1450/FireKB,2,D11-RAG,complements,MIT,"File-plus-page provenance with fabricated citations blocked is a strong pattern for legal RAG, though the study-library framing is Chinese-language."
+ohyoseok92/rag-citation-cache-demo,https://github.com/ohyoseok92/rag-citation-cache-demo,2,D8-citator-versions,complements,MIT,"Versioned cache keys for stale RAG citations directly inform D8 invalidation, but it is only a synthetic demo."
+alpayH/EAR,https://github.com/alpayH/EAR,1,D7-verification,complements,,Citation extraction and support assessment replication package is relevant to D7 but unlicensed and research-only.
+Peter-A-P/department-news-digest,https://github.com/Peter-A-P/department-news-digest,2,P2-verbatim,complements,,"Word-for-word quote checking with measured precision over deduplicated feeds is a useful P2 pattern, though unlicensed and cloud-cost based."
+Alpha-Park/genpark-hallucination-factual-grounding-checker-skill,https://github.com/Alpha-Park/genpark-hallucination-factual-grounding-checker-skill,2,D7-verification,complements,,"Claim-support and citation-overlap verification against retrieved passages fits D7, but no licence is stated."
+MSC1722/rag-memory,https://github.com/MSC1722/rag-memory,1,D16-memory,complements,MIT,RAG-memory topics suggest D16 relevance but there is no description to judge.
+Git-Kapish/GraphMind,https://github.com/Git-Kapish/GraphMind,2,D11-RAG,complements,MIT,"Hybrid graph plus vector retrieval with mechanically resolved citations is a solid D11 pattern, though the SEC stack is heavy."
+lexarad/ecli-roj,https://github.com/lexarad/ecli-roj,2,D8-citator-versions,complements,MIT,Zero-dependency detection of Spanish case-law citations in AI text is a transferable pattern for BC citation formats under D8.
+ayanali827/citation-reliability-small-llms,https://github.com/ayanali827/citation-reliability-small-llms,1,P11-phone-models,complements,MIT,"Evidence that small LLMs invent references informs P11 phone-model limits but is a study, not a tool."
+terravic/doc-knowledge-engine-skill,https://github.com/terravic/doc-knowledge-engine-skill,3,D11-RAG,complements,Apache-2.0,"Local-first hybrid vector-BM25 retrieval with knowledge graphs, grounded synthesis, SQLite, and a visual verification dashboard fits Folder and UCLRCDE D11."
+tahamsi/river,https://github.com/tahamsi/river,2,D6-recency,complements,MIT,Recency-invariant yet validity-sensitive evidence revision for multi-turn RAG addresses D6 and D7 conflict handling.
+seun-john/verify-references,https://github.com/seun-john/verify-references,2,D7-verification,complements,MIT,Multi-registry bibliography verification skill is a reusable D7 pattern even though aimed at academic references.
+tsyyan/buddie,https://github.com/tsyyan/buddie,2,D7-verification,complements,Apache-2.0,Claim verification plus local-environment mismatch inspection fits APCCS agent evidence checks under D7.
+gtskevin/ob-reference-check,https://github.com/gtskevin/ob-reference-check,1,D7-verification,complements,MIT,Free-API academic reference checking is only tangentially useful beyond its Chinese submission workflow.
+vuduykien-netizen/biomedical-api-toolkit,https://github.com/vuduykien-netizen/biomedical-api-toolkit,0,D7-verification,skip,MIT,Biomedical literature toolkit is domain-locked with no clear transfer to the products.
+Omiii-215/SciLoop,https://github.com/Omiii-215/SciLoop,1,D7-verification,complements,,Vague unlicensed citation platform gives too little to evaluate for D7.
+peymanpro/Evidence-Grounded-RAG,https://github.com/peymanpro/Evidence-Grounded-RAG,2,D11-RAG,complements,,"Evidence-grounded hybrid RAG with reranking, citation verification, and retrieval evaluation fits D11, but no licence is stated."
+harrshita123/CiteWise-AI-Research-Assistant,https://github.com/harrshita123/CiteWise-AI-Research-Assistant,2,D11-RAG,complements,,"PDF Q&A with citation verification on Ollama and Qwen fits local D11, but it is unlicensed and manuscript-oriented."
+minjunnzheng/scholarly-paper-scout,https://github.com/minjunnzheng/scholarly-paper-scout,2,D7-verification,complements,Apache-2.0,"Verifying every DOI, arXiv ID, and OpenAlex record before delivery directly supports the research programme under D7."
+shahi-rabin/research-forge,https://github.com/shahi-rabin/research-forge,2,P7-routing-providers,complements,MIT,Budget-aware multi-agent research with verified citations via OpenRouter and DeepSeek informs P7 cost routing.
+sinkomr/OpenPaperReviewer,https://github.com/sinkomr/OpenPaperReviewer,2,P10-reliability-review,complements,MIT,Claim-by-claim review as a Claude and Codex skill is a useful P10 judge pattern for papers and reports.
+xiaolei-aba/research-evidence-agent,https://github.com/xiaolei-aba/research-evidence-agent,3,D11-RAG,complements,Apache-2.0,"Evidence-grounded multi-step retrieval with citation verification, reproducible evaluation, and llama.cpp/Qwen support fits local D11 and P11."
+1438388098-glitch/legal-hallu-guard,https://github.com/1438388098-glitch/legal-hallu-guard,3,D7-verification,complements,MIT,"Deterministic legal citation guardrails checking existence, quote fidelity, and claim coverage are directly on target for UCLRCDE D7."
+tomax31/references-checker,https://github.com/tomax31/references-checker,1,D7-verification,complements,MIT,Bibliography consistency checking alone is too narrow for legal citation verification.
+freaks0/realcite,https://github.com/freaks0/realcite,1,D7-verification,complements,MIT,Academic reference web app offers little beyond generic fake-citation detection.
+samasarvii/literature-review,https://github.com/samasarvii/literature-review,2,D7-verification,complements,MIT,"Source ladder, claim cards, folklore labelling, and derived confidence make a strong evidence-review skill pattern for D7."
+MicheleGarbelotto/source-checker,https://github.com/MicheleGarbelotto/source-checker,2,D7-verification,complements,MIT,Citation-support and plagiarism auditing across document corpora as Codex skills fits APCCS document checks.
+Intermountainh8ter/ethresearch-rag,https://github.com/Intermountainh8ter/ethresearch-rag,3,D7-verification,complements,MIT,Withholding answers when a citation cannot be checked and documenting verifier blind spots is exactly the D7 abstention behaviour UCLRCDE needs.
+niuyupeng/CNS-Skills,https://github.com/niuyupeng/CNS-Skills,1,D7-verification,complements,MIT,Top-journal manuscript suite is mostly academic-writing workflow with minor citation relevance.
+yzsp-studio/academic-researcher-suite,https://github.com/yzsp-studio/academic-researcher-suite,0,other,skip,MIT,Grant-proposal topic suite does not address any R0 problem.
+AjaneeI/agent-systems-evidence-scout,https://github.com/AjaneeI/agent-systems-evidence-scout,2,D7-verification,complements,,"Deterministic citation verification with live tool-use evaluation for arXiv research fits D7, but no licence is stated."
+ky001sg/academic-writing,https://github.com/ky001sg/academic-writing,1,D7-verification,complements,,Verifiable academic writing skill is tangential and its licence is unclear.
+Sketchjar/stipple-agent-skills,https://github.com/Sketchjar/stipple-agent-skills,2,D7-verification,complements,,"Document verification and citation fact-checking skills across agent CLIs fit D7, but the licence is unclear and a free tier implies a service."
+hypercybers99/citation-court-app,https://github.com/hypercybers99/citation-court-app,0,other,skip,MIT,Blockchain citation dApp adds decentralisation with no R0 benefit.
+mevlanayalcin/yanki,https://github.com/mevlanayalcin/yanki,2,P2-verbatim,complements,MIT,Quote-grounding with pre-inference safety gating and schema-enforced verification for vLLM fits P2 and P12.
+WizerdBaChe/research-advisor-kit,https://github.com/WizerdBaChe/research-advisor-kit,3,P2-verbatim,complements,,"Citations checked verbatim against retrieved sources with registry-built references is core P2, though the licence is unclear."
+sunilgentyala/aegis-integrity,https://github.com/sunilgentyala/aegis-integrity,2,P6-privacy,complements,AGPL-3.0,"Local-first MCP citation-hallucination checking keeps documents on machine for P6, with AGPL terms to respect."
+vxxqv/grounded-output-check,https://github.com/vxxqv/grounded-output-check,3,D7-verification,complements,MIT,"Checking citations against the exact sources each answer received, as a CLI with regression testing, is a precise D7 gate for APCCS."
+Lukecele/citeguard-mcp,https://github.com/Lukecele/citeguard-mcp,2,D7-verification,complements,MIT,"MCP and CLI detection of fake, chimera, and retracted citations in CI fits D7 for the research programme."
+himanshu5trpth/citation-receipts,https://github.com/himanshu5trpth/citation-receipts,3,P2-verbatim,complements,MIT,"Verbatim-quote, numeric, scope, and contradiction auditing of manuscripts is a strong P2/D7 checker pattern."
+Mark-Miao/scholarime,https://github.com/Mark-Miao/scholarime,1,D7-verification,complements,,Source-available academic toolkit has unclear licensing and broad manuscript scope.
+L0Y8T/iris-unite,https://github.com/L0Y8T/iris-unite,2,D11-RAG,complements,,"Desktop workbench constraining the model to retrieved evidence and checking each citation fits D11, but licensing is unclear."
+haoweid789/lunwenn-skill,https://github.com/haoweid789/lunwenn-skill,1,D7-verification,complements,,Large aggregated academic-writing skill bundle is too diffuse and licensing is unclear.
+Debiddo0506/paper-library-kit,https://github.com/Debiddo0506/paper-library-kit,2,D11-RAG,complements,MIT,"Git-native paper library with PDF-to-Markdown, verbatim verification, relation graph, and MCP fits Folder-style D11."
+hyxhhh1013/GrainScript,https://github.com/hyxhhh1013/GrainScript,2,D11-RAG,complements,MIT,Local hybrid RAG with writer-verifier-refiner loop and hard citation grounding fits D11 and P10.
+wheelcog778/legal-defense-multi-agent,https://github.com/wheelcog778/legal-defense-multi-agent,3,P10-reliability-review,complements,MIT,"Adversarial legal pipeline with adverse authority first, red team second, and citation gate last is an excellent P10 pattern for UCLRCDE briefs."
+etikhonov-dev/multiverse-agent,https://github.com/etikhonov-dev/multiverse-agent,1,P5-quality-certify,complements,MIT,Epidemiology multiverse runner only weakly transfers via leakage blocking and variance attribution.
+Icefox12138/socratic-tutor,https://github.com/Icefox12138/socratic-tutor,2,N18-kids-Qwen,complements,MIT,Citation-first tutor over scanned books with openable locators and local SQLite FTS fits kids and Folder use.
+WHITEJACK5/RegRAG,https://github.com/WHITEJACK5/RegRAG,3,D7-verification,complements,MIT,Regulation RAG validating every quote and honestly reporting the attribution-versus-entailment gap with a failing gate is exemplary D7.
+ShdwSpde/living-archives,https://github.com/ShdwSpde/living-archives,1,P2-verbatim,complements,,Quote-checked historical-author corpus is a nice P2 demo but unlicensed and domain-specific.
+XiaoBinGan/anti-geo,https://github.com/XiaoBinGan/anti-geo,2,N2-guard,complements,MIT,"Purely local detection of GEO poisoning, hidden instruction injection, and fake summaries fits the N2 guard and P6."
+Anhao1314/TraceResearch,https://github.com/Anhao1314/TraceResearch,2,D7-verification,complements,MIT,"Evidence-native research with parallel MCP and web retrieval, bounded replanning, and constraint checks fits D7 and P10."
+lequangtoanthang/vn-propfin-llm-benchmark,https://github.com/lequangtoanthang/vn-propfin-llm-benchmark,2,P5-quality-certify,complements,MIT,Legal-domain factuality and citation-reliability benchmark harness informs P5 certification for UCLRCDE.
+aaryavvatts-lab/everythingpaper,https://github.com/aaryavvatts-lab/everythingpaper,1,D7-verification,complements,MIT,Paper-writing skill with ledger gate is mostly academic workflow.
+Chocax/citeproof-claude-skill,https://github.com/Chocax/citeproof-claude-skill,2,P2-verbatim,complements,MIT,Screenshot evidence of every quote with clickable sources is a strong P2 proof pattern.
+simonxk/veriscope-mcp,https://github.com/simonxk/veriscope-mcp,1,D7-verification,complements,MIT,Grand cryptographic primary-source MCP claims are unverified and need scrutiny before any D7 use.
+hobby-programmer-5000/verified-research-html-loop,https://github.com/hobby-programmer-5000/verified-research-html-loop,2,D7-verification,complements,MIT,Model-agnostic evidence ledger with URL/DOI grounding and Decimal table math fits D7 report gates.
+mohammedsafwankhan/citation-binder,https://github.com/mohammedsafwankhan/citation-binder,3,P2-verbatim,complements,MIT,Verbatim quote verification with SSRF defences for agent citation auditing directly serves P2 and N2.
+sismax01/GroundCheck,https://github.com/sismax01/GroundCheck,2,D11-RAG,complements,MIT,"Claim-level verification with hybrid retrieval, contradiction detection, and reproducible RAG evaluation fits D11."
+codesphere-u/truthgate,https://github.com/codesphere-u/truthgate,3,D7-verification,complements,MIT,Deterministic citation-span entailment plus workspace symbol grounding via MCP serves both UCLRCDE D7 and APCCS code grounding.
+Govind-Singh999/RAG-Citation-Span-Verifier,https://github.com/Govind-Singh999/RAG-Citation-Span-Verifier,3,P2-verbatim,complements,MIT,Verifying quoted citations against exact Unicode character offsets with mismatch reporting is precise P2 machinery.
+HongzongLI-CS/paper-reference-audit,https://github.com/HongzongLI-CS/paper-reference-audit,1,D7-verification,complements,,BibTeX reference audit is academic-only and unlicensed.
+utsavsaxena2004/Synapse,https://github.com/utsavsaxena2004/Synapse,2,D11-RAG,complements,,"Hybrid RAG with deterministic citation verification and adversarial self-correction fits D11, but no licence is stated."
+kkk431/citeguard-cn,https://github.com/kkk431/citeguard-cn,1,D7-verification,complements,Apache-2.0,Chinese citation-format workbench and benchmark have limited transfer beyond the benchmark idea.
+pham-canh/amd-web-retrieval-agent,https://github.com/pham-canh/amd-web-retrieval-agent,2,P8-web-chat,complements,MIT,"Verbatim web citations with navigation trace fit P8, but the repo is archived and AMD-specific."
+alcyonecraft/academic-agent-starter,https://github.com/alcyonecraft/academic-agent-starter,1,D7-verification,complements,MIT,De-AI prose linter starter skill is only weakly related to citation verification.
+Jean-Regis-M/citecheck,https://github.com/Jean-Regis-M/citecheck,2,P2-verbatim,complements,MIT,Claim-support checking with verbatim quote evidence is a clean P2 pattern despite hackathon origins.
+skupriienko/praemissa,https://github.com/skupriienko/praemissa,2,P10-reliability-review,complements,,"Assumption-DAG invalidation and contradiction detection via MCP fits APCCS P10, though licensing is unclear."
+olarewajumary/legal-case-research-assistant,https://github.com/olarewajumary/legal-case-research-assistant,3,D7-verification,complements,,"Legal answers from real court opinions with verified quotes and refusal when nothing relevant is found is core UCLRCDE behaviour, but unlicensed."
+zaidwhy/assay,https://github.com/zaidwhy/assay,3,D7-verification,complements,MIT,Checking every claim against the exact cited passage and abstaining on thin evidence is exactly D7 for UCLRCDE.
+qingfengluojin/Yan-law-agent,https://github.com/qingfengluojin/Yan-law-agent,3,D7-verification,complements,MIT,"Auditable legal retrieval with verbatim citation checks, extractive safe output, and reproducible evaluation fits UCLRCDE D7."
+cowwwww/StatuteCheck,https://github.com/cowwwww/StatuteCheck,3,D8-citator-versions,complements,,"Checking statutory citations against dated official sources in the browser is D8 temporality done right, but unlicensed."
+JuneCofe/workaid,https://github.com/JuneCofe/workaid,2,P6-privacy,complements,MIT,Legal-aid multi-agent system verifying statutes and case numbers with personal data desensitised at entry fits P6 and D7.
+m-amir-gomaa/tomesift-community,https://github.com/m-amir-gomaa/tomesift-community,0,other,skip,,Community feature-request repo is not a tool.
+alcyonecraft/paperguard-citecheck,https://github.com/alcyonecraft/paperguard-citecheck,1,D7-verification,complements,MIT,Chrome retraction and DOI checker is a narrow academic utility.
+boltyx0/veritas-research,https://github.com/boltyx0/veritas-research,2,D7-verification,complements,Apache-2.0,"Claude Code research plugin with source tracking, citation verification, and semantic review fits D7."
+NingyuSUN/evidport,https://github.com/NingyuSUN/evidport,3,D8-citator-versions,complements,Apache-2.0,Versioned extraction with original-page provenance and quotation-specific review directly serves D8 and P2.
+Saketh1966/research-os,https://github.com/Saketh1966/research-os,2,D11-RAG,complements,MIT,"Research workspace with strict citation verification, knowledge graphs, and human approval fits D11 and P10."
+mazihua-lgtm/wenlv,https://github.com/mazihua-lgtm/wenlv,2,D7-verification,complements,Apache-2.0,Encoding no-fabrication as code constraints in a legal consultation engine is a transferable D7 pattern.
+skupriienko/gardenpath,https://github.com/skupriienko/gardenpath,2,P3-context-loss,complements,,"Catching ambiguous specs and passive-voice evasion before they misroute engineers or LLMs fits APCCS P3, though licensing is unclear."
+skupriienko/zettellink,https://github.com/skupriienko/zettellink,1,P10-reliability-review,complements,,Steelman and knowledge-graph rot audits are interesting but diffuse and unclearly licensed.
+Aurorawby/local-literature-agent,https://github.com/Aurorawby/local-literature-agent,1,D11-RAG,complements,MIT,Laptop Chinese literature agent is a generic local D11 instance.
+vaibhav4046/sourced-clocked,https://github.com/vaibhav4046/sourced-clocked,2,D7-verification,complements,MIT,Checking an answer against the documents it should have come from with grounding and rerank comparison fits D7.
+wangshouyong/memory-kernel,https://github.com/wangshouyong/memory-kernel,3,D16-memory,complements,Apache-2.0,Deterministic citation enforcement for long-term memory via append-only evidence ledger is directly D16 for APCCS.
+rahul-1909/llm-pipeline-under-rate-limits,https://github.com/rahul-1909/llm-pipeline-under-rate-limits,2,P1-slow-free-models,complements,,"RAG load testing under real Groq rate limits with a calibrated stand-in server directly informs P1 timeout and quota handling, but is unlicensed."
+jasonli0226/research-factory,https://github.com/jasonli0226/research-factory,2,P10-reliability-review,complements,MIT,"Cited, red-teamed, rubric-scored proposals with quotes checked against source URLs fit P10 review."
+ProcontextMax/latam-legal-research-citations-ai,https://github.com/ProcontextMax/latam-legal-research-citations-ai,3,D8-citator-versions,complements,MIT,"Forcing legal citation verification across precision, relevance, and temporality while distinguishing fabricated from dead law is core D8."
+kumo-lin/strategy-workbench,https://github.com/kumo-lin/strategy-workbench,2,P10-reliability-review,complements,MIT,Footnotes opening the exact supporting sentence with human decision confirmation fits P10 review UX.
+Git-Kapish/Scout,https://github.com/Git-Kapish/Scout,3,P1-slow-free-models,complements,MIT,Durable budget-enforced citation-verified research with checkpointing and lease fencing addresses P1 reliability and D7 together.
+Kandil7/athar-quotes,https://github.com/Kandil7/athar-quotes,1,D7-verification,complements,MIT,Deterministic Quran and Hadith citation verification is a domain pattern with limited transfer.
+marikeiske/literature-review-agent,https://github.com/marikeiske/literature-review-agent,2,D11-RAG,complements,,"Agentic RAG with deterministic citation verification and human-in-the-loop validation fits D11, but licensing is unclear."
+adwitiyashukla/multi-hop-rag-with-citation-verification,https://github.com/adwitiyashukla/multi-hop-rag-with-citation-verification,3,D11-RAG,complements,MIT,"Multi-hop hybrid RAG with source routing, NLI-checked citations, and refusal on low retrieval confidence fits UCLRCDE D11."
+Fengsuid/research-vault-retrieval,https://github.com/Fengsuid/research-vault-retrieval,2,D11-RAG,complements,MIT,Read-only note-first retrieval with evidence tiers and line/page citation locators fits Folder D11.
+sanjitcse/scilit-assistant,https://github.com/sanjitcse/scilit-assistant,2,D11-RAG,complements,MIT,"Hybrid retrieval with cited answers, grounded extraction, verification agent, and eval harness is a complete D11 pattern."
+euron-sde-team/euron-open-citationguard,https://github.com/euron-sde-team/euron-open-citationguard,3,D7-verification,complements,MIT,"Self-hosted verification that citations are real and actually support the claim, with exact evidence per verdict, is core D7."
+lumenworksco/-LexEuropa,https://github.com/lumenworksco/-LexEuropa,3,D11-RAG,complements,MIT,"Open-model EU legal research with hybrid retrieval, LoRA generator, and per-claim citation verification is a strong UCLRCDE blueprint."
+aeldarian1/vellum,https://github.com/aeldarian1/vellum,2,D11-RAG,complements,,"Pure-Python hybrid RAG with DeBERTa NLI citation verification and ablation fits D11, but no licence is stated."
+atoreti/bunken-daicho,https://github.com/atoreti/bunken-daicho,1,D7-verification,complements,MIT,Japanese literature ledger skill is narrow academic workflow.
+kayaturkay1-ctrl/evidence-citations,https://github.com/kayaturkay1-ctrl/evidence-citations,2,P2-verbatim,complements,AGPL-3.0,"Deterministic verification of numerical claims against physical PDF table cells fits P2 for Folder documents, with AGPL terms."
+Lukecele/citeguard-web,https://github.com/Lukecele/citeguard-web,1,citation-verification,complements,,Academic manuscript audit vs Crossref/OpenAlex informs D4/D5 but SaaS/no-license and not legal-source verification for UCLRCDE.
+youngbin1983/yinjian-scholarly-mcp,https://github.com/youngbin1983/yinjian-scholarly-mcp,2,citation-verification,complements,MIT,"Zero-dependency MCP citation/retraction checker complements D4/D5, though academic BibTeX scope needs legal adaptation."
+HmadAfzal/hybrid-rag,https://github.com/HmadAfzal/hybrid-rag,1,rag,complements,,Hybrid BM25+dense+rerank with claim citation check is a D7 pattern only; FastAPI-docs demo with no license.
+SanjithaP/AI-Hallucinated-Legal-Citations,https://github.com/SanjithaP/AI-Hallucinated-Legal-Citations,2,legal-citation,complements,,"Extracting/verifying hallucinated legal citations via CourtListener directly informs P4/D5, despite heavy Databricks/Snowflake stack and no license."
+kentKH245/trusted-source-fact-verifier,https://github.com/kentKH245/trusted-source-fact-verifier,1,fact-verification,complements,Apache-2.0,"Token-optimized trusted-source skill pattern aids P9/D4, but finance-source directory is off-domain for UCLRCDE."
+guess-guess-who-i-am/task-evidence-lab,https://github.com/guess-guess-who-i-am/task-evidence-lab,2,agent-evaluation,complements,,Agent task-evidence checker for test logs and citation support complements P10/N14 judge and canary verification.
+wildanhniif/sitalis,https://github.com/wildanhniif/sitalis,1,citation-verification,complements,,Thesis reference hallucination checker is a D4 pattern only; no license and academic scope.
+Lmandrake/EvidenceBoundPapers,https://github.com/Lmandrake/EvidenceBoundPapers,3,citation-verification,complements,MIT,Deterministic no-model claim-to-source tracing is a direct fit for P2/D4 verbatim verification in UCLRCDE/APCCS.
+itsjwill/deep-dive,https://github.com/itsjwill/deep-dive,1,research-agent,complements,MIT,"Cited deep-research skill with contrarian source aids D4, but NotebookLM/YouTube dependence limits APCCS use."
+pykkkkk/reference-relevance,https://github.com/pykkkkk/reference-relevance,1,citation-verification,complements,MIT,Vague ML citation-relevance skill only marginally informs D5 citator ranking.
+meghana-s-2007/CiteVerify,https://github.com/meghana-s-2007/CiteVerify,1,citation-verification,complements,,"Claim-support checking pattern aids D4, but Gemini-dependent hackathon app with no license."
+skupriienko/lexblame,https://github.com/skupriienko/lexblame,3,legal-citation,complements,,Deterministic statute/DOI verifier catching modal (shall/may) shifts in legal drafts directly serves P2/P4/D5 for UCLRCDE.
+HuiwowICCSkills/ICCMootCourtWorkflow,https://github.com/HuiwowICCSkills/ICCMootCourtWorkflow,1,legal-writing,complements,GPL-3.0,"ICC moot footnote verifier is niche legal-writing workflow, marginal to BC-law UCLRCDE D5."
+skupriienko/argborrow,https://github.com/skupriienko/argborrow,2,argument-checking,complements,,ADR premise-contradiction and expired-evidence detection complements P5/D3 drift and stale-assumption checks in APCCS.
+omerfarooq223/Cairn,https://github.com/omerfarooq223/Cairn,2,rag,complements,MIT,"Grounded hybrid RAG with citation grounding and GraphRAG complements D7, though multi-tenant platform is heavier than needed."
+alisamad1/AI-Policy-Copilot,https://github.com/alisamad1/AI-Policy-Copilot,1,rag,complements,,Citation-verified policy-PDF RAG (FAISS+BM25+RRF+rerank) is a D7 pattern; no license.
+114juan/cite-lens,https://github.com/114juan/cite-lens,3,quote-verification,complements,MIT,Zero-dependency verbatim quote-vs-source verification directly serves P2/D4 for UCLRCDE and Folder.
+FerdinandLauren/LKY-chatbot,https://github.com/FerdinandLauren/LKY-chatbot,2,rag,complements,,"Verbatim-verified quotations with refusal when record is silent is a strong P2/D4 pattern for UCLRCDE, despite no license and fixed corpus."
+skupriienko/bm25-sieve,https://github.com/skupriienko/bm25-sieve,2,retrieval,complements,MIT,Zero-LLM BM25/MinHash sieve for duplicate research artifacts complements P9/N18 bulk-reader dedup.
+jcaiagent7143-ui/readproof,https://github.com/jcaiagent7143-ui/readproof,1,agent-evaluation,complements,Apache-2.0,"Access-aware agentic-search benchmark informs P10/N14 evaluation, but social-media scope is off-domain."
+Boyo404/cite-or-abstain,https://github.com/Boyo404/cite-or-abstain,3,legal-rag,complements,MIT,"Quoted verified legal article or abstain, evaluated vs baseline, is the exact P2/P4/D4/D5 pattern UCLRCDE needs."
+ridloabelian/dalil-guard,https://github.com/ridloabelian/dalil-guard,2,citation-firewall,complements,MIT,"Deterministic single-binary citation firewall with SQLite FTS5/MCP/proxy complements D4/N8 guardrail design, domain aside."
+harshalhanda9/citezord,https://github.com/harshalhanda9/citezord,3,grounding-gate,complements,MIT,Offline no-API-key grounding gate refusing unsupported claims directly serves P2/D4/D13 offline verification.
+LeeGyeongPil/quote-proof,https://github.com/LeeGyeongPil/quote-proof,3,quote-verification,complements,MIT,Quote alignment labelling exact/variant/not-found with corrected copy directly serves P2/D4 verbatim-quote checking.
+WHK576/citevault-py,https://github.com/WHK576/citevault-py,3,evidence-vault,complements,MIT,Local-first claim+quote+snapshot vault re-verified in CI with tamper-evident bundles serves P2/D4/N4 for UCLRCDE/APCCS.
+aamirmalik-dr/evidence-ledger-agent,https://github.com/aamirmalik-dr/evidence-ledger-agent,3,evidence-agent,complements,MIT,Hash-verified quote-bound claims with abstention over local corpus directly serve P2/P6/D4 for UCLRCDE.
+balasaikunapareddi/agent-pubmed-research,https://github.com/balasaikunapareddi/agent-pubmed-research,1,research-agent,complements,MIT,PubMed claim-verification agent pattern aids D4 but healthcare/LangGraph scope is marginal.
+17-of-12/research-gate,https://github.com/17-of-12/research-gate,2,research-integrity,complements,Apache-2.0,Deterministic offline-first claim/citation/measurement verification complements D4/P10 research-gate checks.
+Alessandro97/Sextant,https://github.com/Alessandro97/Sextant,1,citation-verification,complements,AGPL-3.0,"Citation-vs-source checking with Claude assessment aids D4, but AGPL and academic scope limit reuse."
+sohailsg/trustgate-demo,https://github.com/sohailsg/trustgate-demo,2,grounded-qa,complements,,"Approved-docs-only answers citing exact source, flagging stale/conflicting policy and escalating to human, complements D3/D4/P10 despite prototype/no license."
+Reddy-1608/research-agent-plus,https://github.com/Reddy-1608/research-agent-plus,1,research-agent,complements,MIT,Generic LangGraph cited-synthesis agent only marginally informs D4/D7.
+KaranSharma18/publens-ws3,https://github.com/KaranSharma18/publens-ws3,1,llm-judge,complements,,"Per-sentence LLM-judge verification pattern informs N14, but biomedical/PubMed and no license."
+ianusha08/hallucination-citation-verification,https://github.com/ianusha08/hallucination-citation-verification,1,rag,complements,,Supported/contradicted/insufficient claim classification is a D4 pattern; generic RAG demo with no license.
+Sam-my16/research-core,https://github.com/Sam-my16/research-core,1,research-workflow,complements,MIT,"Research rules/workflows/verifiers may inform D4, but sparse Spanish description limits assessment."
+skupriienko/myelingc,https://github.com/skupriienko/myelingc,2,memory-vault,complements,MIT,Markdown vault GC with decay linting and link reinforcement complements P3/D11/N13 memory maintenance.
+skupriienko/stylometry,https://github.com/skupriienko/stylometry,1,drift-detection,complements,,"AI-slop/jargon drift detection informs P5 quality drift, but stylometry is peripheral to APCCS gates."
+oceanbase/powercontext,https://github.com/oceanbase/powercontext,3,context-management,complements,Apache-2.0,Mature context manager claiming 25-90% token saving with traceable access control directly serves P3/P6/P9/N13.
+vshulcz/deja-vu,https://github.com/vshulcz/deja-vu,3,agent-memory,complements,MIT,Zero-cloud local memory across 53 coding agents with tiny MCP schema directly serves P3/P6/P9/D11.
+swarmclawai/swarmvault,https://github.com/swarmclawai/swarmvault,2,knowledge-base,complements,MIT,"Local-first LLM wiki/RAG/agent-memory complements D7/D11/N16 offline brain, though broad Obsidian-alternative scope."
+grpcer/ownmem,https://github.com/grpcer/ownmem,3,agent-memory,complements,Apache-2.0,Git-native deterministic local recall across Claude/Codex/Gemini directly serves P3/D11/N13 for APCCS relay.
+AIPMAndy/dna-memory,https://github.com/AIPMAndy/dna-memory,2,agent-memory,complements,Apache-2.0,Local Markdown/Obsidian shared Claude/Codex memory MCP complements P3/D11 cross-tool continuity.
+Glen-Web-App/best-memory-plugins,https://github.com/Glen-Web-App/best-memory-plugins,2,memory-comparison,complements,CC0-1.0,Ranked memory-plugin comparison on capture/local-vs-hosted/privacy complements D11 provider choice for P3/P6.
+kuitos/opencode-claude-memory,https://github.com/kuitos/opencode-claude-memory,2,agent-memory,complements,MIT,"OpenCode plugin sharing local Claude Markdown memory complements P3/D11, narrower than cross-agent stores."
+recallium-ai/recallium,https://github.com/recallium-ai/recallium,1,agent-memory,complements,,"Engineering-decision memory with provenance informs P3/D11, but unclear license and cloud upsell limit fit."
+majiayu000/remem,https://github.com/majiayu000/remem,3,agent-memory,complements,MIT,Local-first Rust/SQLCipher auditable recall for Claude/Codex directly serves P3/P6/D11 long-running APCCS work.
+mworldorg/markdown-memory,https://github.com/mworldorg/markdown-memory,2,memory-bridge,complements,MIT,File-based memory/prompt bridge syncing web planning with local CLI complements P3/P8 web-chat continuity.
+grimmerk/memsaga,https://github.com/grimmerk/memsaga,2,memory-sync,complements,MIT,"Git versioning/sync of agent memory, skills and settings complements P3/D11 and APCCS auditability."
+FFatTiger/lore,https://github.com/FFatTiger/lore,1,agent-memory,complements,MIT,Self-hosted long-term memory is on-topic for D11 but description too sparse to judge.
+memwyreai/Memwyre,https://github.com/memwyreai/Memwyre,1,agent-memory,complements,Apache-2.0,"Universal memory/retrieval layer informs D11/D7 generically, with little differentiating evidence."
+mlapeter/counterparts,https://github.com/mlapeter/counterparts,1,agent-memory,complements,,"AI-written fading long-term memory informs D11, but BSL source-available terms limit adoption."
+LuciferForge/claude-code-memory,https://github.com/LuciferForge/claude-code-memory,1,agent-memory,complements,MIT,Zero-dependency persistent-memory templates are a minor P3/D11 starting pattern.
+LARIkoz/eidetic,https://github.com/LARIkoz/eidetic,2,agent-memory,complements,MIT,Auto context injection with drift detection and FTS5/vector search complements P3/P5/N13.
+AxmeAI/axme-code,https://github.com/AxmeAI/axme-code,2,agent-memory,complements,MIT,"Decision enforcement, pre-execution safety hooks and handoff complement P5/P10/N2 PR-guard design."
+jose-compu/logosdb,https://github.com/jose-compu/logosdb,2,vector-store,complements,MIT,Embedded zero-config SQLite-like vector store for agents/RAG complements D7/D13/N16 offline deployment.
+tonone-ai/elephant,https://github.com/tonone-ai/elephant,1,agent-memory,complements,MIT,Persistent Claude memory is D11-relevant but description gives no mechanism to evaluate.
+ychampion/claude-self-learning,https://github.com/ychampion/claude-self-learning,1,skill-generation,complements,,"Autonomous research-to-SKILL.md generation informs N15 factory, but no license and quality risk under P5."
+illien-dev/muninn,https://github.com/illien-dev/muninn,2,agent-memory,complements,AGPL-3.0,"Retiring replaced decisions and turning CLAUDE.md rules into blocking settings complements P3/P5/D6 rule timing, AGPL aside."
+pnmcguire480/cairntir,https://github.com/pnmcguire480/cairntir,2,agent-memory,complements,MIT,Cross-session cross-agent SQLite memory including Qwen Code complements P3/D11/P11 phone-model continuity.
+Sandeeprdy1729/timps,https://github.com/Sandeeprdy1729/timps,1,agent-memory,complements,MIT,"Contradiction-catching self-hosted memory informs P3/D11, but burnout/relationship features are noise."
+robfromboulder/mini-brain-toolkit,https://github.com/robfromboulder/mini-brain-toolkit,2,project-memory,complements,Apache-2.0,ADR-based long-term project memory skill for Claude/Codex/OpenCode complements P3/D11 APCCS decisions.
+Tibu142/memorix,https://github.com/Tibu142/memorix,1,agent-memory,complements,Apache-2.0,Shared memory via Redis informs D11 but adds server dependency against D13 offline needs.
+lianmatsuo/remcycle,https://github.com/lianmatsuo/remcycle,2,memory-maintenance,complements,Apache-2.0,Daily memory GC keeping decisions and questioning stale notes complements P3/D3/D11 recency handling.
+Jessinra/Lorekeeper,https://github.com/Jessinra/Lorekeeper,1,agent-memory,complements,Apache-2.0,Self-improving memory claim is D11-relevant but too vague to assess for P3.
+hung12ct/culi,https://github.com/hung12ct/culi,2,context-engineering,complements,MIT,Budgeted relevant-only context injection with MCP depth-on-demand complements P9/N13 context engineering.
+edheltzel/Recall,https://github.com/edheltzel/Recall,1,agent-memory,complements,MIT,Local session memory is D11-relevant but undifferentiated.
+howtomakeaname/dsh-memory-service,https://github.com/howtomakeaname/dsh-memory-service,1,agent-memory,complements,MIT,Markdown-source memory with conflict handling for DeepSeek harness marginally informs P3/D11.
+focaxisdev/deja-vu,https://github.com/focaxisdev/deja-vu,2,agent-memory,complements,MIT,Repo-local Markdown memory without DB/vector/hosted service complements P3/P6/D13 simple offline recall.
+kritird/OpenMnemex,https://github.com/kritird/OpenMnemex,2,agent-memory,complements,MIT,Self-pruning context-budget-aware memory graph in Markdown+git complements P3/P9/N13.
+ngvoicu/opencode-claude-code-memory,https://github.com/ngvoicu/opencode-claude-code-memory,1,agent-memory,complements,MIT,OpenCode/Claude memory sync duplicates narrower D11 bridging already covered.
+cradsdavis-cell/crads-ai,https://github.com/cradsdavis-cell/crads-ai,1,agent-assistant,complements,AGPL-3.0,"Self-hosted Markdown-memory assistant informs P6/P12 server ownership, AGPL and broad scope limit fit."
+alirng/recall,https://github.com/alirng/recall,2,agent-memory,complements,MIT,Local MCP search/share of Claude/Codex/Cursor chats complements P3/D11 cross-agent recall.
+RickyPOnline/claude-code-memory-road,https://github.com/RickyPOnline/claude-code-memory-road,2,agent-memory,complements,MIT,"Memory surviving /compact, /clear, cold boots and 529 cascades with harness enforcement complements P3/P10 reliability."
+dannyge/openclaw-memory-inject,https://github.com/dannyge/openclaw-memory-inject,1,agent-memory,complements,MIT,Auto-injecting recent memory into OpenClaw sessions is a narrow D11 pattern.
+reekeg-sv/einstein-map,https://github.com/reekeg-sv/einstein-map,1,agent-memory,complements,,"Cross-agent context reuse/token saving informs P3/P9, but no license."
+a228410395/claude-trinity,https://github.com/a228410395/claude-trinity,1,agent-memory,complements,MIT,Three-layer rules/facts/semantic memory is a generic D11 pattern.
+Nithis77/claude-trinity,https://github.com/Nithis77/claude-trinity,0,agent-memory,skip,,Duplicate vague three-layer memory with no license offers nothing beyond stronger D11 options.
+AntonioBlago/claude-homebase,https://github.com/AntonioBlago/claude-homebase,1,agent-setup,complements,MIT,Interview-driven CLAUDE.md/skills setup marginally informs N13 context engineering.
+2boysfromtown/claude-never-forgets,https://github.com/2boysfromtown/claude-never-forgets,2,agent-memory,complements,MIT,Local searchable chat knowledge graph with redaction complements P3/P6/D11 privacy-aware recall.
+brainfile-io/brainfile-lite,https://github.com/brainfile-io/brainfile-lite,1,agent-memory,complements,MIT,Open-core persistent memory/conventions starter is a minor D11 option.
+arielmoatti/claude-code-recall-reflect,https://github.com/arielmoatti/claude-code-recall-reflect,1,agent-memory,complements,MIT,Load/burn context-loop commands marginally inform P3 session continuity.
+BasmaAbouzied0/claude-chief-of-staff,https://github.com/BasmaAbouzied0/claude-chief-of-staff,1,agent-memory,complements,MIT,Obsidian-vault chief-of-staff memory starter marginally informs D11/Folder organisation.
+AndreySukhanov/memento,https://github.com/AndreySukhanov/memento,2,agent-memory,complements,,"Append-only decisions, falsifiable hypotheses and Stop-hook guards complement P3/P5/P10 APCCS handoffs, license unclear."
+StanimirTenev/baton,https://github.com/StanimirTenev/baton,2,task-logbook,complements,MIT,Hook-enforced per-task LOGBOOK read/write complements P3/N20 failure-log and handoff continuity.
+bazarbayevabylay/agent-memkit,https://github.com/bazarbayevabylay/agent-memkit,3,memory-linter,complements,MIT,"Read-only MEMORY.md linter flagging bloat, broken links, leaked secrets and PII directly serves P6/N9/N13."
+MoatChrysalis/Everything-Claude-Code,https://github.com/MoatChrysalis/Everything-Claude-Code,0,agent-bundle,skip,,"No-license all-in-one bundle with activation marketing is a P6/P10 supply-chain risk, skip."
+syed-anas-ahmad-shah/memory-brain,https://github.com/syed-anas-ahmad-shah/memory-brain,1,agent-memory,complements,MIT,Layered notes/search/health badge/git backup is a minor D11 pattern.
+AIPMAndy/AndySoul,https://github.com/AIPMAndy/AndySoul,2,agent-rules,complements,MIT,Drop-in CLAUDE/AGENTS rules template with before/after evidence complements P5/D6 rule design.
+anefzaoui/ai-rulebook,https://github.com/anefzaoui/ai-rulebook,3,agent-rules,complements,CC-BY-4.0,"Rules and per-role subagent prompts learned from ~1,070 real runs directly serve P5/P10/N14/N20 failure-driven improvement."
+sed-inf-u-szeged/OpenStaticAnalyzer,https://github.com/sed-inf-u-szeged/OpenStaticAnalyzer,1,static-analysis,complements,EUPL-1.2,"Deep static analysis could aid P10 code audit, but complex-systems/C++ focus is peripheral to APCCS."
+SuresoftTechnologies/statica-plugin,https://github.com/SuresoftTechnologies/statica-plugin,1,static-analysis,complements,MIT,"STATIC analysis skills marginally inform P10, but server-upload C/C++ workflow is off-stack."
+Penny777btc/vibe-coding-rules,https://github.com/Penny777btc/vibe-coding-rules,1,agent-rules,complements,,"Vibe-coding rules template to avoid repeated mistakes marginally informs P5/N20, no license."
+atc-net/atc-coding-rules,https://github.com/atc-net/atc-coding-rules,1,agent-rules,complements,MIT,Generic coding rules/guidelines only marginally inform P5/D6.
+MiniPrincipal/Coding-Agent-Skills,https://github.com/MiniPrincipal/Coding-Agent-Skills,1,agent-skills,complements,MIT,Practical build/debug/review/test skills marginally inform P10/N15 factory workflows.
+yunbow/ai-dev-os,https://github.com/yunbow/ai-dev-os,1,agent-rules,complements,MIT,Tacit-knowledge-to-enforceable-guidelines framework marginally informs P5/D6.
+danielcinome/rulix,https://github.com/danielcinome/rulix,2,agent-rules,complements,MIT,Syncing one ruleset across Cursor/Claude/AGENTS.md complements P5/D6 multi-agent rule consistency.
+atc-net/atc-coding-rules-updater,https://github.com/atc-net/atc-coding-rules-updater,0,agent-rules,skip,MIT,Updater CLI for a niche ruleset has no standalone APCCS value.
+fco3lho/unlazier,https://github.com/fco3lho/unlazier,2,agent-rules,complements,MIT,No-silent-assumptions/no-overengineering/no-unfinished-work rules with multi-tool installer complement P5/P10.
+Wang-dachui986/coding-rules,https://github.com/Wang-dachui986/coding-rules,2,agent-rules,complements,MIT,"Codex governance skill with approval gates, task cards and durable handoffs complements P10/N2 APCCS control."
+andiupn/andy-universal-agent-rules,https://github.com/andiupn/andy-universal-agent-rules,1,agent-rules,complements,MIT,Universal workspace-governance rules template marginally informs P5/D6.
+bigsofter/tiny1C,https://github.com/bigsofter/tiny1C,1,agent-rules,complements,MIT,"Per-rule source+check MCP pattern informs D6/P10 verification, though 1C domain is irrelevant."
+linny006/cursor-rules-live,https://github.com/linny006/cursor-rules-live,1,context-rules,complements,,"Live cursor-rules index; mining source for rule wording only, no R0 mechanism."
+rendermani/PR-Distiller,https://github.com/rendermani/PR-Distiller,2,review-rules,complements,,"Extracts reusable rules from PR review history via MCP; copy idea for APCCS reviewer memory/which-rule-when, tiny+unclear licence."
+andiupn/trae-starter,https://github.com/andiupn/trae-starter,1,context-rules,complements,MIT,"Trae-only agent rules starter; generic clean-code alignment, not used IDE."
+yunbow/ai-dev-os-rules-python,https://github.com/yunbow/ai-dev-os-rules-python,1,context-rules,complements,MIT,4-layer Python/FastAPI guidelines; context-engineering pattern only.
+yunbow/ai-dev-os-plugin-cursor,https://github.com/yunbow/ai-dev-os-plugin-cursor,0,context-rules,skip,MIT,"Cursor plugin variant of same guidelines; duplicate, unused tool."
+yunbow/ai-dev-os-plugin-kiro,https://github.com/yunbow/ai-dev-os-plugin-kiro,1,context-rules,complements,MIT,Kiro steering rules+hooks; hook placement idea for agent reliability.
+yunbow/ai-dev-os-plugin-claude-code,https://github.com/yunbow/ai-dev-os-plugin-claude-code,1,context-rules,complements,MIT,Claude Code skills/hooks/agents packaging of generic guidelines.
+yunbow/ai-dev-os-rules-typescript,https://github.com/yunbow/ai-dev-os-rules-typescript,0,context-rules,skip,MIT,TypeScript/Next guidelines; no APCCS/UCLRCDE problem addressed.
+yunbow/ai-dev-os-cli,https://github.com/yunbow/ai-dev-os-cli,1,context-rules,complements,MIT,CLI to setup/diagnose guideline installs; rule-drift check idea.
+rolandfarkasCOM/claude-workflow-rules,https://github.com/rolandfarkasCOM/claude-workflow-rules,1,context-rules,complements,MIT,"Drop-in CLAUDE.md workflow template; compare against RULEBOOK, generic."
+skitsanosinc/sonarlint-settings,https://github.com/skitsanosinc/sonarlint-settings,0,static-analysis,skip,MIT,"Old SonarLint team settings, stale 2023, no agent/R0 link."
+andiupn/qoder-starter,https://github.com/andiupn/qoder-starter,1,context-rules,complements,MIT,Multi-agent rules starter (Cursor/Gemini/Claude); workspace-governance template only.
+Kaarnyx/rulekit,https://github.com/Kaarnyx/rulekit,2,context-rules,complements,MIT,"Package manager installing curated rules across Claude/Cursor/Codex/Windsurf; versioned rule distribution vs config drift, 0 stars so copy design."
+Orolia2s/qualamity,https://github.com/Orolia2s/qualamity,0,static-analysis,skip,MIT,"C static analysis; Corolla is not C-focused, no R0 fit."
+SchlenkR/RAgents.fsharpCodingRules,https://github.com/SchlenkR/RAgents.fsharpCodingRules,0,context-rules,skip,MIT,F# coding/review rules; wrong stack.
+fluzzy/archive,https://github.com/fluzzy/archive,1,context-rules,complements,,"Curated agent rules/MCP/skills archive; reading list, no licence."
+ngxtm/skill-rule,https://github.com/ngxtm/skill-rule,2,context-rules,complements,,"Syncs coding rules across Cursor/Claude/Copilot/OpenCode/Gemini; directly fights many-provider rule drift, no licence so reimplement."
+haojichong/coding-codex,https://github.com/haojichong/coding-codex,1,context-rules,complements,Apache-2.0,Rule-based skill library for vibe coding; skill packaging pattern only.
+thebuilderlabs/ship-with-ai,https://github.com/thebuilderlabs/ship-with-ai,1,context-rules,complements,MIT,"24 stack rule files for Cursor/Claude/Copilot; mine wording, generic."
+ThallyssonKlein/Rules,https://github.com/ThallyssonKlein/Rules,1,context-rules,complements,MIT,Installable Claude rules for Java/Kotlin/Go/TS/React; mostly wrong stacks.
+tang-vu/airules,https://github.com/tang-vu/airules,2,context-rules,complements,MIT,Generate+sync rules for 10+ tools incl Qwen from one YAML; single-source context engineering for many providers.
+Rahulseh1998/onerules,https://github.com/Rahulseh1998/onerules,2,context-rules,complements,MIT,Offline <2s stack-aware anti-slop rules for 21 tools; instant-simple/offline rule generation pattern.
+xiatiandeairen/VibeCodingRules,https://github.com/xiatiandeairen/VibeCodingRules,0,context-rules,skip,,Archived curated vibe-coding rules; dead and generic.
+Serennity007/awesome-ai-rules,https://github.com/Serennity007/awesome-ai-rules,1,context-rules,complements,MIT,20 copy-paste production rules; wording mine only.
+Sudo-vishal/ai-coding-rules,https://github.com/Sudo-vishal/ai-coding-rules,1,context-rules,complements,MIT,Generic production coding rules multi-tool; no new mechanism.
+Phukg/airules,https://github.com/Phukg/airules,2,context-rules,complements,MIT,"Sync rules for 16+ assistants from one YAML to kill configuration drift; same core need as airules, Go impl."
+weijianjunwjj/ai-code-rules,https://github.com/weijianjunwjj/ai-code-rules,1,context-rules,complements,MIT,"Template turning tacit project knowledge into executable AI rules; forced-memory pattern, Chinese docs."
+agenticluke/project-rulebook-plus,https://github.com/agenticluke/project-rulebook-plus,2,agent-workflow,complements,MIT,"Claude skill for safe planning/coding/tests/reviews/deploys; software-factory checklist pattern, derivative of ECC."
+mstf66x/claude-code-rules,https://github.com/mstf66x/claude-code-rules,1,context-rules,complements,MIT,"Atomic one-rule-per-file with Why for React Native; rule granularity pattern, wrong stack."
+JIE-ONE5926/agent-rules,https://github.com/JIE-ONE5926/agent-rules,1,context-rules,complements,,"Understand/minimal/precise/verifiable agent rules in CLAUDE+AGENTS form; aligns but generic, no licence."
+munch2u-a11y/FP-AMB,https://github.com/munch2u-a11y/FP-AMB,3,memory-eval,complements,MIT,"First-person memory bench: recall, multi-hop, temporal, overwrites, speaker traps, refusal, 540K-token corpus; directly measures long-context loss/forced memory and can seed drift canaries."
+onlozanoo/databroom,https://github.com/onlozanoo/databroom,1,data-cleaning,complements,MIT,Reproducible CSV/Excel/JSON cleaning with generated Python/R scripts and JSON pipelines; bulk-reader/Folder data pattern.
+D-S007/Data-Analytics-AI-Agent,https://github.com/D-S007/Data-Analytics-AI-Agent,0,data-cleaning,skip,MIT,Generic analytics agent chatbot; no verbatim/legal/agent-reliability fit.
+jultty/limpeza-cadg,https://github.com/jultty/limpeza-cadg,0,data-cleaning,skip,,Portuguese course cleaned data; irrelevant dataset.
+EricMoz/zhvi-TN-housing-trends,https://github.com/EricMoz/zhvi-TN-housing-trends,0,data-cleaning,skip,MIT,Tennessee housing ETL/dashboard; irrelevant.
+P0bbn/1033-2020,https://github.com/P0bbn/1033-2020,0,data-cleaning,skip,,Old AWS/MySQL student web app; irrelevant and stale.
+DeadBranches/llm-data-cleaning,https://github.com/DeadBranches/llm-data-cleaning,1,data-cleaning,complements,,"LLM-assisted data cleaning concept; anonymise/normalise idea only, stale/no licence."
+steepdmac/PFAS-SCIEX-Data-Processing-Analysis,https://github.com/steepdmac/PFAS-SCIEX-Data-Processing-Analysis,0,data-cleaning,skip,,PFAS lab data analysis; irrelevant domain.
+arinskyyyy/data-cleaning,https://github.com/arinskyyyy/data-cleaning,0,data-cleaning,skip,,Generic pandas ML-ready pipeline; no R0 mechanism.
+mathyasg/ethiopias-digital-readiness-r,https://github.com/mathyasg/ethiopias-digital-readiness-r,0,data-cleaning,skip,,Ethiopia connectivity analysis; irrelevant.
+DeveloperArslanAli/Data-Mining,https://github.com/DeveloperArslanAli/Data-Mining,0,data-cleaning,skip,,"Generic data-mining/crawling platform; fragile scraping, no grounding."
+Steve-Git9/TwoShakes,https://github.com/Steve-Git9/TwoShakes,1,data-cleaning,complements,MIT,"Review-AI-cleaning-plan-then-download pattern fits verification lane, but Azure/8-agent heavy."
+weilek348/excel-payment-processing-report,https://github.com/weilek348/excel-payment-processing-report,0,data-cleaning,skip,,BPAY Excel report; irrelevant.
+hemanthscode/data-ingestion-pipeline,https://github.com/hemanthscode/data-ingestion-pipeline,1,data-cleaning,complements,,PyArrow CSV/Excel/Parquet ingestion; bulk reader component only.
+Harshit06/data-cleaning-reporting-automation,https://github.com/Harshit06/data-cleaning-reporting-automation,0,data-cleaning,skip,MIT,Generic messy-data Excel/PDF reports; no R0 fit.
+chandankr014/Airpy-v3,https://github.com/chandankr014/Airpy-v3,0,data-cleaning,skip,,Air-quality preprocessing; irrelevant.
+andaba2101/analisis-urbano-economic-latam,https://github.com/andaba2101/analisis-urbano-economic-latam,0,data-cleaning,skip,,LatAm urban analysis; irrelevant.
+wyldcam/the-ai-repository,https://github.com/wyldcam/the-ai-repository,2,verification,complements,MIT,"Zero-dependency MCP verification servers + zero-drift prompt contracts; verification-lane/canary pattern, extravagant NP claims need checking."
+paceval/paceval,https://github.com/paceval/paceval,1,deterministic-runtime,complements,,"Deterministic math runtime for edge; phone/offline determinism idea, unclear licence/scope."
+D7460N-ai/D7460N.ai,https://github.com/D7460N-ai/D7460N.ai,0,prompt-rules,skip,MIT,Opaque prompts/instructions repo; nothing verifiable.
+Denis2054/Context-Engineering-for-Multi-Agent-Systems,https://github.com/Denis2054/Context-Engineering-for-Multi-Agent-Systems,2,context-engineering,complements,MIT,"307-star multi-agent context-engineering blueprint with RAG/MCP; reference for context engine/software factory, book-like not drop-in."
+The-Cognitive-Architect/the-janus-architecture-main,https://github.com/The-Cognitive-Architect/the-janus-architecture-main,0,agent-architecture,skip,,"Speculative synthetic-organism architecture; no usable mechanism, no licence."
+michael-tiller/LlamaBrain,https://github.com/michael-tiller/LlamaBrain,2,governance,complements,MIT,"Deterministic validation, prompt contracts, guardrails, auditable inference around LLMs; judge/verification pattern, .NET/game tilt."
+putmanmodel/putmanmodel,https://github.com/putmanmodel/putmanmodel,0,deterministic-ai,skip,,Symbolic emotional-recursion tone mapping for games; irrelevant.
+Arehman782/wpe-tme-language,https://github.com/Arehman782/wpe-tme-language,0,deterministic-ai,skip,Apache-2.0,Semantic-calculus language research; no practical R0 tool.
+gracemann365/.github,https://github.com/gracemann365/.github,0,misc,skip,,Legacy .github repo; no content.
+adrianwedd/grid2_repo,https://github.com/adrianwedd/grid2_repo,1,codegen,complements,MIT,"Deterministic website builder, AI understands/algorithms execute; separation pattern for schematic site."
+CrankAddict/section-11,https://github.com/CrankAddict/section-11,0,misc,skip,MIT,"Endurance-training coach; deterministic protocol pattern only, domain irrelevant."
+faramesh/faramesh-core,https://github.com/faramesh/faramesh-core,3,governance,complements,Apache-2.0,"Governance-as-code: declarative constraints, deterministic enforcement, identity, tool rules, credential brokering; directly owner-secrets/agent-reliability/injection boundaries."
+huka81/decision-intelligence-runtime,https://github.com/huka81/decision-intelligence-runtime,2,governance,complements,Apache-2.0,"Zero-trust split LLM reasoning vs deterministic kernel, anti-drift invariants+telemetry; auditable autonomy pattern."
+sa-es-ir/detester,https://github.com/sa-es-ir/detester,1,verification,complements,MIT,"AI deterministic tester (C#); frozen-test/determinism idea, thin description."
+GobbyAI/gobby,https://github.com/GobbyAI/gobby,3,orchestration,complements,,"Local daemon task-to-PR across Claude/Codex/Gemini/Qwen/Droid, stage dispatch, hook rules, progressive MCP proxy; software factory+many providers+token saving. Licence unclear-check before adopt."
+tommasocerruti/detllm,https://github.com/tommasocerruti/detllm,3,quality-measure,complements,Apache-2.0,"Measures LLM run/batch variance, repro packs, explains output differences; quality certify/drift canaries for free-model routing."
+varshith-Git/Valori-Kernel,https://github.com/varshith-Git/Valori-Kernel,2,memory,complements,Apache-2.0,"Deterministic memory OS between LLMs and devices; forced-memory/offline-brain concept, vague maturity."
+QWED-AI/qwed-learning,https://github.com/QWED-AI/qwed-learning,1,verification,complements,CC0-1.0,Free fail-closed verification/AISecOps course; training reference for MCP security/audit integrity.
+rosieRRRRR/pqai,https://github.com/rosieRRRRR/pqai,1,quality-measure,complements,GPL-3.0,"Model identity/behaviour fingerprinting + drift classification; drift-canary idea, GPL."
+Hulupeep/ruvscan,https://github.com/Hulupeep/ruvscan,1,code-search,complements,,"MCP semantic GitHub leverage discovery; bulk research reader idea, stale/no licence."
+LianHe-BI/Basic-Qwen-3B-SD-Prompt-SOUL-ARCHITECT-v2.0-DEMO,https://github.com/LianHe-BI/Basic-Qwen-3B-SD-Prompt-SOUL-ARCHITECT-v2.0-DEMO,0,phone-model,skip,,Qwen-3B SD prompt demo; not kids-Qwen installer or phone brain.
+VvCursedvV/ArcOS-v1.1,https://github.com/VvCursedvV/ArcOS-v1.1,0,agent-architecture,skip,,"Cognitive-clone OS claims; unverifiable, unclear licence."
+edmeyman/4ts-standard,https://github.com/edmeyman/4ts-standard,2,verification,complements,,"Vendor-neutral proof-carrying decisions: schemas, conformance vectors, reference validator; certify/verification-lane standard pattern."
+synthesis-ledger/synthesis-ledger,https://github.com/synthesis-ledger/synthesis-ledger,0,deterministic-ai,skip,,On-chain logic synthesis/blockchain; irrelevant.
+agenisea/steward,https://github.com/agenisea/steward,2,governance,complements,MIT,"Contract-driven evaluation, parallel lenses, deterministic PROCEED/ESCALATE/BLOCKED; judge/auto-merge gate pattern."
+QSOLKCB/QSOLAI,https://github.com/QSOLKCB/QSOLAI,1,orchestration,complements,MPL-2.0,"Deterministic orchestration kernel for bounded agents; replay/bounds idea, thin."
+LiboBearChen/llm-compiler,https://github.com/LiboBearChen/llm-compiler,2,orchestration,complements,Apache-2.0,"Compiles LLM workflows explicit+deterministic, local llama.cpp/edge; offline main-brain workflow pattern."
+DHawk-Labs/DHawk-Labs,https://github.com/DHawk-Labs/DHawk-Labs,0,deterministic-ai,skip,,"Field-theory programming languages; research, no tool fit."
+SystemTopologyManifest/system-topology-manifest,https://github.com/SystemTopologyManifest/system-topology-manifest,1,rag-grounding,complements,,Graph metadata standard for retrieval over system topologies; cross-doc RAG schema idea.
+helixprojectai-code/helix-and-triad-schema-v3,https://github.com/helixprojectai-code/helix-and-triad-schema-v3,0,deterministic-ai,skip,Apache-2.0,Cultural-computation proof framework; irrelevant.
+DHawk-Labs/crystalline-language,https://github.com/DHawk-Labs/crystalline-language,0,deterministic-ai,skip,Apache-2.0,Field-theoretic language subset; irrelevant.
+basedwon/emlet,https://github.com/basedwon/emlet,1,rag-grounding,complements,,"Embedding engine for sovereign web; offline/privacy RAG component claim, unclear licence."
+littleAvel/smart-ai-intake-crm,https://github.com/littleAvel/smart-ai-intake-crm,1,agent-workflow,complements,,Telegram-n8n-FastAPI intake with deterministic state machine+audit log; fragile-web-chat replacement pattern.
+abc3rd/SynCloud_Connect,https://github.com/abc3rd/SynCloud_Connect,0,misc,skip,,Landing-hub repo; no R0 mechanism.
+Grounded-DI/Trademark-Filings-,https://github.com/Grounded-DI/Trademark-Filings-,0,misc,skip,,Trademark filings; not a tool.
+crasofuentes-hub/commonsense-firewall-pro,https://github.com/crasofuentes-hub/commonsense-firewall-pro,1,governance,complements,,"Offline neuro-symbolic firewall, risk scoring, traceable execution; offline verification idea, no licence."
+TdotOdot/Quantum-Was-Not-Inevitable,https://github.com/TdotOdot/Quantum-Was-Not-Inevitable,0,deterministic-ai,skip,,Quantum/cognition theory; irrelevant.
+NikolaPetrovicAi/rag-policy-chatbot-n8n,https://github.com/NikolaPetrovicAi/rag-policy-chatbot-n8n,2,rag-grounding,complements,,"Strict retrieval-first policy Q&A, answers only from documents; verbatim/grounded pattern for UCLRCDE, n8n/no licence so reimplement."
+ao-labs-123/input-parser,https://github.com/ao-labs-123/input-parser,0,misc,skip,MIT,"Empty description input parser; cannot judge, no fit shown."
+dchrnv/axiom,https://github.com/dchrnv/axiom,1,deterministic-ai,complements,AGPL-3.0,"Deterministic cognitive engine, structured semantic reasoning; AGPL, vague."
+AmieMcodes/ai-restaurant-call-center,https://github.com/AmieMcodes/ai-restaurant-call-center,0,misc,skip,,Restaurant call centre; irrelevant.
+IAAUTECO-inc/.github,https://github.com/IAAUTECO-inc/.github,0,misc,skip,GPL-3.0,Augmented-autonomy org repo; no tool.
+Jeevan-04/Invariant,https://github.com/Jeevan-04/Invariant,2,governance,complements,MIT,"Execution kernel treats LLMs as untrusted, deterministic runtime policy interception; injection/owner-secret boundary pattern."
+FoxhunterLabs/Recursive-Predictive-Logic-Engine-v1.3,https://github.com/FoxhunterLabs/Recursive-Predictive-Logic-Engine-v1.3,0,misc,skip,MIT,"Recursive predictive logic on CSV; generic ML, stale."
+DogFingerStudios/saintaveline-intent-model,https://github.com/DogFingerStudios/saintaveline-intent-model,1,phone-model,complements,MIT,"Local ONNX intent parser, deterministic NPC control; compact offline intent routing pattern for phone."
+Grounded-DI/Deterministic-Intelligence-2026-,https://github.com/Grounded-DI/Deterministic-Intelligence-2026-,0,deterministic-ai,skip,,"Canonical-record/patent framework; claims, not tool."
+AXI0MH1VE/CDA-V1.0,https://github.com/AXI0MH1VE/CDA-V1.0,1,governance,complements,,"Constitution for deterministic assistant, Rust; authority-boundary wording only."
+tiocapim/DHawk-Labs,https://github.com/tiocapim/DHawk-Labs,0,deterministic-ai,skip,,Novel geometric languages duplicate; irrelevant.
+YAV-AI/clp,https://github.com/YAV-AI/clp,2,governance,complements,MIT,Contract Language Protocol: authority-first contracts for AI-governed execution; which-rule-when/injection handoff pattern.
+umfhero/PurpleTeamAI,https://github.com/umfhero/PurpleTeamAI,1,security,complements,,"Deterministic vuln discovery/remediation framework; security review lane idea, no licence."
+vyayasan/kyc-analyst,https://github.com/vyayasan/kyc-analyst,1,governance,complements,MIT,"KYC/AML with 17 human checkpoints, free sources, deterministic scoring; checkpoint pattern only, domain irrelevant."
+Chimera-Protocol/csl-core,https://github.com/Chimera-Protocol/csl-core,3,governance,complements,Apache-2.0,"Discovers agents+reach, proves policies with Z3/TLA+, enforces deterministically outside model; owner secrets, agent reliability, injection containment."
+tenurehq/orgforge,https://github.com/tenurehq/orgforge,2,quality-measure,complements,MIT,"Synthetic corporate dataset generator for agent evaluation; canary/eval data without real secrets, adapt domains to APCCS/legal."
+mareasw/ontoskills,https://github.com/mareasw/ontoskills,2,skill-validation,complements,MIT,"SKILL.md to SHACL-validated ontology complements APCCS skill/rule checking for P5/D4, though OWL stack is heavy for phone use."
+elsium-ai/elsium-ai,https://github.com/elsium-ai/elsium-ai,3,agent-runtime-gateway,complements,MIT,"Multi-provider gateway with RAG, policy, audit trails and deterministic testing directly serves P7/P10/D8/N12 for APCCS routing and reliability."
+rlabarca/purlin,https://github.com/rlabarca/purlin,2,spec-verification,complements,MIT,Rule-proof spec-driven process complements P5/D4/N1 frozen-test discipline for AI code output.
+PredicateSystems/predicate-secure,https://github.com/PredicateSystems/predicate-secure,3,agent-security,complements,,"Pre-action policy authorization plus post-execution verification directly serves P10/N3/N4 PR-guard and injection/secrets control, license unclear flag."
+OpenSymbolicAI/core-py,https://github.com/OpenSymbolicAI/core-py,1,symbolic-agent-framework,complements,MIT,Symbolic structured-output framework is only generic P5/D4 background with no APCCS-specific mechanism stated.
+axiom-llc/axiom-apex,https://github.com/axiom-llc/axiom-apex,3,agent-runtime,complements,MIT,"Schema-validated tool plans with durable effects, recovery and replay directly serve P3/P10/D14/N11 for APCCS job reliability."
+Rushikesh-Yeole/Horizon,https://github.com/Rushikesh-Yeole/Horizon,0,career-rag,skip,,Career knowledge-graph platform does not serve APCCS/UCLRCDE P1-P12 or N1-N22 needs.
+crasofuentes-hub/deterministic-agent-system,https://github.com/crasofuentes-hub/deterministic-agent-system,2,deterministic-agent-runtime,complements,Apache-2.0,"Bounded autonomy with auditability and replay complements P10/D4/N11, but is a generic runtime duplicate."
+OuroborosCollective/Wasd,https://github.com/OuroborosCollective/Wasd,0,logic-framework,skip,,Axiomatic logic/MMORPG framework shows no usable P5/D4 mechanism for APCCS.
+Intradyne/FormicOS,https://github.com/Intradyne/FormicOS,1,multi-agent-orchestration,complements,,Local-first multi-agent kernel idea touches P6/D13 but GPU/vLLM focus misses phone/Termux D18.
+hemipaska-maker/bricks-ai,https://github.com/hemipaska-maker/bricks-ai,2,deterministic-execution,complements,MIT,"Deterministic execution engine complements P5/P10 quality and reliability, with mechanism detail unstated."
+ElliotOne/nl-guardrailed-ai-assistant,https://github.com/ElliotOne/nl-guardrailed-ai-assistant,2,local-guardrails,complements,MIT,"Ollama guardrailed assistant with validation, timeouts and fallbacks complements P6/P10/D13 offline-brain patterns."
+uulong950/qingming-flat,https://github.com/uulong950/qingming-flat,1,vector-search,complements,,Exact GPU vector search touches D7 RAG recall but RTX-class hardware excludes phone/server sweet spot P11/P12.
+Riverbraid/Riverbraid-Integration-Gold,https://github.com/Riverbraid/Riverbraid-Integration-Gold,1,governance-fragment,complements,MIT,Verified-state execution bridge is a vague Riverbraid fragment for P10/D4 with no standalone use.
+JosephOIbrahim/Orchestra,https://github.com/JosephOIbrahim/Orchestra,1,agent-orchestration,complements,MIT,Seven-agent USD composition orchestration is generic P3 context handling without APCCS fit.
+Riverbraid/.github,https://github.com/Riverbraid/.github,0,org-profile,skip,MIT,Organization profile page provides no tool for any P/D/N problem.
+EphraimAsad/Asclepius,https://github.com/EphraimAsad/Asclepius,1,medical-rules-rag,complements,,Rules-first medical RAG pattern only analogizes P4/D7 and is domain-mismatched to UCLRCDE.
+F-Bruno-Logic/Trinity-Audit-Forensics,https://github.com/F-Bruno-Logic/Trinity-Audit-Forensics,1,audit-framework,complements,,AI audit/red-team framework prose touches D4/N3 but offers no concrete APCCS tool.
+Riverbraid/Riverbraid-Cognition,https://github.com/Riverbraid/Riverbraid-Cognition,0,cognition-fragment,skip,MIT,Vague cognition layer fragment serves no concrete P3/D11 memory need.
+antconsales/antonio-evo,https://github.com/antconsales/antonio-evo,2,local-runtime,complements,,"Local offline runtime with code-decides principle complements P6/D13/N7 privacy and offline brain, license unclear flag."
+GCG-13/GCG-13,https://github.com/GCG-13/GCG-13,0,curriculum-profile,skip,,Curriculum repo serves no P/D/N tool need.
+Riverbraid/Riverbraid-Action-Gold,https://github.com/Riverbraid/Riverbraid-Action-Gold,1,governance-fragment,complements,MIT,Governed action surface fragment touches P10 but is not standalone usable.
+Baobob80/autonomy-readiness-checker,https://github.com/Baobob80/autonomy-readiness-checker,3,governance-gate,complements,MIT,LLM-extracts/rules-decide/human-authority gate directly serves P4/P5/P10/D4 for UCLRCDE and APCCS approvals.
+Riverbraid/Riverbraid-Temporal-Gold,https://github.com/Riverbraid/Riverbraid-Temporal-Gold,1,temporal-contracts,complements,MIT,Temporal state contracts only weakly touch D6 rule timing as a Riverbraid fragment.
+harunnryd/heike,https://github.com/harunnryd/heike,2,deterministic-runtime,complements,MIT,"Deterministic agent runtime complements P5/P10 reliability, with sparse mechanism detail."
+Riverbraid/Riverbraid-Vision-Gold,https://github.com/Riverbraid/Riverbraid-Vision-Gold,0,vision-fragment,skip,MIT,Governed vision contract fragment serves no APCCS/UCLRCDE/phone need.
+Riverbraid/Riverbraid-Lite,https://github.com/Riverbraid/Riverbraid-Lite,1,embedded-kernel,complements,MIT,"Minimal fail-closed kernel touches D13/N7 offline ideas but targets RP2040, not phone/Termux."
+Riverbraid/Riverbraid-Audio-Gold,https://github.com/Riverbraid/Riverbraid-Audio-Gold,0,audio-fragment,skip,MIT,Governed audio contract fragment serves no P/D/N need.
+acoyfellow/agent-human-bridge,https://github.com/acoyfellow/agent-human-bridge,2,human-review-protocol,complements,MIT,Auditable agent-building protocol for human safety review complements P10/D15 review/merge guard.
+Riverbraid/Riverbraid-Memory-Gold,https://github.com/Riverbraid/Riverbraid-Memory-Gold,1,memory-fragment,complements,MIT,Scoped persistence rules touch P3/D11 memory but as an unstandalone Riverbraid fragment.
+ElliotOne/nl-intent-routing-deterministic-ai-control-flow,https://github.com/ElliotOne/nl-intent-routing-deterministic-ai-control-flow,2,intent-routing,complements,MIT,Local-first deterministic intent routing complements P7/D1/D13 routing and offline sweet-spot choices.
+Riverbraid/Riverbraid-Harness-Gold,https://github.com/Riverbraid/Riverbraid-Harness-Gold,1,verification-harness,complements,MIT,Byte-floor/seal verification harness touches D4/N1 but is cluster-specific Riverbraid fragment.
+htrcder/Alive-ai-architecture,https://github.com/htrcder/Alive-ai-architecture,0,architecture-reference,skip,MIT,Archived structure-first reference provides no usable P5/D4 tool.
+swastik500/non-llm-MCP-client,https://github.com/swastik500/non-llm-MCP-client,2,rule-mcp-client,complements,,"Rule/ML MCP client without an LLM complements P1/P9/D10 cheapest/instant deterministic tool use, license missing flag."
+joelliptondesign/medscribe-ai-system,https://github.com/joelliptondesign/medscribe-ai-system,1,llm-evaluation,complements,,Clinical LLM lifecycle/evaluation loop only generically touches P5/P10/N11.
+sakialabs/cella,https://github.com/sakialabs/cella,0,food-engine,skip,MIT,Food spoilage engine serves no APCCS/UCLRCDE P/D/N need.
+KnowledgeDiscoverySystem/Knowledge-Discovery-System,https://github.com/KnowledgeDiscoverySystem/Knowledge-Discovery-System,1,legacy-reconstruction,complements,,"Assembly-to-docs reconstruction only weakly touches N9 bulk reading, not legal/APCCS sources."
+RichardZhu02me/Geometric-Parser-Engine,https://github.com/RichardZhu02me/Geometric-Parser-Engine,2,pdf-extraction,complements,,"Deterministic spatial PDF extraction complements P2/D7/N9 verbatim legal-document ingestion, license missing flag."
+vishwasio/auto-infra-resilience-engine,https://github.com/vishwasio/auto-infra-resilience-engine,1,infra-resilience,complements,,Spring traffic-shaping resilience only generically touches P10/P12 server reliability.
+Csp-Ai/ResearchBets,https://github.com/Csp-Ai/ResearchBets,0,betting-platform,skip,MIT,Sports betting platform serves no P/D/N need despite trace IDs.
+JuhoArtturiHemminki/V-AXION-512,https://github.com/JuhoArtturiHemminki/V-AXION-512,0,hpc-framework,skip,Apache-2.0,GPU-cluster state-recovery framework misses phone/server P11/P12 and APCCS needs.
+hassaanmaqsood/mehro-agent,https://github.com/hassaanmaqsood/mehro-agent,2,dag-agent,complements,,"DAG execution with schema validation and rate limiting complements P10/N2/N12 throughput and usage control, license missing flag."
+justindobbs/Tracecore-action,https://github.com/justindobbs/Tracecore-action,3,ci-agent-validation,complements,MIT,GitHub Action for agent validation directly serves P10/D15/D17/N1 CI and PR-guard checks.
+m3dcodie/LLM-Capability-Framework-LCF,https://github.com/m3dcodie/LLM-Capability-Framework-LCF,2,model-routing-framework,complements,MIT,"Task-to-model/token/reasoning mapping complements P7/P9/D1/D8 routing, tokens and provider choice."
+mindhack03d/SymbolicPrompting,https://github.com/mindhack03d/SymbolicPrompting,1,prompt-course,complements,,"Symbolic prompting course touches P5 drift only as education, not a deployable tool, license unclear flag."
+crasofuentes-hub/qisa-consensus-engine,https://github.com/crasofuentes-hub/qisa-consensus-engine,2,consensus-verification,complements,MIT,Multi-perspective consensus with cryptographic trace verification complements P10/D4 judge/verification.
+crasofuentes-hub/reflexive-dsha,https://github.com/crasofuentes-hub/reflexive-dsha,2,self-healing,complements,,"Self-healing hashed-trace system complements D14/N11 self-repair and failure-log ideas, license unclear flag."
+eric-ai-control/eric-sdk,https://github.com/eric-ai-control/eric-sdk,1,governance-sdk,complements,,Terse governance SDK description leaves P10/D4 fit NOT CHECKED in detail.
+jan-zdrahal/jan-zdrahal,https://github.com/jan-zdrahal/jan-zdrahal,0,profile-repo,skip,,Architect profile repo provides no P/D/N tool.
+condensate-io/core,https://github.com/condensate-io/core,1,memory-system,complements,Apache-2.0,Missing description NOT CHECKED; topics suggest P3/D11 memory/data-sovereignty only.
+Harsha238/ai-deterministic-ui-generator,https://github.com/Harsha238/ai-deterministic-ui-generator,1,ui-generator,complements,,"Deterministic UI generator only weakly touches D12 phone UI via fixed components, license missing flag."
+saajunaid/caddis-plugin,https://github.com/saajunaid/caddis-plugin,3,verification-plugin,complements,MIT,"Verification-first TDD, cross-vendor review and context-loss continuity directly serve P3/P10/D4/D15 for APCCS."
+neat-technologies/neat,https://github.com/neat-technologies/neat,3,code-graph-mcp,complements,Apache-2.0,Live tree-sitter plus runtime-trace code graph over MCP directly serves P3/P10 context loss and review quality.
+i-am-logger/pr4xis,https://github.com/i-am-logger/pr4xis,1,axiomatic-reasoning,complements,,"Provable axiomatic intelligence touches P5/D4 only abstractly, license unclear flag."
+arkanemystic/lean-agent-protocol,https://github.com/arkanemystic/lean-agent-protocol,2,formal-guardrails,complements,Apache-2.0,Lean-proof compliant-action guardrails complement P4/P10/D4 legal-cap and verification patterns.
+pghoshal/design-system-mcp,https://github.com/pghoshal/design-system-mcp,1,design-mcp,complements,MIT,Design-system MCP handoff only weakly touches D12 phone UI context.
+matiascodela/open-agentic-cmo,https://github.com/matiascodela/open-agentic-cmo,0,marketing-agents,skip,MIT,Content-marketing multi-agent system serves no APCCS/UCLRCDE need.
+Zierax/Axiom-02,https://github.com/Zierax/Axiom-02,0,consciousness-simulation,skip,,"Cognitive-dissonance simulation serves no P/D/N tool need, license unclear flag."
+aotol/AI_AUTOMATION,https://github.com/aotol/AI_AUTOMATION,2,local-automation,complements,MIT,Program-controlled automation with strict validation and local Ollama complements P6/P10/D13 offline reliability.
+eaglhuang/AI-Atomic-Framework,https://github.com/eaglhuang/AI-Atomic-Framework,3,multi-agent-governance,complements,Apache-2.0,Concurrent coding-agent governance with SHA256 closure evidence directly serves P10/D15/N1/N11 APCCS repo safety.
+shreydevkar/gridos,https://github.com/shreydevkar/gridos,1,spreadsheet-engine,complements,MIT,"Deterministic spreadsheet AST engine only weakly touches P5 quality, open-core price flag not a reject reason."
+HNHCMD/HCMD,https://github.com/HNHCMD/HCMD,1,dev-methodology,complements,MIT,Semantic pre-code workflow touches P5/D4 only as methodology prose.
+dinesh-git17/bpetite,https://github.com/dinesh-git17/bpetite,1,tokenizer,complements,,"Byte BPE tokenizer only weakly touches P9 token counting, license missing flag."
+prahari-ai/grdl,https://github.com/prahari-ai/grdl,2,governance-rules,complements,,"YAML rules compiled to any runtime complement P5/P10/D4 rule portability, license unclear flag."
+Riverbraid/Riverbraid-Manifest-Gold,https://github.com/Riverbraid/Riverbraid-Manifest-Gold,0,manifest-fragment,skip,MIT,Merkle manifest fragment serves no standalone P/D/N need.
+lisakkraus/RBAC-for-LLM-Deterministic-Guardrails,https://github.com/lisakkraus/RBAC-for-LLM-Deterministic-Guardrails,1,rbac-sample,complements,,"RBAC guardrail sample touches N4 secrets/access only as a sample, license unclear flag."
+lisakkraus/Sample-of-how-deterministic-guardrails-fit-with-Human-in-the-loop-safety-controls,https://github.com/lisakkraus/Sample-of-how-deterministic-guardrails-fit-with-Human-in-the-loop-safety-controls,0,guardrail-sample,skip,,"Explicit do-not-use incomplete guardrail sample serves no deployable P10 need, license unclear flag."
+intelege-ma/servicenow-to-gbnf,https://github.com/intelege-ma/servicenow-to-gbnf,1,constrained-decoding,complements,Apache-2.0,GBNF constrained decoding touches P5 structured output but ServiceNow coupling limits APCCS use.
+mjshuff23/esco,https://github.com/mjshuff23/esco,0,ethics-framework,skip,,"Vague ethical-AI repo shows no concrete P/D/N mechanism, license missing flag."
+sujithpvarghese/bedrock-agent-orchestrator-planner-executor,https://github.com/sujithpvarghese/bedrock-agent-orchestrator-planner-executor,1,bedrock-orchestrator,complements,MIT,AWS Bedrock planner-executor touches P10/D8 but cloud cost/price flag and lock-in miss phone/offline needs.
+lisakkraus/Governance-for-Agentic-3rd-Party-Data-Migration,https://github.com/lisakkraus/Governance-for-Agentic-3rd-Party-Data-Migration,1,data-migration-governance,complements,,"HITL data-migration governance only generically touches P6/P10, license unclear flag."
+chrismichaelps/skills,https://github.com/chrismichaelps/skills,1,agentic-skills,complements,MIT,Deterministic skills/governance collection touches P5 only generically.
+Riverbraid/Riverbraid-GPG-Gold,https://github.com/Riverbraid/Riverbraid-GPG-Gold,1,identity-fragment,complements,MIT,GPG identity anchor touches N4 secrets only as a Riverbraid fragment.
+AEjonanonymous/Semantic-Gate-IP-Core,https://github.com/AEjonanonymous/Semantic-Gate-IP-Core,1,hallucination-hardware,complements,AGPL-3.0,FPGA hallucination gate touches P5/D4 but hardware path misses phone/server use.
+Riverbraid/Riverbraid-Interface-Gold,https://github.com/Riverbraid/Riverbraid-Interface-Gold,0,interface-fragment,skip,MIT,Deterministic UI contract fragment serves no standalone D12 need.
+bdchang403/AI_Software_Foundations,https://github.com/bdchang403/AI_Software_Foundations,1,training-curriculum,complements,,"Deterministic coding curriculum touches P5/P10 only as training, license missing flag."
+Riverbraid/Riverbraid-Lang,https://github.com/Riverbraid/Riverbraid-Lang,1,verification-fragment,complements,MIT,Fail-closed relational substrate touches D4 only as a vague fragment.
+jabbala10-bit/agentos-constraint-dsl,https://github.com/jabbala10-bit/agentos-constraint-dsl,2,constraint-dsl,complements,,"Runtime safety-policy DSL for agents complements P10/N3/N4 injection and secrets guardrails, license missing flag."
+jabbala10-bit/autonomous-sales-agent,https://github.com/jabbala10-bit/autonomous-sales-agent,0,sales-agent,skip,MIT,Missing description NOT CHECKED; sales-agent topics show no APCCS/UCLRCDE fit.
+P1-Lab/Provision1-Lithic-Lattice,https://github.com/P1-Lab/Provision1-Lithic-Lattice,0,drone-kernel,skip,MIT,Drone swarm vision kernel serves no P/D/N need.
+lisakkraus/Agentic-Governance-for-Hedgefunds,https://github.com/lisakkraus/Agentic-Governance-for-Hedgefunds,1,hedgefund-governance,complements,,"Two-reviewer hedge-fund governance only analogizes P10 review, license unclear flag."
+lisakkraus/Compliant-AI-Hiring-Portal-with-HITL,https://github.com/lisakkraus/Compliant-AI-Hiring-Portal-with-HITL,0,hiring-portal,skip,,"Hiring-portal HITL workflow serves no APCCS/UCLRCDE need, license unclear flag."
+jabbala10-bit/nexus-crm,https://github.com/jabbala10-bit/nexus-crm,0,crm-chatbot,skip,MIT,B2B CRM chatbot serves no P/D/N need.
+ElliotOne/nl-durable-agent-workflows-policy-bounded-execution,https://github.com/ElliotOne/nl-durable-agent-workflows-policy-bounded-execution,2,durable-workflows,complements,MIT,Durable policy-bounded restartable agent workflows complement P10/D14/N11 reliability and self-repair.
+lisakkraus/Luri_Lite,https://github.com/lisakkraus/Luri_Lite,1,hitl-accountability,complements,,"HITL accountability comparison touches P10 review only as analysis, license unclear flag."
+halvrenofviryel/halvrenofviryel,https://github.com/halvrenofviryel/halvrenofviryel,2,evidence-governance,complements,,"Runtime governance with decision evidence and auditable boundaries complements P10/D4/N11, license missing flag."
+TianbaoZhang001/OpenCAAF,https://github.com/TianbaoZhang001/OpenCAAF,1,agent-framework,complements,Apache-2.0,Convergence agent framework touches P5/P10 only generically.
+SerhatSoruklu/chatpdm,https://github.com/SerhatSoruklu/chatpdm,1,language-governance,complements,MIT,No-drift constraint language governance touches P5 but project is paused.
+irgordon/ajentic-old,https://github.com/irgordon/ajentic-old,2,agent-control-interface,complements,MIT,Bounded planner-to-computer control surface complements P10/N3/N4 agent safety for APCCS.
+SBrophy-dev/Realms-of-Iron,https://github.com/SBrophy-dev/Realms-of-Iron,0,strategy-game,skip,MIT,Browser strategy game serves no P/D/N need.
+ruthuraraj-ml/Workshop-Assistant-ReAct-lite-RAG-Agent,https://github.com/ruthuraraj-ml/Workshop-Assistant-ReAct-lite-RAG-Agent,1,rag-demo,complements,MIT,Workshop RAG demo touches D7 only as a basic grounded-QA example.
+Swamy-s-Tech-Skills-Academy-2026/spec-driven-development-in-practice,https://github.com/Swamy-s-Tech-Skills-Academy-2026/spec-driven-development-in-practice,1,sdd-learning,complements,MIT,Spec-driven learning repo touches D4/N1 only as education.
+alec-borman/tela,https://github.com/alec-borman/tela,2,test-boundary-protocol,complements,,"AST-mapped test-driven boundary protocol complements D4/N1 frozen tests and verification, license missing flag."
+Zierax/Axiom-Bio,https://github.com/Zierax/Axiom-Bio,0,bio-evidence,skip,,"Bioinformatics evidence engine serves no UCLRCDE/APCCS need, license unclear flag."
+gustavo89587/Vortex-Documentation,https://github.com/gustavo89587/Vortex-Documentation,0,documentation-repo,skip,,Missing description NOT CHECKED; topics show no clear P/D/N fit.
+IsoT79/EngineCore,https://github.com/IsoT79/EngineCore,2,replayable-architecture,complements,MIT,Deterministic replayable architecture for AI-written code complements P10/D4/N11 audit and failure replay.
+shanhe-engine/shanhe-engine,https://github.com/shanhe-engine/shanhe-engine,1,symbolic-reasoning,complements,,"Chinese symbolic reasoning engine touches P5 only abstractly, license missing flag."
+BrewtaniusAI/collectiveos-isomorphic-core,https://github.com/BrewtaniusAI/collectiveos-isomorphic-core,1,governed-ai-system,complements,,"Constraint-first governed AI claims touch P5/P10 without concrete mechanism, license missing flag."
+umi-standard/umi-standard,https://github.com/umi-standard/umi-standard,1,compliance-traces,complements,,"Deterministic compliance-trace standard touches P10/D4 audit only, license unclear flag."
+qazaq-ai/adam,https://github.com/qazaq-ai/adam,2,offline-kernel,complements,,"CPU-only zero-network deterministic kernel complements P6/D9/D13/N7 instant offline brain patterns, license unclear flag."
