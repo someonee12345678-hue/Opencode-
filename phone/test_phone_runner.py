@@ -2246,6 +2246,17 @@ class HarvestLaneTest(unittest.TestCase):
         )
         self.assertIn("card lane: restarted after harvest", log)
 
+    def test_night_bench_vancouver_window(self):
+        self.route_stop_checks()
+        bench = mock.Mock()
+        with mock.patch.dict(sys.modules, {"night_bench": bench}):
+            for hour in (8, 9, 13, 14):
+                self.runner.now = lambda: phone_runner._parse_time(
+                    f"2026-12-06T{hour:02}:00:00Z")
+                self.runner.maybe_night_qwen4_bench()
+                self.assertEqual(bench.night.called, hour in (9, 13))
+                bench.reset_mock()
+
     def test_the_night_harvest_runs_once_a_night(self):
         self.make_repo()
         self.route_stop_checks()

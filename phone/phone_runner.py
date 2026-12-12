@@ -3493,6 +3493,24 @@ class PhoneRunner:
             lines.extend(output.splitlines())
         return "\n".join(lines[:MAX_SUMMARY_LINES])
 
+    def maybe_night_qwen4_bench(self):
+        if harvest_tool is None or self.is_stopped():
+            return
+        local = harvest_tool.local_now(self.now())
+        if not 1 <= local.hour < 6:
+            return
+        folder = Path(__file__).resolve().parent / "llm" / "qwen4"
+        if not folder.is_dir():
+            return
+        try:
+            if str(folder) not in sys.path:
+                sys.path.append(str(folder))
+            import night_bench
+            night_bench.night(local.date().isoformat(), self.log, self._gh,
+                              f"{OWNER}/Opencode-", self.is_stopped)
+        except Exception:
+            self.log("Qwen4 overnight check or results post failed")
+
     def maybe_night_harvest(self):
         """Start one harvest per night, between 01:00 and 06:00 in Vancouver."""
         if harvest_tool is None:
@@ -5270,6 +5288,7 @@ class PhoneRunner:
                     self._last_sweep = self.clock()
                 job_result = self.process_next_job()
                 self.maybe_night_harvest()
+                self.maybe_night_qwen4_bench()
                 self.watchdog(stopped=False)
                 if job_result is None:
                     self.maybe_self_update()
