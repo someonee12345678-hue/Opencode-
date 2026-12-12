@@ -1,16 +1,32 @@
 # Inventory triage top 50
 
-## agent memory
+## adaptive-rag
 
-- 2/3 28naem-del/mnemosyne (https://github.com/28naem-del/mnemosyne) · complements · Local-first auditable SQLite memory supports forced memory and privacy-before-real-files goals.
+- 3/3 AbdullahAssi/triage-rag (https://github.com/AbdullahAssi/triage-rag) · complements · Complexity routing with self-graded retrieval and answers measured by an eval harness directly serves P7/D4/P5/D11.
+
+## agent-memory
+
+- 3/3 banalasaisathwik/memory-layer (https://github.com/banalasaisathwik/memory-layer) · complements · Long-term memory with deterministic updates, hybrid retrieval, provenance and evaluation directly serves D16/P2/P5.
+
+## agent-rules
+
+- 3/3 anefzaoui/ai-rulebook (https://github.com/anefzaoui/ai-rulebook) · complements · Rules and per-role subagent prompts learned from ~1,070 real runs directly serve P5/P10/N14/N20 failure-driven improvement.
+
+## agent-runtime
+
+- 3/3 axiom-llc/axiom-apex (https://github.com/axiom-llc/axiom-apex) · complements · Schema-validated tool plans with durable effects, recovery and replay directly serve P3/P10/D14/N11 for APCCS job reliability.
+
+## agent-runtime-gateway
+
+- 3/3 elsium-ai/elsium-ai (https://github.com/elsium-ai/elsium-ai) · complements · Multi-provider gateway with RAG, policy, audit trails and deterministic testing directly serves P7/P10/D8/N12 for APCCS routing and reliability.
+
+## AI gateway dashboard
+
+- 3/3 cpamp-hq/cpamp (https://github.com/cpamp-hq/cpamp) · complements · Usage, cost, quota, failure and account-health panel directly serves N22/P7 Mission Control monitoring.
 
 ## AI Router
 
 - 3/3 cheaper-inference/OmniRoute (https://github.com/cheaper-inference/OmniRoute) · complements · Provides quota-aware fallback, caching, and token compression to handle limits and routing.
-
-## case law corpus and citator
-
-- 3/3 vul-os/molao (https://github.com/vul-os/molao) · complements · Free decentralized corpus with citation graph and citator directly supports citator and overruled checks.
 
 ## case-law plugin
 
@@ -20,107 +36,92 @@
 
 - 3/3 AlbertaLawReview/ALR-Verifier (https://github.com/AlbertaLawReview/ALR-Verifier) · complements · Citation and quotation verification directly supports word-for-word quotes and citator requirements.
 
-## Citation Validator
+## citation-ci-gate
 
-- 3/3 john-walkoe/courtlistener\_citations\_mcp (https://github.com/john-walkoe/courtlistener_citations_mcp) · complements · MCP server validating legal citations against 9M+ opinion database and detecting hallucinations.
+- 3/3 chrisyangsong/citegate (https://github.com/chrisyangsong/citegate) · complements · Citation integrity as a CI gate with retraction alerts directly supports P10, D6 recency and D7.
 
-## Citation Verification
+## citation-verification
 
-- 3/3 ekontoTURBO/thesis-citation-audit (https://github.com/ekontoTURBO/thesis-citation-audit) · complements · Sentence-by-sentence APA citation verification matches citation and verification lane requirements (D7, D9).
+- 3/3 2u39u4/ResearchFlow (https://github.com/2u39u4/ResearchFlow) · complements · Separating LLM generation from deterministic citation verification with a critic and local PDF RAG directly serves P2, D7 and P6.
 
-## citation-verification-skill
+## context-ordering
 
-- 3/3 kevanwee/sg-legalresearch-skill (https://github.com/kevanwee/sg-legalresearch-skill) · complements · Citation verification, version checks and evidence records match rule-version and as-of needs.
+- 3/3 Alpha-Park/genpark-lost-in-the-middle-context-reordering-skill (https://github.com/Alpha-Park/genpark-lost-in-the-middle-context-reordering-skill) · complements · Reordering evidence to prompt head and tail directly targets P3/D1 lost-in-the-middle loss.
 
-## compression-gateway
+## D11-RAG
 
-- 3/3 Paritok-official/paritok-4b-v1 (https://github.com/Paritok-official/paritok-4b-v1) · complements · Non-destructive compression gateway cutting token bills for coding agents.
+- 3/3 adwitiyashukla/multi-hop-rag-with-citation-verification (https://github.com/adwitiyashukla/multi-hop-rag-with-citation-verification) · complements · Multi-hop hybrid RAG with source routing, NLI-checked citations, and refusal on low retrieval confidence fits UCLRCDE D11.
 
-## Cross-Tool Memory
+## D7-verification
 
-- 3/3 raghavvbiyani/xstitch (https://github.com/raghavvbiyani/xstitch) · complements · Cross-tool memory sharing context across Cursor, Claude Code, Codex, and other tools.
-- 3/3 suads463/xstitch (https://github.com/suads463/xstitch) · complements · Enables AI agents to share memory across tools and avoid repeating work.
+- 3/3 codesphere-u/truthgate (https://github.com/codesphere-u/truthgate) · complements · Deterministic citation-span entailment plus workspace symbol grounding via MCP serves both UCLRCDE D7 and APCCS code grounding.
+- 3/3 euron-sde-team/euron-open-citationguard (https://github.com/euron-sde-team/euron-open-citationguard) · complements · Self-hosted verification that citations are real and actually support the claim, with exact evidence per verdict, is core D7.
 
-## Evidence-Based Medicine
+## D8-citator-versions
 
-- 3/3 kau10082/EBM\_Framework (https://github.com/kau10082/EBM_Framework) · complements · Finds studies, verifies real sources with anti-hallucination and word-for-word number checks, using Claude engine with no extra API cost.
+- 3/3 cowwwww/StatuteCheck (https://github.com/cowwwww/StatuteCheck) · complements · Checking statutory citations against dated official sources in the browser is D8 temporality done right, but unlicensed.
 
-## Job Fit Assessment
+## document-citation-verifier
 
-- 3/3 Sahiljangra115/shortlist (https://github.com/Sahiljangra115/shortlist) · complements · Evaluates job descriptions with verdicts, verbatim resume citations, gaps, and verification workflows matching job fit checks.
+- 3/3 docushell/ethos (https://github.com/docushell/ethos) · complements · Document citation and RAG evidence verifier with built-in parsing directly supports P2, D7 and D11.
 
-## judicial reasoning platform
+## evidence-agent
 
-- 3/3 YASSERRMD/Verdex (https://github.com/YASSERRMD/Verdex) · competes · Model-agnostic, citation-backed, adversarially tested case analysis with human sign-off.
+- 3/3 aamirmalik-dr/evidence-ledger-agent (https://github.com/aamirmalik-dr/evidence-ledger-agent) · complements · Hash-verified quote-bound claims with abstention over local corpus directly serve P2/P6/D4 for UCLRCDE.
 
-## Legal Agent
+## fact-checking
 
-- 3/3 qingfengluojin/Yan-law-agent (https://github.com/qingfengluojin/Yan-law-agent) · complements · Auditable labor law retrieval agent with verbatim citation and verifiable evaluation.
+- 3/3 dnhynk/redline (https://github.com/dnhynk/redline) · complements · Fact-checker whose verdicts may cite only host-issued evidence IDs is a strong anti-fabrication design for D7/N8.
+
+## governance
+
+- 3/3 Chimera-Protocol/csl-core (https://github.com/Chimera-Protocol/csl-core) · complements · Discovers agents+reach, proves policies with Z3/TLA+, enforces deterministically outside model; owner secrets, agent reliability, injection containment.
+- 3/3 faramesh/faramesh-core (https://github.com/faramesh/faramesh-core) · complements · Governance-as-code: declarative constraints, deterministic enforcement, identity, tool rules, credential brokering; directly owner-secrets/agent-reliability/injection boundaries.
+
+## governance-gate
+
+- 3/3 Baobob80/autonomy-readiness-checker (https://github.com/Baobob80/autonomy-readiness-checker) · complements · LLM-extracts/rules-decide/human-authority gate directly serves P4/P5/P10/D4 for UCLRCDE and APCCS approvals.
+
+## knowledge-graph
+
+- 3/3 Apexlify/vaultweaver (https://github.com/Apexlify/vaultweaver) · complements · File-to-knowledge-graph wiki compiler with auto-ingest, BM25 and drift detection directly serves D16/P5 drift/D11.
 
 ## legal AI model
 
 - 3/3 getsimpledirect/flash-1-mini (https://github.com/getsimpledirect/flash-1-mini) · complements · Open-weights bilingual legal AI model enables free local evaluation; license and size unstated.
 
-## Legal Aid
-
-- 3/3 JuneCofe/workaid (https://github.com/JuneCofe/workaid) · complements · Legal aid assistant with LangGraph retrieval, quote verification, and privacy redaction.
-
-## legal citation checker
-
-- 3/3 igorsaevets/krokai-law (https://github.com/igorsaevets/krokai-law) · complements · Verifies every quotation word for word against local files, running offline.
-
 ## legal corpus
 
 - 3/3 avvohacker/international-law-corpus (https://github.com/avvohacker/international-law-corpus) · complements · Pinpoint citations and source hashes enable word-for-word quotes and verification.
-
-## legal corpus MCP
-
-- 3/3 jonashertner/opencaselaw (https://github.com/jonashertner/opencaselaw) · complements · Open Swiss legal corpus with 1M+ decisions, citation graph, and 45 MCP tools.
 
 ## legal drafting workspace
 
 - 3/3 bentito/free-legal-assist (https://github.com/bentito/free-legal-assist) · complements · Free local-first workspace with grounded discovery and second-chair review matches privacy and verification needs.
 
-## Legal MCP
-
-- 3/3 afsozer/doktor-mcp (https://github.com/afsozer/doktor-mcp) · complements · Directly addresses official legislation and court decisions (Yargitay/Danistay/AYM) with citation verification matching legal requirements (P3, D8, D10).
-- 3/3 chrisryugj/korean-law-mcp (https://github.com/chrisryugj/korean-law-mcp) · complements · MCP server for Korean law, statutes, and citation checks directly addresses legal verification requirements.
-
-## legal MCP
-
-- 3/3 WindoC/macau-law-mcp (https://github.com/WindoC/macau-law-mcp) · complements · Retrieves original articles and verifies official sources, matching quote and citator needs.
-
-## legal PDF skill
-
-- 3/3 legal-skill-lab/legal-pdf-triage (https://github.com/legal-skill-lab/legal-pdf-triage) · complements · On-disk indexing of large PDFs with Bluebook citations and CourtListener validity checks addresses long-context and citator needs.
-
-## Legal Research
-
-- 3/3 olarewajumary/legal-case-research-assistant (https://github.com/olarewajumary/legal-case-research-assistant) · complements · Answers questions from real court opinions with verified quotes and citations.
-
 ## legal research CLI/MCP
 
 - 3/3 ForeverSynn/ontario-law-check (https://github.com/ForeverSynn/ontario-law-check) · complements · Official-site verbatim quotes with not-in-force and pending-change warnings match quote and rule-date needs.
-
-## legal research skill
-
-- 3/3 mihirkavi/indian-law-official-sources (https://github.com/mihirkavi/indian-law-official-sources) · complements · Saved originals with hashes plus exact quote and page checks directly match word-for-word and verification needs.
-
-## Legal Toolkit
-
-- 3/3 Traviseric/pro-se-ai-toolkit (https://github.com/Traviseric/pro-se-ai-toolkit) · complements · Open framework for pro se litigants to draft motions and verify citations before filing.
 
 ## legal verification skill
 
 - 3/3 20101112xyz-sys/BharatLegal (https://github.com/20101112xyz-sys/BharatLegal) · complements · Date-aware commencement checks, official registries and a test suite match verification and drift-watch needs.
 
+## legal-citation-mcp
+
+- 3/3 chrisryugj/korean-law-mcp (https://github.com/chrisryugj/korean-law-mcp) · complements · Official-source Korean statutes and precedents via MCP with citation checks is a strong copyable pattern for P4 legal APIs and D8 citator work in UCLRCDE.
+
 ## legal-data-mcp
 
 - 3/3 cyanheads/courtlistener-mcp-server (https://github.com/cyanheads/courtlistener-mcp-server) · complements · MCP access to 9M+ US opinions with citation networks; strongest case-law, citator, and overruled-check fit.
 
-## legal-search-mcp
+## legal-document-review
 
-- 3/3 ykarapazar/fontes (https://github.com/ykarapazar/fontes) · complements · Free live court and government search across 130 jurisdictions complements the capped search API.
+- 3/3 clawnify/OpenCounsel (https://github.com/clawnify/OpenCounsel) · complements · Matter-scoped self-hosted legal review verifying every citation against source serves UCLRCDE D7 and P6/D15 privacy.
+
+## legal-rag
+
+- 3/3 AbdulKader-devs90/uae-labour-law-rag (https://github.com/AbdulKader-devs90/uae-labour-law-rag) · complements · Labour-law RAG from official statutory text with article-level citations directly mirrors P2/D11 for UCLRCDE.
+- 3/3 Boyo404/cite-or-abstain (https://github.com/Boyo404/cite-or-abstain) · complements · Quoted verified legal article or abstain, evaluated vs baseline, is the exact P2/P4/D4/D5 pattern UCLRCDE needs.
 
 ## legislation MCP
 
@@ -130,60 +131,62 @@
 
 - 3/3 future-agi/future-agi (https://github.com/future-agi/future-agi) · complements · End-to-end platform for evaluating, observing, and improving LLM and AI agent applications with tracing, evals, and guardrails.
 
+## local AI gateway
+
+- 3/3 caozhiyuan/copilot-api (https://github.com/caozhiyuan/copilot-api) · complements · Unifying Copilot, Codex, Gemini and other providers locally directly serves P7/D12/N7.
+
 ## local-first knowledge OS
 
 - 3/3 Eysn0130/DeepLaw (https://github.com/Eysn0130/DeepLaw) · complements · Local-first long-term memory, bounded context and verifiable evidence match privacy, memory and verification needs.
 
-## local-first memory governance
+## local-rag-privacy
 
-- 3/3 stewardmem/stewardmem (https://github.com/stewardmem/stewardmem) · complements · Local-first governed memory with human gating, provenance, and audit best matches offline, privacy, and forced-memory needs.
+- 3/3 FF-TEC/NeuronCite (https://github.com/FF-TEC/NeuronCite) · complements · Local privacy-preserving semantic search with citation verification directly supports P6 privacy, D18 offline and N17 offline brain.
 
-## local-legal-assistant
+## long-context
 
-- 3/3 OctavioPB/Legal\_AI\_Assistant (https://github.com/OctavioPB/Legal_AI_Assistant) · complements · Runs locally with code-checked citations and refuses answers unsupported by loaded law.
+- 3/3 adrianwedd/rlm-mcp (https://github.com/adrianwedd/rlm-mcp) · complements · Recursive chunking with BM25 and artifact provenance for 1M-plus character documents directly serves P3/D1 and P2 provenance.
 
-## MCP case law search
+## mcp-legal
 
-- 3/3 smrht/ai-rechtshulp-mcp (https://github.com/smrht/ai-rechtshulp-mcp) · complements · ECLI-sourced Dutch/EU search with quote verification against judgments directly matches word-for-word quote proof.
+- 3/3 altanziya/eu-ai-act-mcp (https://github.com/altanziya/eu-ai-act-mcp) · complements · Checking legal quotes against correct version/date with signed corpus and browser-verifiable evidence serves UCLRCDE D8/P2/D7.
+
+## memory-linter
+
+- 3/3 bazarbayevabylay/agent-memkit (https://github.com/bazarbayevabylay/agent-memkit) · complements · Read-only MEMORY.md linter flagging bloat, broken links, leaked secrets and PII directly serves P6/N9/N13.
+
+## multi-agent-governance
+
+- 3/3 eaglhuang/AI-Atomic-Framework (https://github.com/eaglhuang/AI-Atomic-Framework) · complements · Concurrent coding-agent governance with SHA256 closure evidence directly serves P10/D15/N1/N11 APCCS repo safety.
 
 ## orchestration
 
-- 3/3 GobbyAI/gobby (https://github.com/GobbyAI/gobby) · complements · Local daemon turning tasks into PRs across multiple agents (Claude Code, Codex, Qwen) with stage dispatch and progressive MCP proxy, directly addressing agent bottleneck and multi-agent coordination.
+- 3/3 GobbyAI/gobby (https://github.com/GobbyAI/gobby) · complements · Local daemon task-to-PR across Claude/Codex/Gemini/Qwen/Droid, stage dispatch, hook rules, progressive MCP proxy; software factory+many providers+token saving. Licence unclear-check before adopt.
 
-## quote verification
+## P1-slow-free-models
 
-- 2/3 114juan/cite-lens (https://github.com/114juan/cite-lens) · complements · Zero-dependency library to verify LLM quotes against source text.
+- 3/3 Git-Kapish/Scout (https://github.com/Git-Kapish/Scout) · complements · Durable budget-enforced citation-verified research with checkpointing and lease fencing addresses P1 reliability and D7 together.
 
-## RAG guide
+## quote-verification
 
-- 3/3 YichiZ/ai-lawyer (https://github.com/YichiZ/ai-lawyer) · complements · Code-checked quotes and human review match word-for-word and verification-lane requirements.
+- 3/3 114juan/cite-lens (https://github.com/114juan/cite-lens) · complements · Zero-dependency verbatim quote-vs-source verification directly serves P2/D4 for UCLRCDE and Folder.
 
-## research
+## RAG orchestration framework
 
-- 3/3 BohanSu/verifiable-deep-research-harness (https://github.com/BohanSu/verifiable-deep-research-harness) · complements · Verification-centric deep research harness with checkpoint recovery and citation auditing.
+- 3/3 deepset-ai/haystack (https://github.com/deepset-ai/haystack) · complements · Context-engineered pipelines with retrieval, routing and memory directly serve D11/N17/N14.
 
-## Research Flow
+## rag-verification
 
-- 2/3 2u39u4/ResearchFlow (https://github.com/2u39u4/ResearchFlow) · complements · Separates generation from deterministic citation verification with a failure-driven controller loop.
+- 3/3 deepeshgupta12/agentic-rag-verified-citations (https://github.com/deepeshgupta12/agentic-rag-verified-citations) · complements · Agentic RAG verifying citations, abstaining, self-correcting retrieval and resisting injection serves D11/D7/N8/P5.
 
 ## research terminal
 
 - 3/3 coden607/nextlaw607 (https://github.com/coden607/nextlaw607) · complements · Verified-citation gates, CourtListener harvest, and planner-executor-critic triad match verification and agent-reliability needs.
 
-## research-verification-skill
+## research-harness
 
-- 3/3 ManuelConejo/VanishingPoint-DeepResearch-Skill (https://github.com/ManuelConejo/VanishingPoint-DeepResearch-Skill) · complements · Date-bounded research with separate verification and exact source passages behind each claim.
+- 3/3 BohanSu/verifiable-deep-research-harness (https://github.com/BohanSu/verifiable-deep-research-harness) · complements · Verification-centric multi-agent research harness with provenance, citation audit and checkpoint recovery serves P3/D1, D7 and P10, no licence stated.
 
-## Review & Repair Loop
+## skill routing framework
 
-- 3/3 luohechentim/east-west-gate (https://github.com/luohechentim/east-west-gate) · complements · Directly aligns with deterministic review and repair loop requirements for LLM outputs.
-
-## token-compression
-
-- 3/3 open-compress/claw-compactor (https://github.com/open-compress/claw-compactor) · complements · Fusion pipeline for LLM token compression with AST-aware code analysis and content routing.
-
-## verification
-
-- 3/3 dnhynk/redline (https://github.com/dnhynk/redline) · complements · Fact-checking agent where verdicts cite evidence IDs strictly.
-- 3/3 LAKITALKS/Inspektorium (https://github.com/LAKITALKS/Inspektorium) · complements · Fail-closed evidence integrity for AI-generated claims matching verification lane.
-- 3/3 stephs-repos/bearout (https://github.com/stephs-repos/bearout) · complements · Runtime grounding gate that fails closed and verifies sentences against sources.
+- 3/3 foryourhealth111-pixel/Vibe-Skills (https://github.com/foryourhealth111-pixel/Vibe-Skills) · complements · Skill routing with claimed token savings directly serves N14/N20/P9.
