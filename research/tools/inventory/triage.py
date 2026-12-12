@@ -298,11 +298,28 @@ def write_outputs(directory, scored):
     (directory / "TRIAGE_top50_2026-12.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+def known_scores(paths):
+    for path in paths:
+        path = Path(path)
+        if not path.is_file():
+            continue
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            for row in csv.DictReader(stream):
+                url = normalize_url(row.get("url") or "")
+                try:
+                    fit = int(row.get("fit", ""))
+                except ValueError:
+                    continue
+                if url and 0 <= fit <= 3:
+                    yield {**{field: row.get(field) or "" for field in FIELDS}, "url": url, "fit": fit}
+
+
 def markdown(value):
     return re.sub(r"([\\`*_\[\]<>])", r"\\\1", value)
 
 
-def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None, extra_lanes=(), minutes=None):
+def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None, extra_lanes=(), minutes=None,
+        known=()):
     """Score pending listings. One error never ends the run: the batch is retried, then the
     next model or lane takes over; a batch no lane can score is skipped and retried next run."""
     directory = root / "research/tools/inventory"
@@ -333,6 +350,10 @@ def run(root, key, preferences, cap, rpm=None, *, select_only=False, sleep=None,
                 paused |= entry.get("quota", False) and entry.get("kind") == "perday"
             for row in entry.get("scores", [entry] if "url" in entry else []):
                 scored[normalize_url(row["url"])] = row
+    if not select_only:
+        # Scores already merged on main (for example Muse's daily batch) count as done and win on overlap.
+        for row in known_scores(known):
+            scored[row["url"]] = row
 
     def call(path, body=None):
         nonlocal calls, last_call, active_rpm
@@ -524,7 +545,8 @@ def main():
         preferences = [model for model in preferences if model.startswith("gemini-")]
     try:
         run(ROOT, key, preferences, args.daily_cap, args.rpm, select_only=args.select_model,
-            extra_lanes=extra, minutes=args.minutes)
+            extra_lanes=extra, minutes=args.minutes,
+            known=[part for part in os.getenv("TRIAGE_KNOWN_SCORES", "").split(os.pathsep) if part])
     except TriageError as error:
         print(error, file=sys.stderr)
         return 1

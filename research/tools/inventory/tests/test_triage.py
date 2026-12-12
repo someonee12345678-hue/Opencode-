@@ -314,6 +314,21 @@ class TriageTests(unittest.TestCase):
         self.assertNotIn(30, sleeps)
         self.assertTrue(fake.requests[-1].full_url.startswith("https://lane.example"))
 
+    def test_scores_merged_on_main_count_as_done_and_win(self):
+        self.listings(3)
+        known = self.root / "main_scores.csv"
+        known.write_text("name,url,fit,category,disposition,license,reason\n"
+                         "Tool 0,https://example.org/0,1,Search,complements,MIT,Scored by Muse.\n"
+                         "Bad,https://example.org/1,high,Search,complements,MIT,Not a number.\n", encoding="utf-8")
+        fake = FakeHTTP()
+        with patch.object(triage, "urlopen", fake):
+            triage.run(self.root, "fake", [MODEL], 300, 8, sleep=lambda delay: None, known=[known, self.root / "missing.csv"])
+        self.assertEqual(len(fake.batches[0]), 2)
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            rows = {row["url"]: row for row in csv.DictReader(stream)}
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows["https://example.org/0"]["reason"], "Scored by Muse.")
+
     def test_other_lanes_run_without_a_gemini_key(self):
         self.listings(1)
         lane = ("groq", "https://lane.example/v1/chat/completions", "lane-model", "lane-key", 2)
