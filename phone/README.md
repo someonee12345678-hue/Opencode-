@@ -57,8 +57,10 @@ This part is only for `Opencode-` pull requests whose branch starts with `openco
 The runner records the first known `Author lane:` in an owner comment headed `AUTO-MERGE LANE RECORD`. A missing or unknown author blocks automatic review. The runner skips the author when it chooses a reviewer. It treats ChatGPT and Codex as the same lane.
 
 1. When CI passes, the phone adds `for-muse` to the pull request and posts an `AUTO-MERGE REVIEW REQUEST`. It asks Muse to read the issue, check the diff and run tests without pushing changes.
-2. The backup is a GitHub `@codex review` comment. The runner uses it immediately for Muse-authored work, if labelling fails, or if Muse has refused or stalled. Otherwise it waits 90 minutes for a verdict. Gemini is off. Old OpenCode requests cannot block a new review.
-3. If no independent lane is available or the backup times out, the runner posts `AUTO-MERGE HANDOFF` once and leaves the pull request for Micah.
+2. Muse has three hours from the request to return a valid verdict. When that time expires, the phone adds `muse-stalled` itself and requests the backup with a GitHub `@codex review` comment. A label error cannot block the backup. The runner skips straight to Codex for Muse-authored work or when Muse has already refused or stalled.
+3. Codex has three hours from its own request. If the Codex connector replies “To use Codex here, create an environment”, the phone immediately posts one `AUTO-MERGE HANDOFF` mentioning Micah. The same handoff applies if Codex times out or no independent reviewer is available.
+
+Between the regular 30-minute sweeps, the phone checks pending reviews on each poll (normally every two minutes). These checks can request a backup or post a handoff. Merging still requires the full sweep and its checks. Gemini is off. Old OpenCode requests cannot block a new review.
 
 Only a reply after the latest request for this commit counts. The phone expects Muse to post through the owner account and Codex through the ChatGPT Codex connector. GitHub identifies the account, so the runner cannot distinguish Muse from another process using that same owner account. A comment or submitted review must include the following lines with the request comment's numeric ID, the full commit SHA, the requested lane (`muse` or `codex`) and exactly one verdict.
 
@@ -75,15 +77,17 @@ The runner merges at most eight pull requests a day on this path. It checks that
 
 ## The card lane
 
-**Automatic batches are off by default.** Muse handles paper cards in [#536](https://github.com/someonee12345678-hue/Opencode-/issues/536). No phone action is needed. The runner still checks incoming card pull requests in `Opencode-`.
+**Automatic card batches are on by default.** Set `PHONE_CARD_BATCHES=0` in the runner's environment to turn them off. No phone action is needed for the default.
+
+After the nightly harvest succeeds or the phone merges that night's harvest branch, each sweep checks for a paper or abstract card issue labelled `for-muse`. While one is open, including [#536](https://github.com/someonee12345678-hue/Opencode-/issues/536), the phone leaves it alone and opens nothing.
+
+When the lane is free, the phone reads `research/library/status.csv` from the synced checkout. If any rows have tier `unread`, it opens one `for-muse` issue covering **all** of them in one draft pull request. It checks closed issues and saves the date after a successful creation, so an early close or a restart cannot start a second batch that Vancouver day. A failed creation can retry on the next sweep. STOP still pauses the lane.
+
+The runner checks incoming card pull requests even when automatic batches are off.
 
 - A pull request that changes only files under `research/library/cards/` plus `research/library/status.csv` is a card pull request. The runner checks out that pull request's branch in `~/repos/Opencode-`, runs `research/library/tools/check_cards.py`, and goes back to `main` in a `finally`.
 - If the check passes, it comments `Card check passed (check_cards.py).` and merges. It does not need a `Ready to merge.` comment and does not wait for Claude or ChatGPT. STOP, a `hold` label, a dirty merge state, a failed check and a fork still stop it.
 - If the check fails, it comments the failure lines once and leaves the pull request alone.
-
-Setting `PHONE_CARD_BATCHES=1` in the runner's environment enables automatic batches. With that setting, a card merge closes the finished batch issue, and a card merge, harvest merge or idle sweep can start the next batch. STOP, an open auto batch, the limit of 40 batches a day or an empty `next_batch.py 25 --tier abstract` result prevents a new batch.
-
-The runner creates an issue labelled `for-muse` using `research/library/CARD_BATCH_TASK.md` with Muse credited as the writer. If there is no linked pull request and Muse has not taken the batch after 90 minutes, the runner posts one reminder. After another 90 minutes it records `Card lane stalled` and leaves the issue open. It never replaces a stalled batch.
 
 ## The night harvest
 
