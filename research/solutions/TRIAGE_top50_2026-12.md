@@ -44,6 +44,14 @@
 
 - 3/3 2u39u4/ResearchFlow (https://github.com/2u39u4/ResearchFlow) · complements · Separating LLM generation from deterministic citation verification with a critic and local PDF RAG directly serves P2, D7 and P6.
 
+## codebase knowledge agent
+
+- 3/3 dromologue/dromo2 (https://github.com/dromologue/dromo2) · complements · Self-observing agent tracking requirements, modules, and tests fits fix-it loops and job-fit checks.
+
+## context management
+
+- 3/3 backnotprop/prompt-tower (https://github.com/backnotprop/prompt-tower) · complements · Local repo/issue context assembly with token counting targets long-context loss and token cost.
+
 ## context-ordering
 
 - 3/3 Alpha-Park/genpark-lost-in-the-middle-context-reordering-skill (https://github.com/Alpha-Park/genpark-lost-in-the-middle-context-reordering-skill) · complements · Reordering evidence to prompt head and tail directly targets P3/D1 lost-in-the-middle loss.
@@ -76,7 +84,6 @@
 ## governance
 
 - 3/3 Chimera-Protocol/csl-core (https://github.com/Chimera-Protocol/csl-core) · complements · Discovers agents+reach, proves policies with Z3/TLA+, enforces deterministically outside model; owner secrets, agent reliability, injection containment.
-- 3/3 faramesh/faramesh-core (https://github.com/faramesh/faramesh-core) · complements · Governance-as-code: declarative constraints, deterministic enforcement, identity, tool rules, credential brokering; directly owner-secrets/agent-reliability/injection boundaries.
 
 ## governance-gate
 
@@ -86,9 +93,9 @@
 
 - 3/3 Apexlify/vaultweaver (https://github.com/Apexlify/vaultweaver) · complements · File-to-knowledge-graph wiki compiler with auto-ingest, BM25 and drift detection directly serves D16/P5 drift/D11.
 
-## legal AI model
+## legal audit
 
-- 3/3 getsimpledirect/flash-1-mini (https://github.com/getsimpledirect/flash-1-mini) · complements · Open-weights bilingual legal AI model enables free local evaluation; license and size unstated.
+- 3/3 BoweiTu/her-hack-astron-8 (https://github.com/BoweiTu/her-hack-astron-8) · complements · Local-first offline legal checklist auditor using an on-device 4B model for verbatim facts (P2, P6, P11).
 
 ## legal corpus
 
@@ -98,9 +105,9 @@
 
 - 3/3 bentito/free-legal-assist (https://github.com/bentito/free-legal-assist) · complements · Free local-first workspace with grounded discovery and second-chair review matches privacy and verification needs.
 
-## legal research CLI/MCP
+## legal expert system
 
-- 3/3 ForeverSynn/ontario-law-check (https://github.com/ForeverSynn/ontario-law-check) · complements · Official-site verbatim quotes with not-in-force and pending-change warnings match quote and rule-date needs.
+- 3/3 chizhenn/legal-expert-system (https://github.com/chizhenn/legal-expert-system) · complements · Prolog+LLM legal rule reasoning with explanations matches rule-application and verification needs.
 
 ## legal verification skill
 
@@ -127,9 +134,9 @@
 
 - 3/3 ChangkeunJ/australian-law-mcp (https://github.com/ChangkeunJ/australian-law-mcp) · complements · Point-in-time legislation reads and official citation checks support as-of rules and quote fidelity.
 
-## llm-eval
+## LLM output judge
 
-- 3/3 future-agi/future-agi (https://github.com/future-agi/future-agi) · complements · End-to-end platform for evaluating, observing, and improving LLM and AI agent applications with tracing, evals, and guardrails.
+- 3/3 aindilis/antilint (https://github.com/aindilis/antilint) · complements · Rule-based judge catches generator shortcuts without a slow model reviewer, matching failure-triage and second-check needs.
 
 ## local AI gateway
 
@@ -139,9 +146,9 @@
 
 - 3/3 Eysn0130/DeepLaw (https://github.com/Eysn0130/DeepLaw) · complements · Local-first long-term memory, bounded context and verifiable evidence match privacy, memory and verification needs.
 
-## local-rag-privacy
+## logic engine
 
-- 3/3 FF-TEC/NeuronCite (https://github.com/FF-TEC/NeuronCite) · complements · Local privacy-preserving semantic search with citation verification directly supports P6 privacy, D18 offline and N17 offline brain.
+- 3/3 daradija/logitration (https://github.com/daradija/logitration) · complements · Logic-decides/LLM-translates split supports verification lane, rule application, and self-hosted deployment.
 
 ## long-context
 
@@ -159,13 +166,9 @@
 
 - 3/3 eaglhuang/AI-Atomic-Framework (https://github.com/eaglhuang/AI-Atomic-Framework) · complements · Concurrent coding-agent governance with SHA256 closure evidence directly serves P10/D15/N1/N11 APCCS repo safety.
 
-## orchestration
+## procurement
 
-- 3/3 GobbyAI/gobby (https://github.com/GobbyAI/gobby) · complements · Local daemon task-to-PR across Claude/Codex/Gemini/Qwen/Droid, stage dispatch, hook rules, progressive MCP proxy; software factory+many providers+token saving. Licence unclear-check before adopt.
-
-## P1-slow-free-models
-
-- 3/3 Git-Kapish/Scout (https://github.com/Git-Kapish/Scout) · complements · Durable budget-enforced citation-verified research with checkpointing and lease fencing addresses P1 reliability and D7 together.
+- 3/3 ahmed-khalil-hafsi/P2CLPFD (https://github.com/ahmed-khalil-hafsi/P2CLPFD) · complements · Procurement allocation optimizer with lowest-TCO supplier award, capacity, MOQ, share caps, dual-sourcing rules, explainable and constraint-programming/agentic-first.
 
 ## quote-verification
 
@@ -187,6 +190,6 @@
 
 - 3/3 BohanSu/verifiable-deep-research-harness (https://github.com/BohanSu/verifiable-deep-research-harness) · complements · Verification-centric multi-agent research harness with provenance, citation audit and checkpoint recovery serves P3/D1, D7 and P10, no licence stated.
 
-## skill routing framework
+## workflow compiler
 
-- 3/3 foryourhealth111-pixel/Vibe-Skills (https://github.com/foryourhealth111-pixel/Vibe-Skills) · complements · Skill routing with claimed token savings directly serves N14/N20/P9.
+- 3/3 enestanerr/Amber (https://github.com/enestanerr/Amber) · complements · Compiles repeated Claude Code workflows into tested Python programs for fewer tokens, drift detection, and fallback (matches N1/N16/N19).
