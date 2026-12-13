@@ -333,7 +333,8 @@ class Stalls(unittest.TestCase):
         self.assertIn("since 10:00 AM", notices(gh)[0][4])
         run(gh, t(14))
         self.assertEqual(len(notices(gh)), 1)
-        self.assertEqual(len(gh.dispatched), 1)
+        # ChatGPT is pasted by Micah and DeepSeek waits 3 working hours, so nothing starts yet.
+        self.assertEqual(gh.dispatched, [])
 
     def test_clock_pauses_outside_hours(self):
         gh = world()
