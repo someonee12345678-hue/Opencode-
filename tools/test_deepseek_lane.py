@@ -73,6 +73,11 @@ class ModelChoice(unittest.TestCase):
     def test_no_deepseek_chat_model_means_no_lane(self):
         self.assertIsNone(dl.choose_model(["deepseek-embed", "other"]))
 
+    def test_kado_own_id_is_the_deepseek_model(self):
+        self.assertEqual(dl.choose_model(["kado", "kado-overflow"]), "kado")
+        self.assertEqual(dl.choose_model(["kado-overflow"]), None)
+        self.assertEqual(dl.choose_model(["kado", "kado-overflow"], "kado"), "kado")
+
 
 class Eligibility(unittest.TestCase):
     def test_research_is_allowed(self):
@@ -100,6 +105,15 @@ class LiveTest(unittest.TestCase):
         self.assertNotIn("test-key-not-real", json.dumps(record))
         methods = [r[0] for r in fake.requests]
         self.assertEqual(methods, ["GET", "POST"])
+
+    def test_kado_listing_passes_with_safety_identifier(self):
+        fake = FakeKado(models=["kado", "kado-overflow"])
+        record = dl.live_test(lane(fake))
+        self.assertTrue(record["pass"])
+        self.assertEqual(record["model"], "kado")
+        chat_body = fake.requests[1][2]
+        self.assertEqual(chat_body["model"], "kado")
+        self.assertEqual(chat_body["safety_identifier"], dl.SAFETY_IDENTIFIER)
 
     def test_refused_key_fails_and_lane_stays_off(self):
         record = dl.live_test(lane(FakeKado(fail_chat_with=401)))

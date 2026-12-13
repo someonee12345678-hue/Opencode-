@@ -158,6 +158,11 @@ def _model_rank(model_id: str) -> tuple:
     return (version, strength, len(model_id))
 
 
+KADO_DEEPSEEK_IDS = ("kado",)  # Kado's own id for its DeepSeek chat model
+# Kado asks every request to name its end user with a safety_identifier. This is a fixed
+# label for this lane, never a person's name, email or any other personal data.
+SAFETY_IDENTIFIER = "opencode-research-lane"
+
 _NOT_CHAT = ("embed", "rerank", "ocr", "audio", "image", "whisper", "tts", "stt")
 
 
@@ -170,11 +175,16 @@ def choose_model(model_ids, pinned: str | None = None) -> str | None:
     """
     chat = [m for m in model_ids
             if "deepseek" in m.lower() and not any(w in m.lower() for w in _NOT_CHAT)]
+    # Kado lists its DeepSeek models under its own ids: `kado` is Kado Standard
+    # (DeepSeek-V4.1-Flash) and `kado-overflow` (DeepSeek-V4-Flash) is where Kado itself
+    # routes traffic past the free daily limits. `kado` is the one to call; Kado does any
+    # overflow routing itself, so the lane never picks the overflow id on its own.
+    kado = [m for m in model_ids if m.lower() in KADO_DEEPSEEK_IDS]
     if pinned:
-        return pinned if pinned in chat else None
-    if not chat:
-        return None
-    return max(chat, key=_model_rank)
+        return pinned if pinned in chat + kado else None
+    if chat:
+        return max(chat, key=_model_rank)
+    return kado[0] if kado else None
 
 
 class KadoError(Exception):
@@ -241,6 +251,7 @@ class Kado:
         reply = self._call("POST", "/chat/completions", {
             "model": model,
             "messages": [{"role": "user", "content": prompt}],
+            "safety_identifier": SAFETY_IDENTIFIER,
         })
         choices = reply.get("choices") or []
         text = ""
