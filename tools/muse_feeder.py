@@ -54,10 +54,11 @@ WORK_START, WORK_END = 9, 22  # Muse's working hours, Vancouver
 FOR_MUSE, TAKEN, QUEUE, STALLED = "for-muse", "muse-taken", "muse-queue", "muse-stalled"
 LANE, BUILD, LEDGER, WAITING = "muse-lane", "muse-build", "muse-ledger", "waiting-lane"
 FOR_CHATGPT, FOR_DEEPSEEK, REFUSED = "for-chatgpt", "for-deepseek", "muse-refused"
+DEEPSEEK_QUEUED = "deepseek-queued"  # checker jobs waiting for a DeepSeek slot
 DEEPSEEK_READY = "deepseek-ready"  # flag label the live test writes on the ledger issue
 NEEDS_CLAUDE = "needs-claude"
 MUSE_LABELS = {FOR_MUSE, TAKEN, QUEUE, STALLED, LANE, BUILD, LEDGER,
-               FOR_CHATGPT, FOR_DEEPSEEK, REFUSED, DEEPSEEK_READY, "for-gemini"}
+               FOR_CHATGPT, FOR_DEEPSEEK, REFUSED, DEEPSEEK_READY, DEEPSEEK_QUEUED, "for-gemini"}
 
 STALL_MINUTES = 120
 IDLE_MINUTES = 120
@@ -567,6 +568,34 @@ class Feeder:
             self.notify(f"#{n} sat in ChatGPT for 3 working hours with no result, so it moved "
                         "to DeepSeek via Kado (`for-deepseek`) and the run started.")
 
+    def start_deepseek_queue(self):
+        """Checker jobs labelled `deepseek-queued` start by themselves, oldest first, as slots free.
+
+        Same gates as every DeepSeek job: lane ready, deepseek_ok, at most DEEPSEEK_SOURCES
+        links, at most DEEPSEEK_MAX at once. A job that may not go gets one notice and stays.
+        """
+        if not self.deepseek_ready:
+            return
+        room = DEEPSEEK_MAX - len(self.deepseek_in_flight())
+        for issue in sorted(self.gh.issues(REPO, labels=DEEPSEEK_QUEUED), key=lambda i: i["number"]):
+            if room <= 0:
+                return
+            n = issue["number"]
+            ok, reason = deepseek_ok(issue)
+            if ok and len(set(_URL.findall(issue.get("body") or ""))) > DEEPSEEK_SOURCES:
+                ok, reason = False, f"it lists more than {DEEPSEEK_SOURCES} source pages"
+            if not ok:
+                if str(n) not in self.state["deepseek_notices"]:
+                    self.state["deepseek_notices"][str(n)] = iso(self.now)
+                    self.notify(f"#{n} can't start on DeepSeek: {reason}.")
+                continue
+            self.owner_side.remove_label(REPO, n, DEEPSEEK_QUEUED)
+            self.gh.ensure_label(REPO, FOR_DEEPSEEK)
+            self.owner_side.add_labels(REPO, n, [FOR_DEEPSEEK])
+            self.gh.dispatch(REPO, "deepseek-research.yml", {"issue": str(n)})
+            self.state["handoffs"][str(n)] = {"why": "queued", "at": iso(self.now), "lane": "deepseek"}
+            room -= 1
+
     def check_muse(self, open_jobs):
         status = {}
         for issue in open_jobs:
@@ -745,6 +774,7 @@ class Feeder:
         open_jobs = [i for i in self.gh.issues(REPO, labels=FOR_MUSE) if i["number"] != self.ledger]
         status = self.check_muse(open_jobs)
         self.check_deepseek()
+        self.start_deepseek_queue()
         self.overflow(open_jobs, status, capped)
         self.move_waiting_lane()
         self.link_apccs_handoffs()

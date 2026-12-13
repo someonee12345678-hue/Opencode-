@@ -307,6 +307,23 @@ class DeepSeekMove(unittest.TestCase):
             self.assertNotIn(mf.FOR_DEEPSEEK, gh.repos[mf.REPO][n]["labels"])
         self.assertEqual(gh.dispatched, [])
 
+    def test_queued_checker_jobs_start_two_at_a_time(self):
+        gh = self.world_ready()
+        for n in (476, 477, 478):
+            gh.add(mf.REPO, n, f"DeepSeek check D{n}", [mf.DEEPSEEK_QUEUED],
+                   "1. Is each tool still maintained? https://example.org/page", created=t(9))
+        run(gh, t(9, 30))
+        self.assertEqual(gh.dispatched, [("deepseek-research.yml", "476"), ("deepseek-research.yml", "477")])
+        self.assertIn(mf.DEEPSEEK_QUEUED, gh.repos[mf.REPO][478]["labels"])
+        self.assertIn(mf.FOR_DEEPSEEK, gh.repos[mf.REPO][476]["labels"])
+
+    def test_queue_waits_while_lane_is_off(self):
+        gh = self.world_ready(ready=False)
+        gh.add(mf.REPO, 476, "DeepSeek check D1", [mf.DEEPSEEK_QUEUED],
+               "1. Is each tool still maintained? https://example.org/page", created=t(9))
+        run(gh, t(9, 30))
+        self.assertEqual(gh.dispatched, [])
+
     def test_at_most_two_deepseek_jobs_at_once(self):
         gh = self.world_ready()
         for n in (470, 471, 472):
