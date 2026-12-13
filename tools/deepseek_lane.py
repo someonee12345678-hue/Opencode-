@@ -116,6 +116,8 @@ def extract_sources(text: str, limit: int = MAX_SOURCES) -> list[str]:
     seen: list[str] = []
     for match in _URL.finditer(text or ""):
         url = match.group(0).rstrip(".,;:!?*_")
+        if url.startswith(_NOT_SOURCES):
+            continue
         if url not in seen:
             seen.append(url)
     return seen[:limit]
@@ -304,6 +306,61 @@ def live_test(kado: Kado, pinned: str | None = None) -> dict:
         return {"pass": False, "model": pinned, "at": at, "tokens": 0, "reason": err.reason}
 
 
+_GITHUB_REPO = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+# Footer links tools add to issues; they are never research sources.
+_NOT_SOURCES = ("https://claude.ai/code",)
+
+
+def github_facts(url: str, opener=urllib.request.urlopen, token: str | None = None) -> str:
+    """For a GitHub repo link: dates, archive flag, licence and latest release from the API.
+
+    A repo's HTML page renders those client-side, so the page text alone can't answer
+    "is it maintained?". Read-only public calls; the token (the Actions run's own) only
+    lifts the rate limit and is never printed. Any failure just means no facts block.
+    """
+    m = _GITHUB_REPO.match(url)
+    if not m:
+        return ""
+    owner, repo = m.group(1), m.group(2)
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "deepseek-lane research"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+
+    def get(path):
+        try:
+            req = urllib.request.Request(f"https://api.github.com/repos/{owner}/{repo}{path}",
+                                         headers=headers)
+            with opener(req, timeout=30) as answer:
+                return json.loads(answer.read(500_000).decode("utf-8", errors="replace"))
+        except Exception:  # noqa: BLE001 - missing facts are not a failure
+            return None
+
+    info = get("")
+    if not isinstance(info, dict) or "full_name" not in info:
+        return ""
+    commits = get("/commits?per_page=1")
+    last_commit = ""
+    if isinstance(commits, list) and commits and isinstance(commits[0], dict):
+        last_commit = ((commits[0].get("commit") or {}).get("committer") or {}).get("date") or ""
+    release = get("/releases/latest")
+    rel = ""
+    if isinstance(release, dict) and release.get("tag_name"):
+        rel = f"{release.get('tag_name')} published {release.get('published_at') or 'unknown'}"
+    lic = (info.get("license") or {}).get("spdx_id") or "none listed"
+    read_at = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    lines = [
+        f"GITHUB API FACTS for {owner}/{repo} (read {read_at} from api.github.com):",
+        f"- archived: {'yes' if info.get('archived') else 'no'}",
+        f"- last commit on default branch: {last_commit or 'not available'}",
+        f"- last push: {info.get('pushed_at') or 'not available'}",
+        f"- latest release: {rel or 'none published'}",
+        f"- licence (SPDX): {lic}",
+        f"- stars: {info.get('stargazers_count')}; open issues and PRs: {info.get('open_issues_count')}",
+        f"- language: {info.get('language') or 'not given'}; topics: {', '.join(info.get('topics') or []) or 'none'}",
+    ]
+    return "\n".join(lines)
+
+
 def fetch_source(url: str, opener=urllib.request.urlopen) -> tuple[str, str]:
     """(plain text, note). One unreachable page never stops the batch."""
     try:
@@ -356,8 +413,13 @@ def run_issue(kado: Kado, issue: int, title: str, body: str, labels,
                 "reason": "the pinned DeepSeek model is no longer listed; the lane stops "
                           "instead of switching to a cheaper model"}
     texts, notes = [], []
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     for url in sources:
         text, note = fetch_source(url, opener)
+        facts = github_facts(url, opener, token)
+        if facts:
+            text = f"{facts}\n\nPAGE TEXT:\n{text}" if text else facts
+            note = ""
         if text:
             texts.append(f"SOURCE {url}\n{text}")
         if note:

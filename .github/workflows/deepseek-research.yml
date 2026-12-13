@@ -121,6 +121,7 @@ jobs:
         env:
           KADO_API_KEY: ${{ secrets.KADO_API_KEY }}
           KADO_API_KEY_2: ${{ secrets.KADO_API_KEY_2 }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set +e
           python3 tools/deepseek_lane.py --issue "${{ inputs.issue }}" \
@@ -135,6 +136,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           branch="deepseek/${{ inputs.issue }}"
+          # A re-run of the same issue gets its own branch, so the earlier report stays as it was.
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            branch="$branch-r${{ github.run_number }}"
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
