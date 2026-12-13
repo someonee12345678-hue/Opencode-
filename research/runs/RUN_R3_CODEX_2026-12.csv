@@ -1,0 +1,26 @@
+repo,source_ref,check,setup_exit,check_exit,outcome,evidence
+bazarbayevabylay/agent-memkit,heads/main,python -m pytest -q --tb=short --maxfail=3,0,0,pass,135 passed and 74 subtests passed in 43.82 s
+Intermountainh8ter/ethresearch-rag,heads/main,python -m pytest -q --tb=short --maxfail=3,0,0,pass,312 passed in 46.98 s
+vassiliylakhonin/agenda-intelligence-md,tags/v1.27.0,python -m pytest -q --tb=short --maxfail=3,0,1,blocked,"1047 passed, 7 skipped and 3 failed because Node was missing"
+LyraFelix/Academic_Guardrail_Agent,heads/master,python -m pytest -q --tb=short --maxfail=3,0,1,blocked,197 passed and 3 failed because Git was missing
+anefzaoui/ai-rulebook,heads/main,python -m pytest -q --tb=short --maxfail=3,0,1,blocked,"65 passed, 17 subtests passed, 1 skipped and 3 failed before Git fixture creation"
+Eysn0130/DeepLaw,tags/v0.12.0,python -m pytest -q --tb=short --maxfail=3,0,1,failed,Three failures including subprocess cleanup and missing Git in host smoke checks
+jvega017/warrantos,tags/v0.10.0,python -m pytest -q --tb=short --maxfail=3,0,2,blocked,Collection required Node
+ykarapazar/fontes,tags/v0.1.9,python -m pytest -q --tb=short --maxfail=3,1,1,blocked,Requires Python 3.13. Retry on 3.13 exhausted storage before pytest
+GobbyAI/gobby,tags/v0.4.9,python -m pytest -q --tb=short --maxfail=3,1,1,blocked,Requires Python 3.13. Retry on 3.13 exhausted storage before pytest
+WHITEJACK5/RegRAG,heads/main,python -m pytest -q --tb=short --maxfail=3,124,1,blocked,Missing dotenv and numpy prevented reaching the corpus PDF check
+enestanerr/Amber,tags/v0.1.2,python -m pytest -q --tb=short --maxfail=3,124,1,blocked,Missing rich after setup timeout
+BohanSu/verifiable-deep-research-harness,heads/main,python -m pytest -q --tb=short --maxfail=3,0,2,blocked,Missing google namespace during collection
+neo4j/neo4j-graphrag-python,tags/1.24.0,python -m pytest -q --tb=short --maxfail=3,124,2,blocked,"Missing neo4j after setup timeout, Pinecone check still pending"
+jonashertner/opencaselaw,tags/cli-v0.10.0,python -m pytest -q --tb=short --maxfail=3,0,1,blocked,Pillow supplied but missing mcp blocked collection
+olarewajumary/legal-case-research-assistant,heads/master,python -m pytest -q --tb=short --maxfail=3,1,1,blocked,"Dependency conflict under CPU storage constraints, sentence_transformers absent"
+Socialpranker/deepdive,heads/main,python -m pytest -q --tb=short --maxfail=3,0,2,blocked,Missing yaml and requests before Pandoc check
+AbdulKader-devs90/uae-labour-law-rag,heads/main,python -m pytest -q --tb=short --maxfail=3,124,2,blocked,Missing streamlit before evaluation chart test
+stardog-union/txtai,heads/master,python -m pytest -q --tb=short --maxfail=3,1,5,blocked,"Storage exhausted in setup, pytest collected no tests"
+getsimpledirect/flash-1-mini,heads/main,"python -c ""import transformers,torch""",1,1,blocked,"Storage exhausted in setup, transformers import failed before inference"
+coden607/nextlaw607,heads/main,npm test,1,1,failed,19 passed and 3 failed with incomplete dependency setup including better-auth
+chrisryugj/korean-law-mcp,tags/v4.15.49,npm test,124,127,blocked,"Install timed out, Vitest unavailable"
+backnotprop/prompt-tower,tags/v1.3.0,npm test,124,127,blocked,"Install timed out, TypeScript compiler missing before VS Code host check"
+ollama/ollama,tags/v0.40.22,go test ./...,0,1,blocked,"Modules downloaded, MLX and tree-sitter build constraints and storage exhaustion during compilation"
+linellazatin/nanomneme,tags/v0.12.2,npm test,124,1,failed,"336 passed, 314 failed and 11 skipped after incomplete install"
+zhnt/loushang,heads/main,python -m pytest -q --tb=short --maxfail=3,124,1,blocked,Three collection errors from missing wcwidth after install timeout
