@@ -1,23 +1,30 @@
-"""Muse feeder: keep Muse busy, move stalled work to Gemini by itself, track Muse's tokens.
+"""Muse feeder: keep Muse busy, move stalled work down the lane chain, track Muse's tokens.
 
 Built for apccs #430 (Owner, 12 Dec 2026: "Make sure muse is busy doing research", "a stall is
 reported, not discovered", "make it into batches"). Runs from .github/workflows/muse-feeder.yml.
 
-Lane chain for every job: Codex -> Muse (label `for-muse`) -> Gemini API harness (label
-`for-gemini`, research/gemini-harness/bundle.py). OpenCode, NVIDIA and Groq are not lanes here.
+Lane chain for research jobs (Owner, 12 Dec 2026, apccs #445): Muse (`for-muse`) ->
+ChatGPT (`for-chatgpt`, Micah pastes it) -> DeepSeek via Kado (`for-deepseek`,
+tools/deepseek_lane.py, runs by itself). Gemini is out of every lane; gemini-research.yml
+stays disabled, not deleted. OpenCode is never a lane.
 
 What one run does, in order:
   1. Reads Muse's "tokens used / running total" from its replies into the ledger issue
      ("Muse feeder ledger", label `muse-ledger`), which holds TOKENS.csv as a table.
   2. Stall: a `for-muse` job Muse took (`muse-taken`) with no new push on `muse/<n>`, no reply and
      no PR for 2 hours inside 09:00-22:00 Vancouver (the clock pauses outside those hours) moves to
-     Gemini: `muse-stalled` + `for-gemini`, `for-muse` off, the Gemini run started, and one notice
-     on the ledger issue that mentions the Owner. If Muse takes nothing for 2 working hours while
-     jobs wait, the Owner is told once that day and the oldest waiting job goes to Gemini.
-  3. Cap: from a running total of 190 million tokens, no more work goes to Muse; new work goes to
-     Gemini, with one notice.
-  4. Overflow: more than 5 research jobs waiting untaken -> the newest extras go to Gemini (at
-     most 3 Gemini jobs at once).
+     ChatGPT: `muse-stalled` + `for-chatgpt`, `for-muse` off, and one notice on the ledger
+     issue that mentions the Owner. If Muse takes nothing for 2 working hours while jobs
+     wait, the Owner is told once that day and the oldest waiting job goes to ChatGPT.
+  3. DeepSeek: a research job Muse stalled or refused on (`muse-stalled`/`muse-refused`)
+     that sits in `for-chatgpt` 3 working hours with no result moves to `for-deepseek`
+     and the DeepSeek run starts, one notice per move -- but only while the lane is ready
+     (the `deepseek-ready` flag its live test writes on the ledger issue), at most 2
+     DeepSeek jobs at once, and never for legal, child-profile/private or build jobs:
+     those stay with ChatGPT and the notice says why.
+  4. Cap: from a running total of 190 million tokens, no more work goes to Muse; new work
+     goes to ChatGPT, with one notice. Overflow: more than 5 research jobs waiting
+     untaken -> the newest extras go to ChatGPT.
   5. Feed: research waiting in `waiting-lane` and apccs jobs Codex handed to Muse (`muse-lane`)
      join Muse's queue (`muse-queue`); parked build jobs get `for-muse` back only when no research
      job waits untaken, up to 5 waiting; new problem and requirement issues become gap rows in the
@@ -45,19 +52,23 @@ VANCOUVER = ZoneInfo("America/Vancouver")
 WORK_START, WORK_END = 9, 22  # Muse's working hours, Vancouver
 
 FOR_MUSE, TAKEN, QUEUE, STALLED = "for-muse", "muse-taken", "muse-queue", "muse-stalled"
-LANE, FOR_GEMINI, BUILD, LEDGER, WAITING = "muse-lane", "for-gemini", "muse-build", "muse-ledger", "waiting-lane"
+LANE, BUILD, LEDGER, WAITING = "muse-lane", "muse-build", "muse-ledger", "waiting-lane"
+FOR_CHATGPT, FOR_DEEPSEEK, REFUSED = "for-chatgpt", "for-deepseek", "muse-refused"
+DEEPSEEK_READY = "deepseek-ready"  # flag label the live test writes on the ledger issue
 NEEDS_CLAUDE = "needs-claude"
-MUSE_LABELS = {FOR_MUSE, TAKEN, QUEUE, STALLED, LANE, FOR_GEMINI, BUILD, LEDGER}
+MUSE_LABELS = {FOR_MUSE, TAKEN, QUEUE, STALLED, LANE, BUILD, LEDGER,
+               FOR_CHATGPT, FOR_DEEPSEEK, REFUSED, DEEPSEEK_READY, "for-gemini"}
 
 STALL_MINUTES = 120
 IDLE_MINUTES = 120
 KEEP_WAITING = 5
 OVERFLOW_ABOVE = 5
-GEMINI_MAX = 3
+DEEPSEEK_MAX = 2
+CHATGPT_MINUTES = 180  # 3 working hours in ChatGPT with no result, then DeepSeek
 TOKEN_CAP = 190_000_000
-# Micah, 12 Dec 2026: "Gemini keeps failing ... If Muse does not work use chatgdp".
-# The Gemini lane is parked: jobs stay with Muse and the feeder only sends notices.
-GEMINI_PARKED = True
+# Micah, 12 Dec 2026: Gemini is out of every lane. The chain is Muse -> ChatGPT ->
+# DeepSeek via Kado (apccs #445). DeepSeek stays off until its live test passes and
+# writes the deepseek-ready flag on the ledger issue.
 MAX_BATCH = 50_000_000   # one Muse batch is well under this; bigger numbers are allowances, not usage
 PARSER_VERSION = 3
 MUSE_ALLOWANCE = 500_000_000   # Muse's weekly allowance; Micah reads "N% used" on Muse's own meter
@@ -162,11 +173,33 @@ def parse_budget(body):
     return value if value and value <= MAX_BATCH else None
 
 
-def gemini_ok(issue):
-    """Gemini's free tier runs only on listed source pages and never on a child's profile data."""
+_LEGAL_TERMS = """
+legal illegal law laws courtroom courthouse court courts lawsuit lawsuits
+attorney attorneys lawyer lawyers paralegal paralegals judge judges judicial
+jurisprudence statute statutes statutory plaintiff plaintiffs defendant defendants
+subpoena subpoenas affidavit affidavits indictment indictments legislation
+ordinance ordinances jurisdiction contract contracts tort torts arbitration
+legaltech legalese uclrcde canlii tribunal tribunals citator pipeda
+""".split()
+_LEGAL_TEXT = re.compile(
+    r"\b(?:" + "|".join(_LEGAL_TERMS) + r"|case[\W_]*law|litigat\w*|prosecut\w*"
+    r"|civil[\W_]+rights|criminal[\W_]+charges|self[\W_]*represented)\b",
+    re.IGNORECASE)
+
+
+def deepseek_ok(issue):
+    """DeepSeek takes research only: never legal work, never a child's profile/private data.
+
+    The legal terms mirror phone/legal_matcher.py (AGENTS.md rule 8: legal content never
+    goes to a DeepSeek-served model). Build jobs never go either.
+    """
     text = f"{issue.get('title', '')}\n{issue.get('body') or ''}"
+    if is_build(issue):
+        return False, "it is a build job, and the DeepSeek lane takes research only"
+    if {"hold-legal", WAITING} & set(issue["labels"]) or _LEGAL_TEXT.search(text):
+        return False, "it is legal work, which never goes to DeepSeek"
     if PRIVATE_LABELS & set(issue["labels"]) or _PRIVATE_TEXT.search(text):
-        return False, "it holds private data"
+        return False, "it holds a child's profile or private data"
     if not _URL.search(issue.get("body") or ""):
         return False, "it lists no source pages"
     return True, ""
@@ -338,7 +371,7 @@ class GitHub:
 
 class Feeder:
     def __init__(self, gh, queue=None, now=None, log=print):
-        self.gh = gh            # the workflow's own token: labels, notices, Gemini starts
+        self.gh = gh            # the workflow's own token: labels, notices, DeepSeek starts
         self.queue = queue      # QUEUE_TOKEN (Owner's account) or None
         self.owner_side = queue or gh
         self.now = now or datetime.now(timezone.utc)
@@ -349,6 +382,7 @@ class Feeder:
     # -------------------------------------------------- ledger issue and state
     def load_ledger(self):
         found = [i for i in self.gh.issues(REPO, labels=LEDGER) if i["title"] == LEDGER_TITLE]
+        self.deepseek_ready = bool(found and DEEPSEEK_READY in found[0]["labels"])
         if found:
             self.ledger = found[0]["number"]
             m = _STATE.search(found[0]["body"])
@@ -357,7 +391,8 @@ class Feeder:
             self.gh.ensure_label(REPO, LEDGER)
             self.ledger = self.gh.create_issue(REPO, LEDGER_TITLE, "Starting.", [LEDGER])
             self.state = {}
-        for key in ("tokens", "stall_notices", "daily", "handoffs", "apccs_links", "waiting_moved"):
+        for key in ("tokens", "stall_notices", "daily", "handoffs", "apccs_links", "waiting_moved",
+                    "deepseek_notices"):
             self.state.setdefault(key, {})
         if self.state.get("parser") != PARSER_VERSION:
             # Counts read by the old parser took allowances for usage; read them again.
@@ -377,7 +412,8 @@ class Feeder:
             f"- Muse's running total: **{self.running_total():,}** of a {TOKEN_CAP:,}-token research cap "
             f"(from {self.state.get('meter', FIRST_METER)['from']} plus counts Muse reported since). "
             "To correct it, comment here like `Muse meter 12% used`.",
-            f"- Jobs handed to Gemini: {len(self.state['handoffs'])}",
+            f"- Jobs handed down the chain: {len(self.state['handoffs'])}",
+            f"- DeepSeek lane: {'ready (live test passed)' if self.deepseek_ready else 'off until its live test passes'}",
             "",
             "TOKENS.csv",
             "```csv", *csv, "```",
@@ -454,24 +490,58 @@ class Feeder:
         marks += [parse_time(c["created_at"]) for c in self.gh.comments(REPO, n) if not c["user"].endswith("[bot]")]
         return "taken", max([m for m in marks if m] or [parse_time(issue["created_at"])])
 
-    def to_gemini(self, issue, why):
+    def to_chatgpt(self, issue, why):
+        """Muse stalled/refused/idle/cap/overflow: the job moves to ChatGPT (Micah pastes it)."""
         n = issue["number"]
-        if GEMINI_PARKED:
-            # No label moves: the job stays with Muse, and the notice tells Micah.
-            return "it stays with Muse, because the Gemini lane is parked"
-        ok, reason = gemini_ok(issue)
         if why == "stall":
             self.owner_side.add_labels(REPO, n, [STALLED])
         self.owner_side.remove_label(REPO, n, FOR_MUSE)
-        if ok:
-            self.owner_side.add_labels(REPO, n, [FOR_GEMINI])
-            self.gh.dispatch(REPO, "gemini-research.yml", {"issue": str(n)})
-            self.state["handoffs"][str(n)] = {"why": why, "at": iso(self.now)}
-            return "Gemini took it over"
-        self.gh.ensure_label(REPO, NEEDS_CLAUDE)
-        self.owner_side.add_labels(REPO, n, [NEEDS_CLAUDE])
-        self.state["handoffs"][str(n)] = {"why": why, "at": iso(self.now), "lane": "claude"}
-        return f"Gemini can't take it ({reason}), so it is labelled needs-claude for a Claude session"
+        self.gh.ensure_label(REPO, FOR_CHATGPT)
+        self.owner_side.add_labels(REPO, n, [FOR_CHATGPT])
+        self.state["handoffs"][str(n)] = {"why": why, "at": iso(self.now), "lane": "chatgpt"}
+        return "it moved to ChatGPT (`for-chatgpt`) for Micah to paste"
+
+    def deepseek_in_flight(self):
+        return [i for i in self.gh.issues(REPO, labels=FOR_DEEPSEEK)
+                if not self.gh.has_pr(REPO, f"deepseek/{i['number']}")]
+
+    def check_deepseek(self):
+        """ChatGPT -> DeepSeek: stalled/refused research, 3 working hours, no result.
+
+        Off until the live test writes `deepseek-ready` on the ledger. Legal,
+        child-profile/private and build jobs stay with ChatGPT, with one notice saying
+        why. At most DEEPSEEK_MAX jobs at once; one notice per move.
+        """
+        if not self.deepseek_ready:
+            return
+        room = DEEPSEEK_MAX - len(self.deepseek_in_flight())
+        for issue in sorted(self.gh.issues(REPO, labels=FOR_CHATGPT), key=lambda i: i["number"]):
+            n = issue["number"]
+            if n == self.ledger or not ({STALLED, REFUSED} & set(issue["labels"])):
+                continue
+            since = parse_time(self.gh.label_added_at(REPO, n, FOR_CHATGPT) or issue["created_at"])
+            if working_minutes(since, self.now) < CHATGPT_MINUTES:
+                continue
+            if any(parse_time(c["created_at"]) and parse_time(c["created_at"]) > since
+                   and not c["user"].endswith("[bot]") for c in self.gh.comments(REPO, n)):
+                continue  # a result was posted; ChatGPT is handling it
+            ok, reason = deepseek_ok(issue)
+            if not ok:
+                if str(n) not in self.state["deepseek_notices"]:
+                    self.state["deepseek_notices"][str(n)] = iso(self.now)
+                    self.notify(f"#{n} stays with ChatGPT and does not go to DeepSeek: {reason}.")
+                continue
+            if room <= 0:
+                continue
+            self.owner_side.remove_label(REPO, n, FOR_CHATGPT)
+            self.gh.ensure_label(REPO, FOR_DEEPSEEK)
+            self.owner_side.add_labels(REPO, n, [FOR_DEEPSEEK])
+            self.gh.dispatch(REPO, "deepseek-research.yml", {"issue": str(n)})
+            self.state["handoffs"][str(n)] = {"why": "chatgpt-3h", "at": iso(self.now),
+                                              "lane": "deepseek"}
+            room -= 1
+            self.notify(f"#{n} sat in ChatGPT for 3 working hours with no result, so it moved "
+                        "to DeepSeek via Kado (`for-deepseek`) and the run started.")
 
     def check_muse(self, open_jobs):
         status = {}
@@ -482,14 +552,13 @@ class Feeder:
             state, since = status[issue["number"]]
             if state != "taken" or working_minutes(since, self.now) < STALL_MINUTES:
                 continue
-            outcome = self.to_gemini(issue, "stall")
+            outcome = self.to_chatgpt(issue, "stall")
             key = str(issue["number"])
             if key not in self.state["stall_notices"]:
                 self.state["stall_notices"][key] = iso(self.now)
                 self.notify(f"Muse stalled on #{issue['number']} since {local_clock(since)}; {outcome}. "
                             "If Muse is waiting on a permission prompt, open Muse and pick Always allow.")
-            if not GEMINI_PARKED:
-                status[issue["number"]] = ("moved", since)
+            status[issue["number"]] = ("moved", since)
         # Muse taking nothing at all while jobs wait.
         waiting = [i for i in open_jobs if status[i["number"]][0] == "waiting"]
         taken_marks = [s for st, s in status.values() if st == "taken"]
@@ -499,30 +568,19 @@ class Feeder:
             last = max(taken_marks or [min(status[i["number"]][1] for i in waiting)])
             if working_minutes(last, self.now) >= IDLE_MINUTES and self.once_today("idle"):
                 oldest = min(waiting, key=lambda i: i["number"])
-                outcome = self.to_gemini(oldest, "idle")
-                if not GEMINI_PARKED:
-                    status[oldest["number"]] = ("moved", None)
+                outcome = self.to_chatgpt(oldest, "idle")
+                status[oldest["number"]] = ("moved", None)
                 self.notify(f"Muse hasn't taken a job since {local_clock(last)} and {len(waiting)} wait. "
                             f"#{oldest['number']}: {outcome}. Open Muse to check it is running.")
         return status
 
     # -------------------------------------------------- 3 and 4. cap and overflow
-    def gemini_in_flight(self):
-        return [i for i in self.gh.issues(REPO, labels=FOR_GEMINI) if not self.gh.has_pr(REPO, f"gemini/{i['number']}")]
-
     def overflow(self, open_jobs, status, capped):
-        if GEMINI_PARKED:
-            return
         waiting = [i for i in open_jobs if status[i["number"]][0] == "waiting" and not is_build(i)]
         extra = waiting if capped else sorted(waiting, key=lambda i: i["number"])[OVERFLOW_ABOVE:]
-        room = GEMINI_MAX - len(self.gemini_in_flight())
         for issue in sorted(extra, key=lambda i: -i["number"]):
-            if room <= 0:
-                break
-            if gemini_ok(issue)[0]:
-                self.to_gemini(issue, "cap" if capped else "overflow")
-                status[issue["number"]] = ("moved", None)
-                room -= 1
+            self.to_chatgpt(issue, "cap" if capped else "overflow")
+            status[issue["number"]] = ("moved", None)
 
     # -------------------------------------------------- 5. feed Muse
     def move_waiting_lane(self):
@@ -642,7 +700,7 @@ class Feeder:
             "one draft pull request, and one reply here with the link, one line per item, "
             "**tokens used and your running total** toward the 200 million cap.", "",
             "## Size", "About **5 million tokens**.", "",
-            "Stuck: ask Gemini with one short script, then Claude through an apccs issue labelled `needs-claude`.",
+            "Stuck: ask Claude through an apccs issue labelled `needs-claude`.",
         ])
         issue = self.queue.create_issue(REPO, f"Job for Muse: bundle B{number}, research map gaps", body, [FOR_MUSE, LANE])
         self.gh.edit_body(REPO, MAP_ISSUE, mark_rows(map_body, [i for i, _ in gaps], f"🔄 B{number} #{issue}"))
@@ -659,10 +717,10 @@ class Feeder:
         if capped and "cap" not in self.state["stall_notices"]:
             self.state["stall_notices"]["cap"] = iso(self.now)
             self.notify(f"Muse reached its research cap ({self.running_total():,} of {TOKEN_CAP:,} tokens). "
-                        "New research goes to Gemini from now on." if not GEMINI_PARKED else
-                        "Jobs stay with Muse; check Muse's own usage page.")
+                        "New research goes to ChatGPT from now on.")
         open_jobs = [i for i in self.gh.issues(REPO, labels=FOR_MUSE) if i["number"] != self.ledger]
         status = self.check_muse(open_jobs)
+        self.check_deepseek()
         self.overflow(open_jobs, status, capped)
         self.move_waiting_lane()
         self.link_apccs_handoffs()
@@ -675,7 +733,7 @@ class Feeder:
 
 def main():
     gh = GitHub(os.environ["GITHUB_TOKEN"])
-    queue_token = os.environ.get("QUEUE_TOKEN", "").strip()
+    queue_token = os.environ.get("QUEUE_TOKEN")
     feeder = Feeder(gh, GitHub(queue_token) if queue_token else None)
     status = feeder.run()
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
