@@ -66,7 +66,10 @@ KEEP_WAITING = 5
 OVERFLOW_ABOVE = 5
 DEEPSEEK_MAX = 2
 DEEPSEEK_SOURCES = 15  # tools/deepseek_lane.py reads at most this many links per job
+NOT_SOURCES = ("https://claude.ai/code",)  # footer links; tools/deepseek_lane.py skips them too
 CHATGPT_MINUTES = 180  # 3 working hours in ChatGPT with no result, then DeepSeek
+DEEPSEEK_RUN_MINUTES = 45  # a lane run ends within 30 minutes (workflow timeout); older means it waited or died
+DEEPSEEK_RETRIES = 2  # a stuck DeepSeek job starts again this many times, then goes to ChatGPT
 TOKEN_CAP = 190_000_000
 # Micah, 12 Dec 2026: Gemini is out of every lane. The chain is Muse -> ChatGPT ->
 # DeepSeek via Kado (apccs #445). DeepSeek stays off until its live test passes and
@@ -205,6 +208,11 @@ def deepseek_ok(issue):
     if not _URL.search(issue.get("body") or ""):
         return False, "it lists no source pages"
     return True, ""
+
+
+def source_urls(issue):
+    """The pages a DeepSeek job would read: links in the body, minus footer links."""
+    return {u for u in _URL.findall(issue.get("body") or "") if not u.startswith(NOT_SOURCES)}
 
 
 def is_build(issue):
@@ -513,7 +521,7 @@ class Feeder:
         """
         n = issue["number"]
         ok, _ = deepseek_ok(issue)
-        urls = set(_URL.findall(issue.get("body") or ""))
+        urls = source_urls(issue)
         if (not self.deepseek_ready or not ok or len(urls) > DEEPSEEK_SOURCES
                 or len(self.deepseek_in_flight()) >= DEEPSEEK_MAX):
             return self.to_chatgpt(issue, why)
@@ -526,9 +534,51 @@ class Feeder:
         self.state["handoffs"][str(n)] = {"why": why, "at": iso(self.now), "lane": "deepseek"}
         return "it moved to DeepSeek via Kado (`for-deepseek`) and the run started by itself"
 
+    def deepseek_started(self, number):
+        """When this DeepSeek job last started: the feeder's own record, else the label time."""
+        handoff = self.state["handoffs"].get(str(number)) or {}
+        if handoff.get("lane") == "deepseek":
+            return parse_time(handoff.get("at"))
+        return parse_time(self.gh.label_added_at(REPO, number, FOR_DEEPSEEK))
+
+    def deepseek_stuck(self, number):
+        started = self.deepseek_started(number)
+        return started is not None and self.now - started >= timedelta(minutes=DEEPSEEK_RUN_MINUTES)
+
     def deepseek_in_flight(self):
+        """Jobs still running: `for-deepseek` (the lane removes it when a report lands) and
+        started less than DEEPSEEK_RUN_MINUTES ago. An older one waited on Kado or died, so
+        it no longer holds a slot; retry_stuck_deepseek starts it again."""
         return [i for i in self.gh.issues(REPO, labels=FOR_DEEPSEEK)
-                if not self.gh.has_pr(REPO, f"deepseek/{i['number']}")]
+                if not self.deepseek_stuck(i["number"])]
+
+    def retry_stuck_deepseek(self):
+        """Micah, 12 Dec: a failure must never stall the program. A DeepSeek job with no
+        report after DEEPSEEK_RUN_MINUTES starts again (DEEPSEEK_RETRIES times, as slots
+        free); after that it moves to ChatGPT with one notice."""
+        if not self.deepseek_ready:
+            return
+        retries = self.state.setdefault("deepseek_retries", {})
+        room = DEEPSEEK_MAX - len(self.deepseek_in_flight())
+        for issue in sorted(self.gh.issues(REPO, labels=FOR_DEEPSEEK), key=lambda i: i["number"]):
+            n = issue["number"]
+            key = str(n)
+            if n == self.ledger or not self.deepseek_stuck(n):
+                continue
+            if retries.get(key, 0) < DEEPSEEK_RETRIES:
+                if room <= 0:
+                    continue
+                retries[key] = retries.get(key, 0) + 1
+                self.gh.dispatch(REPO, "deepseek-research.yml", {"issue": key})
+                self.state["handoffs"][key] = {"why": "retry", "at": iso(self.now), "lane": "deepseek"}
+                room -= 1
+                continue
+            self.owner_side.remove_label(REPO, n, FOR_DEEPSEEK)
+            self.gh.ensure_label(REPO, FOR_CHATGPT)
+            self.owner_side.add_labels(REPO, n, [FOR_CHATGPT])
+            self.state["handoffs"][key] = {"why": "deepseek-stuck", "at": iso(self.now), "lane": "chatgpt"}
+            self.notify(f"#{n}: DeepSeek tried {DEEPSEEK_RETRIES + 1} times with no report, so it "
+                        "moved to ChatGPT (`for-chatgpt`).")
 
     def check_deepseek(self):
         """ChatGPT -> DeepSeek: stalled/refused research, 3 working hours, no result.
@@ -582,7 +632,7 @@ class Feeder:
                 return
             n = issue["number"]
             ok, reason = deepseek_ok(issue)
-            if ok and len(set(_URL.findall(issue.get("body") or ""))) > DEEPSEEK_SOURCES:
+            if ok and len(source_urls(issue)) > DEEPSEEK_SOURCES:
                 ok, reason = False, f"it lists more than {DEEPSEEK_SOURCES} source pages"
             if not ok:
                 if str(n) not in self.state["deepseek_notices"]:
@@ -773,6 +823,7 @@ class Feeder:
                         "New research goes to ChatGPT from now on.")
         open_jobs = [i for i in self.gh.issues(REPO, labels=FOR_MUSE) if i["number"] != self.ledger]
         status = self.check_muse(open_jobs)
+        self.retry_stuck_deepseek()
         self.check_deepseek()
         self.start_deepseek_queue()
         self.overflow(open_jobs, status, capped)
