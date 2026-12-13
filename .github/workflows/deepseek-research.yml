@@ -80,6 +80,8 @@ jobs:
   research:
     if: inputs.issue != ''
     runs-on: ubuntu-latest
+    # A stuck run must not hold a slot for hours; the feeder starts it again after 45 minutes.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Check the lane is ready and fetch the issue
@@ -124,11 +126,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +e
-          python3 tools/deepseek_lane.py --issue "${{ inputs.issue }}" \
+          timeout 1200 python3 tools/deepseek_lane.py --issue "${{ inputs.issue }}" \
             --title "$(cat issue-title.txt)" --body-file issue-body.md \
             --labels "$(cat issue-labels.txt)" \
             --out "research/deepseek/${{ inputs.issue }}_DEEPSEEK.md" > lane-result.json
-          echo "code=$?" >> "$GITHUB_OUTPUT"
+          code=$?
+          if [ "$code" = "124" ]; then
+            echo '{"reason": "the run took longer than 20 minutes (Kado slow or at its limit)"}' > lane-result.json
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
           cat lane-result.json
       - name: Draft PR, done line, ledger tokens
         if: steps.lane.outputs.code == '0' || steps.lane.outputs.code == '2'
@@ -163,7 +169,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          reason=$(python3 -c "import json;print(json.load(open('lane-result.json')).get('reason',''))")
+          reason=$(python3 -c "import json;print(json.load(open('lane-result.json')).get('reason',''))" 2>/dev/null) \
+            || reason="the lane stopped without a result"
           code="${{ steps.lane.outputs.code }}"
           if [ "$code" = "5" ] || [ "$code" = "6" ]; then
             gh api -X DELETE "repos/${{ github.repository }}/issues/${{ inputs.issue }}/labels/for-deepseek" >/dev/null 2>&1 || true
@@ -173,5 +180,5 @@ jobs:
               -f body="DeepSeek lane did not take this: $reason. It is back with ChatGPT (for-chatgpt)." >/dev/null
           else
             gh api -X POST "repos/${{ github.repository }}/issues/${{ inputs.issue }}/comments" \
-              -f body="DeepSeek lane is waiting: $reason. The for-deepseek label stays; it retries on a later run." >/dev/null
+              -f body="DeepSeek lane is waiting: $reason. The for-deepseek label stays; the feeder starts it again after 45 minutes (twice), then moves it to ChatGPT." >/dev/null
           fi
