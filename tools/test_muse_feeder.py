@@ -281,6 +281,32 @@ class DeepSeekMove(unittest.TestCase):
         self.assertIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][472]["labels"])
         self.assertEqual(gh.dispatched, [])
 
+    def taken(self, gh, number, body="see https://example.org/page"):
+        return gh.add(mf.REPO, number, f"Muse research R{number}", [mf.FOR_MUSE, mf.TAKEN], body,
+                      events={mf.FOR_MUSE: t(10), mf.TAKEN: t(10)}, created=t(10))
+
+    def test_muse_stall_goes_straight_to_deepseek_when_ready(self):
+        gh = self.world_ready()
+        self.taken(gh, 473)
+        run(gh, t(12, 5))
+        labels = gh.repos[mf.REPO][473]["labels"]
+        self.assertIn(mf.FOR_DEEPSEEK, labels)
+        self.assertNotIn(mf.FOR_CHATGPT, labels)
+        self.assertNotIn(mf.FOR_MUSE, labels)
+        self.assertEqual(gh.dispatched, [("deepseek-research.yml", "473")])
+        self.assertTrue(any("DeepSeek" in n[4] for n in notices(gh)))
+
+    def test_muse_stall_goes_to_chatgpt_when_too_many_sources_or_legal(self):
+        gh = self.world_ready()
+        many = " ".join(f"https://example.org/p{i}" for i in range(mf.DEEPSEEK_SOURCES + 1))
+        self.taken(gh, 474, body=many)
+        self.taken(gh, 475, body="court decisions https://example.org/page")
+        run(gh, t(12, 5))
+        for n in (474, 475):
+            self.assertIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][n]["labels"])
+            self.assertNotIn(mf.FOR_DEEPSEEK, gh.repos[mf.REPO][n]["labels"])
+        self.assertEqual(gh.dispatched, [])
+
     def test_at_most_two_deepseek_jobs_at_once(self):
         gh = self.world_ready()
         for n in (470, 471, 472):

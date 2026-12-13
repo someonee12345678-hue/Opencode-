@@ -1,6 +1,5 @@
-# DeepSeek research lane through Kado (apccs #445): third backup after Muse and ChatGPT.
-# STAGED in runner/ per AGENTS.md rule 6: Claude moves this to
-# .github/workflows/deepseek-research.yml in a reviewed PR. It does nothing until moved.
+# DeepSeek research lane through Kado (apccs #445): the automatic backup in Gemini's place.
+# Moved here from runner/ (AGENTS.md rule 6) in a reviewed PR; Micah merges.
 # gemini-research.yml stays disabled, not deleted (Gemini is out of every lane).
 #
 # The lane is OFF until the live test passes: the test lists Kado's models, picks the
@@ -10,8 +9,10 @@
 # and posts one notice for Micah. The test runs by itself when this workflow is first
 # merged (push to main touching it), again each day (schedule), and on demand
 # (workflow_dispatch with test=true). Research runs are started by the Muse feeder
-# (tools/muse_feeder.py) when a stalled/refused research job sits in `for-chatgpt`
-# for 3 working hours with no result; at most 2 DeepSeek jobs at once.
+# (tools/muse_feeder.py): straight away when Muse stalls or goes idle on a research job
+# that may go to DeepSeek and lists 15 source pages or fewer, and after 3 working hours
+# for a stalled/refused job still in `for-chatgpt`; at most 2 DeepSeek jobs at once.
+# Legal work never comes here (AGENTS.md rule 8).
 name: DeepSeek research lane
 
 on:

@@ -64,6 +64,7 @@ IDLE_MINUTES = 120
 KEEP_WAITING = 5
 OVERFLOW_ABOVE = 5
 DEEPSEEK_MAX = 2
+DEEPSEEK_SOURCES = 15  # tools/deepseek_lane.py reads at most this many links per job
 CHATGPT_MINUTES = 180  # 3 working hours in ChatGPT with no result, then DeepSeek
 TOKEN_CAP = 190_000_000
 # Micah, 12 Dec 2026: Gemini is out of every lane. The chain is Muse -> ChatGPT ->
@@ -501,6 +502,29 @@ class Feeder:
         self.state["handoffs"][str(n)] = {"why": why, "at": iso(self.now), "lane": "chatgpt"}
         return "it moved to ChatGPT (`for-chatgpt`) for Micah to paste"
 
+    def to_backup(self, issue, why):
+        """Muse stalled or went idle: DeepSeek first when it can take the job, else ChatGPT.
+
+        DeepSeek starts on its own (no paste), so it goes first when the live test passed,
+        the job is research that may go to DeepSeek (deepseek_ok), it lists no more source
+        pages than the lane reads (DEEPSEEK_SOURCES), and fewer than DEEPSEEK_MAX run now.
+        Everything else goes to ChatGPT as before. Gemini stays parked.
+        """
+        n = issue["number"]
+        ok, _ = deepseek_ok(issue)
+        urls = set(_URL.findall(issue.get("body") or ""))
+        if (not self.deepseek_ready or not ok or len(urls) > DEEPSEEK_SOURCES
+                or len(self.deepseek_in_flight()) >= DEEPSEEK_MAX):
+            return self.to_chatgpt(issue, why)
+        if why == "stall":
+            self.owner_side.add_labels(REPO, n, [STALLED])
+        self.owner_side.remove_label(REPO, n, FOR_MUSE)
+        self.gh.ensure_label(REPO, FOR_DEEPSEEK)
+        self.owner_side.add_labels(REPO, n, [FOR_DEEPSEEK])
+        self.gh.dispatch(REPO, "deepseek-research.yml", {"issue": str(n)})
+        self.state["handoffs"][str(n)] = {"why": why, "at": iso(self.now), "lane": "deepseek"}
+        return "it moved to DeepSeek via Kado (`for-deepseek`) and the run started by itself"
+
     def deepseek_in_flight(self):
         return [i for i in self.gh.issues(REPO, labels=FOR_DEEPSEEK)
                 if not self.gh.has_pr(REPO, f"deepseek/{i['number']}")]
@@ -552,7 +576,7 @@ class Feeder:
             state, since = status[issue["number"]]
             if state != "taken" or working_minutes(since, self.now) < STALL_MINUTES:
                 continue
-            outcome = self.to_chatgpt(issue, "stall")
+            outcome = self.to_backup(issue, "stall")
             key = str(issue["number"])
             if key not in self.state["stall_notices"]:
                 self.state["stall_notices"][key] = iso(self.now)
@@ -568,7 +592,7 @@ class Feeder:
             last = max(taken_marks or [min(status[i["number"]][1] for i in waiting)])
             if working_minutes(last, self.now) >= IDLE_MINUTES and self.once_today("idle"):
                 oldest = min(waiting, key=lambda i: i["number"])
-                outcome = self.to_chatgpt(oldest, "idle")
+                outcome = self.to_backup(oldest, "idle")
                 status[oldest["number"]] = ("moved", None)
                 self.notify(f"Muse hasn't taken a job since {local_clock(last)} and {len(waiting)} wait. "
                             f"#{oldest['number']}: {outcome}. Open Muse to check it is running.")
