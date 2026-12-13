@@ -95,6 +95,51 @@ class Eligibility(unittest.TestCase):
         self.assertFalse(dl.eligibility("Research", "https://example.org", ["child-data"])[0])
 
 
+class KeyFallback(unittest.TestCase):
+    """KADO_API_KEY_2 takes over by itself when the first key is refused or at its limit."""
+
+    def two_key_fake(self, bad_status):
+        fake = FakeKado()
+        inner = fake.__call__
+
+        def opener(request, timeout=None):
+            if request.headers.get("Authorization") == "Bearer key-one-not-real" and \
+                    not request.full_url.endswith("/models"):
+                fake.requests.append(("POST", request.full_url, None, "key-one"))
+                raise urllib.error.HTTPError(request.full_url, bad_status, "no", {}, io.BytesIO())
+            return inner(request, timeout)
+        return fake, opener
+
+    def test_refused_first_key_moves_to_second(self):
+        fake, opener = self.two_key_fake(401)
+        kado = dl.Kado(["key-one-not-real", "key-two-not-real"], opener=opener,
+                       sleep=lambda _s: None, pause=0)
+        record = dl.live_test(kado)
+        self.assertTrue(record["pass"])
+        self.assertEqual(kado.switches, 1)
+        self.assertNotIn("not-real", json.dumps(record))
+
+    def test_first_key_at_limit_moves_to_second_without_waiting(self):
+        fake, opener = self.two_key_fake(429)
+        waits = []
+        kado = dl.Kado(["key-one-not-real", "key-two-not-real"], opener=opener,
+                       sleep=waits.append, pause=0)
+        self.assertTrue(dl.live_test(kado)["pass"])
+        self.assertEqual(waits, [])
+
+    def test_empty_second_key_is_ignored(self):
+        record = dl.live_test(dl.Kado(["test-key-not-real", ""], opener=FakeKado(),
+                                      sleep=lambda _s: None, pause=0))
+        self.assertTrue(record["pass"])
+
+    def test_both_keys_refused_stops_the_lane(self):
+        fake = FakeKado(fail_chat_with=401)
+        kado = dl.Kado(["a-not-real", "b-not-real"], opener=fake, sleep=lambda _s: None, pause=0)
+        record = dl.live_test(kado)
+        self.assertFalse(record["pass"])
+        self.assertIn("refused the key", record["reason"])
+
+
 class LiveTest(unittest.TestCase):
     def test_pass_records_model_time_and_tokens_without_the_key(self):
         fake = FakeKado()

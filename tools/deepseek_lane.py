@@ -17,7 +17,8 @@ Rules that never bend:
     (a label on the "Muse feeder ledger" issue) and records pass/fail, model, time and
     tokens there. A failed test leaves the lane off.
   - No key, prompt or reply text that contains a secret is ever printed or written to a file.
-    The key comes from the KADO_API_KEY Actions secret and is only sent in the
+    The key comes from the KADO_API_KEY Actions secret (KADO_API_KEY_2 takes over by
+    itself when the first is refused or at its limit) and is only sent in the
     Authorization header to https://api.kado.so/v1.
   - At most 2 DeepSeek jobs at once (the feeder enforces this before dispatch), questions
     run one at a time with a pause between calls, and a 429 waits and retries later
@@ -197,11 +198,16 @@ class KadoError(Exception):
 class Kado:
     """OpenAI-style client for https://api.kado.so/v1. The key is never printed."""
 
-    def __init__(self, key: str, opener=urllib.request.urlopen, sleep=time.sleep,
+    def __init__(self, key, opener=urllib.request.urlopen, sleep=time.sleep,
                  pause: float = CALL_PAUSE_SECONDS):
-        if not key:
+        # One key, or a list of keys in order (KADO_API_KEY, then KADO_API_KEY_2). When a key
+        # is refused or hits Kado's limit, the lane moves to the next key by itself.
+        keys = [key] if isinstance(key, str) else list(key or [])
+        self._keys = [k for k in keys if k]
+        if not self._keys:
             raise KadoError("no KADO_API_KEY secret is set, so the lane stays off", 4)
-        self._key = key
+        self._index = 0
+        self.switches = 0
         self._opener = opener
         self._sleep = sleep
         self.pause = pause
@@ -212,16 +218,29 @@ class Kado:
         if self._last_call and wait > 0:
             self._sleep(wait)
         data = json.dumps(payload).encode() if payload is not None else None
-        request = urllib.request.Request(
-            API_BASE + path, data=data, method=method,
-            headers={"Authorization": "Bearer " + self._key,
-                     "Content-Type": "application/json", "Accept": "application/json"})
-        for attempt, backoff in enumerate((*RETRY_WAITS, None)):
+
+        def build():
+            return urllib.request.Request(
+                API_BASE + path, data=data, method=method,
+                headers={"Authorization": "Bearer " + self._keys[self._index],
+                         "Content-Type": "application/json", "Accept": "application/json"})
+
+        request = build()
+        waits = list(RETRY_WAITS) + [None]
+        while True:
+            backoff = waits.pop(0) if waits else None
             try:
                 with self._opener(request, timeout=120) as answer:
                     body = answer.read(2_000_000)
                 break
             except urllib.error.HTTPError as err:
+                if err.code in (401, 403, 429) and self._index + 1 < len(self._keys):
+                    # This key is refused or at its limit: move to the next key and retry now.
+                    self._index += 1
+                    self.switches += 1
+                    request = build()
+                    waits = list(RETRY_WAITS) + [None]
+                    continue
                 if err.code == 429 and backoff is not None:
                     retry_after = err.headers.get("Retry-After") if err.headers else None
                     self._sleep(min(float(retry_after), 900) if str(retry_after).isdigit() else backoff)
@@ -417,7 +436,7 @@ def main(argv=None) -> int:
         return finish({"status": "dry_run", "code": 0, **decision})
 
     try:
-        kado = Kado(os.environ.get("KADO_API_KEY", ""))
+        kado = Kado([os.environ.get("KADO_API_KEY", ""), os.environ.get("KADO_API_KEY_2", "")])
     except KadoError as err:
         return finish({"status": "lane_off", "code": err.status or 4, "reason": err.reason})
 
