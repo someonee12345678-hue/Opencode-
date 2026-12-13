@@ -128,7 +128,7 @@ CARD_HANDOFF_MARKER = "PAPER CARD HANDOFF"
 CARD_TAKEN = {"muse-taken", "chatgpt-taken", "codex-taken"}
 CLOSING_ISSUE = re.compile(r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s+#(\d{1,12})\b", re.I)
 CARD_CHECK_PASS = "Card check passed (check_cards.py)."
-FOR_MUSE = "for-muse"
+LEGACY_MUSE_LABEL = "for-muse"
 FOR_CHATGPT = "for-chatgpt"
 
 # The archived runner/opencode_queue.py imports these alongside list_queued_jobs.
@@ -143,7 +143,8 @@ AUTO_MERGE_REVIEW_MARKER = "AUTO-MERGE REVIEW REQUEST"
 AUTO_MERGE_LANE_MARKER = "AUTO-MERGE LANE RECORD"
 AUTO_MERGE_FIX_MARKER = "AUTO-MERGE FIX ROUND"
 AUTO_MERGE_HANDOFF_MARKER = "AUTO-MERGE HANDOFF"
-REVIEW_LANES = ("codex", "muse")
+REVIEW_LANES = ("codex", "chatgpt")
+LANE_NAMES = {"codex": "Codex", "chatgpt": "ChatGPT"}
 REVIEW_DIFF_LIMIT = 150_000
 REVIEW_TIMEOUT = timedelta(hours=3)
 AUTO_MERGE_STATUS_CAP = 5
@@ -152,7 +153,7 @@ STATUS_LOG_LINES_MIN = 5
 REVIEW_PASS = "REVIEW VERDICT: PASS"
 REVIEW_FAIL = "REVIEW VERDICT: FAIL"
 PR_TESTS_NAME = "PR tests"
-AUTHOR_LANES = {"nvidia", "groq", "zen", "gemini", *REVIEW_LANES}
+AUTHOR_LANES = {"nvidia", "groq", "zen", "gemini", "muse", *REVIEW_LANES}
 GEMINI_NOTES = {
     "research/tools/inventory/triage_state.jsonl",
     "research/solutions/TRIAGE_inventory_2026-12.csv",
@@ -200,7 +201,7 @@ def _is_protected_path(path):
 
 def _normalize_lane(value):
     text = str(value or "").strip().lower()
-    if text in {"chatgpt", "codex", "@codex", *CODEX_LOGINS}:
+    if text in {"codex", "@codex", *CODEX_LOGINS}:
         return "codex"
     if "nvidia" in text:
         return "nvidia"
@@ -2028,7 +2029,7 @@ class PhoneRunner:
             created = _parse_time(comment.get("createdAt"))
             if (
                 author == OWNER.lower()
-                # Muse uses the owner account too. A review quoting the
+                # ChatGPT replies use the owner account. A review quoting the
                 # manual approval phrase must never bypass review checks.
                 and READY_TEXT in str(comment.get("body") or "")
                 and "REVIEW VERDICT:" not in str(comment.get("body") or "")
@@ -2214,7 +2215,9 @@ class PhoneRunner:
         requested = _parse_time(request.get("createdAt"))
         if lane == "codex":
             return self._codex_review(repo, pr, requested)
-        # Muse posts through the owner account. Never infer identity from a
+        if lane != "chatgpt":
+            return None
+        # ChatGPT replies are posted through the owner account. Never infer identity from a
         # label, a claimed lane in a reply, or a generic Actions bot comment.
         latest = None
         for reply in (pr.get("comments") or []) + (pr.get("reviews") or []):
@@ -2300,9 +2303,11 @@ class PhoneRunner:
                 f"{AUTHOR_LANE_LABEL} {author_lane}\n"
                 f"Review head: {head}\n{REVIEW_LANE_LABEL} codex"
             )
+        if review_lane != "chatgpt":
+            raise ValueError("unsupported review lane")
         return (
             f"{AUTO_MERGE_REVIEW_MARKER}\n"
-            "Muse, please review this pull request independently. Do not push changes. "
+            "ChatGPT, please review this pull request independently. Do not push changes. "
             "Follow AGENTS.md. Read the issue and diff, run tests and report "
             "met or not met for each numbered requirement.\n"
             f"{AUTHOR_LANE_LABEL} {author_lane}\n"
@@ -2468,18 +2473,18 @@ class PhoneRunner:
         self._gh(["pr", "edit", str(number), "--repo", f"{OWNER}/{repo}",
                   "--add-label", label])
 
+    @staticmethod
+    def _lane_unavailable(pr, lane):
+        labels = {str(label.get("name") or "").lower() for label in pr.get("labels") or []}
+        return any(f"{lane}-{state}" in labels for state in ("refused", "stalled", "failed"))
+
     def _request_review(self, repo, number, pr, author, lanes):
-        labels = {label.get("name") for label in pr.get("labels") or []}
         for lane in lanes:
-            if lane == "muse":
-                if labels & {"muse-refused", "muse-stalled"}:
-                    continue
-                try:
-                    self._label_pr(repo, number, FOR_MUSE)
-                except GitHubError as error:
-                    self.log(f"auto-merge: could not label for Muse: {self._safe_error(error)}")
-                    continue
+            if lane not in REVIEW_LANES or lane == author or self._lane_unavailable(pr, lane):
+                continue
             try:
+                if lane == "chatgpt":
+                    self._label_pr(repo, number, FOR_CHATGPT)
                 self._comment_pull_request(
                     repo, number, self._review_prompt(author, lane, pr["headRefOid"])
                 )
@@ -2501,21 +2506,27 @@ class PhoneRunner:
             return
         # Don't replay untrusted reviewer text as a command. The fixer can
         # read the findings on this PR and cannot review its own update.
-        fixer = "codex" if reviewer == "muse" else "muse"
-        try:
-            self._label_pr(repo, number, FOR_CHATGPT if fixer == "codex" else FOR_MUSE)
-        except GitHubError:
+        fixer = "chatgpt" if reviewer == "codex" else "codex"
+        if self._lane_unavailable(pr, fixer):
             self._comment_pull_request(
-                repo, number, self._handoff_comment(f"could not request a fix from {fixer}")
+                repo, number, self._handoff_comment(f"{LANE_NAMES[fixer]} is unavailable")
             )
             return
-        self._comment_pull_request(
-            repo, number,
+        prompt = (
             f"{AUTO_MERGE_FIX_MARKER}\nFix lane: {fixer}\nFix head: {pr['headRefOid']}\n"
-            f"{'ChatGPT/Codex' if fixer == 'codex' else 'Muse'}, fix the findings for "
+            f"{LANE_NAMES[fixer]}, fix the findings for "
             f"review request {self._comment_number(request)} on this branch. "
             "Follow AGENTS.md. One update only."
         )
+        try:
+            # Both task types use the manual inbox. Only reviews use @codex.
+            self._label_pr(repo, number, FOR_CHATGPT)
+            self._comment_pull_request(repo, number, prompt)
+        except GitHubError:
+            self._comment_pull_request(
+                repo, number, self._handoff_comment(f"could not request a fix from {LANE_NAMES[fixer]}")
+            )
+            return
         self._review_started_in_sweep = True
         self._pending_reviews[repo, number] = pr["headRefOid"]
 
@@ -2574,25 +2585,20 @@ class PhoneRunner:
         return (PhoneRunner._comment_author(comment).lower() in CODEX_LOGINS
                 and bool(re.match(r"^to use codex here,\s*\[?create an environment\b", body)))
 
-    def _lane_failure(self, repo, number, pr, lane, created):
+    def _lane_failure(self, pr, lane, created):
         """Each review or fix request gets its own three-hour deadline."""
-        labels = {label.get("name") for label in pr.get("labels") or []}
+        if lane not in REVIEW_LANES:
+            return "the previous lane is retired"
+        if self._lane_unavailable(pr, lane):
+            return f"{LANE_NAMES[lane]} is unavailable"
         if lane == "codex" and any(
             self._codex_setup_reply(c) and (_parse_time(c.get("createdAt")) or created) > created
             for c in pr.get("comments") or []
         ):
             return "Codex needs an environment"
-        if lane == "muse" and labels & {"muse-refused", "muse-stalled"}:
-            return "Muse is unavailable"
-        if self.now() < created + REVIEW_TIMEOUT:
-            return None
-        if lane == "muse":
-            try:
-                self._label_pr(repo, number, "muse-stalled")
-            except GitHubError as error:
-                # A label failure must never prevent escalation.
-                self.log(f"could not mark Muse stalled: {self._safe_error(error)}")
-        return "timeout"
+        if self.now() >= created + REVIEW_TIMEOUT:
+            return "timeout"
+        return None
 
     def _poll_pending_reviews(self):
         """Check timeouts and connector replies between sweeps. Never merge here."""
@@ -2617,6 +2623,15 @@ class PhoneRunner:
 
     def _process_review(self, repo, number, pr, author, newest, poll_only=False):
         head = pr["headRefOid"]
+        # An outstanding assignment from the previous runner could still be picked up.
+        if any(label.get("name") == LEGACY_MUSE_LABEL for label in pr.get("labels") or []):
+            try:
+                self._gh(["pr", "edit", str(number), "--repo", f"{OWNER}/{repo}",
+                          "--remove-label", LEGACY_MUSE_LABEL])
+            except GitHubError:
+                self._comment_pull_request(repo, number, self._handoff_comment("could not clear the old assignment"))
+                self._pending_reviews.pop((repo, number), None)
+                return False, pr
         # A fix request is not a second FAIL. Wait for a new head, then
         # exclude both the pinned author and the lane asked to make the fix.
         excluded = {author}
@@ -2626,7 +2641,7 @@ class PhoneRunner:
             if self._lane_value(body, "Fix head:") == head:
                 self._pending_reviews[repo, number] = head
                 created = _parse_time(fix.get("createdAt"))
-                failure = created and self._lane_failure(repo, number, pr, fixer, created)
+                failure = created and self._lane_failure(pr, fixer, created)
                 if failure:
                     reason = "the fix did not arrive within 3 hours" if failure == "timeout" else failure
                     self._comment_pull_request(repo, number, self._handoff_comment(reason))
@@ -2634,11 +2649,11 @@ class PhoneRunner:
                 return False, pr
             excluded.add(fixer)
         lanes = [lane for lane in REVIEW_LANES if lane not in excluded]
-        # Legacy requests have neither a current head binding nor a live
-        # reviewer. They must not strand a PR when the phone updates.
+        # Ignore retired reviewers even on head-bound requests from an older runner.
         requests = [
             (created, comment) for created, comment in self._runner_requests(pr, newest)
             if self._lane_value(comment["body"], "Review head:") == head
+            and self._lane_value(comment["body"], REVIEW_LANE_LABEL) in REVIEW_LANES
         ]
         if not requests:
             # Limit fresh starts per sweep, never time-sensitive backups.
@@ -2660,22 +2675,21 @@ class PhoneRunner:
             return False, pr
 
         self._pending_reviews[repo, number] = head
-        failure = self._lane_failure(repo, number, pr, lane, created)
+        failure = self._lane_failure(pr, lane, created)
         if not failure:
             return False, pr
 
-        # Never cycle back to an earlier reviewer, including requests made
-        # before this phone switched from Muse-first to Codex-first.
+        # A failed ChatGPT review always ends the chain, even after a restart.
         tried = {self._lane_value(c["body"], REVIEW_LANE_LABEL) for _, c in requests}
-        backup = lane == "codex" and "muse" in lanes and "muse" not in tried
+        backup = lane == "codex" and "chatgpt" in lanes and "chatgpt" not in tried
         self._record_review_failure(
             repo, self._comment_number(request),
             "timeout" if failure == "timeout" else "no verdict", not backup,
         )
         if backup:
-            self._request_review(repo, number, pr, author, ["muse"])
+            self._request_review(repo, number, pr, author, ["chatgpt"])
         else:
-            reason = (f"{lane.title()} returned no valid verdict within 3 hours"
+            reason = (f"{LANE_NAMES[lane]} returned no valid verdict within 3 hours"
                       if failure == "timeout" else failure)
             self._comment_pull_request(repo, number, self._handoff_comment(reason))
             self._pending_reviews.pop((repo, number), None)
@@ -2762,7 +2776,7 @@ class PhoneRunner:
             # Only a batch created today can block today's slot.
             args.extend(["--search", f"created:>={harvest_tool.night_name(self.now())}"])
         issues = self._gh_json(args)
-        active_labels = CARD_TAKEN | {FOR_MUSE, FOR_CHATGPT}
+        active_labels = CARD_TAKEN | {LEGACY_MUSE_LABEL, FOR_CHATGPT}
         return [
             issue for issue in issues
             if re.search(r"\b(?:paper|abstract)[ -]+cards?\b", issue.get("title") or "", re.I)
@@ -2776,7 +2790,7 @@ class PhoneRunner:
         labels = {label["name"] for label in issue.get("labels") or []}
         if (not created or self.now() < created + timedelta(days=1)
                 or number in linked or issue.get("assignees") or labels & CARD_TAKEN
-                or FOR_CHATGPT not in labels):
+                or not labels & {FOR_CHATGPT, LEGACY_MUSE_LABEL}):
             return
         details = self._gh_json([
             "issue", "view", str(number), "--repo", f"{OWNER}/{CARD_REPO}",

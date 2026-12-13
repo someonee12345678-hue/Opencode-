@@ -259,28 +259,34 @@ class _HtmlResponse:
 
 
 class DryRun(unittest.TestCase):
-    """The dry run from apccs #445: stalled moves, legal stays."""
+    """Only an explicitly queued checker job can move."""
 
     STALLED = {"title": "Muse research R470", "body": "see https://example.org/page",
                "labels": ["for-chatgpt", "muse-stalled"]}
 
-    def test_stalled_research_moves_after_three_working_hours(self):
+    QUEUED = {**STALLED, "labels": ["deepseek-queued"]}
+
+    def test_legacy_stall_does_not_route_research(self):
         decision = dl.dry_run(self.STALLED, ready=True, in_flight=0,
                               chatgpt_working_minutes=181)
-        self.assertTrue(decision["move"])
+        self.assertFalse(decision["move"])
+
+    def test_explicit_queue_is_eligible(self):
+        self.assertTrue(dl.dry_run(self.QUEUED, ready=True, in_flight=0,
+                                    chatgpt_working_minutes=0)["move"])
 
     def test_legal_job_does_not_move(self):
-        legal = {**self.STALLED, "body": "court decisions https://example.org/page"}
+        legal = {**self.QUEUED, "body": "court decisions https://example.org/page"}
         decision = dl.dry_run(legal, ready=True, in_flight=0, chatgpt_working_minutes=300)
         self.assertFalse(decision["move"])
         self.assertIn("legal", decision["why"])
 
     def test_lane_off_and_too_soon_and_full_all_stay(self):
-        self.assertFalse(dl.dry_run(self.STALLED, ready=False, in_flight=0,
+        self.assertFalse(dl.dry_run(self.QUEUED, ready=False, in_flight=0,
                                     chatgpt_working_minutes=300)["move"])
         self.assertFalse(dl.dry_run(self.STALLED, ready=True, in_flight=0,
                                     chatgpt_working_minutes=60)["move"])
-        self.assertFalse(dl.dry_run(self.STALLED, ready=True, in_flight=2,
+        self.assertFalse(dl.dry_run(self.QUEUED, ready=True, in_flight=2,
                                     chatgpt_working_minutes=300)["move"])
 
 

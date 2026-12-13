@@ -1324,6 +1324,14 @@ class CardLaneTest(unittest.TestCase):
         self.assertEqual(len(self.fake.matching("gh", "issue", "comment")), 1)
         self.assertFalse(self.fake.matching("gh", "issue", "create"))
 
+    def test_old_unclaimed_card_batch_keeps_its_original_deadline(self):
+        self.prepare_batch(opened=[self.chatgpt_issue(labels=[{"name": "for-muse"}])], harvested=False)
+        self.fake.route(cmd("gh", "issue", "view", "541"), json_result({"state": "OPEN", "comments": []}))
+        self.fixed_now = phone_runner._parse_time("2026-12-03T12:00:00Z")
+        self.runner.sweep()
+        self.assertEqual(len(self.fake.matching("gh", "issue", "comment", "541")), 1)
+        self.assertFalse(self.fake.matching("gh", "issue", "create"))
+
     def test_taken_or_linked_cards_block_new_work_without_a_handoff(self):
         self.prepare_batch(opened=[
             self.chatgpt_issue(assignees=[{"login": OWNER}]),
@@ -4032,6 +4040,13 @@ class AutoMergeTest(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+        for args in self.fake.commands():
+            if "--add-label" in args:
+                self.assertEqual(args[args.index("--add-label") + 1], "for-chatgpt")
+            if args[:3] == ["gh", "pr", "comment"]:
+                body = args[args.index("--body") + 1]
+                self.assertNotIn("/oc", body)
+                self.assertNotRegex(body, r"(?i)(Review|Fix) lane: (muse|opencode|gemini)")
 
     def make_repo(self):
         destination = self.home / "repos" / "Opencode-"
@@ -4092,7 +4107,7 @@ class AutoMergeTest(unittest.TestCase):
         data.update(overrides)
         return data
 
-    def review_comment(self, verdict="PASS", review="muse", created=AUTO_REVIEW_TIME,
+    def review_comment(self, verdict="PASS", review="chatgpt", created=AUTO_REVIEW_TIME,
                        by=OWNER, request=AUTO_REQUEST_NUMBER, head=AUTO_HEAD):
         return {
             "author": {"login": by},
@@ -4131,7 +4146,7 @@ class AutoMergeTest(unittest.TestCase):
             "createdAt": created,
         }
 
-    def request_comment(self, author="nvidia", review="muse", created=AUTO_REQUEST_TIME,
+    def request_comment(self, author="nvidia", review="chatgpt", created=AUTO_REQUEST_TIME,
                         number=AUTO_REQUEST_NUMBER, by=OWNER, head=AUTO_HEAD):
         return {
             "author": {"login": by},
@@ -4140,7 +4155,7 @@ class AutoMergeTest(unittest.TestCase):
             "createdAt": created,
         }
 
-    def trusted_comments(self, verdict="PASS", author_lane="nvidia", review_lane="muse"):
+    def trusted_comments(self, verdict="PASS", author_lane="nvidia", review_lane="chatgpt"):
         return [
             self.lane_record_comment(author_lane),
             self.request_comment(author=author_lane, review=review_lane),
@@ -4268,7 +4283,7 @@ class AutoMergeTest(unittest.TestCase):
         bodies = self.comment_bodies()
         self.assertTrue(any("To undo: tap Revert" in body for body in bodies), bodies)
         self.assertTrue(any("Author lane: nvidia" in body for body in bodies), bodies)
-        self.assertTrue(any("Review lane: muse" in body for body in bodies), bodies)
+        self.assertTrue(any("Review lane: chatgpt" in body for body in bodies), bodies)
         log = (self.home / phone_runner.AUTO_MERGE_LOG_NAME).read_text(encoding="utf-8")
         self.assertIn("#500", log)
 
@@ -4403,7 +4418,7 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual(self.merge_calls(), [])
 
     def test_same_lane_cannot_merge_even_when_verdict_claims_another_author(self):
-        comments = self.trusted_comments(author_lane="muse")
+        comments = self.trusted_comments(author_lane="chatgpt")
         comments[-1]["body"] += "\nAuthor lane: nvidia"
         self.route_auto(self.auto_pr(comments=comments))
         self.assertEqual(self.runner.sweep(), [])
@@ -4411,7 +4426,7 @@ class AutoMergeTest(unittest.TestCase):
 
     def test_request_cannot_override_pinned_author(self):
         comments = self.trusted_comments()
-        comments[0] = self.lane_record_comment("muse")
+        comments[0] = self.lane_record_comment("chatgpt")
         self.route_auto(self.auto_pr(comments=comments))
         self.assertEqual(self.runner.sweep(), [])
         self.assertFalse(self.merge_calls())
@@ -4478,7 +4493,7 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual(self.merge_calls(), [])
         self.assertEqual(self.request_bodies(), [])
 
-    def test_muse_quoting_manual_approval_cannot_bypass_a_failed_review(self):
+    def test_chatgpt_quoting_manual_approval_cannot_bypass_a_failed_review(self):
         comments = self.trusted_comments(verdict="FAIL")
         comments[-1]["body"] += "\nThe text says Ready to merge. This is wrong."
         self.route_auto(self.auto_pr(comments=comments))
@@ -4504,7 +4519,7 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual(self.comment_bodies(), fixes)
         pr["headRefOid"] = "b" * 40
         self.runner.sweep()
-        self.assertIn("Review lane: muse", self.request_bodies()[0])
+        self.assertIn("Review lane: chatgpt", self.request_bodies()[0])
         self.assertIn("b" * 40, self.request_bodies()[0])
 
     def test_a_second_fail_hands_the_pull_request_to_micah(self):
@@ -4553,7 +4568,7 @@ class AutoMergeTest(unittest.TestCase):
         pr = self.auto_pr(title="Canadian caselaw", body="Author lane: nvidia")
         self.route_auto(pr)
         self.runner.sweep()
-        self.assertFalse(self.fake.matching("gh", "pr", "edit", "500", "--add-label", "for-muse"))
+        self.assertFalse(self.fake.matching("gh", "pr", "edit", "500", "--add-label", "for-chatgpt"))
         self.assertEqual(len(self.request_bodies()), 1)
         prompt = self.request_bodies()[0]
         self.assertIn("Review lane: codex", prompt)
@@ -4599,30 +4614,30 @@ class AutoMergeTest(unittest.TestCase):
         self.runner.sweep()
         self.assertFalse(self.merge_calls())
         self.assertFalse(self.request_bodies())
-        self.assertIn("Fix lane: muse", self.comment_bodies()[0])
-        self.assertTrue(self.fake.matching("gh", "pr", "edit", "500", "--add-label", "for-muse"))
+        self.assertIn("Fix lane: chatgpt", self.comment_bodies()[0])
+        self.assertTrue(self.fake.matching("gh", "pr", "edit", "500", "--add-label", "for-chatgpt"))
         comments.append({"author": {"login": OWNER}, "body": self.comment_bodies()[0],
                          "createdAt": "2026-12-07T13:30:00Z"})
         self.runner.sweep()
         self.assertEqual(len(self.comment_bodies()), 1)
         self.runner.now = lambda: phone_runner._parse_time("2026-12-07T16:30:00Z")
         self.runner._poll_pending_reviews()
-        self.assertTrue(self.fake.matching("gh", "pr", "edit", "500", "--add-label", "muse-stalled"))
+        self.assertFalse(self.fake.matching("gh", "pr", "edit", "--add-label", "for-muse"))
         self.assertIn(phone_runner.AUTO_MERGE_HANDOFF_MARKER, self.comment_bodies()[1])
         self.assertIn("fix did not arrive", self.comment_bodies()[1])
         self.assertFalse(self.merge_calls())
 
-    def test_failed_codex_request_tries_muse_during_the_same_sweep(self):
+    def test_failed_codex_request_tries_chatgpt_during_the_same_sweep(self):
         self.route_auto(self.auto_pr(comments=[self.lane_record_comment()]))
         self.fake.route(lambda args: any("@codex review" in arg for arg in args),
                         Result(1, stderr="could not comment"))
         self.runner.sweep()
         self.assertEqual(len(self.request_bodies()), 2)
-        self.assertIn("Review lane: muse", self.request_bodies()[1])
-        self.assertTrue(self.fake.matching("gh", "pr", "edit", "500", "--add-label", "for-muse"))
+        self.assertIn("Review lane: chatgpt", self.request_bodies()[1])
+        self.assertTrue(self.fake.matching("gh", "pr", "edit", "500", "--add-label", "for-chatgpt"))
         self.assertFalse(self.merge_calls())
 
-    def test_legacy_muse_then_codex_requests_cannot_loop_back_to_muse(self):
+    def test_chatgpt_then_codex_requests_cannot_loop_back_to_chatgpt(self):
         self.route_auto(self.auto_pr(comments=[
             self.lane_record_comment(), self.request_comment(created="2026-12-07T10:20:00Z"),
             self.request_comment(review="codex", number="123"),
@@ -4630,6 +4645,44 @@ class AutoMergeTest(unittest.TestCase):
         self.runner.sweep()
         self.assertFalse(self.request_bodies())
         self.assertIn(phone_runner.AUTO_MERGE_HANDOFF_MARKER, self.comment_bodies()[0])
+
+    def test_retired_review_request_and_verdict_cannot_merge_or_block_codex(self):
+        for lane in ("muse", "opencode", "gemini"):
+            with self.subTest(lane=lane):
+                self.fake.routes.clear()
+                self.fake.calls.clear()
+                self.runner._pending_reviews.clear()
+                old = self.request_comment()
+                old["body"] = old["body"].replace("Review lane: chatgpt", f"Review lane: {lane}")
+                self.route_auto(self.auto_pr(comments=[
+                    self.lane_record_comment(), old, self.review_comment(review=lane)
+                ]))
+                self.runner.sweep()
+                self.assertFalse(self.merge_calls())
+                self.assertIn("@codex review", self.request_bodies()[0])
+                self.assertFalse(self.fake.matching("gh", "pr", "edit"))
+
+    def test_retired_assignment_after_codex_is_cleared_before_chatgpt(self):
+        old = self.request_comment(created=AUTO_REVIEW_TIME)
+        old["body"] = old["body"].replace("chatgpt", "muse")
+        self.route_auto(self.auto_pr(labels=[{"name": "for-muse"}], comments=[
+            self.lane_record_comment(), self.request_comment(review="codex"), old,
+            self.review_comment(review="muse", created="2026-12-07T11:05:00Z"),
+        ]))
+        self.runner.sweep()
+        edits = self.fake.matching("gh", "pr", "edit", "500")
+        self.assertEqual([args[-2:] for args in edits],
+                         [["--remove-label", "for-muse"], ["--add-label", "for-chatgpt"]])
+        self.assertIn("Review lane: chatgpt", self.request_bodies()[0])
+        self.assertFalse(self.merge_calls())
+
+    def test_retired_fix_does_not_wait_or_dispatch(self):
+        fix = {"author": {"login": OWNER}, "createdAt": AUTO_REVIEW_TIME,
+               "body": f"{phone_runner.AUTO_MERGE_FIX_MARKER}\nFix lane: muse\nFix head: {AUTO_HEAD}"}
+        self.route_auto(self.auto_pr(comments=[self.lane_record_comment(), fix]))
+        self.runner.sweep()
+        self.assertIn(phone_runner.AUTO_MERGE_HANDOFF_MARKER, self.comment_bodies()[0])
+        self.assertFalse(self.fake.matching("gh", "pr", "edit"))
 
     def test_codex_needs_a_trusted_timely_completed_code_review_for_this_head(self):
         request = self.request_comment(review="codex")
@@ -4654,7 +4707,7 @@ class AutoMergeTest(unittest.TestCase):
                 self.assertIsNone(self.runner._auto_merge_review("Opencode-", pr, request, "codex"))
 
     def test_author_cannot_be_chosen_as_reviewer(self):
-        for author, expected in [("muse", "codex"), ("codex", "muse"), ("chatgpt", "muse")]:
+        for author, expected in [("muse", "codex"), ("codex", "chatgpt"), ("chatgpt", "codex")]:
             with self.subTest(author=author):
                 self.fake.routes.clear()
                 self.fake.calls.clear()
@@ -4664,7 +4717,7 @@ class AutoMergeTest(unittest.TestCase):
                 self.assertIn(f"Review lane: {expected}", self.request_bodies()[0])
                 self.assertEqual("@codex review" in self.request_bodies()[0], expected == "codex")
 
-    def test_codex_author_cannot_review_own_work_after_muse_times_out(self):
+    def test_codex_author_cannot_review_own_work_after_chatgpt_times_out(self):
         self.route_auto(self.auto_pr(comments=[
             self.lane_record_comment("codex"), self.request_comment(author="codex")
         ]))
@@ -4672,14 +4725,14 @@ class AutoMergeTest(unittest.TestCase):
         self.assertFalse(self.request_bodies())
         self.assertIn(phone_runner.AUTO_MERGE_HANDOFF_MARKER, self.comment_bodies()[0])
 
-    def test_recent_muse_request_waits_without_duplicate(self):
+    def test_recent_chatgpt_request_waits_without_duplicate(self):
         self.route_auto(self.auto_pr(comments=[
             self.lane_record_comment(), self.request_comment(created=AUTO_REVIEW_TIME)
         ]))
         self.runner.sweep()
         self.assertFalse(self.comment_bodies())
 
-    def test_codex_timeout_switches_to_muse_and_only_its_bound_review_counts(self):
+    def test_codex_timeout_switches_to_chatgpt_and_only_its_bound_review_counts(self):
         comments = [self.lane_record_comment(), self.request_comment(review="codex")]
         pr = self.auto_pr(comments=comments)
         self.route_auto(pr)
@@ -4688,8 +4741,8 @@ class AutoMergeTest(unittest.TestCase):
         self.assertFalse(self.comment_bodies())
         self.runner.now = lambda: AUTO_NOW
         self.runner._poll_pending_reviews()
-        self.assertTrue(self.fake.matching("gh", "pr", "edit", "500", "--add-label", "for-muse"))
-        self.assertIn("Review lane: muse", self.request_bodies()[0])
+        self.assertTrue(self.fake.matching("gh", "pr", "edit", "500", "--add-label", "for-chatgpt"))
+        self.assertIn("Review lane: chatgpt", self.request_bodies()[0])
         comments.append(self.request_comment(number="123", created="2026-12-07T13:30:00Z"))
         comments.append(self.codex_summary(created="2026-12-07T13:30:01Z"))
         comments.append(self.review_comment(created="2026-12-07T13:31:00Z"))
@@ -4700,10 +4753,10 @@ class AutoMergeTest(unittest.TestCase):
         reply["submittedAt"] = reply.pop("createdAt")
         pr["reviews"] = [reply]
         self.assertEqual(self.runner.sweep(), [("Opencode-", 500)])
-        self.assertIn("Review lane: muse", self.merge_bodies()[0])
+        self.assertIn("Review lane: chatgpt", self.merge_bodies()[0])
         self.assertIn(AUTO_HEAD, self.merge_calls()[0])
 
-    def test_late_muse_pass_cannot_cancel_the_handoff(self):
+    def test_late_chatgpt_pass_cannot_cancel_the_handoff(self):
         self.runner.now = lambda: phone_runner._parse_time("2026-12-07T13:31:00Z")
         comments = self.trusted_comments()
         comments[-1] = self.review_comment(created="2026-12-07T13:30:01Z")
@@ -4724,7 +4777,7 @@ class AutoMergeTest(unittest.TestCase):
         self.assertFalse(self.comment_bodies())
         self.assertEqual(self.runner.sweep(), [("Opencode-", 500)])
 
-    def test_muse_invalid_verdict_waits_until_exact_deadline_then_escalates(self):
+    def test_chatgpt_invalid_verdict_waits_until_exact_deadline_then_escalates(self):
         pr = self.auto_pr(comments=[self.lane_record_comment(), self.request_comment(),
                                     self.review_comment(head="stale")])
         self.route_auto(pr)
@@ -4734,17 +4787,17 @@ class AutoMergeTest(unittest.TestCase):
         self.assertFalse(self.fake.matching("gh", "pr", "edit"))
         self.runner.now = lambda: AUTO_NOW
         self.runner._poll_pending_reviews()
-        self.assertTrue(self.fake.matching("gh", "pr", "edit", "--add-label", "muse-stalled"))
+        self.assertFalse(self.fake.matching("gh", "pr", "edit"))
         self.assertIn(phone_runner.AUTO_MERGE_HANDOFF_MARKER, self.comment_bodies()[0])
         self.assertFalse(self.merge_calls())
 
-    def test_muse_label_error_does_not_block_timeout_handoff(self):
+    def test_chatgpt_timeout_hands_off_without_label_writes(self):
         self.route_auto(self.auto_pr(comments=[self.lane_record_comment(), self.request_comment()]))
         self.fake.route(cmd("gh", "pr", "edit"), Result(1, stderr="unavailable"))
         self.runner.sweep()
         self.assertIn(phone_runner.AUTO_MERGE_HANDOFF_MARKER, self.comment_bodies()[0])
 
-    def test_connector_setup_reply_starts_muse_on_next_poll_only_once(self):
+    def test_connector_setup_reply_starts_chatgpt_on_next_poll_only_once(self):
         comments = [self.lane_record_comment(), self.request_comment(review="codex", created=AUTO_REVIEW_TIME)]
         pr = self.auto_pr(comments=comments)
         self.route_auto(pr)
@@ -4761,7 +4814,7 @@ class AutoMergeTest(unittest.TestCase):
             self.runner.poll()
             sweep.assert_not_called()
         self.assertEqual(len(self.comment_bodies()), 1)
-        self.assertIn("Review lane: muse", self.request_bodies()[0])
+        self.assertIn("Review lane: chatgpt", self.request_bodies()[0])
         comments.append(self.request_comment(number="123", created="2026-12-07T11:02:00Z"))
         self.runner.sweep()
         self.assertEqual(len(self.comment_bodies()), 1)
@@ -4777,7 +4830,7 @@ class AutoMergeTest(unittest.TestCase):
         self.runner.sweep()
         self.assertFalse(self.comment_bodies())
 
-    def test_muse_deadline_is_three_hours_from_backup_not_codex_request(self):
+    def test_chatgpt_deadline_is_three_hours_from_backup_not_codex_request(self):
         comments = [self.lane_record_comment(), self.request_comment(review="codex"),
                     self.request_comment(number="123", created=AUTO_REVIEW_TIME)]
         self.route_auto(self.auto_pr(comments=comments))
@@ -4785,7 +4838,7 @@ class AutoMergeTest(unittest.TestCase):
         self.assertFalse(self.comment_bodies())
         self.runner.now = lambda: phone_runner._parse_time("2026-12-07T14:00:00Z")
         self.runner._poll_pending_reviews()
-        self.assertIn("Muse returned no valid verdict within 3 hours", self.comment_bodies()[0])
+        self.assertIn("ChatGPT returned no valid verdict within 3 hours", self.comment_bodies()[0])
         self.assertIn(f"@{OWNER}", self.comment_bodies()[0])
         self.assertFalse(self.request_bodies())
 
@@ -4799,8 +4852,8 @@ class AutoMergeTest(unittest.TestCase):
         self.assertFalse(self.comment_bodies())
         self.assertFalse(self.fake.matching("gh", "pr", "edit"))
 
-    def test_muse_refusal_or_stall_triggers_handoff_before_timeout(self):
-        for label in ["muse-refused", "muse-stalled"]:
+    def test_chatgpt_refusal_or_stall_triggers_handoff_before_timeout(self):
+        for label in ["chatgpt-refused", "chatgpt-stalled"]:
             with self.subTest(label=label):
                 self.fake.routes.clear()
                 self.fake.calls.clear()
@@ -4810,22 +4863,22 @@ class AutoMergeTest(unittest.TestCase):
                 self.runner.sweep()
                 self.assertIn(phone_runner.AUTO_MERGE_HANDOFF_MARKER, self.comment_bodies()[0])
 
-    def test_muse_label_failure_after_codex_timeout_hands_off(self):
+    def test_chatgpt_label_failure_after_codex_timeout_hands_off(self):
         self.route_auto(self.auto_pr(comments=[self.lane_record_comment(), self.request_comment(review="codex")]))
         self.fake.route(cmd("gh", "pr", "edit"), Result(1, stderr="label unavailable"))
         self.runner.sweep()
         self.assertIn(phone_runner.AUTO_MERGE_HANDOFF_MARKER, self.comment_bodies()[0])
 
     def test_refusal_does_not_fall_back_to_the_author(self):
-        pr = self.auto_pr(body="Author lane: codex", labels=[{"name": "muse-refused"}])
+        pr = self.auto_pr(body="Author lane: codex", labels=[{"name": "chatgpt-refused"}])
         self.route_auto(pr)
         self.runner.sweep()
         self.assertFalse(self.request_bodies())
         self.assertTrue(any(phone_runner.AUTO_MERGE_HANDOFF_MARKER in b for b in self.comment_bodies()))
 
-    def test_timeout_after_codex_hands_off_once_when_muse_wrote_the_change(self):
-        pr = self.auto_pr(comments=[self.lane_record_comment("muse"),
-                                    self.request_comment(author="muse", review="codex")])
+    def test_timeout_after_codex_hands_off_once_when_chatgpt_wrote_the_change(self):
+        pr = self.auto_pr(comments=[self.lane_record_comment("chatgpt"),
+                                    self.request_comment(author="chatgpt", review="codex")])
         self.route_auto(pr)
         self.runner.sweep()
         self.assertEqual(len(self.comment_bodies()), 1)

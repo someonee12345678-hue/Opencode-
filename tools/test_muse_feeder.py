@@ -103,6 +103,8 @@ class FakeGitHub:
         return {n for n, i in self.repos[repo].items() if i["pr"]}
 
     def add_labels(self, repo, number, labels):
+        if any(l.startswith(("muse-", "for-muse", "for-opencode", "for-gemini", "oc-")) for l in labels):
+            raise AssertionError(f"retired destination: {labels}")
         self.calls.append((self.name, "add", repo, number, tuple(labels)))
         self.repos[repo][number]["events"].update({l: self.clock[0] for l in labels})
         for l in labels:
@@ -133,6 +135,8 @@ class FakeGitHub:
         pass
 
     def dispatch(self, repo, workflow, inputs):
+        if workflow != "deepseek-research.yml":
+            raise AssertionError(f"unexpected workflow: {workflow}")
         self.dispatched.append((workflow, inputs["issue"]))
 
 
@@ -193,7 +197,7 @@ class Helpers(unittest.TestCase):
 
 
 class PrimaryLane(unittest.TestCase):
-    def test_three_working_hours_from_label_then_one_immediate_notice_and_muse_backup(self):
+    def test_three_working_hours_from_label_then_one_handoff_to_micah(self):
         gh = world()
         job = gh.add(mf.REPO, 500, "Research", [mf.FOR_CHATGPT], created=t(9),
                      events={mf.FOR_CHATGPT: t(21)})
@@ -201,33 +205,32 @@ class PrimaryLane(unittest.TestCase):
         self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
         self.assertEqual(notices(gh), [])
         feeder, _ = run(gh, t(11, day=13), SharedFake(gh))
-        self.assertEqual(job["labels"], [mf.FOR_MUSE])
-        self.assertEqual(feeder.state["handoffs"]["500"]["lane"], "muse")
+        self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
+        self.assertEqual(feeder.state["handoffs"]["500"]["lane"], "micah")
         self.assertEqual(len(notices(gh)), 1)
         notice = notices(gh)[0]
         self.assertEqual(notice[0], "bot")
         self.assertIn(f"@{mf.OWNER}", notice[4])
         self.assertIn("#500", notice[4])
         self.assertIn("stalled", notice[4])
-        self.assertIn("for-muse", notice[4])
+        self.assertIn("Micah", notice[4])
         run(gh, t(11, 30, day=13))
-        self.assertEqual(job["labels"], [mf.FOR_MUSE])
+        self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
         self.assertEqual(len(notices(gh)), 1)
 
-    def test_explicit_failure_and_then_muse_stall_never_loop(self):
-        gh = world()
-        job = gh.add(mf.REPO, 501, "Code", [mf.FOR_CHATGPT, "codex-failed", mf.BUILD], created=t(10))
-        run(gh, t(10, 1))
-        self.assertIn(mf.FOR_MUSE, job["labels"])
-        self.assertIn("failed", notices(gh)[0][4])
-        gh.add_labels(mf.REPO, 501, [mf.TAKEN])
-        run(gh, t(12, 1))
-        self.assertIn(mf.STALLED, job["labels"])
-        self.assertIn(mf.FOR_CHATGPT, job["labels"])
-        run(gh, t(19))
-        self.assertEqual(len(notices(gh)), 2)
-        self.assertNotIn(mf.FOR_MUSE, job["labels"])
-        self.assertFalse(gh.dispatched)
+    def test_explicit_failure_hands_off_immediately_and_never_loops(self):
+        for failure in mf.CHATGPT_FAILED:
+            with self.subTest(failure=failure):
+                gh = world()
+                labels = [mf.FOR_CHATGPT, failure, mf.BUILD]
+                job = gh.add(mf.REPO, 501, "Code", labels, created=t(10))
+                run(gh, t(10, 1))
+                self.assertIn("failed", notices(gh)[0][4])
+                self.assertIn("Micah", notices(gh)[0][4])
+                run(gh, t(19))
+                self.assertEqual(len(notices(gh)), 1)
+                self.assertEqual(job["labels"], labels)
+                self.assertFalse(gh.dispatched)
 
     def test_result_pr_assignment_and_hold_block_fallback(self):
         gh = world()
@@ -257,7 +260,8 @@ class PrimaryLane(unittest.TestCase):
             {"user": login, "body": "To use Codex here, create an environment.", "created_at": iso(t(10, 1))}])
         run(gh, t(12))
         self.assertEqual(done["labels"], [mf.FOR_CHATGPT])
-        self.assertEqual(stalled["labels"], [mf.FOR_MUSE])
+        self.assertEqual(stalled["labels"], [mf.FOR_CHATGPT])
+        self.assertIn("#501", notices(gh)[0][4])
         self.assertEqual(len(notices(gh)), 1)
 
     def test_phone_owns_card_handoffs_at_all_ages(self):
@@ -279,42 +283,31 @@ class PrimaryLane(unittest.TestCase):
         run(gh, t(12, day=13))
         run(gh, t(13, day=13))
         self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
-        self.assertEqual(len([n for n in notices(gh) if "#500" in n[4] and "cap" in n[4]]), 1)
+        self.assertEqual(len(notices(gh)), 1)
+        self.assertIn("#500", notices(gh)[0][4])
 
-    def test_failed_label_write_still_notifies_and_retries(self):
+    def test_handoff_does_not_need_permission_to_write_labels(self):
         gh = world()
         queue = SharedFake(gh)
         job = gh.add(mf.REPO, 503, "Research", [mf.FOR_CHATGPT], created=t(9))
         with patch.object(queue, "add_labels", side_effect=RuntimeError("label unavailable")):
             run(gh, t(12), queue)
         self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
-        self.assertIn("switch to Muse failed", notices(gh)[0][4])
+        self.assertIn("Micah", notices(gh)[0][4])
         run(gh, t(12, 30), queue)
-        self.assertEqual(job["labels"], [mf.FOR_MUSE])
         self.assertEqual(len(notices(gh)), 1)
 
 
-class Chain(unittest.TestCase):
-    """Legacy Muse work and subsequent backup failures.
-
-    Gemini is out of every lane. A stall moves the job to ChatGPT; DeepSeek only
-    takes it after 3 working hours there, and only while its live test has passed.
-    """
-
-    def test_stall_moves_to_chatgpt_once(self):
+class LegacyLedger(unittest.TestCase):
+    def test_previously_claimed_job_is_removed_from_retired_inbox_once(self):
         gh = world()
-        gh.add(mf.REPO, 470, "Muse bundle B470", [mf.FOR_MUSE, mf.TAKEN], "see https://example.org/page",
-               events={mf.FOR_MUSE: t(10), mf.TAKEN: t(10)}, created=t(10))
-        run(gh, t(13, 5))
-        labels = gh.repos[mf.REPO][470]["labels"]
-        self.assertIn(mf.STALLED, labels)
-        self.assertIn(mf.FOR_CHATGPT, labels)
-        self.assertNotIn(mf.FOR_MUSE, labels)
-        self.assertEqual(gh.dispatched, [])
-        self.assertEqual(len(notices(gh)), 1)
-        self.assertIn("ChatGPT", notices(gh)[0][4])
-        run(gh, t(14))
-        self.assertEqual(len(notices(gh)), 1)
+        job = gh.add(mf.REPO, 470, "Old bundle", [mf.FOR_MUSE, mf.TAKEN], created=t(10))
+        run(gh, t(10, 1))
+        run(gh, t(10, 2))
+        self.assertIn(mf.FOR_CHATGPT, job["labels"])
+        self.assertNotIn(mf.FOR_MUSE, job["labels"])
+        self.assertEqual(len([c for c in gh.calls if c[1] == "add" and c[3] == 470]), 1)
+        self.assertFalse(gh.dispatched)
 
     def test_allowances_are_not_usage(self):
         self.assertEqual(mf.parse_tokens('Micah: "Muse has 94% left of 500 million tokens"'), (None, None))
@@ -335,7 +328,7 @@ class Chain(unittest.TestCase):
 
 
 class DeepSeekMove(unittest.TestCase):
-    """ChatGPT -> DeepSeek after 3 working hours, lane ready, research only."""
+    """Only explicitly queued research can start a checker job."""
 
     def world_ready(self, ready=True):
         gh = world()
@@ -349,7 +342,7 @@ class DeepSeekMove(unittest.TestCase):
                       [mf.FOR_CHATGPT, mf.STALLED, *labels], body,
                       events={mf.FOR_CHATGPT: at}, created=at)
 
-    def test_stalled_job_moves_to_deepseek_after_three_working_hours(self):
+    def test_stale_legacy_label_cannot_divert_a_handoff(self):
         gh = self.world_ready()
         self.chatgpt_job(gh, 470)
         run(gh, t(11, 30))  # 2.5 working hours: too soon
@@ -357,10 +350,10 @@ class DeepSeekMove(unittest.TestCase):
         self.assertEqual(gh.dispatched, [])
         run(gh, t(12, 5))
         labels = gh.repos[mf.REPO][470]["labels"]
-        self.assertIn(mf.FOR_DEEPSEEK, labels)
-        self.assertNotIn(mf.FOR_CHATGPT, labels)
-        self.assertEqual(gh.dispatched, [("deepseek-research.yml", "470")])
-        self.assertTrue(any("DeepSeek" in n[4] for n in notices(gh)))
+        self.assertNotIn(mf.FOR_DEEPSEEK, labels)
+        self.assertIn(mf.FOR_CHATGPT, labels)
+        self.assertEqual(gh.dispatched, [])
+        self.assertIn("Micah", notices(gh)[0][4])
 
     def test_lane_off_until_live_test_passes(self):
         gh = self.world_ready(ready=False)
@@ -369,11 +362,11 @@ class DeepSeekMove(unittest.TestCase):
         self.assertIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][470]["labels"])
         self.assertEqual(gh.dispatched, [])
 
-    def test_legal_job_stays_with_chatgpt_and_notice_says_why(self):
+    def test_legal_job_stays_in_queue_and_notice_says_why(self):
         gh = self.world_ready()
-        self.chatgpt_job(gh, 471, body="research court decisions https://example.org/page")
+        gh.add(mf.REPO, 471, "Research", [mf.DEEPSEEK_QUEUED], "court decisions https://example.org/page")
         run(gh, t(13))
-        self.assertIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][471]["labels"])
+        self.assertIn(mf.DEEPSEEK_QUEUED, gh.repos[mf.REPO][471]["labels"])
         self.assertNotIn(mf.FOR_DEEPSEEK, gh.repos[mf.REPO][471]["labels"])
         self.assertEqual(gh.dispatched, [])
         self.assertTrue(any("legal" in n[4] for n in notices(gh)))
@@ -393,16 +386,15 @@ class DeepSeekMove(unittest.TestCase):
         return gh.add(mf.REPO, number, f"Muse research R{number}", [mf.FOR_MUSE, mf.TAKEN], body,
                       events={mf.FOR_MUSE: t(10), mf.TAKEN: t(10)}, created=t(10))
 
-    def test_muse_stall_goes_straight_to_deepseek_when_ready(self):
+    def test_retired_assignment_never_dispatches_even_when_checker_ready(self):
         gh = self.world_ready()
         self.taken(gh, 473)
         run(gh, t(12, 5))
         labels = gh.repos[mf.REPO][473]["labels"]
-        self.assertIn(mf.FOR_DEEPSEEK, labels)
-        self.assertNotIn(mf.FOR_CHATGPT, labels)
+        self.assertNotIn(mf.FOR_DEEPSEEK, labels)
+        self.assertIn(mf.FOR_CHATGPT, labels)
         self.assertNotIn(mf.FOR_MUSE, labels)
-        self.assertEqual(gh.dispatched, [("deepseek-research.yml", "473")])
-        self.assertTrue(any("DeepSeek" in n[4] for n in notices(gh)))
+        self.assertEqual(gh.dispatched, [])
 
     def test_muse_stall_goes_to_chatgpt_when_too_many_sources_or_legal(self):
         gh = self.world_ready()
@@ -463,6 +455,16 @@ class DeepSeekMove(unittest.TestCase):
         run(gh, t(9, 30))
         self.assertEqual(gh.dispatched, [("deepseek-research.yml", "476")])
 
+    def test_checker_queue_never_overrides_cards_or_a_chatgpt_handoff(self):
+        gh = self.world_ready()
+        gh.add(mf.REPO, 476, "Paper cards", [mf.DEEPSEEK_QUEUED], "see https://example.org")
+        gh.add(mf.REPO, 477, "Research", [mf.FOR_CHATGPT, mf.DEEPSEEK_QUEUED, "codex-failed"],
+               "see https://example.org")
+        run(gh, t(12))
+        self.assertFalse(gh.dispatched)
+        self.assertEqual(len(notices(gh)), 1)
+        self.assertIn("#477", notices(gh)[0][4])
+
     def test_queue_waits_while_lane_is_off(self):
         gh = self.world_ready(ready=False)
         gh.add(mf.REPO, 476, "DeepSeek check D1", [mf.DEEPSEEK_QUEUED],
@@ -473,7 +475,7 @@ class DeepSeekMove(unittest.TestCase):
     def test_at_most_two_deepseek_jobs_at_once(self):
         gh = self.world_ready()
         for n in (470, 471, 472):
-            self.chatgpt_job(gh, n)
+            gh.add(mf.REPO, n, "Check", [mf.DEEPSEEK_QUEUED], "see https://example.org/page")
         run(gh, t(13))
         moved = [n for n in (470, 471, 472) if mf.FOR_DEEPSEEK in gh.repos[mf.REPO][n]["labels"]]
         self.assertEqual(moved, [470, 471])
@@ -504,87 +506,75 @@ class Meter(unittest.TestCase):
         self.assertEqual(feeder2.running_total(), 60_000_000)
 
 
-class Stalls(unittest.TestCase):
-    def taken(self, gh, number, at, body="see https://example.org/page", **kw):
-        return gh.add(mf.REPO, number, f"Muse bundle B{number}", [mf.FOR_MUSE, mf.TAKEN], body,
-                      events={mf.FOR_MUSE: at, mf.TAKEN: at}, created=at, **kw)
-
-    def test_stall_moves_to_chatgpt_once(self):
+class LegacyInbox(unittest.TestCase):
+    def test_legacy_refusal_cannot_start_another_backup(self):
         gh = world()
-        self.taken(gh, 470, t(10))
-        run(gh, t(13, 5))
-        labels = gh.repos[mf.REPO][470]["labels"]
-        self.assertIn(mf.STALLED, labels)
-        self.assertIn(mf.FOR_CHATGPT, labels)
-        self.assertNotIn(mf.FOR_MUSE, labels)
-        self.assertEqual(gh.dispatched, [])
+        job = gh.add(mf.REPO, 470, "Research", [mf.FOR_MUSE, mf.REFUSED], created=t(9))
+        run(gh, t(10))
+        run(gh, t(13))
+        self.assertIn(mf.FOR_CHATGPT, job["labels"])
+        self.assertNotIn(mf.FOR_MUSE, job["labels"])
         self.assertEqual(len(notices(gh)), 1)
-        self.assertIn("since 10:00 AM", notices(gh)[0][4])
-        run(gh, t(14))
-        self.assertEqual(len(notices(gh)), 1)
-        # ChatGPT is pasted by Micah and DeepSeek waits 3 working hours, so nothing starts yet.
-        self.assertEqual(gh.dispatched, [])
+        self.assertFalse(gh.dispatched)
 
-    def test_clock_pauses_outside_hours(self):
+    def test_migration_does_not_wait_for_working_hours(self):
         gh = world()
-        self.taken(gh, 470, t(21, 30))
+        job = gh.add(mf.REPO, 470, "Research", [mf.FOR_MUSE], created=t(21, 30))
         run(gh, t(8, 59, day=13))
-        self.assertIn(mf.FOR_MUSE, gh.repos[mf.REPO][470]["labels"])
-        self.assertEqual(gh.dispatched, [])
+        self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
+        self.assertFalse(notices(gh))
 
-    def test_push_or_reply_counts_as_progress(self):
+    def test_held_issue_is_untouched(self):
         gh = world()
-        self.taken(gh, 470, t(10), branch=t(12, 30))
-        run(gh, t(13, 30))
-        self.assertEqual(gh.dispatched, [])
-        gh2 = world()
-        self.taken(gh2, 470, t(10), comments=[{"user": mf.OWNER, "body": "working", "created_at": iso(t(12))}])
-        run(gh2, t(13, 30))
-        self.assertEqual(gh2.dispatched, [])
+        job = gh.add(mf.REPO, 470, "Research", [mf.FOR_MUSE, "hold"])
+        run(gh, t(13))
+        self.assertEqual(job["labels"], [mf.FOR_MUSE, "hold"])
+        self.assertFalse(notices(gh))
 
-    def test_done_pr_is_not_a_stall(self):
+    def test_existing_pr_is_not_reassigned(self):
         gh = world()
-        self.taken(gh, 460, t(9), pr=True)
-        _, status = run(gh, t(18))
-        self.assertEqual(status[460][0], "done")
-        self.assertEqual(gh.dispatched, [])
+        job = gh.add(mf.REPO, 460, "Research", [mf.FOR_MUSE, mf.TAKEN], pr="codex")
+        run(gh, t(18))
+        self.assertEqual(job["labels"], [mf.TAKEN])
+        self.assertFalse(gh.dispatched)
 
-    def test_no_sources_still_goes_to_chatgpt(self):
+    def test_migration_adds_destination_before_removing_old_label(self):
         gh = world()
-        self.taken(gh, 465, t(10), body="audits on github only")
-        run(gh, t(13, 30))
-        self.assertIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][465]["labels"])
-        self.assertEqual(gh.dispatched, [])
+        job = gh.add(mf.REPO, 465, "Research", [mf.FOR_MUSE])
+        queue = SharedFake(gh)
+        with patch.object(queue, "add_labels", side_effect=RuntimeError("label unavailable")):
+            run(gh, t(10), queue)
+            run(gh, t(10, 15), queue)
+        self.assertEqual(len(notices(gh)), 1)
+        self.assertIn("#465", notices(gh)[0][4])
+        self.assertEqual(job["labels"], [mf.FOR_MUSE])
+        run(gh, t(10, 30))
+        self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
 
-    def test_muse_idle_tells_owner_once_a_day(self):
+    def test_saved_backup_hands_off_once_instead_of_restarting(self):
         gh = world()
-        state = {"handoffs": {str(n): {"lane": "muse"} for n in (480, 481)}}
+        state = {"handoffs": {"480": {"lane": "muse"}}, "stall_notices": {"chatgpt-480": "old"}}
         gh.add(mf.REPO, 482, mf.LEDGER_TITLE, [mf.LEDGER], "<!-- feeder-state " + json.dumps(state) + " -->")
-        gh.add(mf.REPO, 480, "Muse bundle B9", [mf.FOR_MUSE], "https://example.org",
-               events={mf.FOR_MUSE: t(9)}, created=t(9))
-        gh.add(mf.REPO, 481, "Muse bundle B10", [mf.FOR_MUSE], "https://example.org",
-               events={mf.FOR_MUSE: t(9)}, created=t(9))
-        run(gh, t(11, 30))
-        self.assertIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][480]["labels"])
-        self.assertEqual(gh.dispatched, [])
+        job = gh.add(mf.REPO, 480, "Old backup", [mf.FOR_MUSE], "https://example.org")
+        feeder, _ = run(gh, t(11, 30))
+        self.assertEqual(feeder.state["handoffs"]["480"]["lane"], "micah")
+        self.assertNotIn(mf.FOR_MUSE, job["labels"])
+        self.assertFalse(gh.dispatched)
         self.assertEqual(len(notices(gh)), 1)
         run(gh, t(15))
         self.assertEqual(len(notices(gh)), 1)
 
 
 class Feeding(unittest.TestCase):
-    def test_cap_stops_muse_and_notices_once(self):
+    def test_old_cap_does_not_trigger_a_notice_or_affect_routing(self):
         gh = world()
-        gh.add(mf.REPO, 403, "Muse research M1", [mf.TAKEN], state="closed", updated=t(9, day=13),
+        gh.add(mf.REPO, 403, "Old research", [mf.TAKEN], state="closed", updated=t(9, day=13),
                comments=[{"user": mf.OWNER, "body": "Tokens used: 1M. Running total: 191 million",
                           "created_at": iso(t(9, day=13))}])
-        gh.add(mf.REPO, 450, "Muse build: apccs #421", [mf.QUEUE])
+        job = gh.add(mf.REPO, 450, "Build", [mf.QUEUE])
         run(gh, t(10, day=13))
-        self.assertEqual(len([n for n in notices(gh) if "cap" in n[4]]), 1)
-        self.assertNotIn(mf.FOR_MUSE, gh.repos[mf.REPO][450]["labels"])
-        self.assertIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][450]["labels"])
-        run(gh, t(11, day=13))
-        self.assertEqual(len([n for n in notices(gh) if "cap" in n[4]]), 1)
+        self.assertFalse(notices(gh))
+        self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
 
     def test_reply_without_count_uses_budget(self):
         gh = world()
@@ -596,7 +586,7 @@ class Feeding(unittest.TestCase):
         self.assertEqual(feeder.running_total(), mf.FIRST_METER["tokens"])
         self.assertIn("TOKENS.csv", gh.repos[mf.REPO][feeder.ledger]["body"])
 
-    def test_overflow_sends_newest_extras_to_chatgpt(self):
+    def test_all_old_assignments_migrate_without_capacity_limit(self):
         gh = world()
         state = {"handoffs": {str(n): {"lane": "muse"} for n in range(500, 508)}}
         gh.add(mf.REPO, 482, mf.LEDGER_TITLE, [mf.LEDGER], "<!-- feeder-state " + json.dumps(state) + " -->")
@@ -606,7 +596,7 @@ class Feeding(unittest.TestCase):
         gh.add(mf.REPO, 499, "Muse bundle busy", [mf.FOR_MUSE, mf.TAKEN], "x", events={mf.TAKEN: t(10, 55)})
         run(gh, t(11))
         moved = sorted(n for n in range(500, 508) if mf.FOR_CHATGPT in gh.repos[mf.REPO][n]["labels"])
-        self.assertEqual(moved, [505, 506, 507])
+        self.assertEqual(moved, list(range(500, 508)))
         self.assertEqual(gh.dispatched, [])
 
     def test_new_direct_muse_job_and_queued_build_both_start_with_chatgpt(self):
@@ -618,7 +608,7 @@ class Feeding(unittest.TestCase):
             self.assertEqual(gh.repos[mf.REPO][n]["labels"], [mf.FOR_CHATGPT])
         self.assertFalse(notices(gh))
 
-    def test_queue_goes_to_chatgpt_and_muse_capacity_only_applies_after_failure(self):
+    def test_all_queued_builds_stay_in_chatgpt_on_stall(self):
         gh = world()
         for n in range(440, 447):
             gh.add(mf.REPO, n, f"Muse build: apccs #{n}", [mf.QUEUE])
@@ -628,7 +618,7 @@ class Feeding(unittest.TestCase):
         self.assertFalse(notices(gh))
         run(gh, t(14))
         promoted = [n for n in range(440, 447) if mf.FOR_MUSE in gh.repos[mf.REPO][n]["labels"]]
-        self.assertEqual(promoted, [440, 441, 442, 443, 444])
+        self.assertEqual(promoted, [])
         self.assertEqual(len(notices(gh)), 7)
 
     def test_waiting_lane_after_48_hours_goes_to_chatgpt_once(self):
