@@ -50,19 +50,19 @@ This part is only for `Opencode-` pull requests whose branch starts with `openco
 - It changes no control file: `.github/workflows/`, `runner/`, `AGENTS.md`, `TASK.md`, `opencode.json`, `phone/phone_runner.py`, `bot-access*`, `JOB: shell` code, or any file whose name contains `secret`, `token` or `auth`.
 - A `PR tests` check or status succeeded on its newest commit. Every other reported check must also be green, but a passing check from some other workflow is not enough, so a bot's own claim is never enough.
 - It is ready for review, comes from this repository and merges cleanly. STOP and the hold labels still block it.
-- For work that needs review, the runner must have an independent `REVIEW VERDICT: PASS` for the current commit. The existing notes-only exception checks the complete file list, including both sides of renames. Card and harvest pull requests have separate checks.
+- Work that needs review requires an independent pass for the current commit. The existing notes-only exception checks the complete file list, including both sides of renames. Card and harvest pull requests have separate checks.
 
 ### Who reviews a bot pull request
 
 The runner records the first known `Author lane:` in an owner comment headed `AUTO-MERGE LANE RECORD`. A missing or unknown author blocks automatic review. The runner skips the author when it chooses a reviewer. It treats ChatGPT and Codex as the same lane.
 
-1. When CI passes, the phone adds `for-muse` to the pull request and posts an `AUTO-MERGE REVIEW REQUEST`. It asks Muse to read the issue, check the diff and run tests without pushing changes.
-2. Muse has three hours from the request to return a valid verdict. When that time expires, the phone adds `muse-stalled` itself and requests the backup with a GitHub `@codex review` comment. A label error cannot block the backup. The runner skips straight to Codex for Muse-authored work or when Muse has already refused or stalled.
-3. Codex has three hours from its own request. If the Codex connector replies “To use Codex here, create an environment”, the phone immediately posts one `AUTO-MERGE HANDOFF` mentioning Micah. The same handoff applies if Codex times out or no independent reviewer is available.
+1. When CI passes, the phone posts an `AUTO-MERGE REVIEW REQUEST` with `@codex review`. Only the ChatGPT Codex connector's `codex-review-state:v1` summary counts. Its `code_review` must be completed for the full current commit SHA. A boolean `has_unresolved_findings` of `false` passes and `true` fails. The phone checks the edit time because the connector can update a previous summary in place.
+2. If Codex asks for an environment or three hours pass without a valid verdict, the phone adds `for-muse` and asks Muse for an independent review. Work authored by Codex goes directly to Muse.
+3. Muse has three hours from its own request. When time runs out the phone adds `muse-stalled` itself. It posts one `AUTO-MERGE HANDOFF` mentioning Micah even if the label edit fails. A refusal or lack of an eligible reviewer also triggers an immediate handoff.
 
 Between the regular 30-minute sweeps, the phone checks pending reviews on each poll (normally every two minutes). These checks can request a backup or post a handoff. Merging still requires the full sweep and its checks. Gemini is off. Old OpenCode requests cannot block a new review.
 
-Only a reply after the latest request for this commit counts. The phone expects Muse to post through the owner account and Codex through the ChatGPT Codex connector. GitHub identifies the account, so the runner cannot distinguish Muse from another process using that same owner account. A comment or submitted review must include the following lines with the request comment's numeric ID, the full commit SHA, the requested lane (`muse` or `codex`) and exactly one verdict.
+Only a reply within the latest request's window for this commit counts. Muse posts through the owner account. GitHub cannot distinguish Muse from another process using that same account. Muse's comment or submitted review must include the request comment's numeric ID, the full commit SHA, the lane and exactly one verdict.
 
 ```text
 Review request: <id>
@@ -71,7 +71,7 @@ Review lane: muse
 REVIEW VERDICT: PASS
 ```
 
-For `REVIEW VERDICT: FAIL`, include the findings. The runner asks the other lane for one fix, waits for a new commit and excludes both the original author and the fixer from the next review. A second failure goes to Micah.
+For `REVIEW VERDICT: FAIL`, include the findings. A failed review from either lane gives the other lane one fix round via `for-chatgpt` or `for-muse`. The runner excludes both the original author and the fixer from the next review. A second failure or three hours without a fix goes to Micah.
 
 The runner merges at most eight pull requests a day on this path. It checks that the reviewed commit is still current at merge time, posts both lanes and a Revert link, and records the merge in `~/phone-merge-log.txt`. Control files still need Micah's merge.
 
@@ -79,15 +79,21 @@ The runner merges at most eight pull requests a day on this path. It checks that
 
 **Automatic card batches are on by default.** Set `PHONE_CARD_BATCHES=0` in the runner's environment to turn them off. No phone action is needed for the default.
 
-After the nightly harvest succeeds or the phone merges that night's harvest branch, each sweep checks for a paper or abstract card issue labelled `for-muse`. While one is open, including [#536](https://github.com/someonee12345678-hue/Opencode-/issues/536), the phone leaves it alone and opens nothing.
+Each sweep checks for an existing paper or abstract card job. An open batch blocks another even after a writer claims it. This covers manual jobs such as [#536](https://github.com/someonee12345678-hue/Opencode-/issues/536) and [#541](https://github.com/someonee12345678-hue/Opencode-/issues/541), including jobs whose routing label was replaced by a taken label.
 
-When the lane is free, the phone reads `research/library/status.csv` from the synced checkout. If any rows have tier `unread`, it opens one `for-muse` issue covering **all** of them in one draft pull request. It checks closed issues and saves the date after a successful creation, so an early close or a restart cannot start a second batch that Vancouver day. A failed creation can retry on the next sweep. STOP still pauses the lane.
+After the nightly harvest succeeds or the phone merges that night's harvest branch, the phone reads `research/library/status.csv` from the synced checkout. When the lane is free and any rows have tier `unread`, it opens one `for-chatgpt` issue covering **all** of them in one draft pull request. It checks closed issues and saves the date after a successful creation, so an early close or a restart cannot start a second batch that Vancouver day. A failed creation can retry on the next sweep. STOP still pauses the lane.
+
+An assignee, taken label, owner or Codex reply, or linked pull request shows someone has taken the batch. On the first sweep after 24 hours without pickup, the phone posts one `PAPER CARD HANDOFF` mentioning Micah. This check runs even if the next harvest has yet to succeed.
 
 The runner checks incoming card pull requests even when automatic batches are off.
 
 - A pull request that changes only files under `research/library/cards/` plus `research/library/status.csv` is a card pull request. The runner checks out that pull request's branch in `~/repos/Opencode-`, runs `research/library/tools/check_cards.py`, and goes back to `main` in a `finally`.
 - If the check passes, it comments `Card check passed (check_cards.py).` and merges. It does not need a `Ready to merge.` comment and does not wait for Claude or ChatGPT. STOP, a `hold` label, a dirty merge state, a failed check and a fork still stop it.
 - If the check fails, it comments the failure lines once and leaves the pull request alone.
+
+## Other jobs
+
+`tools/muse_feeder.py` routes queued research, builds, apccs handoffs and new research-map bundles to `for-chatgpt` first. An explicit failure or three working hours without pickup or a result triggers a notice to Micah on the feeder ledger. The feeder counts working hours from 09:00 to 22:00 in Vancouver. Muse gets a backup attempt when capacity and the token cap allow it. A returned job cannot cycle back to Muse. The phone handles card deadlines separately.
 
 ## The night harvest
 

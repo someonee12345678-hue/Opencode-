@@ -3,6 +3,7 @@ import os
 import sys
 import json
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -52,12 +53,13 @@ class FakeGitHub:
         self.unreadable = set()
 
     def add(self, repo, number, title, labels=(), body="", created=None, state="open", comments=(),
-            events=None, branch=None, pr=False, updated=None, closed=None):
+            events=None, branch=None, pr=False, updated=None, closed=None, assigned=False):
         self.repos[repo][number] = {
             "number": number, "title": title, "body": body, "labels": [l.lower() for l in labels],
             "created_at": iso(created or t(8, day=10)), "updated_at": iso(updated or created or t(8, day=10)),
             "closed_at": iso(closed) if closed else None, "state": state,
-            "comments": list(comments), "events": dict(events or {}), "branch": branch, "pr": pr}
+            "comments": list(comments), "events": dict(events or {}), "branch": branch, "pr": pr,
+            "assigned": assigned}
         return self.repos[repo][number]
 
     # the GitHub interface
@@ -73,7 +75,7 @@ class FakeGitHub:
             if since and i["updated_at"] < since:
                 continue
             out.append({k: v for k, v in i.items() if k in ("number", "title", "body", "labels", "created_at",
-                                                              "closed_at", "updated_at", "state")})
+                                                              "closed_at", "updated_at", "state", "assigned")})
             out[-1]["labels"] = list(i["labels"])
         return out
 
@@ -97,6 +99,9 @@ class FakeGitHub:
         i = self.repos[repo].get(int(n))
         return bool(i and i["pr"] in (True, kind))
 
+    def open_pr_issues(self, repo):
+        return {n for n, i in self.repos[repo].items() if i["pr"]}
+
     def add_labels(self, repo, number, labels):
         self.calls.append((self.name, "add", repo, number, tuple(labels)))
         self.repos[repo][number]["events"].update({l: self.clock[0] for l in labels})
@@ -117,7 +122,7 @@ class FakeGitHub:
         self.counter[0] += 1
         number = self.counter[0]
         self.calls.append((self.name, "create", repo, number, title))
-        self.add(repo, number, title, labels, body, created=datetime(2026, 12, 12, tzinfo=timezone.utc))
+        self.add(repo, number, title, labels, body, created=self.clock[0])
         return number
 
     def edit_body(self, repo, number, body):
@@ -184,10 +189,113 @@ class Helpers(unittest.TestCase):
         self.assertFalse(mf.deepseek_ok({**ok, "body": ok["body"] + " uses the kid's profile data"})[0])
         self.assertFalse(mf.deepseek_ok({**ok, "body": ok["body"] + " about court cases"})[0])
         self.assertFalse(mf.deepseek_ok({**ok, "title": "Muse build: x"})[0])
+        self.assertFalse(mf.deepseek_ok({**ok, "title": "ChatGPT/Codex job 1 (code): x"})[0])
+
+
+class PrimaryLane(unittest.TestCase):
+    def test_three_working_hours_from_label_then_one_immediate_notice_and_muse_backup(self):
+        gh = world()
+        job = gh.add(mf.REPO, 500, "Research", [mf.FOR_CHATGPT], created=t(9),
+                     events={mf.FOR_CHATGPT: t(21)})
+        run(gh, t(10, 59, day=13))
+        self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
+        self.assertEqual(notices(gh), [])
+        feeder, _ = run(gh, t(11, day=13), SharedFake(gh))
+        self.assertEqual(job["labels"], [mf.FOR_MUSE])
+        self.assertEqual(feeder.state["handoffs"]["500"]["lane"], "muse")
+        self.assertEqual(len(notices(gh)), 1)
+        notice = notices(gh)[0]
+        self.assertEqual(notice[0], "bot")
+        self.assertIn(f"@{mf.OWNER}", notice[4])
+        self.assertIn("#500", notice[4])
+        self.assertIn("stalled", notice[4])
+        self.assertIn("for-muse", notice[4])
+        run(gh, t(11, 30, day=13))
+        self.assertEqual(job["labels"], [mf.FOR_MUSE])
+        self.assertEqual(len(notices(gh)), 1)
+
+    def test_explicit_failure_and_then_muse_stall_never_loop(self):
+        gh = world()
+        job = gh.add(mf.REPO, 501, "Code", [mf.FOR_CHATGPT, "codex-failed", mf.BUILD], created=t(10))
+        run(gh, t(10, 1))
+        self.assertIn(mf.FOR_MUSE, job["labels"])
+        self.assertIn("failed", notices(gh)[0][4])
+        gh.add_labels(mf.REPO, 501, [mf.TAKEN])
+        run(gh, t(12, 1))
+        self.assertIn(mf.STALLED, job["labels"])
+        self.assertIn(mf.FOR_CHATGPT, job["labels"])
+        run(gh, t(19))
+        self.assertEqual(len(notices(gh)), 2)
+        self.assertNotIn(mf.FOR_MUSE, job["labels"])
+        self.assertFalse(gh.dispatched)
+
+    def test_result_pr_assignment_and_hold_block_fallback(self):
+        gh = world()
+        gh.add(mf.REPO, 500, "Result", [mf.FOR_CHATGPT], created=t(9),
+               comments=[{"user": mf.OWNER, "body": "Done.", "created_at": iso(t(10))}])
+        gh.add(mf.REPO, 501, "Draft", [mf.FOR_CHATGPT], created=t(9), pr="codex")
+        gh.add(mf.REPO, 502, "Claimed", [mf.FOR_CHATGPT], created=t(9), assigned=True)
+        gh.add(mf.REPO, 503, "Paused", [mf.FOR_CHATGPT, "hold"], created=t(9))
+        gh.add(mf.REPO, 504, "Taken", [mf.FOR_CHATGPT, "chatgpt-taken"], created=t(9))
+        run(gh, t(15))
+        for n in range(500, 505):
+            self.assertIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][n]["labels"])
+        self.assertFalse(notices(gh))
+
+    def test_pr_reference_does_not_require_a_particular_branch_name(self):
+        github = mf.GitHub("")
+        github._pages = lambda _: [{"body": "Fixes #540", "draft": True}, {"body": "Refs #541"}]
+        self.assertEqual(github.open_pr_issues(mf.REPO), {540})
+
+    def test_connector_result_counts_but_setup_reply_does_not(self):
+        gh = world()
+        login = "chatgpt-codex-connector[bot]"
+        done = gh.add(mf.REPO, 500, "Result", [mf.FOR_CHATGPT], created=t(9), comments=[
+            {"user": login, "body": "Done.", "created_at": iso(t(10))}])
+        stalled = gh.add(mf.REPO, 501, "Setup failed", [mf.FOR_CHATGPT], created=t(9), comments=[
+            {"user": mf.OWNER, "body": "@codex please start", "created_at": iso(t(10))},
+            {"user": login, "body": "To use Codex here, create an environment.", "created_at": iso(t(10, 1))}])
+        run(gh, t(12))
+        self.assertEqual(done["labels"], [mf.FOR_CHATGPT])
+        self.assertEqual(stalled["labels"], [mf.FOR_MUSE])
+        self.assertEqual(len(notices(gh)), 1)
+
+    def test_phone_owns_card_handoffs_at_all_ages(self):
+        gh = world()
+        gh.add(mf.REPO, 541, "ChatGPT/Codex job 2: paper cards for all waiting papers", [mf.FOR_CHATGPT])
+        gh.add(mf.REPO, 542, "Library: paper cards for all unread papers", [mf.FOR_CHATGPT])
+        gh.add(mf.REPO, 536, "Muse bundle B11: paper cards for all waiting papers", [mf.FOR_MUSE, mf.TAKEN])
+        run(gh, t(16))
+        self.assertEqual(gh.repos[mf.REPO][541]["labels"], [mf.FOR_CHATGPT])
+        self.assertEqual(gh.repos[mf.REPO][542]["labels"], [mf.FOR_CHATGPT])
+        self.assertNotIn(mf.STALLED, gh.repos[mf.REPO][536]["labels"])
+        self.assertFalse(notices(gh))
+
+    def test_capped_muse_does_not_hide_a_primary_stall(self):
+        gh = world()
+        gh.add(mf.REPO, 482, mf.LEDGER_TITLE, [mf.LEDGER], comments=[
+            {"user": mf.OWNER, "body": "Muse meter 50% used", "created_at": iso(t(9, day=13))}])
+        job = gh.add(mf.REPO, 500, "Research", [mf.FOR_CHATGPT], created=t(9, day=13))
+        run(gh, t(12, day=13))
+        run(gh, t(13, day=13))
+        self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
+        self.assertEqual(len([n for n in notices(gh) if "#500" in n[4] and "cap" in n[4]]), 1)
+
+    def test_failed_label_write_still_notifies_and_retries(self):
+        gh = world()
+        queue = SharedFake(gh)
+        job = gh.add(mf.REPO, 503, "Research", [mf.FOR_CHATGPT], created=t(9))
+        with patch.object(queue, "add_labels", side_effect=RuntimeError("label unavailable")):
+            run(gh, t(12), queue)
+        self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
+        self.assertIn("switch to Muse failed", notices(gh)[0][4])
+        run(gh, t(12, 30), queue)
+        self.assertEqual(job["labels"], [mf.FOR_MUSE])
+        self.assertEqual(len(notices(gh)), 1)
 
 
 class Chain(unittest.TestCase):
-    """Owner, 12 Dec 2026 (apccs #445): Muse -> ChatGPT -> DeepSeek via Kado.
+    """Legacy Muse work and subsequent backup failures.
 
     Gemini is out of every lane. A stall moves the job to ChatGPT; DeepSeek only
     takes it after 3 working hours there, and only while its live test has passed.
@@ -450,6 +558,8 @@ class Stalls(unittest.TestCase):
 
     def test_muse_idle_tells_owner_once_a_day(self):
         gh = world()
+        state = {"handoffs": {str(n): {"lane": "muse"} for n in (480, 481)}}
+        gh.add(mf.REPO, 482, mf.LEDGER_TITLE, [mf.LEDGER], "<!-- feeder-state " + json.dumps(state) + " -->")
         gh.add(mf.REPO, 480, "Muse bundle B9", [mf.FOR_MUSE], "https://example.org",
                events={mf.FOR_MUSE: t(9)}, created=t(9))
         gh.add(mf.REPO, 481, "Muse bundle B10", [mf.FOR_MUSE], "https://example.org",
@@ -472,6 +582,7 @@ class Feeding(unittest.TestCase):
         run(gh, t(10, day=13))
         self.assertEqual(len([n for n in notices(gh) if "cap" in n[4]]), 1)
         self.assertNotIn(mf.FOR_MUSE, gh.repos[mf.REPO][450]["labels"])
+        self.assertIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][450]["labels"])
         run(gh, t(11, day=13))
         self.assertEqual(len([n for n in notices(gh) if "cap" in n[4]]), 1)
 
@@ -487,6 +598,8 @@ class Feeding(unittest.TestCase):
 
     def test_overflow_sends_newest_extras_to_chatgpt(self):
         gh = world()
+        state = {"handoffs": {str(n): {"lane": "muse"} for n in range(500, 508)}}
+        gh.add(mf.REPO, 482, mf.LEDGER_TITLE, [mf.LEDGER], "<!-- feeder-state " + json.dumps(state) + " -->")
         for n in range(500, 508):
             gh.add(mf.REPO, n, f"Muse bundle {n}", [mf.FOR_MUSE], "https://example.org",
                    events={mf.FOR_MUSE: t(10, 50)}, created=t(10, 50))
@@ -496,28 +609,36 @@ class Feeding(unittest.TestCase):
         self.assertEqual(moved, [505, 506, 507])
         self.assertEqual(gh.dispatched, [])
 
-    def test_research_waiting_keeps_builds_parked(self):
+    def test_new_direct_muse_job_and_queued_build_both_start_with_chatgpt(self):
         gh = world()
         gh.add(mf.REPO, 500, "Muse bundle B9", [mf.FOR_MUSE], "https://example.org", events={mf.FOR_MUSE: t(10, 55)})
         gh.add(mf.REPO, 442, "Muse build: apccs #430", [mf.QUEUE])
         run(gh, t(11))
-        self.assertIn(mf.QUEUE, gh.repos[mf.REPO][442]["labels"])
+        for n in (442, 500):
+            self.assertEqual(gh.repos[mf.REPO][n]["labels"], [mf.FOR_CHATGPT])
+        self.assertFalse(notices(gh))
 
-    def test_no_research_waiting_promotes_builds_up_to_five(self):
+    def test_queue_goes_to_chatgpt_and_muse_capacity_only_applies_after_failure(self):
         gh = world()
         for n in range(440, 447):
             gh.add(mf.REPO, n, f"Muse build: apccs #{n}", [mf.QUEUE])
         run(gh, t(11))
+        for n in range(440, 447):
+            self.assertEqual(gh.repos[mf.REPO][n]["labels"], [mf.FOR_CHATGPT])
+        self.assertFalse(notices(gh))
+        run(gh, t(14))
         promoted = [n for n in range(440, 447) if mf.FOR_MUSE in gh.repos[mf.REPO][n]["labels"]]
         self.assertEqual(promoted, [440, 441, 442, 443, 444])
+        self.assertEqual(len(notices(gh)), 7)
 
-    def test_waiting_lane_after_48_hours_joins_muse_queue_once(self):
+    def test_waiting_lane_after_48_hours_goes_to_chatgpt_once(self):
         gh = world()
         gh.add(mf.REPO, 253, "Research on sources", [mf.WAITING], created=t(8, day=9), updated=t(8, day=9))
         gh.add(mf.REPO, 254, "Fresh one", [mf.WAITING], created=t(8, day=12), updated=t(8, day=12))
         run(gh, t(11))
-        self.assertIn(mf.LANE, gh.repos[mf.REPO][253]["labels"])
-        self.assertNotIn(mf.LANE, gh.repos[mf.REPO][254]["labels"])
+        self.assertIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][253]["labels"])
+        self.assertNotIn(mf.FOR_CHATGPT, gh.repos[mf.REPO][254]["labels"])
+        self.assertNotIn(mf.FOR_MUSE, gh.repos[mf.REPO][253]["labels"])
         run(gh, t(12))
         self.assertEqual(len([c for c in gh.calls if c[1] == "comment" and c[3] == 253]), 1)
 
@@ -529,7 +650,12 @@ class Feeding(unittest.TestCase):
         run(gh, t(12), queue)
         created = [c for c in gh.calls if c[1] == "create" and c[2] == mf.REPO and "apccs #428" in c[4]]
         self.assertEqual(len(created), 1)
-        self.assertTrue(created[0][4].startswith("Muse build: apccs #428"))
+        self.assertIn("ChatGPT/Codex", created[0][4])
+        job = gh.repos[mf.REPO][created[0][3]]
+        self.assertIn(mf.FOR_CHATGPT, job["labels"])
+        self.assertIn(mf.BUILD, job["labels"])
+        self.assertNotIn(mf.FOR_MUSE, job["labels"])
+        self.assertNotIn("Do it.", job["body"])
         self.assertNotIn("#902", gh.repos[mf.REPO][mf.MAP_ISSUE]["body"])
         self.assertNotIn(mf.NEEDS_CLAUDE, gh.repos[mf.REPO][created[0][3]]["labels"])
 
@@ -552,7 +678,11 @@ class Feeding(unittest.TestCase):
         body = gh.repos[mf.REPO][mf.MAP_ISSUE]["body"]
         self.assertNotIn("❗", body)
         self.assertIn(f"🔄 B1 #{bundles[0][3]}", body)
-        self.assertIn(mf.FOR_MUSE, gh.repos[mf.REPO][bundles[0][3]]["labels"])
+        job = gh.repos[mf.REPO][bundles[0][3]]
+        self.assertEqual(job["labels"], [mf.FOR_CHATGPT])
+        self.assertIn("ChatGPT/Codex", job["body"])
+        self.assertIn("draft pull request", job["body"])
+        self.assertNotIn("Muse", job["body"])
 
     def test_new_fix_issue_adds_one_map_row_and_never_shortens(self):
         gh = world()

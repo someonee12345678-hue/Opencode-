@@ -115,16 +115,21 @@ CARD_REPO = "Opencode-"
 CARDS_PREFIX = "research/library/cards/"
 STATUS_CSV_PATH = "research/library/status.csv"
 CARD_BATCH_TITLE_PREFIX = "Library: paper cards for all unread papers"
-CARD_BATCH_TASK = """Muse, write one abstract card for every paper marked unread in
+CARD_BATCH_TASK = """ChatGPT/Codex, write one abstract card for every paper marked unread in
 research/library/status.csv, in file order, as one batch. Follow AGENTS.md and
 research/library/CARD_BATCH_TASK.md steps 2 to 4 and 7 to 8. Use only the
-corresponding research/arxiv/2026/index.csv row for each paper. Credit Bot Muse
-and the actual model and date. Update status.csv once for the entire batch.
+corresponding research/arxiv/2026/index.csv row for each paper. Credit the
+actual bot, model and date. Update status.csv once for the entire batch.
+Assign yourself or comment here when you take the batch.
 Run the library tests and open one draft pull request that closes this issue.
 If interrupted, push progress and report how many papers remain.
 """
+CARD_HANDOFF_MARKER = "PAPER CARD HANDOFF"
+CARD_TAKEN = {"muse-taken", "chatgpt-taken", "codex-taken"}
+CLOSING_ISSUE = re.compile(r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s+#(\d{1,12})\b", re.I)
 CARD_CHECK_PASS = "Card check passed (check_cards.py)."
 FOR_MUSE = "for-muse"
+FOR_CHATGPT = "for-chatgpt"
 
 # The archived runner/opencode_queue.py imports these alongside list_queued_jobs.
 MAX_QUEUE_IN_FLIGHT = 0
@@ -138,7 +143,7 @@ AUTO_MERGE_REVIEW_MARKER = "AUTO-MERGE REVIEW REQUEST"
 AUTO_MERGE_LANE_MARKER = "AUTO-MERGE LANE RECORD"
 AUTO_MERGE_FIX_MARKER = "AUTO-MERGE FIX ROUND"
 AUTO_MERGE_HANDOFF_MARKER = "AUTO-MERGE HANDOFF"
-REVIEW_LANES = ("muse", "codex")
+REVIEW_LANES = ("codex", "muse")
 REVIEW_DIFF_LIMIT = 150_000
 REVIEW_TIMEOUT = timedelta(hours=3)
 AUTO_MERGE_STATUS_CAP = 5
@@ -2155,15 +2160,62 @@ class PhoneRunner:
         number = str((comment or {}).get("id") or "").strip()
         return number if number.isdigit() else ""
 
-    def _auto_merge_review(self, pr, request, lane):
+    def _codex_review(self, repo, pr, requested):
+        """The connector updates one summary in place, without a request ID."""
+        latest = None
+        for comment in pr.get("comments") or []:
+            if self._comment_author(comment).lower() not in CODEX_LOGINS:
+                continue
+            body = comment.get("body") or ""
+            # A task reply can quote a summary. Only read the leading marker
+            # of the connector's own summary, never a quoted example.
+            marker = re.match(
+                r"\s*(?:<!-- codex-pull-request-review-summary -->\s*)?"
+                r"<!-- codex-review-state:v1 (.+?) -->", body,
+            )
+            if not marker or body.count("<!-- codex-review-state:") != 1:
+                continue
+            try:
+                review = json.loads(marker.group(1))["code_review"]
+            except (ValueError, KeyError, TypeError):
+                continue
+            if (not isinstance(review, dict) or review.get("status") != "completed"
+                    or review.get("commit_sha") != pr["headRefOid"]
+                    or not isinstance(review.get("has_unresolved_findings"), bool)):
+                continue
+            updated = comment.get("updatedAt") or comment.get("lastEditedAt")
+            comment_id = self._comment_number(comment)
+            if not updated and comment_id:
+                # gh pr view omits the edit time. Check the same body against
+                # GitHub's edit timestamp before accepting a reused summary.
+                try:
+                    current = self._gh_json([
+                        "api", f"repos/{OWNER}/{repo}/issues/comments/{comment_id}"
+                    ], default={})
+                except GitHubError as error:
+                    self.log(f"could not verify Codex summary: {self._safe_error(error)}")
+                    continue
+                if current.get("body") != body or not current.get("updated_at"):
+                    continue
+                updated = current.get("updated_at")
+            at = _parse_time(updated or comment.get("createdAt"))
+            if not at or not requested < at <= requested + REVIEW_TIMEOUT:
+                continue
+            verdict = REVIEW_FAIL if review["has_unresolved_findings"] else REVIEW_PASS
+            if latest is None or at > latest[0]:
+                latest = (at, verdict)
+        return latest[1] if latest else None
+
+    def _auto_merge_review(self, repo, pr, request, lane):
         """Only accept a verdict addressed to this request on this exact head."""
         request_id = self._comment_number(request)
         if not request_id:
             return None
         requested = _parse_time(request.get("createdAt"))
+        if lane == "codex":
+            return self._codex_review(repo, pr, requested)
         # Muse posts through the owner account. Never infer identity from a
         # label, a claimed lane in a reply, or a generic Actions bot comment.
-        logins = {OWNER.lower()} if lane == "muse" else CODEX_LOGINS
         latest = None
         for reply in (pr.get("comments") or []) + (pr.get("reviews") or []):
             author = self._comment_author(reply).lower()
@@ -2176,7 +2228,7 @@ class PhoneRunner:
             verdicts = [line for line in lines if line.startswith("REVIEW VERDICT:")]
             if verdicts not in ([REVIEW_PASS], [REVIEW_FAIL]):
                 continue
-            if author not in logins:
+            if author != OWNER.lower():
                 self.log(f"auto-merge: ignoring REVIEW VERDICT from {author or 'unknown'}")
                 continue
             expected = {
@@ -2242,10 +2294,15 @@ class PhoneRunner:
 
     @staticmethod
     def _review_prompt(author_lane, review_lane, head):
-        reviewer = "Muse, please review" if review_lane == "muse" else "@codex review"
+        if review_lane == "codex":
+            return (
+                f"{AUTO_MERGE_REVIEW_MARKER}\n@codex review\n"
+                f"{AUTHOR_LANE_LABEL} {author_lane}\n"
+                f"Review head: {head}\n{REVIEW_LANE_LABEL} codex"
+            )
         return (
             f"{AUTO_MERGE_REVIEW_MARKER}\n"
-            f"{reviewer} this pull request independently. Do not push changes. "
+            "Muse, please review this pull request independently. Do not push changes. "
             "Follow AGENTS.md. Read the issue and diff, run tests and report "
             "met or not met for each numbered requirement.\n"
             f"{AUTHOR_LANE_LABEL} {author_lane}\n"
@@ -2407,9 +2464,9 @@ class PhoneRunner:
             lines.append(f"  and {len(merges) - max_items} more")
         return lines
 
-    def _label_for_muse(self, repo, number):
+    def _label_pr(self, repo, number, label):
         self._gh(["pr", "edit", str(number), "--repo", f"{OWNER}/{repo}",
-                  "--add-label", FOR_MUSE])
+                  "--add-label", label])
 
     def _request_review(self, repo, number, pr, author, lanes):
         labels = {label.get("name") for label in pr.get("labels") or []}
@@ -2418,13 +2475,17 @@ class PhoneRunner:
                 if labels & {"muse-refused", "muse-stalled"}:
                     continue
                 try:
-                    self._label_for_muse(repo, number)
+                    self._label_pr(repo, number, FOR_MUSE)
                 except GitHubError as error:
                     self.log(f"auto-merge: could not label for Muse: {self._safe_error(error)}")
                     continue
-            self._comment_pull_request(
-                repo, number, self._review_prompt(author, lane, pr["headRefOid"])
-            )
+            try:
+                self._comment_pull_request(
+                    repo, number, self._review_prompt(author, lane, pr["headRefOid"])
+                )
+            except GitHubError as error:
+                self.log(f"auto-merge: could not request {lane}: {self._safe_error(error)}")
+                continue
             self._review_started_in_sweep = True
             self._pending_reviews[repo, number] = pr["headRefOid"]
             self.log(f"auto-merge: requested {lane} review for {repo}#{number}")
@@ -2432,6 +2493,7 @@ class PhoneRunner:
         self._comment_pull_request(
             repo, number, self._handoff_comment("no independent reviewer available")
         )
+        self._pending_reviews.pop((repo, number), None)
 
     def _handle_auto_merge_fail(self, repo, number, pr, reviewer, request):
         if self._runner_comments(pr, AUTO_MERGE_FIX_MARKER):
@@ -2440,22 +2502,22 @@ class PhoneRunner:
         # Don't replay untrusted reviewer text as a command. The fixer can
         # read the findings on this PR and cannot review its own update.
         fixer = "codex" if reviewer == "muse" else "muse"
-        if fixer == "muse":
-            try:
-                self._label_for_muse(repo, number)
-            except GitHubError:
-                self._comment_pull_request(
-                    repo, number, self._handoff_comment("could not request a fix from Muse")
-                )
-                return
+        try:
+            self._label_pr(repo, number, FOR_CHATGPT if fixer == "codex" else FOR_MUSE)
+        except GitHubError:
+            self._comment_pull_request(
+                repo, number, self._handoff_comment(f"could not request a fix from {fixer}")
+            )
+            return
         self._comment_pull_request(
             repo, number,
             f"{AUTO_MERGE_FIX_MARKER}\nFix lane: {fixer}\nFix head: {pr['headRefOid']}\n"
-            f"{'@codex' if fixer == 'codex' else 'Muse,'} fix the findings for "
+            f"{'ChatGPT/Codex' if fixer == 'codex' else 'Muse'}, fix the findings for "
             f"review request {self._comment_number(request)} on this branch. "
             "Follow AGENTS.md. One update only."
         )
         self._review_started_in_sweep = True
+        self._pending_reviews[repo, number] = pr["headRefOid"]
 
     def process_auto_merge_pull_request(self, repo, number, pr):
         if self._auto_merge_stopped(repo):
@@ -2507,17 +2569,30 @@ class PhoneRunner:
         return self._process_review(repo, number, pr, author, detail)
 
     @staticmethod
-    def _codex_needs_environment(pr, requested):
-        for comment in pr.get("comments") or []:
-            if PhoneRunner._comment_author(comment).lower() not in CODEX_LOGINS:
-                continue
-            created = _parse_time(comment.get("createdAt"))
-            if not created or created <= requested:
-                continue
-            body = str(comment.get("body") or "").lower()
-            if re.match(r"^to use codex here,\s*\[?create an environment\b", body.strip()):
-                return True
-        return False
+    def _codex_setup_reply(comment):
+        body = str(comment.get("body") or "").strip().lower()
+        return (PhoneRunner._comment_author(comment).lower() in CODEX_LOGINS
+                and bool(re.match(r"^to use codex here,\s*\[?create an environment\b", body)))
+
+    def _lane_failure(self, repo, number, pr, lane, created):
+        """Each review or fix request gets its own three-hour deadline."""
+        labels = {label.get("name") for label in pr.get("labels") or []}
+        if lane == "codex" and any(
+            self._codex_setup_reply(c) and (_parse_time(c.get("createdAt")) or created) > created
+            for c in pr.get("comments") or []
+        ):
+            return "Codex needs an environment"
+        if lane == "muse" and labels & {"muse-refused", "muse-stalled"}:
+            return "Muse is unavailable"
+        if self.now() < created + REVIEW_TIMEOUT:
+            return None
+        if lane == "muse":
+            try:
+                self._label_pr(repo, number, "muse-stalled")
+            except GitHubError as error:
+                # A label failure must never prevent escalation.
+                self.log(f"could not mark Muse stalled: {self._safe_error(error)}")
+        return "timeout"
 
     def _poll_pending_reviews(self):
         """Check timeouts and connector replies between sweeps. Never merge here."""
@@ -2547,9 +2622,17 @@ class PhoneRunner:
         excluded = {author}
         for fix in self._runner_comments(pr, AUTO_MERGE_FIX_MARKER):
             body = fix["body"]
+            fixer = self._lane_value(body, "Fix lane:")
             if self._lane_value(body, "Fix head:") == head:
+                self._pending_reviews[repo, number] = head
+                created = _parse_time(fix.get("createdAt"))
+                failure = created and self._lane_failure(repo, number, pr, fixer, created)
+                if failure:
+                    reason = "the fix did not arrive within 3 hours" if failure == "timeout" else failure
+                    self._comment_pull_request(repo, number, self._handoff_comment(reason))
+                    self._pending_reviews.pop((repo, number), None)
                 return False, pr
-            excluded.add(self._lane_value(body, "Fix lane:"))
+            excluded.add(fixer)
         lanes = [lane for lane in REVIEW_LANES if lane not in excluded]
         # Legacy requests have neither a current head binding nor a live
         # reviewer. They must not strand a PR when the phone updates.
@@ -2566,7 +2649,7 @@ class PhoneRunner:
         lane = self._lane_value(request["body"], REVIEW_LANE_LABEL)
         if lane not in lanes or self._lane_value(request["body"], AUTHOR_LANE_LABEL) != author:
             return False, pr
-        verdict = self._auto_merge_review(pr, request, lane)
+        verdict = self._auto_merge_review(repo, pr, request, lane)
         if verdict:
             self._pending_reviews.pop((repo, number), None)
             if poll_only:
@@ -2577,34 +2660,23 @@ class PhoneRunner:
             return False, pr
 
         self._pending_reviews[repo, number] = head
-        labels = {label.get("name") for label in pr.get("labels") or []}
-        refused = lane == "muse" and labels & {"muse-refused", "muse-stalled"}
-        unavailable = lane == "codex" and self._codex_needs_environment(pr, created)
-        expired = self.now() >= created + REVIEW_TIMEOUT
-        if not (expired or refused or unavailable):
+        failure = self._lane_failure(repo, number, pr, lane, created)
+        if not failure:
             return False, pr
 
-        if lane == "muse" and expired and "muse-stalled" not in labels:
-            try:
-                self._gh(["pr", "edit", str(number), "--repo", f"{OWNER}/{repo}",
-                          "--add-label", "muse-stalled"])
-            except GitHubError as error:
-                # A label failure must never prevent escalation.
-                self.log(f"could not mark Muse stalled: {self._safe_error(error)}")
-        backup = lane == "muse" and "codex" in lanes
+        # Never cycle back to an earlier reviewer, including requests made
+        # before this phone switched from Muse-first to Codex-first.
+        tried = {self._lane_value(c["body"], REVIEW_LANE_LABEL) for _, c in requests}
+        backup = lane == "codex" and "muse" in lanes and "muse" not in tried
         self._record_review_failure(
             repo, self._comment_number(request),
-            "no verdict" if refused or unavailable else "timeout", not backup,
+            "timeout" if failure == "timeout" else "no verdict", not backup,
         )
         if backup:
-            self._request_review(repo, number, pr, author, ["codex"])
+            self._request_review(repo, number, pr, author, ["muse"])
         else:
-            if unavailable:
-                reason = "Codex needs an environment before it can review"
-            elif lane == "codex":
-                reason = "Codex returned no valid verdict within 3 hours"
-            else:
-                reason = "Muse is unavailable and Codex cannot review its own work"
+            reason = (f"{lane.title()} returned no valid verdict within 3 hours"
+                      if failure == "timeout" else failure)
             self._comment_pull_request(repo, number, self._handoff_comment(reason))
             self._pending_reviews.pop((repo, number), None)
         return False, pr
@@ -2679,17 +2751,53 @@ class PhoneRunner:
         self.log(f"auto-merge: merged {repo}#{number}")
         return True, pr
 
-    def _muse_card_issues(self, state):
-        # Include manually opened jobs such as "Muse bundle B11: paper cards
-        # for all ...", even after Muse adds its taken label.
-        issues = self._gh_json([
+    def _card_issues(self, state):
+        # A claim can replace the routing label, as on #536. Old, retired
+        # small batches have neither a live label nor the all-unread title.
+        args = [
             "issue", "list", "--repo", f"{OWNER}/{CARD_REPO}", "--state", state,
-            "--label", FOR_MUSE, "--limit", "1000", "--json", "number,title,createdAt",
-        ])
+            "--limit", "1000", "--json", "number,title,createdAt,labels,assignees",
+        ]
+        if state == "closed":
+            # Only a batch created today can block today's slot.
+            args.extend(["--search", f"created:>={harvest_tool.night_name(self.now())}"])
+        issues = self._gh_json(args)
+        active_labels = CARD_TAKEN | {FOR_MUSE, FOR_CHATGPT}
         return [
             issue for issue in issues
             if re.search(r"\b(?:paper|abstract)[ -]+cards?\b", issue.get("title") or "", re.I)
+            and (issue["title"].startswith(CARD_BATCH_TITLE_PREFIX)
+                 or any(label["name"] in active_labels for label in issue.get("labels") or []))
         ]
+
+    def _check_card_handoff(self, issue, linked):
+        number = issue["number"]
+        created = _parse_time(issue.get("createdAt"))
+        labels = {label["name"] for label in issue.get("labels") or []}
+        if (not created or self.now() < created + timedelta(days=1)
+                or number in linked or issue.get("assignees") or labels & CARD_TAKEN
+                or FOR_CHATGPT not in labels):
+            return
+        details = self._gh_json([
+            "issue", "view", str(number), "--repo", f"{OWNER}/{CARD_REPO}",
+            "--json", "comments,state",
+        ], default={})
+        if details.get("state") != "OPEN":
+            return
+        # The owner posts the handoff too, so a repeated sweep or restart
+        # sees it as a reply and cannot send another notification.
+        for comment in details.get("comments") or []:
+            login = self._comment_author(comment).lower()
+            if (comment.get("body") or "").lstrip().lower().startswith("@codex"):
+                continue
+            if login == OWNER.lower() or (login in CODEX_LOGINS and not self._codex_setup_reply(comment)):
+                return
+        self.comment_issue(
+            number, f"{CARD_HANDOFF_MARKER}\nMicah (@{OWNER}), nobody has taken this "
+            "paper card batch in 24 hours.\n\n## WHAT YOU NEED TO DO NEXT\n\n"
+            f"[Assign this batch](https://github.com/{OWNER}/{CARD_REPO}/issues/{number}) "
+            "to a writer.", repo=CARD_REPO,
+        )
 
     def run_card_check(self, branch):
         destination = self.repos_dir / CARD_REPO
@@ -2768,16 +2876,13 @@ class PhoneRunner:
 
     def _close_card_issue(self, pr):
         open_issues = [
-            issue for issue in self._muse_card_issues("open")
+            issue for issue in self._card_issues("open")
             if issue["title"].startswith(CARD_BATCH_TITLE_PREFIX)
         ]
         if not open_issues:
             return None
         target = None
-        match = re.search(
-            r"(?i)\b(?:closes|fixes|resolves)\s+#(\d+)",
-            str(pr.get("body") or ""),
-        )
+        match = CLOSING_ISSUE.search(str(pr.get("body") or ""))
         if match:
             number = int(match.group(1))
             if any(int(issue.get("number", 0)) == number for issue in open_issues):
@@ -2810,21 +2915,26 @@ class PhoneRunner:
                 return _redact_log(line.strip())
         return None
 
-    def start_next_card_batch(self):
-        """Schedule one all-unread Muse issue after today's Vancouver harvest."""
-        if not self.card_batches_enabled or harvest_tool is None:
+    def start_next_card_batch(self, linked=()):
+        """Check unclaimed jobs even if tonight's harvest has not run yet."""
+        if not self.card_batches_enabled or self.is_stopped():
+            return None
+        opened = self._card_issues("open")
+        if opened:
+            for issue in opened:
+                self._check_card_handoff(issue, linked)
+            return None
+        if harvest_tool is None:
             return None
         today = harvest_tool.night_name(self.now())
         state = self._load_harvest_state()
         if today not in (state.get("last_night"), state.get("last_harvest_merge")):
             return None
-        if state.get("last_card_batch") == today or self.is_stopped():
-            return None
-        if self._muse_card_issues("open"):
+        if state.get("last_card_batch") == today:
             return None
         # Also respect batches opened outside this process or before a
         # restart, even when already closed. Use the harvest's date boundary.
-        for issue in self._muse_card_issues("closed"):
+        for issue in self._card_issues("closed"):
             created = _parse_time(issue.get("createdAt"))
             if created and harvest_tool.night_name(created) == today:
                 return None
@@ -2842,11 +2952,11 @@ class PhoneRunner:
         title = f"{CARD_BATCH_TITLE_PREFIX} ({today}, {unread} waiting)"
         self._gh([
             "issue", "create", "--repo", f"{OWNER}/{CARD_REPO}",
-            "--title", title, "--body", CARD_BATCH_TASK, "--label", FOR_MUSE,
+            "--title", title, "--body", CARD_BATCH_TASK, "--label", FOR_CHATGPT,
         ], retries=1)
         state["last_card_batch"] = today
         self._save_harvest_state(state)
-        self.log(f"card lane: requested Muse batch ({unread} unread)")
+        self.log(f"card lane: requested ChatGPT/Codex batch ({unread} unread)")
         return title
 
     def after_card_merge(self, pr):
@@ -4376,6 +4486,7 @@ class PhoneRunner:
             self.log(f"sweep could not pull {CARD_REPO}: {self._safe_error(error)}")
         self._review_started_in_sweep = False
         merged = []
+        linked = set()
         for repo in ALLOWED_REPOS:
             try:
                 pull_requests = self._gh_json(
@@ -4397,6 +4508,8 @@ class PhoneRunner:
                 self._backoff(0)
                 continue
             for pull_request in sorted(pull_requests, key=lambda item: int(item.get("number", 0))):
+                if repo == CARD_REPO:
+                    linked.update(int(n) for n in CLOSING_ISSUE.findall(pull_request.get("body") or ""))
                 number = pull_request.get("number")
                 branch = str(pull_request.get("headRefName") or "")
                 is_harvest = repo == HARVEST_REPO and self._is_harvest_branch(branch)
@@ -4460,7 +4573,7 @@ class PhoneRunner:
                     self._backoff(0)
         if self.card_batches_enabled:
             try:
-                self.start_next_card_batch()
+                self.start_next_card_batch(linked)
             except GitHubError as error:
                 self.log(f"card lane check failed: {self._safe_error(error)}")
                 self._backoff(0)

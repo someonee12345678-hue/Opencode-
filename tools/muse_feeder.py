@@ -1,38 +1,16 @@
-"""Muse feeder: keep Muse busy, move stalled work down the lane chain, track Muse's tokens.
+"""Route jobs to ChatGPT/Codex first and watch the backups (Opencode- #540).
 
-Built for apccs #430 (Owner, 12 Dec 2026: "Make sure muse is busy doing research", "a stall is
-reported, not discovered", "make it into batches"). Runs from .github/workflows/muse-feeder.yml.
+The muse-feeder workflow runs on GitHub events and twice an hour. New queue,
+waiting-lane, apccs and research-map jobs get for-chatgpt. An explicit failure
+or three Vancouver working hours without a result triggers a notice to Micah
+and, within its limits, a Muse attempt. The phone owns the card deadline.
 
-Lane chain for research jobs (Owner, 12 Dec 2026, apccs #445): Muse (`for-muse`) ->
-ChatGPT (`for-chatgpt`, Micah pastes it) -> DeepSeek via Kado (`for-deepseek`,
-tools/deepseek_lane.py, runs by itself). Gemini is out of every lane; gemini-research.yml
-stays disabled, not deleted. OpenCode is never a lane.
+Keep tracking existing Muse work, its meter and token cap. If Muse stalls,
+retain the existing eligible research backup through DeepSeek via Kado.
+Other work returns to Micah in for-chatgpt without cycling back to Muse.
 
-What one run does, in order:
-  1. Reads Muse's "tokens used / running total" from its replies into the ledger issue
-     ("Muse feeder ledger", label `muse-ledger`), which holds TOKENS.csv as a table.
-  2. Stall: a `for-muse` job Muse took (`muse-taken`) with no new push on `muse/<n>`, no reply and
-     no PR for 2 hours inside 09:00-22:00 Vancouver (the clock pauses outside those hours) moves to
-     ChatGPT: `muse-stalled` + `for-chatgpt`, `for-muse` off, and one notice on the ledger
-     issue that mentions the Owner. If Muse takes nothing for 2 working hours while jobs
-     wait, the Owner is told once that day and the oldest waiting job goes to ChatGPT.
-  3. DeepSeek: a research job Muse stalled or refused on (`muse-stalled`/`muse-refused`)
-     that sits in `for-chatgpt` 3 working hours with no result moves to `for-deepseek`
-     and the DeepSeek run starts, one notice per move -- but only while the lane is ready
-     (the `deepseek-ready` flag its live test writes on the ledger issue), at most 2
-     DeepSeek jobs at once, and never for legal, child-profile/private or build jobs:
-     those stay with ChatGPT and the notice says why.
-  4. Cap: from a running total of 190 million tokens, no more work goes to Muse; new work
-     goes to ChatGPT, with one notice. Overflow: more than 5 research jobs waiting
-     untaken -> the newest extras go to ChatGPT.
-  5. Feed: research waiting in `waiting-lane` and apccs jobs Codex handed to Muse (`muse-lane`)
-     join Muse's queue (`muse-queue`); parked build jobs get `for-muse` back only when no research
-     job waits untaken, up to 5 waiting; new problem and requirement issues become gap rows in the
-     research map (Opencode- #411), and gap rows become a new bundle when Muse has no research waiting.
-
-Writes that Muse should see as the Owner's (new issues, label swaps) use QUEUE_TOKEN. Without it
-the feeder still does steps 1-4 with the workflow's own token and tells the Owner once a day.
-Notices always use the workflow's own token, because GitHub doesn't email you about your own posts.
+QUEUE_TOKEN lets the feeder read apccs and write as the owner. Notices use
+the workflow account so that GitHub can email the owner.
 """
 from __future__ import annotations
 
@@ -54,6 +32,9 @@ WORK_START, WORK_END = 9, 22  # Muse's working hours, Vancouver
 FOR_MUSE, TAKEN, QUEUE, STALLED = "for-muse", "muse-taken", "muse-queue", "muse-stalled"
 LANE, BUILD, LEDGER, WAITING = "muse-lane", "muse-build", "muse-ledger", "waiting-lane"
 FOR_CHATGPT, FOR_DEEPSEEK, REFUSED = "for-chatgpt", "for-deepseek", "muse-refused"
+CHATGPT_FAILED = {"codex-failed", "codex-stalled", "chatgpt-failed", "chatgpt-stalled"}
+CHATGPT_TAKEN = {"codex-taken", "chatgpt-taken"}
+CODEX_LOGINS = {"chatgpt-codex-connector", "chatgpt-codex-connector[bot]"}
 DEEPSEEK_QUEUED = "deepseek-queued"  # checker jobs waiting for a DeepSeek slot
 DEEPSEEK_READY = "deepseek-ready"  # flag label the live test writes on the ledger issue
 NEEDS_CLAUDE = "needs-claude"
@@ -67,13 +48,10 @@ OVERFLOW_ABOVE = 5
 DEEPSEEK_MAX = 2
 DEEPSEEK_SOURCES = 15  # tools/deepseek_lane.py reads at most this many links per job
 NOT_SOURCES = ("https://claude.ai/code",)  # footer links; tools/deepseek_lane.py skips them too
-CHATGPT_MINUTES = 180  # 3 working hours in ChatGPT with no result, then DeepSeek
+CHATGPT_MINUTES = 180  # 3 Vancouver working hours without a result
 DEEPSEEK_RUN_MINUTES = 45  # a lane run ends within 30 minutes (workflow timeout); older means it waited or died
 DEEPSEEK_RETRIES = 2  # a stuck DeepSeek job starts again this many times, then goes to ChatGPT
 TOKEN_CAP = 190_000_000
-# Micah, 12 Dec 2026: Gemini is out of every lane. The chain is Muse -> ChatGPT ->
-# DeepSeek via Kado (apccs #445). DeepSeek stays off until its live test passes and
-# writes the deepseek-ready flag on the ledger issue.
 MAX_BATCH = 50_000_000   # one Muse batch is well under this; bigger numbers are allowances, not usage
 PARSER_VERSION = 3
 MUSE_ALLOWANCE = 500_000_000   # Muse's weekly allowance; Micah reads "N% used" on Muse's own meter
@@ -216,8 +194,25 @@ def source_urls(issue):
 
 
 def is_build(issue):
-    """Build jobs wait behind research. They carry `muse-build` or a "Muse build" title."""
-    return BUILD in issue["labels"] or issue["title"].lower().startswith("muse build")
+    """Keep both old and new build jobs out of the research-only backup."""
+    title = issue["title"].lower()
+    return (BUILD in issue["labels"] or title.startswith(("muse build", "chatgpt/codex build"))
+            or (title.startswith("chatgpt/codex job") and "(code)" in title))
+
+
+def is_card_job(issue):
+    """The phone alone manages these jobs, including the 24-hour handoff."""
+    return bool(re.search(r"\b(?:paper|abstract)[ -]+cards?\b", issue["title"], re.I))
+
+
+def primary_reply(comment, since):
+    """An owner dispatch followed by the connector's setup hint is not a result."""
+    at = parse_time(comment["created_at"])
+    body = comment["body"].strip().lower()
+    if not at or at <= since or not body or body.startswith("@codex"):
+        return False
+    login = comment["user"].lower()
+    return login == OWNER or (login in CODEX_LOGINS and not body.startswith("to use codex here,"))
 
 
 def first_paragraph(body):
@@ -319,6 +314,7 @@ class GitHub:
     def _issue(raw):
         return {"number": raw["number"], "title": raw.get("title") or "", "body": raw.get("body") or "",
                 "labels": [l["name"].lower() for l in raw.get("labels") or []],
+                "assigned": bool(raw.get("assignees")),
                 "created_at": raw.get("created_at"), "closed_at": raw.get("closed_at"),
                 "updated_at": raw.get("updated_at"), "state": raw.get("state")}
 
@@ -351,6 +347,12 @@ class GitHub:
 
     def has_pr(self, repo, branch):
         return bool(self._api(f"repos/{OWNER}/{repo}/pulls?state=all&head={OWNER}:{branch}"))
+
+    def open_pr_issues(self, repo):
+        # Codex may use any branch. A linked draft already counts as work.
+        return {int(n) for pr in self._pages(f"repos/{OWNER}/{repo}/pulls?state=open")
+                for n in re.findall(r"(?i)\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s+#(\d{1,12})\b",
+                                    pr.get("body") or "")}
 
     def add_labels(self, repo, number, labels):
         self._api(f"repos/{OWNER}/{repo}/issues/{number}/labels", "POST", {"labels": list(labels)})
@@ -489,7 +491,63 @@ class Feeder:
                                                  "total": None, "date": self.today,
                                                  "note": "no count in reply; planned budget, not counted"}
 
-    # -------------------------------------------------- 2. look at Muse's queue
+    # -------------------------------------------------- primary jobs
+    def assign_chatgpt(self, issue, remove=None):
+        """Set the destination before removing an old routing label."""
+        if FOR_CHATGPT not in issue["labels"]:
+            self.gh.ensure_label(REPO, FOR_CHATGPT)
+            self.owner_side.add_labels(REPO, issue["number"], [FOR_CHATGPT])
+        if remove:
+            self.owner_side.remove_label(REPO, issue["number"], remove)
+
+    def check_chatgpt(self, status, capped):
+        """Offer Muse only work that has failed on the primary lane, once per issue."""
+        room = KEEP_WAITING - sum(state == "waiting" for state, _ in status.values())
+        linked = None
+        jobs = sorted(self.gh.issues(REPO, labels=FOR_CHATGPT), key=lambda i: (is_build(i), i["number"]))
+        for issue in jobs:
+            n = issue["number"]
+            labels = set(issue["labels"])
+            # Never send a returned job back to Muse. Older work may have
+            # labels but no record in the feeder ledger.
+            if (n == self.ledger or is_card_job(issue) or str(n) in self.state["handoffs"]
+                    or labels & {FOR_MUSE, TAKEN, STALLED, REFUSED, FOR_DEEPSEEK, "hold"}):
+                continue
+            since = parse_time(self.gh.label_added_at(REPO, n, FOR_CHATGPT) or issue["created_at"])
+            failed = bool(labels & CHATGPT_FAILED)
+            if not failed and (issue.get("assigned") or labels & CHATGPT_TAKEN
+                               or working_minutes(since, self.now) < CHATGPT_MINUTES):
+                continue
+            if not failed and any(primary_reply(c, since) for c in self.gh.comments(REPO, n)):
+                continue
+            if linked is None:
+                linked = self.gh.open_pr_issues(REPO)
+            if n in linked:
+                continue
+            reason = "failed" if failed else "stalled for 3 working hours"
+            if capped or room <= 0:
+                outcome = "Muse is at its cap" if capped else "Muse's queue is full"
+                outcome += ". The job stays in `for-chatgpt`"
+            else:
+                try:
+                    self.gh.ensure_label(REPO, FOR_MUSE)
+                    self.owner_side.add_labels(REPO, n, [FOR_MUSE])
+                    self.owner_side.remove_label(REPO, n, FOR_CHATGPT)
+                except RuntimeError:
+                    # The workflow account can still notify Micah even if
+                    # the owner's queue credential cannot change labels.
+                    outcome = "The switch to Muse failed. The feeder will retry"
+                else:
+                    self.state["handoffs"][str(n)] = {"why": "chatgpt-failed" if failed else "chatgpt-3h",
+                                                      "at": iso(self.now), "lane": "muse"}
+                    room -= 1
+                    outcome = "The job moved to Muse (`for-muse`)"
+            key = f"chatgpt-{n}"
+            if key not in self.state["stall_notices"]:
+                self.notify(f"ChatGPT/Codex {reason} on #{n}. {outcome}.")
+                self.state["stall_notices"][key] = iso(self.now)
+
+    # -------------------------------------------------- Muse backup
     def muse_status(self, issue):
         n = issue["number"]
         if self.gh.has_pr(REPO, f"muse/{n}"):
@@ -501,13 +559,11 @@ class Feeder:
         return "taken", max([m for m in marks if m] or [parse_time(issue["created_at"])])
 
     def to_chatgpt(self, issue, why):
-        """Muse stalled/refused/idle/cap/overflow: the job moves to ChatGPT (Micah pastes it)."""
+        """Return a failed backup to Micah, keeping its history in the ledger."""
         n = issue["number"]
         if why == "stall":
             self.owner_side.add_labels(REPO, n, [STALLED])
-        self.owner_side.remove_label(REPO, n, FOR_MUSE)
-        self.gh.ensure_label(REPO, FOR_CHATGPT)
-        self.owner_side.add_labels(REPO, n, [FOR_CHATGPT])
+        self.assign_chatgpt(issue, remove=FOR_MUSE)
         self.state["handoffs"][str(n)] = {"why": why, "at": iso(self.now), "lane": "chatgpt"}
         return "it moved to ChatGPT (`for-chatgpt`) for Micah to paste"
 
@@ -592,7 +648,7 @@ class Feeder:
         room = DEEPSEEK_MAX - len(self.deepseek_in_flight())
         for issue in sorted(self.gh.issues(REPO, labels=FOR_CHATGPT), key=lambda i: i["number"]):
             n = issue["number"]
-            if n == self.ledger or not ({STALLED, REFUSED} & set(issue["labels"])):
+            if n == self.ledger or is_card_job(issue) or not ({STALLED, REFUSED} & set(issue["labels"])):
                 continue
             since = parse_time(self.gh.label_added_at(REPO, n, FOR_CHATGPT) or issue["created_at"])
             if working_minutes(since, self.now) < CHATGPT_MINUTES:
@@ -649,7 +705,19 @@ class Feeder:
     def check_muse(self, open_jobs):
         status = {}
         for issue in open_jobs:
-            status[issue["number"]] = self.muse_status(issue)
+            n = issue["number"]
+            status[n] = self.muse_status(issue)
+            handoff = self.state["handoffs"].get(str(n), {})
+            if status[n][0] == "done":
+                continue
+            if status[n][0] == "waiting" and handoff.get("lane") != "muse":
+                # An old producer may still tag a new job for Muse directly.
+                self.assign_chatgpt(issue, remove=FOR_MUSE)
+                status[n] = ("moved", None)
+            elif {REFUSED, STALLED} & set(issue["labels"]):
+                outcome = self.to_backup(issue, "refused")
+                self.notify(f"Muse could not take #{n}. {outcome}.")
+                status[n] = ("moved", None)
         # Stalls on jobs Muse took.
         for issue in open_jobs:
             state, since = status[issue["number"]]
@@ -685,20 +753,20 @@ class Feeder:
             self.to_chatgpt(issue, "cap" if capped else "overflow")
             status[issue["number"]] = ("moved", None)
 
-    # -------------------------------------------------- 5. feed Muse
+    # -------------------------------------------------- new work
     def move_waiting_lane(self):
         cutoff = self.now - timedelta(hours=WAITING_HOURS)
         for issue in self.gh.issues(REPO, labels=WAITING):
             key = str(issue["number"])
-            if LANE in issue["labels"] or key in self.state["waiting_moved"]:
+            if (set(issue["labels"]) & {LANE, FOR_CHATGPT, FOR_MUSE, FOR_DEEPSEEK, TAKEN, "hold"}
+                    or key in self.state["waiting_moved"]):
                 continue
             last = max([parse_time(issue["updated_at"] or issue["created_at"])]
                        + [parse_time(c["created_at"]) for c in self.gh.comments(REPO, issue["number"])])
             if last > cutoff:
                 continue
-            self.owner_side.add_labels(REPO, issue["number"], [LANE, QUEUE])
-            self.owner_side.comment(REPO, issue["number"],
-                                    "Muse has this now (Muse feeder): it is in Muse's queue, and the phone runner skips it.")
+            self.assign_chatgpt(issue)
+            self.gh.comment(REPO, issue["number"], "This job is now with ChatGPT/Codex (`for-chatgpt`).")
             self.state["waiting_moved"][key] = iso(self.now)
 
     def link_apccs_handoffs(self):
@@ -716,32 +784,22 @@ class Feeder:
             key = str(job["number"])
             if key in self.state["apccs_links"] or FOR_MUSE in job["labels"]:
                 continue
-            body = (f"Job for Muse, handed over from apccs #{job['number']} because Codex is out of usage "
-                    f"or signed out.\n\nTarget repo is not Opencode- for most of these, so this is a "
-                    f"**plan-and-review** job: write the change as a patch or step list in a reply here; a "
-                    f"Claude session or Codex applies it.\n\nOne GitHub write at the end: one reply with the "
-                    f"patch, tokens used and your running total.\n\n---\n\n{job['body']}")
-            number = self.queue.create_issue(REPO, f"Muse build: apccs #{job['number']}, {job['title']}"[:250],
-                                             body, [QUEUE, BUILD])
-            self.queue.comment(APCCS, job["number"], f"Muse has this as Opencode- #{number} (Muse feeder).")
+            body = (f"ChatGPT/Codex, review [apccs #{job['number']}]"
+                    f"(https://github.com/{OWNER}/{APCCS}/issues/{job['number']}). "
+                    "Follow AGENTS.md. Reply with a plan for the maintainer. "
+                    "Keep private code and details out of this public issue.")
+            self.gh.ensure_label(REPO, FOR_CHATGPT)
+            number = self.queue.create_issue(REPO, f"ChatGPT/Codex build for apccs #{job['number']}",
+                                             body, [FOR_CHATGPT, BUILD])
+            self.queue.comment(APCCS, job["number"], f"ChatGPT/Codex has this as Opencode- #{number}.")
             self.state["apccs_links"][key] = number
 
-    def promote_queue(self, open_jobs, status, capped):
-        """Research in muse-queue tops Muse up to 5 waiting; build jobs only when no research waits."""
-        if capped:
-            return
-        waiting = [i for i in open_jobs if status[i["number"]][0] == "waiting"]
-        research_waiting = sum(not is_build(i) for i in waiting)
-        room = KEEP_WAITING - len(waiting)
-        queued = sorted(self.gh.issues(REPO, labels=QUEUE), key=lambda i: (is_build(i), i["number"]))
-        for issue in queued:
-            build = is_build(issue)
-            if room <= 0 or (build and research_waiting):
-                break
-            self.owner_side.add_labels(REPO, issue["number"], [FOR_MUSE])
-            self.owner_side.remove_label(REPO, issue["number"], QUEUE)
-            research_waiting += not build
-            room -= 1
+    def promote_queue(self):
+        """The legacy inbox accepts research and builds even when Muse is capped."""
+        for issue in self.gh.issues(REPO, labels=QUEUE):
+            if {"hold", FOR_MUSE, FOR_DEEPSEEK, TAKEN} & set(issue["labels"]):
+                continue
+            self.assign_chatgpt(issue, remove=QUEUE)
 
     def keep_map_current(self):
         map_issue = self.gh.issue(REPO, MAP_ISSUE)
@@ -777,16 +835,17 @@ class Feeder:
             self.gh.edit_body(REPO, MAP_ISSUE, body)
         return body
 
-    def bundle_from_gaps(self, map_body, open_jobs, status, capped):
-        waiting_research = [i for i in open_jobs if status[i["number"]][0] == "waiting" and not is_build(i)]
+    def bundle_from_gaps(self, map_body):
         gaps = gap_rows(map_body)[:BUNDLE_ROWS]
-        if capped or waiting_research or not gaps:
+        if not gaps:
             return
-        if not self.queue:
-            if self.once_today("queue_token"):
-                self.notify(QUEUE_TOKEN_LINE)
+        if any(not is_build(i) and not is_card_job(i) and str(i["number"]) not in self.state["handoffs"]
+               for i in self.gh.issues(REPO, labels=FOR_CHATGPT)):
             return
-        titles = [i["title"] for i in self.gh.issues(REPO, labels=FOR_MUSE, state="all")]
+        if not self.queue and self.once_today("queue_token"):
+            self.notify(QUEUE_TOKEN_LINE)
+        # Numbers survive lane changes and labels being removed on pickup.
+        titles = [i["title"] for i in self.gh.issues(REPO, state="all")]
         used = [int(n) for t in titles for n in re.findall(r"bundle B(\d+)", t, re.IGNORECASE)]
         number = max(used, default=0) + 1
         sites = sorted({u.split("/")[2] for _, c in gaps for u in _URL.findall(" ".join(c))} | {"github.com"})
@@ -794,18 +853,16 @@ class Feeder:
                           for k, (_, c) in enumerate(gaps, 1))
         body = "\n".join([
             "Repository: someonee12345678-hue/Opencode-", "",
-            f"**Job for Muse: bundle B{number}, gaps from the research map #{MAP_ISSUE}.** "
-            "Owner, 12 Dec 2026: \"It should be checking all the things out system requirements the problems we have and new requirements.\"",
+            f"**ChatGPT/Codex research bundle B{number} for the gaps in #{MAP_ISSUE}.**",
             "", "## Items", items, "",
-            "## Sites to approve once, at the start", *[f"- {s}" for s in sites], "",
-            "## Write once, at the end",
-            f"One branch `muse/<this issue>`, one commit with `research/muse/B{number}_GAPS.md` and your AUDIT_LOG_MUSE line, "
-            "one draft pull request, and one reply here with the link, one line per item, "
-            "**tokens used and your running total** toward the 200 million cap.", "",
-            "## Size", "About **5 million tokens**.", "",
-            "Stuck: ask Claude through an apccs issue labelled `needs-claude`.",
+            "## Sources", *[f"- {s}" for s in sites], "",
+            "## Deliverable",
+            f"Follow AGENTS.md. Write `research/solutions/B{number}_GAPS.md` with the evidence for each item. "
+            "Open one draft pull request that closes this issue and reply here with its link.",
         ])
-        issue = self.queue.create_issue(REPO, f"Job for Muse: bundle B{number}, research map gaps", body, [FOR_MUSE, LANE])
+        self.gh.ensure_label(REPO, FOR_CHATGPT)
+        issue = self.owner_side.create_issue(REPO, f"ChatGPT/Codex bundle B{number}, research map gaps",
+                                             body, [FOR_CHATGPT])
         self.gh.edit_body(REPO, MAP_ISSUE, mark_rows(map_body, [i for i, _ in gaps], f"🔄 B{number} #{issue}"))
         self.log(f"opened bundle B{number} as #{issue}")
 
@@ -820,18 +877,20 @@ class Feeder:
         if capped and "cap" not in self.state["stall_notices"]:
             self.state["stall_notices"]["cap"] = iso(self.now)
             self.notify(f"Muse reached its research cap ({self.running_total():,} of {TOKEN_CAP:,} tokens). "
-                        "New research goes to ChatGPT from now on.")
-        open_jobs = [i for i in self.gh.issues(REPO, labels=FOR_MUSE) if i["number"] != self.ledger]
+                        "Muse backup is paused.")
+        open_jobs = [i for i in self.gh.issues(REPO, labels=FOR_MUSE)
+                     if i["number"] != self.ledger and not is_card_job(i) and "hold" not in i["labels"]]
         status = self.check_muse(open_jobs)
         self.retry_stuck_deepseek()
         self.check_deepseek()
         self.start_deepseek_queue()
         self.overflow(open_jobs, status, capped)
+        self.check_chatgpt(status, capped)
         self.move_waiting_lane()
         self.link_apccs_handoffs()
-        self.promote_queue(open_jobs, status, capped)
+        self.promote_queue()
         map_body = self.keep_map_current()
-        self.bundle_from_gaps(map_body, open_jobs, status, capped)
+        self.bundle_from_gaps(map_body)
         self.save_ledger()
         return status
 
