@@ -1,9 +1,7 @@
-"""DeepSeek research lane through Kado: third backup after Muse and ChatGPT (apccs #445).
+"""DeepSeek research lane through Kado (apccs #445).
 
-Owner, 12 Dec 2026: "We can use that as backup after chatgdp and Muse. Make sure all the
-research getting done today." Chain for research jobs:
-  Muse (`for-muse`) -> ChatGPT (`for-chatgpt`, Micah pastes it) -> DeepSeek via Kado
-  (`for-deepseek`, runs by itself). No OpenCode and no Gemini anywhere in this lane.
+The feeder starts explicitly queued checker jobs. Stalled ChatGPT/Codex
+jobs go to Micah.
 
 Rules that never bend:
   - Research only, never build jobs.
@@ -30,7 +28,7 @@ them. A batch with no readable source pages is not sent.
 
   python3 tools/deepseek_lane.py --test                 # live test: /models, then one chat call
   python3 tools/deepseek_lane.py --issue 123 --title "..." --body-file body.md \
-      --labels for-deepseek,muse-stalled --out research/deepseek/123_DEEPSEEK.md
+      --labels for-deepseek --out research/deepseek/123_DEEPSEEK.md
   python3 tools/deepseek_lane.py --dry-run --issue-json issue.json   # move/stay decision only
 
 Prints one JSON line: {"status", ...}. Exit codes: 0 done, 2 done with items to review,
@@ -63,7 +61,7 @@ CALL_PAUSE_SECONDS = 5.0      # about half of a typical rate limit: slow and ste
 RETRY_WAITS = (30, 120, 300)  # 429 backoff, then the job waits for a later run
 
 PRIVATE_LABELS = {"private", "child-data", "kid-profile"}
-BUILD_LABELS = {"muse-build"}
+BUILD_LABELS = {"muse-build", "chatgpt-build"}
 _PRIVATE_TEXT = re.compile(
     r"\b(?:child|kid|son|daughter)'?s?\s+(?:own\s+)?(?:profile|personal|private)\s+(?:data|details|record)"
     r"|\bpersonal data of\b|\bprofile data\b",
@@ -103,7 +101,7 @@ def is_legal(title: str = "", body: str = "", labels=()) -> bool:
 def eligibility(title: str, body: str, labels) -> tuple[bool, str]:
     """(may go to DeepSeek, plain reason it may not). Research only; never legal/private/build."""
     labels = {str(l).lower() for l in labels or []}
-    if BUILD_LABELS & labels or (title or "").lower().startswith("muse build"):
+    if BUILD_LABELS & labels or (title or "").lower().startswith(("muse build", "chatgpt/codex build")):
         return False, "it is a build job, and this lane takes research only"
     if is_legal(title, body, labels):
         return False, "it is legal work, which never goes to DeepSeek; it stays with ChatGPT"
@@ -378,7 +376,7 @@ def render(issue: int, title: str, model: str, sources: list[str], notes: list[s
            results: list[dict], questions: list[str], tokens: int,
            stopped: str | None) -> str:
     md = [f"# DeepSeek research for #{issue}: {title}", "",
-          "Third backup lane (Muse -> ChatGPT -> DeepSeek via Kado), sources-given mode. "
+          "DeepSeek via Kado, sources-given mode. "
           "Answers come only from the pages listed below.", "",
           f"- Model: {model}",
           f"- Questions answered: {len(results)} of {len(questions)}",
@@ -449,26 +447,22 @@ def run_issue(kado: Kado, issue: int, title: str, body: str, labels,
 
 
 def dry_run(issue: dict, *, ready: bool, in_flight: int, chatgpt_working_minutes: float) -> dict:
-    """The feeder's move/stay decision for one `for-chatgpt` issue, with no writes.
-
-    Move only when: the lane is ready (live test passed), the job is research Muse
-    stalled or refused on, it has sat in ChatGPT 3 working hours with no result, it is
-    not legal/private/build, and fewer than 2 DeepSeek jobs are already running.
-    """
+    """Preview an explicit checker job. Keep the old CLI argument for compatibility."""
     labels = {str(l).lower() for l in issue.get("labels") or []}
     if not ready:
         return {"move": False, "why": "the DeepSeek lane is off until its live test passes"}
-    if not ({"muse-stalled", "muse-refused"} & labels):
-        return {"move": False, "why": "Muse did not stall or refuse on it, so it stays with ChatGPT"}
-    if chatgpt_working_minutes < 180:
-        return {"move": False, "why": "it has not sat in ChatGPT for 3 working hours yet"}
+    if ("deepseek-queued" not in labels or labels & {"for-chatgpt", "for-muse", "hold"}
+            or re.search(r"\b(?:paper|abstract)[ -]+cards?\b", issue.get("title", ""), re.I)):
+        return {"move": False, "why": "only explicitly queued checker jobs can start"}
     ok, reason = eligibility(issue.get("title", ""), issue.get("body") or "", labels)
     if not ok:
         return {"move": False, "why": reason}
+    sources = extract_sources(issue.get("body"), limit=MAX_SOURCES + 1)
+    if not sources or len(sources) > MAX_SOURCES:
+        return {"move": False, "why": f"checker jobs require 1 to {MAX_SOURCES} sources"}
     if in_flight >= MAX_AT_ONCE:
         return {"move": False, "why": f"{in_flight} DeepSeek jobs already run (at most {MAX_AT_ONCE} at once)"}
-    return {"move": True, "why": "stalled/refused research, 3 working hours in ChatGPT with no "
-                                 "result, lane ready: move to for-deepseek and start the run"}
+    return {"move": True, "why": "queued research, lane ready and a slot available"}
 
 
 def main(argv=None) -> int:

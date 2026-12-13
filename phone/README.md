@@ -54,24 +54,24 @@ This part is only for `Opencode-` pull requests whose branch starts with `openco
 
 ### Who reviews a bot pull request
 
-The runner records the first known `Author lane:` in an owner comment headed `AUTO-MERGE LANE RECORD`. A missing or unknown author blocks automatic review. The runner skips the author when it chooses a reviewer. It treats ChatGPT and Codex as the same lane.
+The runner records the first known `Author lane:` in an owner comment headed `AUTO-MERGE LANE RECORD`. A missing or unknown author blocks automatic review. The runner skips the author when it chooses a reviewer. Codex connector reviews and owner-posted ChatGPT reviews are separate lanes.
 
 1. When CI passes, the phone posts an `AUTO-MERGE REVIEW REQUEST` with `@codex review`. Only the ChatGPT Codex connector's `codex-review-state:v1` summary counts. Its `code_review` must be completed for the full current commit SHA. A boolean `has_unresolved_findings` of `false` passes and `true` fails. The phone checks the edit time because the connector can update a previous summary in place.
-2. If Codex asks for an environment or three hours pass without a valid verdict, the phone adds `for-muse` and asks Muse for an independent review. Work authored by Codex goes directly to Muse.
-3. Muse has three hours from its own request. When time runs out the phone adds `muse-stalled` itself. It posts one `AUTO-MERGE HANDOFF` mentioning Micah even if the label edit fails. A refusal or lack of an eligible reviewer also triggers an immediate handoff.
+2. If Codex is unavailable, asks for an environment or returns no valid verdict within three hours, the phone adds `for-chatgpt` and posts a ChatGPT review request. Codex-authored changes start here. ChatGPT-authored changes skip this step.
+3. ChatGPT gets three hours from its own request. If the request fails, the reviewer declines, the deadline passes or no independent reviewer remains, the phone posts one `AUTO-MERGE HANDOFF` mentioning Micah.
 
-Between the regular 30-minute sweeps, the phone checks pending reviews on each poll (normally every two minutes). These checks can request a backup or post a handoff. Merging still requires the full sweep and its checks. Gemini is off. Old OpenCode requests cannot block a new review.
+Between the regular 30-minute sweeps, the phone checks pending reviews on each poll (normally every two minutes). These checks can request a backup or post a handoff. Merging still requires the full sweep and its checks. Requests and verdicts from retired lanes cannot authorize a merge.
 
-Only a reply within the latest request's window for this commit counts. Muse posts through the owner account. GitHub cannot distinguish Muse from another process using that same account. Muse's comment or submitted review must include the request comment's numeric ID, the full commit SHA, the lane and exactly one verdict.
+For ChatGPT, post the answer through the owner account within the latest request's window. GitHub can verify the account only. Include the request comment's numeric ID, the full commit SHA, the lane and exactly one verdict in a comment or submitted review.
 
 ```text
 Review request: <id>
 Review head: <sha>
-Review lane: muse
+Review lane: chatgpt
 REVIEW VERDICT: PASS
 ```
 
-For `REVIEW VERDICT: FAIL`, include the findings. A failed review from either lane gives the other lane one fix round via `for-chatgpt` or `for-muse`. The runner excludes both the original author and the fixer from the next review. A second failure or three hours without a fix goes to Micah.
+For `REVIEW VERDICT: FAIL`, include the findings. A failed review gives the other lane one fix round. Both Codex and ChatGPT tasks use the `for-chatgpt` inbox. The comment identifies the fixer. The runner excludes both the original author and the fixer from the next review. A second failure or three hours without a fix goes to Micah.
 
 The runner merges at most eight pull requests a day on this path. It checks that the reviewed commit is still current at merge time, posts both lanes and a Revert link, and records the merge in `~/phone-merge-log.txt`. Control files still need Micah's merge.
 
@@ -93,7 +93,7 @@ The runner checks incoming card pull requests even when automatic batches are of
 
 ## Other jobs
 
-`tools/muse_feeder.py` routes queued research, builds, apccs handoffs and new research-map bundles to `for-chatgpt` first. An explicit failure or three working hours without pickup or a result triggers a notice to Micah on the feeder ledger. The feeder counts working hours from 09:00 to 22:00 in Vancouver. Muse gets a backup attempt when capacity and the token cap allow it. A returned job cannot cycle back to Muse. The phone handles card deadlines separately.
+`tools/muse_feeder.py` routes queued research, builds, apccs handoffs and new research-map bundles to `for-chatgpt` first. An explicit failure or three working hours without pickup or a result triggers a notice to Micah on the feeder ledger. The feeder counts working hours from 09:00 to 22:00 in Vancouver. The job stays visible in the inbox and the ledger records the handoff to Micah. Only explicitly queued checker jobs start on DeepSeek. The old ledger name and usage records are retained for compatibility. The phone handles card deadlines separately.
 
 ## The night harvest
 
