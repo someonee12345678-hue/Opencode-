@@ -215,8 +215,8 @@ Pick up `results.json` and `summary.txt` from the printed results directory.
 
 Once the workflow in `runner/qwen4-kaggle-auto.yml` is installed in Actions,
 merging changes to `phone/llm/qwen4/kaggle_memory.py` or `training/qwen4/**`
-into main automatically starts a private Kaggle probe. It uses the repository
-secret `KAGGLE_API_TOKEN` or the legacy username and key pair. Kaggle’s
+into main automatically starts a private Kaggle probe. GitHub Actions supplies
+`KAGGLE_API_TOKEN` or the legacy username and key pair. Kaggle’s
 [kernel metadata format](https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels_metadata.md)
 lists `machine_shape` as `NvidiaTeslaT4` for two T4 GPUs.
 
