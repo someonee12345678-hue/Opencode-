@@ -52,6 +52,7 @@ jobs:
         id: test
         env:
           KADO_API_KEY: ${{ secrets.KADO_API_KEY }}
+          KADO_API_KEY_2: ${{ secrets.KADO_API_KEY_2 }}
         run: |
           set +e
           python3 tools/deepseek_lane.py --test > test-result.json
@@ -119,6 +120,7 @@ jobs:
         id: lane
         env:
           KADO_API_KEY: ${{ secrets.KADO_API_KEY }}
+          KADO_API_KEY_2: ${{ secrets.KADO_API_KEY_2 }}
         run: |
           set +e
           python3 tools/deepseek_lane.py --issue "${{ inputs.issue }}" \
