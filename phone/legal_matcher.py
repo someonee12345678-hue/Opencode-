@@ -9,6 +9,8 @@ from pathlib import Path
 
 WAITING_LABEL = "waiting-lane"
 HOLD_LABEL = "hold-legal"
+# Muse has the job (Muse feeder, apccs #430): the phone runner skips it so two lanes never do the same job.
+MUSE_LANE_LABEL = "muse-lane"
 WAITING_MESSAGE = "Waiting: legal work doesn't go to DeepSeek; will retry on NVIDIA/Groq"
 WAITING_SECONDS = 6 * 60 * 60
 

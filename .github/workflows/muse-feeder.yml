@@ -1,0 +1,46 @@
+# Muse feeder (apccs #430): keeps Muse's queue full, moves a stalled batch to the Gemini lane by
+# itself, tells the Owner at once, and tracks Muse's tokens against the 200 million research cap.
+# Logic and rules: tools/muse_feeder.py. Ledger and notices: the "Muse feeder ledger" issue.
+name: Muse feeder
+
+on:
+  issues:
+    types: [opened, closed, labeled, unlabeled]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+  schedule:
+    # Safety net between events. A stall is 2 working hours with no push or reply, and a fully
+    # stopped Muse makes no events, so this clock is what catches it within 30 minutes.
+    - cron: '7,37 * * * *'
+
+concurrency:
+  group: muse-feeder
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+jobs:
+  feed:
+    if: >-
+      github.repository == 'someonee12345678-hue/Opencode-' &&
+      github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tests
+        run: python3 tools/test_muse_feeder.py
+      - name: Feed Muse
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
+        run: python3 -u tools/muse_feeder.py

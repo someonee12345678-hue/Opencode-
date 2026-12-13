@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from legal_matcher import HOLD_LABEL, WAITING_LABEL, WAITING_MESSAGE, WAITING_SECONDS, is_legal
+from legal_matcher import HOLD_LABEL, MUSE_LANE_LABEL, WAITING_LABEL, WAITING_MESSAGE, WAITING_SECONDS, is_legal
 
 OWNER = "someonee12345678-hue"
 WORKFLOWS = "workflows"
@@ -3116,7 +3116,7 @@ class PhoneRunner:
                 str((label or {}).get("name", "")).lower()
                 for label in (issue.get("labels") or [])
             }
-            if QUEUE_LABEL not in labels or labels & {HOLD_LABEL, WAITING_LABEL}:
+            if QUEUE_LABEL not in labels or labels & {HOLD_LABEL, WAITING_LABEL, MUSE_LANE_LABEL}:
                 continue
             number = int(issue.get("number") or 0)
             if not self._queue_label_added_by_owner(number):
@@ -3156,7 +3156,7 @@ class PhoneRunner:
         ]))
         for issue in issues:
             labels = {str(label.get("name") or "").lower() for label in issue.get("labels") or []}
-            if HOLD_LABEL in labels:
+            if labels & {HOLD_LABEL, MUSE_LANE_LABEL}:
                 continue
             number = issue["number"]
             comments = self._flatten_event_pages(self._gh_json([

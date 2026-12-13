@@ -1,0 +1,440 @@
+"""Offline tests for tools/muse_feeder.py (apccs #430). No network: a fake GitHub."""
+import os
+import sys
+import json
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import muse_feeder as mf  # noqa: E402
+
+VAN = ZoneInfo("America/Vancouver")
+MAP = """# Research map (live)
+
+## A. System requirements
+
+| ID | Requirement | Research question | Covered by | Batch |
+|---|---|---|---|---|
+| S1 | Fully automatic | Which patterns? | R1 | ✅ |
+
+## B. Current problems
+
+| ID | Problem (evidence) | Research question | Covered by | Batch |
+|---|---|---|---|---|
+| N30 | Old problem (apccs #421) | q | none | 🔄 R22 #419 |
+
+## C. New requirements
+
+| ID | Requirement | Research question | Covered by | Batch |
+|---|---|---|---|---|
+| N33 | Tool permissions (apccs #422) | q | none | ✅ |
+"""
+
+
+def t(hour, minute=0, day=12):
+    return datetime(2026, 12, day, hour, minute, tzinfo=VAN).astimezone(timezone.utc)
+
+
+def iso(dt):
+    return mf.iso(dt)
+
+
+class FakeGitHub:
+    def __init__(self, name="bot"):
+        self.name = name
+        self.repos = {mf.REPO: {}, mf.APCCS: {}}
+        self.counter = [900]
+        self.clock = [None]
+        self.calls = []
+        self.dispatched = []
+        self.unreadable = set()
+
+    def add(self, repo, number, title, labels=(), body="", created=None, state="open", comments=(),
+            events=None, branch=None, pr=False, updated=None, closed=None):
+        self.repos[repo][number] = {
+            "number": number, "title": title, "body": body, "labels": [l.lower() for l in labels],
+            "created_at": iso(created or t(8, day=10)), "updated_at": iso(updated or created or t(8, day=10)),
+            "closed_at": iso(closed) if closed else None, "state": state,
+            "comments": list(comments), "events": dict(events or {}), "branch": branch, "pr": pr}
+        return self.repos[repo][number]
+
+    # the GitHub interface
+    def issues(self, repo, labels=None, state="open", since=None):
+        if repo in self.unreadable:
+            raise RuntimeError("404")
+        out = []
+        for i in self.repos[repo].values():
+            if state != "all" and i["state"] != state:
+                continue
+            if labels and labels not in i["labels"]:
+                continue
+            if since and i["updated_at"] < since:
+                continue
+            out.append({k: v for k, v in i.items() if k in ("number", "title", "body", "labels", "created_at",
+                                                              "closed_at", "updated_at", "state")})
+            out[-1]["labels"] = list(i["labels"])
+        return out
+
+    def issue(self, repo, number):
+        return self.issues(repo, state="all") and next(i for i in self.issues(repo, state="all") if i["number"] == number)
+
+    def comments(self, repo, number):
+        return list(self.repos[repo][number]["comments"])
+
+    def label_added_at(self, repo, number, label):
+        when = self.repos[repo][number]["events"].get(label)
+        return iso(when) if when else None
+
+    def branch_date(self, repo, branch):
+        n = int(branch.split("/")[1])
+        i = self.repos[repo].get(n)
+        return iso(i["branch"]) if i and i["branch"] else None
+
+    def has_pr(self, repo, branch):
+        kind, n = branch.split("/")
+        i = self.repos[repo].get(int(n))
+        return bool(i and i["pr"] in (True, kind))
+
+    def add_labels(self, repo, number, labels):
+        self.calls.append((self.name, "add", repo, number, tuple(labels)))
+        self.repos[repo][number]["events"].update({l: self.clock[0] for l in labels})
+        for l in labels:
+            if l not in self.repos[repo][number]["labels"]:
+                self.repos[repo][number]["labels"].append(l)
+
+    def remove_label(self, repo, number, label):
+        self.calls.append((self.name, "remove", repo, number, label))
+        if label in self.repos[repo][number]["labels"]:
+            self.repos[repo][number]["labels"].remove(label)
+
+    def comment(self, repo, number, body):
+        self.calls.append((self.name, "comment", repo, number, body))
+        self.repos[repo][number]["comments"].append({"user": self.name, "body": body, "created_at": "2026-12-12T00:00:00Z"})
+
+    def create_issue(self, repo, title, body, labels):
+        self.counter[0] += 1
+        number = self.counter[0]
+        self.calls.append((self.name, "create", repo, number, title))
+        self.add(repo, number, title, labels, body, created=datetime(2026, 12, 12, tzinfo=timezone.utc))
+        return number
+
+    def edit_body(self, repo, number, body):
+        self.calls.append((self.name, "edit", repo, number, len(body)))
+        self.repos[repo][number]["body"] = body
+
+    def ensure_label(self, repo, name):
+        pass
+
+    def dispatch(self, repo, workflow, inputs):
+        self.dispatched.append((workflow, inputs["issue"]))
+
+
+class SharedFake(FakeGitHub):
+    """A second token on the same repos (QUEUE_TOKEN)."""
+
+    def __init__(self, base, name="owner"):
+        self.__dict__.update({k: v for k, v in base.__dict__.items()})
+        self.name = name
+
+
+def world():
+    gh = FakeGitHub()
+    gh.add(mf.REPO, mf.MAP_ISSUE, "Research map (live)", body=MAP)
+    return gh
+
+
+def run(gh, now, queue=None):
+    gh.clock[0] = now
+    feeder = mf.Feeder(gh, queue, now=now, log=lambda *_: None)
+    status = feeder.run()
+    return feeder, status
+
+
+def notices(gh):
+    return [c for c in gh.calls if c[1] == "comment" and c[3] != mf.MAP_ISSUE and str(c[4]).startswith("@")]
+
+
+class Helpers(unittest.TestCase):
+    def test_working_minutes_pause_outside_hours(self):
+        self.assertEqual(mf.working_minutes(t(10), t(12)), 120)
+        self.assertEqual(mf.working_minutes(t(21, 30), t(8, 59, day=13)), 30)
+        self.assertEqual(mf.working_minutes(t(21, 30), t(10, day=13)), 90)
+
+    def test_parse_tokens(self):
+        self.assertEqual(mf.parse_tokens("Tokens used: 412,000. Running total: 9.6M"), (412000, 9600000))
+        self.assertEqual(mf.parse_tokens("This bundle used about 0.4M tokens."), (400000, None))
+        self.assertEqual(mf.parse_tokens("running total 31 million tokens"), (None, 31000000))
+        self.assertEqual(mf.parse_tokens("no numbers"), (None, None))
+
+    def test_budget(self):
+        self.assertEqual(mf.parse_budget("About **5 million tokens**. Run"), 5000000)
+
+    def test_no_opencode_paths(self):
+        src = Path(mf.__file__).read_text()
+        self.assertNotIn('"/oc', src)
+        self.assertNotIn("oc-queue", src)
+
+    def test_gemini_ok(self):
+        ok = {"title": "x", "body": "read https://example.org/a", "labels": []}
+        self.assertTrue(mf.gemini_ok(ok)[0])
+        self.assertFalse(mf.gemini_ok({**ok, "body": "no links"})[0])
+        self.assertFalse(mf.gemini_ok({**ok, "labels": ["child-data"]})[0])
+        self.assertFalse(mf.gemini_ok({**ok, "body": ok["body"] + " uses the kid's profile data"})[0])
+
+
+class GeminiOn(unittest.TestCase):
+    """The Gemini hand-off path, kept tested for the day the lane is turned back on."""
+    def setUp(self):
+        self._parked = mf.GEMINI_PARKED
+        mf.GEMINI_PARKED = False
+
+    def tearDown(self):
+        mf.GEMINI_PARKED = self._parked
+
+
+class Parked(unittest.TestCase):
+    """Micah, 12 Dec 2026: Gemini keeps failing. Jobs stay with Muse; the feeder only tells him."""
+    def test_lane_is_parked(self):
+        self.assertTrue(mf.GEMINI_PARKED)
+
+    def test_stall_sends_a_notice_and_moves_nothing(self):
+        gh = world()
+        gh.add(mf.REPO, 470, "Muse bundle B470", [mf.FOR_MUSE, mf.TAKEN], "see https://example.org/page",
+               events={mf.FOR_MUSE: t(10), mf.TAKEN: t(10)}, created=t(10))
+        run(gh, t(13, 5))
+        self.assertEqual(sorted(gh.repos[mf.REPO][470]["labels"]), sorted([mf.FOR_MUSE, mf.TAKEN]))
+        self.assertEqual(gh.dispatched, [])
+        self.assertEqual(len(notices(gh)), 1)
+        self.assertIn("stays with Muse", notices(gh)[0][4])
+        run(gh, t(14))
+        self.assertEqual(len(notices(gh)), 1)
+
+    def test_overflow_and_cap_move_nothing(self):
+        gh = world()
+        for n in range(500, 508):
+            gh.add(mf.REPO, n, f"Muse bundle {n}", [mf.FOR_MUSE], "https://example.org",
+                   events={mf.FOR_MUSE: t(10, 50)}, created=t(10, 50))
+        gh.add(mf.REPO, 403, "Muse research M1", [mf.TAKEN], state="closed", updated=t(9),
+               comments=[{"user": mf.OWNER, "body": "Tokens used: 1M. Running total: 191 million",
+                          "created_at": iso(t(9))}])
+        run(gh, t(11))
+        self.assertEqual(gh.dispatched, [])
+        for n in range(500, 508):
+            self.assertIn(mf.FOR_MUSE, gh.repos[mf.REPO][n]["labels"])
+
+    def test_allowances_are_not_usage(self):
+        self.assertEqual(mf.parse_tokens('Micah: "Muse has 94% left of 500 million tokens"'), (None, None))
+        self.assertEqual(mf.parse_tokens("tokens used and your running total toward the 200 million cap"),
+                         (None, None))
+        self.assertEqual(mf.parse_tokens("Budget about 500 million tokens; this batch used 0.4M tokens"),
+                         (400000, None))
+        self.assertIsNone(mf.parse_budget("About **500 million tokens** left"))
+
+    def test_old_ledger_counts_are_read_again(self):
+        gh = world()
+        state = {"tokens": {"413": {"batch": 500000000, "total": None, "date": "2026-12-12"}},
+                 "stall_notices": {"cap": "x"}}
+        gh.add(mf.REPO, 482, mf.LEDGER_TITLE, [mf.LEDGER], "<!-- feeder-state " + json.dumps(state) + " -->")
+        feeder, _ = run(gh, t(10))
+        self.assertNotIn("413", feeder.state["tokens"])
+        self.assertLess(feeder.running_total(), mf.TOKEN_CAP)
+
+
+class Meter(unittest.TestCase):
+    """Micah, 12 Dec 2026: "It only used 7%". Only real readings count toward the cap."""
+    def test_starts_from_micahs_reading(self):
+        feeder, _ = run(world(), t(17))
+        self.assertEqual(feeder.running_total(), 35_000_000)
+
+    def test_planned_budgets_never_count(self):
+        gh = world()
+        for n in range(403, 420):
+            gh.add(mf.REPO, n, f"Muse research {n}", [mf.TAKEN], "About **50 million tokens**.", state="closed",
+                   updated=t(9, day=13), comments=[{"user": mf.OWNER, "body": "done", "created_at": iso(t(9, day=13))}])
+        feeder, _ = run(gh, t(10, day=13))
+        self.assertEqual(feeder.running_total(), 35_000_000)
+        self.assertFalse([n for n in notices(gh) if "cap" in n[4]])
+
+    def test_new_meter_comment_wins(self):
+        gh = world()
+        feeder, _ = run(gh, t(17))
+        gh.repos[mf.REPO][feeder.ledger]["comments"].append(
+            {"user": mf.OWNER, "body": "Muse meter 12% used", "created_at": iso(t(17, day=13))})
+        feeder2, _ = run(gh, t(18, day=13))
+        self.assertEqual(feeder2.running_total(), 60_000_000)
+
+
+class Stalls(GeminiOn):
+    def taken(self, gh, number, at, body="see https://example.org/page", **kw):
+        return gh.add(mf.REPO, number, f"Muse bundle B{number}", [mf.FOR_MUSE, mf.TAKEN], body,
+                      events={mf.FOR_MUSE: at, mf.TAKEN: at}, created=at, **kw)
+
+    def test_three_working_hours_quiet_moves_to_gemini_once(self):
+        gh = world()
+        self.taken(gh, 470, t(10))
+        run(gh, t(13, 5))
+        labels = gh.repos[mf.REPO][470]["labels"]
+        self.assertIn(mf.STALLED, labels)
+        self.assertIn(mf.FOR_GEMINI, labels)
+        self.assertNotIn(mf.FOR_MUSE, labels)
+        self.assertEqual(gh.dispatched, [("gemini-research.yml", "470")])
+        self.assertEqual(len(notices(gh)), 1)
+        self.assertIn("since 10:00 AM", notices(gh)[0][4])
+        run(gh, t(14))
+        self.assertEqual(len(notices(gh)), 1)
+        self.assertEqual(len(gh.dispatched), 1)
+
+    def test_clock_pauses_outside_hours(self):
+        gh = world()
+        self.taken(gh, 470, t(21, 30))
+        run(gh, t(8, 59, day=13))
+        self.assertIn(mf.FOR_MUSE, gh.repos[mf.REPO][470]["labels"])
+        self.assertEqual(gh.dispatched, [])
+
+    def test_push_or_reply_counts_as_progress(self):
+        gh = world()
+        self.taken(gh, 470, t(10), branch=t(12, 30))
+        run(gh, t(13, 30))
+        self.assertEqual(gh.dispatched, [])
+        gh2 = world()
+        self.taken(gh2, 470, t(10), comments=[{"user": mf.OWNER, "body": "working", "created_at": iso(t(12))}])
+        run(gh2, t(13, 30))
+        self.assertEqual(gh2.dispatched, [])
+
+    def test_done_pr_is_not_a_stall(self):
+        gh = world()
+        self.taken(gh, 460, t(9), pr=True)
+        _, status = run(gh, t(18))
+        self.assertEqual(status[460][0], "done")
+        self.assertEqual(gh.dispatched, [])
+
+    def test_no_sources_goes_to_claude_not_gemini(self):
+        gh = world()
+        self.taken(gh, 465, t(10), body="audits on github only")
+        run(gh, t(13, 30))
+        self.assertIn(mf.NEEDS_CLAUDE, gh.repos[mf.REPO][465]["labels"])
+        self.assertNotIn(mf.FOR_GEMINI, gh.repos[mf.REPO][465]["labels"])
+        self.assertEqual(gh.dispatched, [])
+        self.assertIn("needs-claude", notices(gh)[0][4])
+
+    def test_muse_idle_tells_owner_once_a_day(self):
+        gh = world()
+        gh.add(mf.REPO, 480, "Muse bundle B9", [mf.FOR_MUSE], "https://example.org",
+               events={mf.FOR_MUSE: t(9)}, created=t(9))
+        gh.add(mf.REPO, 481, "Muse bundle B10", [mf.FOR_MUSE], "https://example.org",
+               events={mf.FOR_MUSE: t(9)}, created=t(9))
+        run(gh, t(11, 30))
+        self.assertEqual(gh.dispatched, [("gemini-research.yml", "480")])
+        self.assertEqual(len(notices(gh)), 1)
+        run(gh, t(15))
+        self.assertEqual(len(notices(gh)), 1)
+
+
+class Feeding(GeminiOn):
+    def test_cap_stops_muse_and_notices_once(self):
+        gh = world()
+        gh.add(mf.REPO, 403, "Muse research M1", [mf.TAKEN], state="closed", updated=t(9, day=13),
+               comments=[{"user": mf.OWNER, "body": "Tokens used: 1M. Running total: 191 million",
+                          "created_at": iso(t(9, day=13))}])
+        gh.add(mf.REPO, 450, "Muse build: apccs #421", [mf.QUEUE])
+        run(gh, t(10, day=13))
+        self.assertEqual(len([n for n in notices(gh) if "cap" in n[4]]), 1)
+        self.assertNotIn(mf.FOR_MUSE, gh.repos[mf.REPO][450]["labels"])
+        run(gh, t(11, day=13))
+        self.assertEqual(len([n for n in notices(gh) if "cap" in n[4]]), 1)
+
+    def test_reply_without_count_uses_budget(self):
+        gh = world()
+        gh.add(mf.REPO, 404, "Muse research M2", [mf.TAKEN], "About **6 million tokens**.", state="closed",
+               updated=t(9), comments=[{"user": mf.OWNER, "body": "done, PR open", "created_at": iso(t(9))}])
+        feeder, _ = run(gh, t(10))
+        self.assertIsNone(feeder.state["tokens"]["404"]["batch"])
+        self.assertEqual(feeder.state["tokens"]["404"]["planned"], 6000000)
+        self.assertEqual(feeder.running_total(), mf.FIRST_METER["tokens"])
+        self.assertIn("TOKENS.csv", gh.repos[mf.REPO][feeder.ledger]["body"])
+
+    def test_overflow_sends_newest_extras_to_gemini(self):
+        gh = world()
+        for n in range(500, 508):
+            gh.add(mf.REPO, n, f"Muse bundle {n}", [mf.FOR_MUSE], "https://example.org",
+                   events={mf.FOR_MUSE: t(10, 50)}, created=t(10, 50))
+        gh.add(mf.REPO, 499, "Muse bundle busy", [mf.FOR_MUSE, mf.TAKEN], "x", events={mf.TAKEN: t(10, 55)})
+        run(gh, t(11))
+        self.assertEqual(sorted(n for _, n in gh.dispatched), ["505", "506", "507"])
+
+    def test_research_waiting_keeps_builds_parked(self):
+        gh = world()
+        gh.add(mf.REPO, 500, "Muse bundle B9", [mf.FOR_MUSE], "https://example.org", events={mf.FOR_MUSE: t(10, 55)})
+        gh.add(mf.REPO, 442, "Muse build: apccs #430", [mf.QUEUE])
+        run(gh, t(11))
+        self.assertIn(mf.QUEUE, gh.repos[mf.REPO][442]["labels"])
+
+    def test_no_research_waiting_promotes_builds_up_to_five(self):
+        gh = world()
+        for n in range(440, 447):
+            gh.add(mf.REPO, n, f"Muse build: apccs #{n}", [mf.QUEUE])
+        run(gh, t(11))
+        promoted = [n for n in range(440, 447) if mf.FOR_MUSE in gh.repos[mf.REPO][n]["labels"]]
+        self.assertEqual(promoted, [440, 441, 442, 443, 444])
+
+    def test_waiting_lane_after_48_hours_joins_muse_queue_once(self):
+        gh = world()
+        gh.add(mf.REPO, 253, "Research on sources", [mf.WAITING], created=t(8, day=9), updated=t(8, day=9))
+        gh.add(mf.REPO, 254, "Fresh one", [mf.WAITING], created=t(8, day=12), updated=t(8, day=12))
+        run(gh, t(11))
+        self.assertIn(mf.LANE, gh.repos[mf.REPO][253]["labels"])
+        self.assertNotIn(mf.LANE, gh.repos[mf.REPO][254]["labels"])
+        run(gh, t(12))
+        self.assertEqual(len([c for c in gh.calls if c[1] == "comment" and c[3] == 253]), 1)
+
+    def test_apccs_handoff_gets_exactly_one_linked_issue(self):
+        gh = world()
+        gh.add(mf.APCCS, 428, "Fix: Codex CI errors", [mf.LANE], "Repository: x\n\nDo it.", created=t(8, day=1))
+        queue = SharedFake(gh)
+        run(gh, t(11), queue)
+        run(gh, t(12), queue)
+        created = [c for c in gh.calls if c[1] == "create" and c[2] == mf.REPO and "apccs #428" in c[4]]
+        self.assertEqual(len(created), 1)
+        self.assertTrue(created[0][4].startswith("Muse build: apccs #428"))
+        self.assertNotIn("#902", gh.repos[mf.REPO][mf.MAP_ISSUE]["body"])
+        self.assertNotIn(mf.NEEDS_CLAUDE, gh.repos[mf.REPO][created[0][3]]["labels"])
+
+    def test_missing_queue_token_one_line_a_day(self):
+        gh = world()
+        gh.repos[mf.REPO][mf.MAP_ISSUE]["body"] = MAP.replace("| ✅ |\n\n## B", "| ❗ |\n\n## B", 1)
+        run(gh, t(11))
+        run(gh, t(12))
+        lines = [n for n in notices(gh) if "QUEUE_TOKEN" in n[4]]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("settings/secrets/actions/new", lines[0][4])
+
+    def test_gaps_become_one_bundle_and_rows_are_marked(self):
+        gh = world()
+        gh.repos[mf.REPO][mf.MAP_ISSUE]["body"] = MAP.replace("| ✅ |\n\n## B", "| ❗ |\n\n## B", 1)
+        queue = SharedFake(gh)
+        run(gh, t(11), queue)
+        bundles = [c for c in gh.calls if c[1] == "create" and "bundle" in c[4]]
+        self.assertEqual(len(bundles), 1)
+        body = gh.repos[mf.REPO][mf.MAP_ISSUE]["body"]
+        self.assertNotIn("❗", body)
+        self.assertIn(f"🔄 B1 #{bundles[0][3]}", body)
+        self.assertIn(mf.FOR_MUSE, gh.repos[mf.REPO][bundles[0][3]]["labels"])
+
+    def test_new_fix_issue_adds_one_map_row_and_never_shortens(self):
+        gh = world()
+        gh.add(mf.REPO, 490, "Fix: phone runner loses jobs", body="The runner drops a job when it restarts.",
+               created=t(10), updated=t(10))
+        before = len(MAP)
+        run(gh, t(11))
+        run(gh, t(12))
+        body = gh.repos[mf.REPO][mf.MAP_ISSUE]["body"]
+        self.assertEqual(body.count("(#490)"), 1)
+        self.assertIn("| N34 | phone runner loses jobs (#490)", body)
+        self.assertGreaterEqual(len(body), before)
+        self.assertTrue(body.index("N34") > body.index("## B.") and body.index("N34") < body.index("## C."))
+
+
+if __name__ == "__main__":
+    unittest.main()
