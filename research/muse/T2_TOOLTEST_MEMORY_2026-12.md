@@ -1,31 +1,37 @@
-# T2 tool test: memory, RAG and the brain's own library — 2026-12-12
+# T2 · Local memory and retrieval
 
-Issue: someonee12345678-hue/Opencode-#491 (134 tools: 21 rated 3/3, 113 rated 2/3).
-Checked firsthand 2026-12-12 by opening each tool's GitHub page: **74 of 134 opened; 60 NOT CHECKED** (browser HTTP 429 rate limit, 1 safety-check read failure — listed at the end; their CSV verdict "skip" means no evidence, not a quality judgement). **Installed/run: 0 of 134 — NOT CHECKED** (third-party code is not executed in this environment); every measured number below is repo-reported, labelled as such. Last-commit dates were generally not shown on fetched pages, so `alive` records commit/release counts and marks the date NOT CHECKED. This is a partial result (GRAY), not a pass: recheck the 60 and install/run the shortlist before adopting.
+[All 134 tools](T2_TOOLTEST_MEMORY_2026-12.csv) · [Original brief](https://github.com/someonee12345678-hue/Opencode-/issues/491) · [Follow-up](https://github.com/someonee12345678-hue/Opencode-/issues/542) · 2026-12-13 UTC
 
-## Main pick
-**vshulcz/deja-vu (MIT, 3/3) — use.** The only checked tool that fits all of: Windows (Scoop/winget/zip), Copilot CLI skill plus hooks/MCP, Qwen and Hermes among 53 harnesses, zero LLM calls, one Go binary, SQLite FTS5, optional Ollama/OpenAI-compatible embeddings. Repo-reported: 477-token MCP schema, 18.6 MB binary, 97.2% R@5 LongMemEval-S. Against plain chatbots (ChatGPT/Gemini/DeepSeek/Claude/Muse): they have no durable cross-session, cross-agent local memory on Micah's laptop; deja-vu adds exactly that, offline, at near-zero token cost. Install/run NOT CHECKED.
+**Pilot [Ownmem](https://github.com/grpcer/ownmem/tree/978b46d72e6ec55e1601a84251b0e7bb62c0d3f2) for retrieval. Keep [vshulcz/deja-vu](https://github.com/vshulcz/deja-vu/tree/3bc6d373dc95976e6512aa2b8fbc47f4e18ba0fb) as the session index candidate.** Ownmem ranked the expected result first on all 128 positive queries in its public benchmark. It also returned nothing for all 40 negatives. This gives the controller a measurable rule for when to leave the prompt alone. The separate public self-test missed a five-second condition, so investigate that before depending on it at startup.
 
-## Complements (use)
-- **grpcer/ownmem** (Apache-2.0, 3/3): deterministic no-model local recall, MCP, token-budgeted delivery with abstention — the retrieval discipline to pair with deja-vu.
-- **linellazatin/nanomneme** (MIT, 3/3): small SQLite FTS5 core, offline, CLI + MCP (Hermes listed), JSONL portability.
-- **pnmcguire480/cairntir** (MIT): SQLite MCP memory naming Copilot CLI + Qwen Code, budgeted verbatim handoff; Windows NOT CHECKED.
-- **gbayerv26/memwall** (MIT) and **yksanjo/agent-memory-scan** (MIT): offline memory-poisoning scanners/quarantine — the guard layer.
-- **praneethvardhan11/rag-benchmark** (MIT): BM25/dense/hybrid eval on own files via Ollama/OpenAI base_url — measure before adding rerankers/embeddings.
-- Also use-verdict: AxmeAI/axme-code, focaxisdev/deja-vu, juraj-jumic/memdebug, kuitos/opencode-claude-memory, robfromboulder/mini-brain-toolkit, sismax01/GroundCheck, skupriienko/bm25-sieve, writerslogic/warm (Windows NOT CHECKED for several — see CSV).
+The benchmark spans 40 topics and reported a 63 ms 95th-percentile lookup time. Mean reciprocal rank was 1.000. The fixed-string comparison scored 3.9% at rank one. No embedding service ran. The benchmark did not run enough iterations for its own performance gate. Test on a second corpus before predicting laptop recall or latency.
 
-## Competitors / borrow instead
-- Haystack (Apache-2.0, 3/3) and the Neo4j family: mature but heavy for a small Windows controller — borrow pipeline/graph-provenance patterns, not the stack. Neo4j core is GPL-3.0 (flagged, not dropped).
-- 28naem-del/mnemosyne, alirng/recall, ang-XWBWZ/Pwiki (no licence found — design only), poudelsubhan/engram (cloud keys, no licence shown): borrow trust lifecycle, git-backed markdown notes, BM25F+RRF hybrid lanes, provenance quarantine cascade — reimplement on SQLite/plain files.
-- Verdict counts (134 rows): use 15, borrow idea 54, skip 65 (incl. the 60 NOT CHECKED).
+## How the pieces fit
 
-## Ideas to borrow from the rest
-Bounded recall packets with abstention; corrections retiring dependent memories; evidence/trust tier per record; as-of replay and bisect blame; write-path admission gates (assay-gate, Apache-2.0); deterministic citation enforcement (memory-kernel); Markdown truth + disposable SQLite index; tamper-evident ledgers and snapshot rollback (memdebug, soulguard); mark-and-sweep memory GC/decay (myelingc — commercial-tier licence flagged); harness-enforced injection doctrine without inject-every-prompt cost. Licence flags in CSV: several no-licence repos (design only), AGPL-3.0 memlineage, GPL-3.0 persistent-memory/neo4j — flagged, never a rejection reason; free path is reimplementing the idea.
+1. Keep session history in a local index, exposed through a narrow lookup call. The vshulcz/deja-vu CLI printed help on Linux. The project documents compatible embeddings, but we have no retrieval measurement for it. The separate [focaxisdev/deja-vu](https://github.com/focaxisdev/deja-vu/tree/7d9bc80179382e76414e34f62edb998d077ddacf) package passed its Node checks. Try that smaller decision index if full session history is unnecessary. [Nanomneme](https://github.com/linellazatin/nanomneme/tree/7343e56499128db15403aecc137850b124d10b4a) offers another SQLite option. Its Node tests timed out.
+2. Return a short passage, source, revision and confidence. [Context-Trace](https://github.com/samarth1412/Context-Trace/tree/88b263bbd0d992bf5428ac002afddea6f2d90ce0) passed 33 API tests. Use that trace to separate a bad retrieval from a bad answer.
+3. Put a write check before indexing untrusted text. [Memwall](https://github.com/gbayerv26/memwall/tree/101dce5571eadd0e1b03e3c63d1407a6bc2eb850) flagged none of five observations in the benign fixture and two of six in the poisoned fixture. One subprocess timed out in the broader suite. Label each observation before estimating recall. [Axme Code](https://github.com/AxmeAI/axme-code/tree/7ab78f231bd7975c8c7f01c38529bfe5ea0a8b31) passed 649 tests. Borrow its practice of checking recorded decisions before acting.
+4. Tune chunk size with [rag-benchmark](https://github.com/praneethvardhan11/rag-benchmark/tree/5fa5019eb8dca625483e98acc7dc56ae7175cb5a). On its 10 documents and 30 questions, BM25 at size 800 without overlap and size 400 with overlap 80 both reported 97% hit rate and 95% recall in the top three. Mean reciprocal rank was 0.933 and 0.928 respectively. This sample differs from Ownmem’s, so the two headline scores cannot rank the products.
+5. Keep graph search optional. Haystack and Neo4j add integration dependencies. Add a graph only if it recovers links that the text baseline misses.
 
-## Dependencies and branches
-Controller shape: deja-vu (memory) + ownmem/nanomneme-style deterministic recall + memwall/agent-memory-scan guard + rag-benchmark eval, all behind the swappable adapter layer (MCP first; n8n/Hermes are examples only). No paid keys needed for the shortlist; optional Ollama embeddings stay local. Next branches: (1) recheck the 60 NOT CHECKED, (2) install/run deja-vu + ownmem + nanomneme on Windows and measure recall/token cost, (3) ChatGPT critique in #497.
+A chat session can summarize supplied notes. The additional capability here is a persistent cross-agent index with explicit abstention and a replayable evidence trail. Start offline. Add Ollama embeddings only after the same held-out queries show a gain.
 
-## NOT CHECKED (60, recheck needed)
-munch2u-a11y/FP-AMB, neat-technologies/neat, neo4j/neo4j-graphrag-python, OmerBilgin21/persistent-memory, raghavvbiyani/xstitch, samarth1412/Context-Trace, Sardor-M/lumen, shekharmaheshwari/intelligent-search-platform, 2boysfromtown/claude-never-forgets, aamaragones/frankenst-ai, admiralpunk/Provena, aeldarian1/vellum, AHMADALIPARR/sovereign-nexus, BernydotJar/Rag_Abogados_Col, bh3r1th/ragbolt, boolybmc/agent-memory-poison-guard, cainstudio/cain-42-benchmark-memory-sanitizer, chuhaijian/memguard-agent, codebit-hub/RAG-against-the-machine, CSOAI-ORG/memory-poisoning-axis, D0shi-Eng/ANA-ECC, dbbaskette/herald, Debiddo0506/paper-library-kit, DheerajPranav/mnemo-ir, Glucksberg/cristalina-v4, govinargo-labs/cheesedb, goweft/ratine, grimmerk/memsaga, hyxhhh1013/GrainScript, illien-dev/muninn, iluxu/memory-integrity-benchmark, inboxpraveen/relock, Itz-Agasta/kintsugi, JordyZomer/lemmalog, jose-compu/logosdb, LARIkoz/eidetic, lavkaznahara-lgtm/memtrace, lianmatsuo/remcycle, LILFEDE126/BOTTEGA-, mac146/memxray, maddycode5/RAG_implementation, marikeiske/literature-review-agent, mat-mgm/humanist, neuml/txtai, Nodlshire/jitjat-core, olgavasilievaveg-hash/continuum, omerfarooq223/Cairn, OWASP/www-project-agent-memory-guard, pham-canh/amd-web-retrieval-agent, ssmurfgg04-gif/context-m, stardog-union/knowledge-kits, stardog-union/pystardog, stardog-union/stardog-langchain, stardog-union/stardog.js, uncensored-waterford179/mguard, utsavsaxena2004/Synapse, varshith-Git/Valori-Kernel, vmitsaras/raveldex, VrajAshah/RepoSense, WhiteJadeWolf/QueryBoost
+## Keeping the index current
 
-AUDIT_LOG_MUSE line: 2026-12-12 for-muse Opencode-#491 T2 partly done — 74/134 opened firsthand, 60 NOT CHECKED (429), 0 installed (NOT CHECKED), draft PR from muse/491.
+Start with SQLite full-text search and an MCP lookup tool. On a file change, compare its revision with the indexed revision. Reindex only changed passages and remove stale passages on deletion. Return source IDs with every result so Copilot and local Qwen can verify the same evidence.
+
+For durable facts, borrow the update rules from [memory-layer](https://github.com/banalasaisathwik/memory-layer/tree/80fa4d2c31a50c257dd7420c798eeb626c221185). Preserve prior values when a fact changes. Its tests recorded 237 passes and 170 skips. Run [agent-memkit](https://github.com/bazarbayevabylay/agent-memkit/tree/34aff275500f31babd41dd0d9bbc3b7a4d247eeb) on write to flag oversized notes or broken links. It passed 135 tests. Keep writes subject to approval until a replay of the same changes produces the same index.
+
+## Coverage and limits
+
+This follow-up covers 85 rows. It revisits 60 previously inaccessible pages and includes all 21 strong-fit tools and 12 previously shortlisted 2/3 tools for local checks. Some tools appear in both groups.
+
+| Selected | Passed | Failed or stopped | Setup blocked | No standalone target |
+| ---: | ---: | ---: | ---: | ---: |
+| 33 | 21 | 11 | 0 | 1 |
+
+Across all 134 rows, 9 are marked **use** for a pilot, 119 **borrow idea** and 6 **skip**. The count above uses the last check for each selected tool. Setup blocked means no check could start.
+
+Rows dated 2026-12-13 give the default branch tip, latest stable release, archive status and open and closed issue counts from GitHub. Counts exclude pull requests. Each source link and file path identifies the revision inspected. The tested tag or package may differ from the latest commit. Other rows retain the earlier review and its date.
+
+The runs used temporary Linux sandboxes, public downloads and no credentials. Timings include extraction and startup on two shared CPU cores. Windows and endpoint findings come from documentation, CI or source. Windows execution and live Copilot or Ollama inference remain untested. Check licence terms before integration.

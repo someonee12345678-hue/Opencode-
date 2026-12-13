@@ -1,124 +1,41 @@
-# T3 tool test: token cutting, running agents and local models, reasoning engines
+# T3 · Context budgets and background agents
 
-Issue: someonee12345678-hue/Opencode- #492. Checked 2026-12-12.
-Companion data: `T3_TOOLTEST_AGENTS_2026-12.csv` (one row per tool, 155 rows).
+[All 155 tools](T3_TOOLTEST_AGENTS_2026-12.csv) · [Original brief](https://github.com/someonee12345678-hue/Opencode-/issues/492) · [Follow-up](https://github.com/someonee12345678-hue/Opencode-/issues/542) · 2026-12-13 UTC
 
-## Honest scope first
+**Pilot [Culi](https://github.com/hung12ct/culi/tree/9296c6185e60d0572789f5428983075093cfa854) as a context selector.** Index its fixture store before evaluating it. With no indexed cards it returned nothing. After indexing, the shipped 38-case suite reported a 91% hit rate, 87% recall, 64% strict precision, mean reciprocal rank of 0.89 and correct abstention on all six negatives. It used 68 tokens per case. That is the size of the returned context on this sample. There was no full-prompt control for measuring savings.
 
-- **111 of 155 tools opened firsthand** on github.com on 2026-12-12.
-- **44 NOT CHECKED**: `browser.open` returned HTTP 429 (rate limit) or an access
-  failure for those repos; they were not retried in this run and nothing about
-  them is guessed. Their CSV rows say NOT CHECKED with the reason. This includes
-  `ollama/ollama` and `sgl-project/sglang`, so this report makes **no checked
-  claim** about either in this run.
-- **0 tools installed or run, 0 measured.** Third-party code was not executed in
-  this run, so every row's installed/measured fields say so plainly. All token
-  savings below are the repos' own claims, not Muse measurements.
-- Verdicts among the 155 rows: 8 use, 84 borrow idea, 63 skip (44 of the skips
-  are the NOT CHECKED rows, pending a recheck pass).
-- This bundle is therefore **partly done**: it needs a recheck pass for the 44
-  and an install/measure pass for the picks before it can be called finished.
+## How the pieces fit
 
-## The compiled picture, macro to micro
+1. Put Culi behind a prompt budget and adapter. Retain card IDs and the reason for each inclusion. At 64% strict precision, review extra cards before enabling automatic injection everywhere.
+2. For explicit file selection, [Catclip](https://github.com/tigreau/catclip/tree/c6bb3f1e35dae8062c7b773164050cfd1625e9b7) reduced its own 9,372-byte help sample to 712 output bytes with a nominal 128-token limit. This measures serialized size only. Compare [RepoDigest](https://github.com/nagendra-kon/repodigest/tree/a0c7c6d33115abd90ba8231cf164a90c4edece6a) on the same source tree before selecting a default packer.
+3. Keep long material outside the prompt. The [RLM MCP](https://github.com/adrianwedd/rlm-mcp/tree/74e7dcc734a749b7cc0249dbc6cbbe1e9a2f6e29) suite passed 104 tests with MCP 1.x. A fresh MCP 2.x install failed on an import. Confirm reuse rights before adopting the code. No root licence file was visible.
+4. Use a single policy file across agents. [Airules](https://github.com/tang-vu/airules/tree/c092eaf30c24e6735522284ce7c798071d4e64b0) passed 27 tests after installing from its own npm lockfile. [Bricks AI](https://github.com/hemipaska-maker/bricks-ai/tree/293e0758060c74197c8d3ccbc111964eb60139f1) passed 1,209 with 21 skips after installing its optional dependencies, but the DSL comparison failed, so there is no measured saving from that workflow.
+5. Keep model serving separate. The [Ollama API](https://github.com/ollama/ollama/tree/e6d2dbc2842c67bbb5d5c3fa84139e7c226fe694) package passed with Go module downloads enabled. That test does not establish Windows inference speed or whether the intended model fits the laptop. Benchmark SGLang if the controller needs concurrent requests.
 
-### Main pick for this area
+For persistent project memory, [PowerContext](https://github.com/oceanbase/powercontext/tree/e1dc57bde66153fafbeebc4c35c0cb0e83f840df) passed 191 atomic memory tests with three skips after installing the server and built-in extras. Keep storage separate from the repeatable selection step that runs before the model sees the request. For the first laptop experiment, compare full context and selected cards on the same tasks. Record input tokens, useful cards, false injections and answer correctness. Keep Copilot and local Ollama behind the same adapter.
 
-**hung12ct/culi** (MIT, checked 2026-12-12) — token-budgeted relevant-card
-injection (about 300 tokens per prompt claimed), zero model calls in the prompt
-path, fail-open hooks, MCP pull for depth, an explicit Windows zip, and Ollama
-embeddings optional. It is the closest direct fit for a controller that must
-keep Copilot and local Qwen prompts small.
+## Choosing the next step
 
-Against plain chatbots: ChatGPT/Gemini/Claude cannot inject a fixed token budget
-of local cards into another bot's prompt with no model call; culi's value is
-exactly that deterministic, model-free context rationing.
+| Need | First choice and fallback |
+| --- | --- |
+| Verify code context | [Omniseek](https://github.com/omnirogue/omniseek/tree/f07a67c28ede372efa4fb9dc5d8288c8c6873062) passed 53 tests. Check the path and quoted snippet before attaching a file. Retrieve a wider span if the snippet is insufficient. |
+| Route a simple choice | [NotJEV](https://github.com/9pings/notjev/tree/ec50d9804e9a03712c0832237513e20897b924db) passed 187 tests. Use it only when the endpoint returns log probabilities. Otherwise defer the choice. [Llev](https://github.com/thesyedyahya/llev/tree/5466f3e8e1adbdf84859527c91763f865f75104a) is a standalone alternative, but its llama.cpp binding failed to build here. |
+| Restart interrupted work | Borrow [Scout](https://github.com/Git-Kapish/Scout/tree/c3fd19938ad8588baf03278c8ba1cd87ee3cb83c)’s independent time, token and search budgets and [Axiom Apex](https://github.com/axiom-llc/axiom-apex/tree/0fa8ffc92d09d13821b4ae0d041ecebf7c94236d)’s record of completed side effects. Require review when the outcome of a previous write is unknown. |
 
-### What complements it (the token-cutting stack)
+Review the Business Source terms on [Logitration](https://github.com/daradija/logitration/tree/0fb4815358fbcb88bf089236da4fe7d3464aaf50) and [octeract-context](https://github.com/miguelguerra200022-sudo/octeract-context/tree/05130f544f9060705f230c175faff87feb9a3478) and the copyleft terms on [Prompt Tower](https://github.com/backnotprop/prompt-tower/tree/03502c99233db5b516f488460aa46293460c7f77) and [P2CLPFD](https://github.com/ahmed-khalil-hafsi/P2CLPFD/tree/80abff4e172d6ff81d37a7919c32046e43a0a14d) before using their code. Keep the adapter independent of the workflow engine.
 
-- **nagendra-kon/repodigest** (3/3, MIT) — local AST + call-graph + BM25 context
-  packer, token budgeting, signature-only stubs, skip-never-truncate packing.
-  Cuts code context before either lane sees it. Caveat: 10 commits, test badge
-  is a local snapshot, no CI seen.
-- **tigreau/catclip** (MIT, native Windows) — paths/metadata-first selection,
-  smallest enclosing unit snippets, token-cost preview, all-or-nothing unpack.
-- **omnirogue/omniseek** (3/3, Apache-2.0) — deterministic no-model default,
-  citation verifier with grounding score that drops hallucinated file:line
-  claims, `OPENAI_BASE_URL` accepts OpenAI-compatible/local servers, MCP + CLI.
-  The verification gate before Copilot spends tokens.
-- **9pings/notjev** (Apache-2.0, Windows binaries) — 1-token closed-choice
-  decision with margin and abstention over any OpenAI-compatible logprobs
-  endpoint including Ollama; escalate only thin-margin cases.
-- **thesyedyahya/llev** (Apache-2.0) — self-hosted llama.cpp classifier
-  (Qwen/Gemma GGUF), small-to-big cascade, decisions in code; README benchmark
-  table (56 cases) is author-reported, not independently verified.
-- **hemipaska-maker/bricks-ai** (MIT, Windows setup, Ollama/OpenAI via LiteLLM,
-  MCP) — compose once with a local model, AST-whitelist validation, cached
-  blueprint costs 0 tokens on repeats.
-- **tang-vu/airules** (MIT) — one `.airules.yml` generates/syncs rules for 16+
-  tools including `.github/copilot-instructions.md` and `.qwenrules`, keeping
-  Copilot and local-Qwen instructions identical at zero token cost.
+## Coverage and limits
 
-### What competes, and which to choose
+This follow-up covers 64 rows. It revisits 44 previously inaccessible pages and includes all 15 strong-fit tools and 6 previously shortlisted 2/3 tools for local checks. Some tools appear in both groups.
 
-- Context packers compete: repodigest vs catclip vs prompt-tower
-  (backnotprop/prompt-tower, **AGPL-3.0 flagged**). Choose repodigest for code,
-  catclip for files on Windows; borrow prompt-tower ideas only.
-- Cheap routers compete: notjev (1-token logprobs choice) vs llev (classifier
-  cascade). Choose notjev where logprobs are available (Ollama), llev where a
-  standalone GGUF classifier is easier.
-- Workflow compilers compete: enestanerr/Amber (3/3, Apache-2.0, Claude-only as
-  read, 5.9–12.9x fewer tokens claimed on synthetic mocks) vs bricks-ai.
-  Borrow Amber's compile pattern; bricks-ai fits the Windows/Ollama setup now.
-- Agent harnesses compete: GobbyAI/gobby (3/3, Apache-2.0 per README, local
-  daemon under Claude Code/Codex/Gemini/Qwen, self-reported 30–40K tokens per
-  session saved) vs aotol/AI_AUTOMATION (MIT, Node+Ollama, cached workflow
-  templates skip the planning call). Borrow both patterns; neither adopted
-  whole in this run.
+| Selected | Passed | Failed or stopped | Setup blocked | No standalone target |
+| ---: | ---: | ---: | ---: | ---: |
+| 21 | 14 | 4 | 3 | 0 |
 
-### Ideas to borrow from the rest (selection)
+Across all 155 rows, 3 are marked **use** for a pilot, 129 **borrow idea** and 23 **skip**. The count above uses the last check for each selected tool. Setup blocked means no check could start.
 
-- adrianwedd/rlm-mcp (3/3, MIT): long prompt as external environment, BM25,
-  span provenance, budget caps.
-- axiom-llc/axiom-apex (3/3, MIT): SQLite effect ledger, SHA-bound plans,
-  `FAILED_UNKNOWN` blocks unsafe recovery, reuse `SUCCEEDED` results free.
-- Git-Kapish/Scout (3/3, MIT): five-dimension per-run budget ledger with
-  admission control; citations validated verbatim against fetched text.
-- arponbiswasanik/state-compiler (MIT): deterministic typed state machine,
-  exact token check forcing a CONTEXT_LIMIT route, anti-loop cap.
-- spotrunner1/agent-dialectic-resolver (CC0): deterministic adjudication over
-  typed evidence instead of token-hungry LLM-judge loops.
-- daradija/logitration (3/3, **BSL 1.1 source-available, becomes AGPL-3.0**):
-  borrow the idea only, do not adopt under those terms without a ruling.
+Rows dated 2026-12-13 give the default branch tip, latest stable release, archive status and open and closed issue counts from GitHub. Counts exclude pull requests. Each source link and file path identifies the revision inspected. The tested tag or package may differ from the latest commit. Other rows retain the earlier review and its date.
 
-### Licence flags (flagged, never a rejection reason)
+The runs used temporary Linux sandboxes, public downloads and no credentials. Timings include extraction and startup on two shared CPU cores. Windows and endpoint findings come from documentation, CI or source. Windows execution and live Copilot or Ollama inference remain untested. Check licence terms before integration.
 
-GPL/AGPL examples checked: ahmed-khalil-hafsi/P2CLPFD (GPL-3.0),
-backnotprop/prompt-tower (AGPL-3.0), CodeTonight-SA/inception (AGPL-3.0-only),
-archestra-ai/archestra (AGPL-3.0/Enterprise open-core). Source-available:
-daradija/logitration (BSL 1.1), qazaq-ai/adam (BUSL-1.1),
-ronininc/kingmaker (PolyForm Noncommercial), antconsales/antonio-evo (BSL-1.1),
-abhayjnayakk/synthcode-pro (paid commercial). No licence found on page for
-several (named per-row in the CSV): borrow ideas, copy no code. Free path in
-every case: reimplement the pattern in own plain code, which is also the
-standing preference.
-
-### Dependencies and branches
-
-- The stack above depends on an OpenAI-compatible local endpoint (Ollama) and
-  MCP; both are adapter routes, not lock-in, matching the widened interface
-  scope (n8n/Hermes are examples only).
-- Next branch 1: recheck the 44 NOT CHECKED rows when the GitHub rate limit
-  clears, starting with ollama/ollama and sgl-project/sglang.
-- Next branch 2: install/measure pass for the 8 use picks in an isolated
-  environment with made-up data, recording commands and timings.
-- ChatGPT critique (#497) can check every row: each CSV row carries the exact
-  URL opened and the 2026-12-12 checked date.
-
-## Tokens
-
-Estimated Muse tokens for this run (coordinator + 8 chunk checkers, rough
-estimate): about 1,200,000. Running Muse research estimate and the stated
-programme total (18,500,000, Opencode- PR #439, 2026-12-12) are recorded in the
-research state file; neither is near Micah's 200,000,000 stop. Permission
-prompts: GitHub writes only (claim label, branch, files, draft PR, reply,
-blocked label); reading github.com needed no approval prompts in this run.
+The earlier 404 for robbiecalvin/codexmaster was separate from the 44 rate-limited or inaccessible rows. Its original entry is unchanged.
