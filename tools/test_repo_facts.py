@@ -99,5 +99,53 @@ class Facts(unittest.TestCase):
         self.assertIn("| #490 T1 | 1 | 1 |", text)
 
 
+class Licences(unittest.TestCase):
+    MIT = "MIT License\n\nCopyright (c) 2025 A\n\nPermission is hereby granted, free of charge, to any person"
+    BSD = "Copyright (c) 2024, X. All rights reserved.\nRedistribution and use in source and binary forms, with or without"
+    GPL3 = ("GNU GENERAL PUBLIC LICENSE Version 3 ... proprietary programs ... version 3 of the GNU Affero "
+            "General Public License ... use the GNU Lesser General Public License instead")
+
+    def test_reads_licence_text(self):
+        self.assertEqual(rf.read_licence([("LICENSE", self.MIT)]), ("MIT", "permissive", "LICENSE"))
+        self.assertEqual(rf.read_licence([("LICENSE", self.BSD)])[1], "permissive")
+        self.assertEqual(rf.read_licence([("COPYING", self.GPL3)])[:2], ("GPL", "copyleft"))
+        both = self.MIT + "\nThe ee/ folder is under the Business Source License."
+        self.assertEqual(rf.read_licence([("LICENSE", both)])[1], "mixed (source-available part)")
+        self.assertEqual(rf.read_licence([("LICENSE", ""), ("README licence section", "")])[1], "no licence")
+        self.assertEqual(rf.read_licence([("README licence section", "## License\nApache-2.0")])[:2],
+                         ("Apache-2.0", "permissive"))
+
+    def test_fit_scores_from_an_issue(self):
+        body = "- 3/3 [a](https://github.com/A/B) (MIT)\n- 2/3 [c](https://github.com/c/d) (none)\n- 1/3 x"
+        self.assertEqual(rf.fits_in(body), {"a/b": "3", "c/d": "2"})
+
+    def test_unclear_licence_is_read_from_the_file(self):
+        pages = {
+            "https://api.github.com/repos/a/b": json.dumps({
+                "full_name": "a/b", "archived": False, "fork": False, "pushed_at": "2026-12-01T00:00:00Z",
+                "license": {"spdx_id": "NOASSERTION"}, "topics": []}),
+            "https://raw.githubusercontent.com/a/b/HEAD/README.md": "# B\n## License\nSee LICENSE",
+            "https://raw.githubusercontent.com/a/b/HEAD/LICENSE": self.GPL3,
+        }
+        gh = rf.GitHub("t", opener=opener_for(pages), sleep=lambda s: None)
+        row = rf.facts_for(gh, "a/b", "495", NOW, "3")
+        self.assertEqual((row["fit"], row["licence_read"], row["use_status"], row["licence_found_in"]),
+                         ("3", "GPL", "copyleft", "LICENSE"))
+        self.assertTrue(rf.blocked(row))
+
+    def test_alternative_and_blockers_report(self):
+        def row(repo, status, fit, topics, maintained="active", read=""):
+            return dict({f: "" for f in rf.FIELDS}, area_issue="495", repo=repo, use_status=status, fit=fit,
+                        topics=topics, maintained=maintained, licence_read=read or status, stars="1")
+        blocked = row("x/gpl", "copyleft", "3", "legal citations", read="GPL")
+        good = row("y/mit", "permissive", "3", "legal citations", read="MIT")
+        rows = [blocked, good, row("z/old", "permissive", "3", "legal citations", maintained="dormant"),
+                row("w/other", "permissive", "2", "music")]
+        self.assertIs(rf.alternative(blocked, rows), good)
+        text = rf.blockers_report(rows, {"495": "T6"})
+        self.assertIn("| #495 | x/gpl | GPL | copyleft | y/mit (MIT, 3/3, topics shared: 2) |", text)
+        self.assertIn("| copyleft | 1 |", text)
+
+
 if __name__ == "__main__":
     unittest.main()

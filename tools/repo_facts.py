@@ -46,9 +46,69 @@ SIGNALS = {
     "docker": re.compile(r"\bdocker\b", re.I),
     "tests_or_benchmarks": re.compile(r"\bbenchmark|\bpytest\b|\btest suite\b|\bcoverage\b|\beval(?:uation)?s?\b", re.I),
 }
-FIELDS = ["area_issue", "repo", "found", "archived", "fork", "last_commit", "last_push",
+# Read the licence text where GitHub can't name the licence (none / NOASSERTION).
+# Order matters: the most specific wording first.
+LICENCE_TEXT = [
+    ("AGPL-3.0", "copyleft", re.compile(r"(?-i:GNU AFFERO GENERAL PUBLIC LICENSE)|\bAGPL", re.I)),
+    ("LGPL", "weak copyleft", re.compile(r"GNU LESSER GENERAL PUBLIC LICENSE|\bLGPL", re.I)),
+    ("GPL", "copyleft", re.compile(r"GNU GENERAL PUBLIC LICENSE|\bGPL-?[23]", re.I)),
+    ("Business Source License", "source-available", re.compile(r"Business Source License|\bBUSL\b|\bBSL 1\.1", re.I)),
+    ("Elastic or SSPL", "source-available", re.compile(r"Elastic License|Server Side Public License|\bSSPL\b", re.I)),
+    ("Commons Clause", "source-available", re.compile(r"Commons Clause", re.I)),
+    ("PolyForm", "source-available", re.compile(r"PolyForm", re.I)),
+    ("Non-commercial", "non-commercial", re.compile(r"non-?commercial|CC[- ]BY[- ]NC", re.I)),
+    ("MPL-2.0", "weak copyleft", re.compile(r"Mozilla Public License", re.I)),
+    ("Apache-2.0", "permissive", re.compile(r"Apache License,? Version 2\.0|\bApache[- ]2\.0\b|Apache License 2", re.I)),
+    ("MIT", "permissive", re.compile(r"Permission is hereby granted, free of charge|\bMIT License\b|License: MIT|\bMIT\b licen[cs]e", re.I)),
+    ("BSD", "permissive", re.compile(r"Redistribution and use in source and binary forms|\bBSD[- ][23]-Clause", re.I)),
+    ("Unlicense or CC0", "permissive", re.compile(r"This is free and unencumbered software|CC0|Unlicense", re.I)),
+    ("All rights reserved", "no permission", re.compile(r"All rights reserved|proprietary", re.I)),
+]
+LICENCE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "COPYING", "LICENSE-MIT")
+_README_LICENCE = re.compile(r"^#+\s*licen[cs]e\b.*?(?=^#+\s|\Z)", re.I | re.M | re.S)
+
+
+def read_licence(texts: list[tuple[str, str]]) -> tuple[str, str, str]:
+    """(what the text says, its kind, where it was found) from (place, text) pairs.
+
+    Several matches in one file (a dual licence, or an MIT core with a paid folder)
+    are reported together, and the strictest kind wins."""
+    order = ["no permission", "non-commercial", "source-available", "copyleft", "weak copyleft", "permissive"]
+    for place, text in texts:
+        if not text:
+            continue
+        hits = [(name, kind) for name, kind, pattern in LICENCE_TEXT if pattern.search(text)]
+        if len(hits) > 1:
+            # "All rights reserved" sits inside BSD and MIT notices, and the GPL texts
+            # name each other, so drop those echoes before judging a mix.
+            hits = [h for h in hits if h[1] != "no permission"] or hits
+            names = {n for n, _ in hits}
+            if names & {"AGPL-3.0", "GPL"}:
+                hits = [h for h in hits if h[0] != "LGPL"]
+            if "AGPL-3.0" in names:
+                hits = [h for h in hits if h[0] != "GPL"]
+        if hits:
+            kinds = {k for _, k in hits}
+            if len(kinds) == 1:
+                return hits[0][0], hits[0][1], place
+            names = " + ".join(dict.fromkeys(n for n, _ in hits))
+            strictest = min(kinds, key=order.index)
+            return names, f"mixed ({strictest} part)", place
+    return "no licence text found", "no licence", "none"
+
+
+FIELDS = ["area_issue", "fit", "repo", "found", "archived", "fork", "last_commit", "last_push",
           "latest_release", "release_date", "maintained", "licence", "licence_kind", "stars",
-          "open_issues", "language", "topics", *SIGNALS.keys(), "read_at"]
+          "open_issues", "language", "topics", *SIGNALS.keys(), "licence_read", "use_status",
+          "licence_found_in", "read_at"]
+
+
+_FIT_LINE = re.compile(r"^- ([23])/3 \[[^\]]*\]\(https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\)", re.M)
+
+
+def fits_in(text: str) -> dict[str, str]:
+    """The description-only score each tool line carries ("- 3/3 [name](link)"), by repo."""
+    return {repo.lower().removesuffix(".git"): fit for fit, repo in _FIT_LINE.findall(text or "")}
 
 
 def repos_in(text: str) -> list[str]:
@@ -133,12 +193,13 @@ class GitHub:
         return body if code == 200 else ""
 
 
-def facts_for(gh: GitHub, repo: str, area: str, now: datetime) -> dict:
+def facts_for(gh: GitHub, repo: str, area: str, now: datetime, fit: str = "") -> dict:
     row = {f: "" for f in FIELDS}
-    row.update(area_issue=area, repo=repo, read_at=now.strftime("%Y-%m-%d"))
+    row.update(area_issue=area, fit=fit, repo=repo, read_at=now.strftime("%Y-%m-%d"))
     info = gh.api(f"repos/{repo}")
     if not isinstance(info, dict) or "full_name" not in info:
-        row.update(found="no (deleted, renamed or private)", maintained="missing")
+        row.update(found="no (deleted, renamed or private)", maintained="missing",
+                   use_status="repo gone")
         return row
     full = info["full_name"]
     commits = gh.page(f"https://github.com/{full}/commits.atom", 60_000)
@@ -165,6 +226,20 @@ def facts_for(gh: GitHub, repo: str, area: str, now: datetime) -> dict:
     )
     for name, pattern in SIGNALS.items():
         row[name] = "no README" if not readme else ("yes" if pattern.search(readme) else "not mentioned")
+    kind = licence_kind(spdx)
+    if kind in ("none or unclear", "other"):
+        texts = []
+        for name in LICENCE_FILES:
+            body = gh.page(f"https://raw.githubusercontent.com/{full}/HEAD/{name}", 200_000)
+            if body:
+                texts.append((name, body))
+                break
+        section = _README_LICENCE.search(readme or "")
+        texts.append(("README licence section", section.group(0) if section else ""))
+        read, status, place = read_licence(texts)
+        row.update(licence_read=read, use_status=status, licence_found_in=place)
+    else:
+        row.update(licence_read=spdx, use_status=kind, licence_found_in="GitHub licence check")
     return row
 
 
@@ -189,6 +264,59 @@ def summary(rows: list[dict], areas: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+BLOCKED = ("copyleft", "no licence", "no permission", "non-commercial", "source-available", "repo gone")
+
+
+def blocked(row: dict) -> bool:
+    status = row.get("use_status", "")
+    return status.startswith(BLOCKED) or status.startswith("mixed")
+
+
+def alternative(row: dict, rows: list[dict]) -> dict | None:
+    """The closest usable tool in the same area: permissive, active, a strong or good
+    fit, sharing the most topics, README signals and language. A lead to check, not a
+    tested swap."""
+    topics = set(row.get("topics", "").split())
+    signals = {k for k in SIGNALS if row.get(k) == "yes"}
+
+    def score(other):
+        shared = len(topics & set(other.get("topics", "").split()))
+        same_signals = len(signals & {k for k in SIGNALS if other.get(k) == "yes"})
+        return (other.get("fit") == "3", shared, same_signals,
+                other.get("language") == row.get("language"), int(other.get("stars") or 0))
+    pool = [o for o in rows if o is not row and o["area_issue"] == row["area_issue"]
+            and o.get("use_status") == "permissive" and o.get("maintained") == "active"]
+    return max(pool, key=score) if pool else None
+
+
+def blockers_report(rows: list[dict], areas: dict[str, str]) -> str:
+    strong = [r for r in rows if r.get("fit") == "3" and blocked(r)]
+    counts = {}
+    for r in rows:
+        if blocked(r):
+            key = r["use_status"]
+            counts[key] = counts.get(key, 0) + 1
+    lines = ["# Licence blockers in the tool tests", "",
+             "Only tools whose licence limits reuse. Read from GitHub by tools/repo_facts.py "
+             "(licence file, then the README's licence section; no model). Not legal advice.", "",
+             "| What the licence allows | Tools |", "|---|---|"]
+    lines += [f"| {k} | {v} |" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])]
+    lines += ["", f"## Strong fits (3/3) that are blocked: {len(strong)}", "",
+              "| Area | Tool | Licence (as read) | Status | Closest usable tool in the same area |",
+              "|---|---|---|---|---|"]
+    for r in sorted(strong, key=lambda r: (r["area_issue"], r["repo"].lower())):
+        alt = alternative(r, rows)
+        alt_text = (f"{alt['repo']} ({alt['licence_read']}, {alt['fit'] or '?'}/3, "
+                    f"topics shared: {len(set(r['topics'].split()) & set(alt['topics'].split()))})"
+                    if alt else "none found")
+        lines.append(f"| #{r['area_issue']} | {r['repo']} | {r['licence_read']} | {r['use_status']} | {alt_text} |")
+    lines += ["", "Copyleft: ideas are free to reuse; copying code brings the licence's share-alike "
+              "terms (AGPL also covers a hosted service). No licence or all rights reserved: "
+              "reading is fine, reusing code needs the author's permission. The alternative is "
+              "the nearest match by area, topics and README signals; it still needs a fit check."]
+    return "\n".join(lines) + "\n"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--issues", default="490,491,492,493,494,495,496")
@@ -200,8 +328,9 @@ def main(argv=None) -> int:
     for issue in [i.strip() for i in args.issues.split(",") if i.strip()]:
         data = gh.api(f"repos/{OWNER_REPO}/issues/{issue}") or {}
         areas[issue] = (data.get("title") or "")[:60]
+        fits = fits_in(data.get("body") or "")
         for repo in repos_in(data.get("body") or ""):
-            rows.append(facts_for(gh, repo, issue, now))
+            rows.append(facts_for(gh, repo, issue, now, fits.get(repo.lower(), "")))
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=FIELDS)
@@ -209,6 +338,8 @@ def main(argv=None) -> int:
         writer.writerows(rows)
     with open(os.path.splitext(args.out)[0] + ".md", "w") as fh:
         fh.write(summary(rows, areas))
+    with open(os.path.join(os.path.dirname(args.out) or ".", "LICENCE_BLOCKERS_2026-12.md"), "w") as fh:
+        fh.write(blockers_report([r for r in rows if r["area_issue"] in areas], areas))
     print(json.dumps({"repos": len(rows), "api_calls": gh.api_calls,
                       "found": sum(1 for r in rows if r["found"] == "yes")}))
     return 0 if rows else 1
