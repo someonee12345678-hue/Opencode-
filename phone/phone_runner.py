@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import csv
 import json
 import hashlib
 import http.client
@@ -113,15 +114,17 @@ O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 CARD_REPO = "Opencode-"
 CARDS_PREFIX = "research/library/cards/"
 STATUS_CSV_PATH = "research/library/status.csv"
-CARD_BATCH_TASK_PATH = "research/library/CARD_BATCH_TASK.md"
-CARD_BATCH_TITLE_PREFIX = "Library: abstract cards, batch auto-"
-CARD_BATCH_TITLE = CARD_BATCH_TITLE_PREFIX + "{date}-{n} (25 papers)"
+CARD_BATCH_TITLE_PREFIX = "Library: paper cards for all unread papers"
+CARD_BATCH_TASK = """Muse, write one abstract card for every paper marked unread in
+research/library/status.csv, in file order, as one batch. Follow AGENTS.md and
+research/library/CARD_BATCH_TASK.md steps 2 to 4 and 7 to 8. Use only the
+corresponding research/arxiv/2026/index.csv row for each paper. Credit Bot Muse
+and the actual model and date. Update status.csv once for the entire batch.
+Run the library tests and open one draft pull request that closes this issue.
+If interrupted, push progress and report how many papers remain.
+"""
 CARD_CHECK_PASS = "Card check passed (check_cards.py)."
 FOR_MUSE = "for-muse"
-CARD_PROMPT_RETRY = "Muse, please retry this abstract batch with 12 cards and one draft pull request."
-CARD_STALLED = "Card lane stalled"
-MAX_CARD_BATCHES_PER_DAY = 40
-CARD_RETRY_MINUTES = 90
 
 # The archived runner/opencode_queue.py imports these alongside list_queued_jobs.
 MAX_QUEUE_IN_FLIGHT = 0
@@ -137,7 +140,7 @@ AUTO_MERGE_FIX_MARKER = "AUTO-MERGE FIX ROUND"
 AUTO_MERGE_HANDOFF_MARKER = "AUTO-MERGE HANDOFF"
 REVIEW_LANES = ("muse", "codex")
 REVIEW_DIFF_LIMIT = 150_000
-REVIEW_RETRY_WAIT_SECONDS = 90 * 60
+REVIEW_TIMEOUT = timedelta(hours=3)
 AUTO_MERGE_STATUS_CAP = 5
 STATUS_LOG_LINES = 10
 STATUS_LOG_LINES_MIN = 5
@@ -843,8 +846,9 @@ class PhoneRunner:
         self._github_ok = False
         self._last_sweep = None
         self._omniroute_last_telemetry = None
-        self.card_batches_enabled = os.environ.get("PHONE_CARD_BATCHES") == "1"
+        self.card_batches_enabled = os.environ.get("PHONE_CARD_BATCHES") != "0"
         self._author_lanes = {}
+        self._pending_reviews = {}
         self._review_started_in_sweep = False
 
     def log(self, message):
@@ -1945,7 +1949,7 @@ class PhoneRunner:
                 "--repo",
                 f"{OWNER}/{repo}",
                 "--json",
-                "number,title,body,isDraft,isCrossRepository,mergeable,mergeStateStatus,"
+                "number,title,body,state,isDraft,isCrossRepository,mergeable,mergeStateStatus,"
                 "labels,headRefName,headRepository,headRepositoryOwner,commits,"
                 "statusCheckRollup,comments,reviews,files,changedFiles,headRefOid,url",
             ],
@@ -2165,7 +2169,8 @@ class PhoneRunner:
             author = self._comment_author(reply).lower()
             body = str(reply.get("body") or "")
             created = _parse_time(reply.get("submittedAt") or reply.get("createdAt"))
-            if not created or created <= requested or reply.get("state") == "DISMISSED":
+            if (not created or not requested < created <= requested + REVIEW_TIMEOUT
+                    or reply.get("state") == "DISMISSED"):
                 continue
             lines = [line.strip() for line in body.splitlines()]
             verdicts = [line for line in lines if line.startswith("REVIEW VERDICT:")]
@@ -2256,7 +2261,7 @@ class PhoneRunner:
     def _handoff_comment(reason="the review failed twice"):
         return (
             f"{AUTO_MERGE_HANDOFF_MARKER}\n"
-            f"Auto-merge stopped: {reason}. Micah, this needs your merge."
+            f"Auto-merge stopped: {reason}. Micah (@{OWNER}), this needs your merge."
         )
 
     def _comment_pull_request(self, repo, number, body):
@@ -2407,8 +2412,6 @@ class PhoneRunner:
                   "--add-label", FOR_MUSE])
 
     def _request_review(self, repo, number, pr, author, lanes):
-        if lanes and self._review_started_in_sweep:
-            return
         labels = {label.get("name") for label in pr.get("labels") or []}
         for lane in lanes:
             if lane == "muse":
@@ -2423,6 +2426,7 @@ class PhoneRunner:
                 repo, number, self._review_prompt(author, lane, pr["headRefOid"])
             )
             self._review_started_in_sweep = True
+            self._pending_reviews[repo, number] = pr["headRefOid"]
             self.log(f"auto-merge: requested {lane} review for {repo}#{number}")
             return
         self._comment_pull_request(
@@ -2500,6 +2504,44 @@ class PhoneRunner:
             self.log(f"auto-merge: {repo}#{number} has no author lane record; needs Micah")
             return False, pr
 
+        return self._process_review(repo, number, pr, author, detail)
+
+    @staticmethod
+    def _codex_needs_environment(pr, requested):
+        for comment in pr.get("comments") or []:
+            if PhoneRunner._comment_author(comment).lower() not in CODEX_LOGINS:
+                continue
+            created = _parse_time(comment.get("createdAt"))
+            if not created or created <= requested:
+                continue
+            body = str(comment.get("body") or "").lower()
+            if re.match(r"^to use codex here,\s*\[?create an environment\b", body.strip()):
+                return True
+        return False
+
+    def _poll_pending_reviews(self):
+        """Check timeouts and connector replies between sweeps. Never merge here."""
+        if not self._pending_reviews or self.repo_has_stop(CARD_REPO):
+            return
+        for (repo, number), head in list(self._pending_reviews.items()):
+            try:
+                pr = self.pr_data(repo, number)
+                labels = {str(label.get("name") or "").lower() for label in pr.get("labels") or []}
+                if (pr.get("state") != "OPEN" or pr.get("headRefOid") != head
+                        or pr.get("isDraft") or labels & STOP_LABELS
+                        or CLAUDE_MARKER in (pr.get("body") or "")
+                        or self._runner_comments(pr, AUTO_MERGE_HANDOFF_MARKER)):
+                    self._pending_reviews.pop((repo, number), None)
+                    continue
+                author = _normalize_lane(self._lane_record(pr))
+                newest = self._newest_commit_time(pr)
+                if author in AUTHOR_LANES and newest:
+                    self._process_review(repo, number, pr, author, newest, poll_only=True)
+            except GitHubError as error:
+                self.log(f"review poll failed for {repo}#{number}: {self._safe_error(error)}")
+
+    def _process_review(self, repo, number, pr, author, newest, poll_only=False):
+        head = pr["headRefOid"]
         # A fix request is not a second FAIL. Wait for a new head, then
         # exclude both the pinned author and the lane asked to make the fix.
         excluded = {author}
@@ -2512,32 +2554,59 @@ class PhoneRunner:
         # Legacy requests have neither a current head binding nor a live
         # reviewer. They must not strand a PR when the phone updates.
         requests = [
-            (created, comment) for created, comment in self._runner_requests(pr, detail)
+            (created, comment) for created, comment in self._runner_requests(pr, newest)
             if self._lane_value(comment["body"], "Review head:") == head
         ]
         if not requests:
-            self._request_review(repo, number, pr, author, lanes)
+            # Limit fresh starts per sweep, never time-sensitive backups.
+            if not poll_only and (not lanes or not self._review_started_in_sweep):
+                self._request_review(repo, number, pr, author, lanes)
             return False, pr
         created, request = requests[-1]
         lane = self._lane_value(request["body"], REVIEW_LANE_LABEL)
         if lane not in lanes or self._lane_value(request["body"], AUTHOR_LANE_LABEL) != author:
             return False, pr
         verdict = self._auto_merge_review(pr, request, lane)
-        if verdict == REVIEW_PASS:
-            return self._merge_auto_candidate(repo, number, pr, author, lane)
-        if verdict == REVIEW_FAIL:
+        if verdict:
+            self._pending_reviews.pop((repo, number), None)
+            if poll_only:
+                return False, pr
+            if verdict == REVIEW_PASS:
+                return self._merge_auto_candidate(repo, number, pr, author, lane)
             self._handle_auto_merge_fail(repo, number, pr, lane, request)
             return False, pr
 
+        self._pending_reviews[repo, number] = head
         labels = {label.get("name") for label in pr.get("labels") or []}
         refused = lane == "muse" and labels & {"muse-refused", "muse-stalled"}
-        if refused or (self.now() - created).total_seconds() >= REVIEW_RETRY_WAIT_SECONDS:
-            backup = ["codex"] if lane == "muse" and "codex" in lanes else []
-            self._record_review_failure(
-                repo, self._comment_number(request),
-                "no verdict" if refused else "timeout", not backup,
-            )
-            self._request_review(repo, number, pr, author, backup)
+        unavailable = lane == "codex" and self._codex_needs_environment(pr, created)
+        expired = self.now() >= created + REVIEW_TIMEOUT
+        if not (expired or refused or unavailable):
+            return False, pr
+
+        if lane == "muse" and expired and "muse-stalled" not in labels:
+            try:
+                self._gh(["pr", "edit", str(number), "--repo", f"{OWNER}/{repo}",
+                          "--add-label", "muse-stalled"])
+            except GitHubError as error:
+                # A label failure must never prevent escalation.
+                self.log(f"could not mark Muse stalled: {self._safe_error(error)}")
+        backup = lane == "muse" and "codex" in lanes
+        self._record_review_failure(
+            repo, self._comment_number(request),
+            "no verdict" if refused or unavailable else "timeout", not backup,
+        )
+        if backup:
+            self._request_review(repo, number, pr, author, ["codex"])
+        else:
+            if unavailable:
+                reason = "Codex needs an environment before it can review"
+            elif lane == "codex":
+                reason = "Codex returned no valid verdict within 3 hours"
+            else:
+                reason = "Muse is unavailable and Codex cannot review its own work"
+            self._comment_pull_request(repo, number, self._handoff_comment(reason))
+            self._pending_reviews.pop((repo, number), None)
         return False, pr
 
     @staticmethod
@@ -2610,27 +2679,17 @@ class PhoneRunner:
         self.log(f"auto-merge: merged {repo}#{number}")
         return True, pr
 
-    def list_auto_card_issues(self, state="open"):
-        issues = self._gh_json(
-            [
-                "issue",
-                "list",
-                "--repo",
-                f"{OWNER}/{CARD_REPO}",
-                "--state",
-                state,
-                "--limit",
-                "1000",
-                "--json",
-                "number,title,createdAt",
-            ]
-        )
-        picked = [
-            issue
-            for issue in issues
-            if str(issue.get("title") or "").startswith(CARD_BATCH_TITLE_PREFIX)
+    def _muse_card_issues(self, state):
+        # Include manually opened jobs such as "Muse bundle B11: paper cards
+        # for all ...", even after Muse adds its taken label.
+        issues = self._gh_json([
+            "issue", "list", "--repo", f"{OWNER}/{CARD_REPO}", "--state", state,
+            "--label", FOR_MUSE, "--limit", "1000", "--json", "number,title,createdAt",
+        ])
+        return [
+            issue for issue in issues
+            if re.search(r"\b(?:paper|abstract)[ -]+cards?\b", issue.get("title") or "", re.I)
         ]
-        return sorted(picked, key=lambda item: int(item.get("number", 0)))
 
     def run_card_check(self, branch):
         destination = self.repos_dir / CARD_REPO
@@ -2708,7 +2767,10 @@ class PhoneRunner:
         return True, pr
 
     def _close_card_issue(self, pr):
-        open_issues = self.list_auto_card_issues("open")
+        open_issues = [
+            issue for issue in self._muse_card_issues("open")
+            if issue["title"].startswith(CARD_BATCH_TITLE_PREFIX)
+        ]
         if not open_issues:
             return None
         target = None
@@ -2748,126 +2810,48 @@ class PhoneRunner:
                 return _redact_log(line.strip())
         return None
 
-    def _next_batch_papers(self):
-        """Count the papers that next_batch.py prints for the abstract tier."""
-        destination = self.repos_dir / CARD_REPO
-        result = self.run(
-            [
-                "python3",
-                "research/library/tools/next_batch.py",
-                "25",
-                "--tier",
-                "abstract",
-            ],
-            cwd=destination,
-        )
-        if result.returncode != 0:
-            return 0
-        blocks = [
-            block for block in (result.stdout or "").split("\n\n") if block.strip()
-        ]
-        return len(blocks)
+    def start_next_card_batch(self):
+        """Schedule one all-unread Muse issue after today's Vancouver harvest."""
+        if not self.card_batches_enabled or harvest_tool is None:
+            return None
+        today = harvest_tool.night_name(self.now())
+        state = self._load_harvest_state()
+        if today not in (state.get("last_night"), state.get("last_harvest_merge")):
+            return None
+        if state.get("last_card_batch") == today or self.is_stopped():
+            return None
+        if self._muse_card_issues("open"):
+            return None
+        # Also respect batches opened outside this process or before a
+        # restart, even when already closed. Use the harvest's date boundary.
+        for issue in self._muse_card_issues("closed"):
+            created = _parse_time(issue.get("createdAt"))
+            if created and harvest_tool.night_name(created) == today:
+                return None
 
-    def _card_batch_slot(self):
-        """Return (today, batch number) when a card batch may be opened."""
-        if not self.card_batches_enabled or self.is_stopped():
-            return None
-        if self.list_auto_card_issues("open"):
-            return None
-        now = self.now()
-        today = now.date().isoformat()
-        created_times = [
-            created for issue in self.list_auto_card_issues("all")
-            if (created := _parse_time(issue.get("createdAt"))) is not None
-        ]
-        opened_today = sum(created.date() == now.date() for created in created_times)
-        if opened_today >= MAX_CARD_BATCHES_PER_DAY:
-            self.log("card lane: daily batch limit reached")
-            return None
-        return today, opened_today + 1
-
-    def _open_card_batch(self, today, number):
-        """Opt-in batches go straight to Muse."""
-        if not self.card_batches_enabled:
-            return None
-        destination = self.repos_dir / CARD_REPO
+        self.sync_repo(CARD_REPO)
+        status = self.repos_dir / CARD_REPO / STATUS_CSV_PATH
         try:
-            body = (destination / CARD_BATCH_TASK_PATH).read_text(encoding="utf-8")
-        except OSError as error:
-            self.log(f"card lane: could not read {CARD_BATCH_TASK_PATH}: {error}")
+            with status.open(encoding="utf-8", newline="") as stream:
+                unread = sum(row.get("tier") == "unread" for row in csv.DictReader(stream))
+        except (OSError, UnicodeError, csv.Error) as error:
+            self.log(f"card lane: could not read status.csv: {self._safe_error(error)}")
             return None
-        # The shared batch template still credits the retired writer.
-        body = re.sub(
-            r"(?m)^5\. Written by: Bot OpenCode,.*$",
-            "5. Written by: Bot Muse, Model the model you used, Date the day you write the card.",
-            body,
-        )
-        title = CARD_BATCH_TITLE.format(date=today, n=number)
+        if not unread:
+            return None
+        title = f"{CARD_BATCH_TITLE_PREFIX} ({today}, {unread} waiting)"
         self._gh([
             "issue", "create", "--repo", f"{OWNER}/{CARD_REPO}",
-            "--title", title, "--body", body, "--label", FOR_MUSE,
+            "--title", title, "--body", CARD_BATCH_TASK, "--label", FOR_MUSE,
         ], retries=1)
+        state["last_card_batch"] = today
+        self._save_harvest_state(state)
+        self.log(f"card lane: requested Muse batch ({unread} unread)")
         return title
-
-    def _card_batch_ready(self):
-        """Return (slot, papers) after the guards pass, or None."""
-        slot = self._card_batch_slot()
-        if slot is None:
-            return None
-        try:
-            self.sync_repo(CARD_REPO)
-        except GitHubError as error:
-            self.log(f"card lane: sync failed: {self._safe_error(error)}")
-            return None
-        return slot, self._next_batch_papers()
-
-    def start_next_card_batch(self):
-        """Open the next card batch issue when every guard allows it."""
-        ready = self._card_batch_ready()
-        if ready is None:
-            return None
-        slot, papers = ready
-        if not papers:
-            self.log("card lane: no abstract papers left")
-            return None
-        return self._open_card_batch(*slot)
-
-    def _restart_card_lane(self, after_harvest=False):
-        """Start the card lane when no batch is open and papers are waiting."""
-        ready = self._card_batch_ready()
-        if ready is None:
-            return None
-        slot, papers = ready
-        if not papers:
-            return None
-        title = self._open_card_batch(*slot)
-        if title:
-            if after_harvest:
-                self.log("card lane: restarted after harvest")
-            else:
-                self.log(f"card lane: restarted, {papers} unread waiting")
-        return title
-
-    def restart_card_lane_if_idle(self):
-        """Start the card lane when a sweep finds no batch open and papers waiting."""
-        return self._restart_card_lane()
-
-    def restart_card_lane_after_harvest(self):
-        """Start the card lane when a sweep merges new harvest papers."""
-        return self._restart_card_lane(after_harvest=True)
 
     def after_card_merge(self, pr):
-        if not self.card_batches_enabled:
-            return None
-        self._close_card_issue(pr)
-        return self.start_next_card_batch()
-
-    def after_harvest_merge(self):
-        """Start the card lane again after the harvest added unread papers."""
-        title = self.start_next_card_batch()
-        if title:
-            self.log("card lane: restarted after harvest")
-        return title
+        if self.card_batches_enabled:
+            self._close_card_issue(pr)
 
     @staticmethod
     def _is_harvest_branch(branch):
@@ -3055,84 +3039,6 @@ class PhoneRunner:
             )
         self.merge_pr(repo, number)
         return True, pr
-
-    def check_card_lane(self):
-        if not self.card_batches_enabled or self.is_stopped():
-            return []
-        issues = self.list_auto_card_issues("open")
-        if not issues:
-            return []
-        pull_requests = self._gh_json(
-            [
-                "pr",
-                "list",
-                "--repo",
-                f"{OWNER}/{CARD_REPO}",
-                "--state",
-                "open",
-                "--limit",
-                "1000",
-                "--json",
-                "body,closingIssuesReferences,headRefName",
-            ]
-        )
-        now = self.now()
-        actions = []
-        for issue in issues:
-            number = int(issue.get("number"))
-            details = self._gh_json(
-                [
-                    "issue",
-                    "view",
-                    str(number),
-                    "--repo",
-                    f"{OWNER}/{CARD_REPO}",
-                    "--json",
-                    "comments,createdAt,labels",
-                ]
-            )
-            comments = details.get("comments") or []
-            bodies = [str((comment or {}).get("body") or "") for comment in comments]
-            has_pr = any(
-                re.search(
-                    rf"(?:#|{re.escape(OWNER)}/{re.escape(CARD_REPO)}/issues/){number}(?!\d)",
-                    str(pr.get("body") or ""),
-                )
-                or str(pr.get("headRefName") or "").startswith(f"opencode/issue{number}-")
-                or any(ref.get("number") == number for ref in pr.get("closingIssuesReferences") or [])
-                for pr in pull_requests
-            )
-            if has_pr:
-                continue
-            created = _parse_time(issue.get("createdAt")) or _parse_time(
-                details.get("createdAt")
-            )
-            if created is None:
-                continue
-            age = now - created
-            retry_wait = timedelta(minutes=CARD_RETRY_MINUTES)
-            if age < retry_wait:
-                continue
-            if any(label.get("name") == "muse-taken" for label in details.get("labels") or []):
-                continue
-            if any(CARD_STALLED in body for body in bodies):
-                continue
-            retries = [
-                comment
-                for comment in comments
-                if CARD_PROMPT_RETRY in str((comment or {}).get("body") or "")
-            ]
-            if not retries:
-                self.comment_issue(number, CARD_PROMPT_RETRY, repo=CARD_REPO)
-                actions.append(("retry", number))
-                continue
-            retried = _parse_time(retries[-1].get("createdAt"))
-            if retried is None:
-                continue
-            if (now - retried).total_seconds() >= CARD_RETRY_MINUTES * 60:
-                self.comment_issue(number, CARD_STALLED, repo=CARD_REPO)
-                actions.append(("stalled", number))
-        return actions
 
     def check_merge_rules(self, repo, number, card=False, harvest=False):
         repo = normalize_repo(repo)
@@ -4464,11 +4370,11 @@ class PhoneRunner:
     def sweep(self):
         if self.is_stopped():
             return []
-        self._review_started_in_sweep = False
         try:
             self.sync_repo(CARD_REPO)
         except (GitHubError, OSError) as error:
             self.log(f"sweep could not pull {CARD_REPO}: {self._safe_error(error)}")
+        self._review_started_in_sweep = False
         merged = []
         for repo in ALLOWED_REPOS:
             try:
@@ -4529,13 +4435,11 @@ class PhoneRunner:
                         if harvest_merged:
                             merged.append((repo, number))
                             self.log(f"sweep merged {repo}#{number}")
-                            try:
-                                self.restart_card_lane_after_harvest()
-                            except GitHubError as error:
-                                self.log(
-                                    f"card lane restart failed: {self._safe_error(error)}"
-                                )
-                                self._backoff(0)
+                            # A merged nightly branch also qualifies if this
+                            # runner did not launch the harvest itself.
+                            state = self._load_harvest_state()
+                            state["last_harvest_merge"] = branch[len(HARVEST_PREFIX):]
+                            self._save_harvest_state(state)
                         continue
                     if is_card:
                         card_merged, pr = self.process_card_pull_request(
@@ -4556,8 +4460,7 @@ class PhoneRunner:
                     self._backoff(0)
         if self.card_batches_enabled:
             try:
-                self.check_card_lane()
-                self.restart_card_lane_if_idle()
+                self.start_next_card_batch()
             except GitHubError as error:
                 self.log(f"card lane check failed: {self._safe_error(error)}")
                 self._backoff(0)
@@ -4659,6 +4562,8 @@ class PhoneRunner:
                 if self._last_sweep is None or now - self._last_sweep >= self.sweep_seconds:
                     self.sweep()
                     self._last_sweep = self.clock()
+                else:
+                    self._poll_pending_reviews()
                 job_result = self.process_next_job()
                 self.maybe_night_harvest()
                 self.maybe_night_qwen4_bench()
