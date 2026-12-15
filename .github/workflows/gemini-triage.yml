@@ -4,8 +4,9 @@ name: Gemini inventory triage
 on:
   workflow_dispatch:
   schedule:
-    # After midnight Pacific year-round, when Google's daily quota resets.
-    - cron: '21 9 * * *'
+    # Every 3 hours, starting after midnight Pacific when Google's daily quota resets.
+    # One failed run no longer costs a whole day: the next run is at most 3 hours away.
+    - cron: '21 0-23/3 * * *'
 
 concurrency:
   group: gemini-inventory-triage
@@ -30,12 +31,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-      - name: Check for a Gemini key
+      - name: Check for a scoring key (Gemini, NVIDIA or Groq)
         id: key
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GOOGLE_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.CLAUDE }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
-          if [ -z "$GEMINI_API_KEY" ]; then
+          if [ -z "$GEMINI_API_KEY$NVIDIA_API_KEY$GROQ_API_KEY" ]; then
             echo 'Owner: add GEMINI_API_KEY in Opencode- secrets'
           else
             echo 'present=true' >> "$GITHUB_OUTPUT"
@@ -48,6 +51,8 @@ jobs:
           prefix='refs/heads/opencode/issue-gemini-triage-'
           branches=$(git ls-remote --refs --sort=-refname origin "${prefix}*")
           previous=$(awk '$2 ~ /^refs\/heads\/opencode\/issue-gemini-triage-[0-9]{4}-[0-9]{2}-[0-9]{2}$/ {print $2; exit}' <<< "$branches")
+          # Keep main's merged scores (Muse's batches included) before the draft's files replace them.
+          if [ -f "$SCORES" ]; then cp -- "$SCORES" "$RUNNER_TEMP/main_scores.csv"; fi
           if [ -n "$previous" ]; then
             git fetch --depth=1 origin "$previous"
             for file in "$STATE" "$SCORES" "$TOP"; do
@@ -66,10 +71,18 @@ jobs:
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
       - name: Score public listings
         if: steps.resume.outcome == 'success'
+        # Under the 90-minute job limit, so the publish step below always runs and saves the scores.
+        timeout-minutes: 80
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GOOGLE_API_KEY }}
           GEMINI_MODEL_PREFERENCES: ${{ vars.GEMINI_MODEL_PREFERENCES }}
-        run: python3 research/tools/inventory/triage.py
+          # Public tool listings only, so the NVIDIA and Groq lanes may score them too.
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.CLAUDE }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          TRIAGE_MINUTES: '70'
+          # Main's merged scores, then Muse's per-batch files on main; later files win.
+          TRIAGE_KNOWN_SCORES: ${{ runner.temp }}/main_scores.csv:research/muse/tools_*.csv
+        run: python3 -u research/tools/inventory/triage.py | tee "$RUNNER_TEMP/triage.log"
       - name: Publish daily notes draft
         if: ${{ !cancelled() && steps.resume.outcome == 'success' }}
         env:
@@ -98,3 +111,9 @@ jobs:
               --body 'Public inventory scores, top 50 and resumable triage state.'
           fi
           gh workflow run pr-tests.yml --ref "$BRANCH"
+          # GitHub skips or delays scheduled runs here, so a run that stopped at its time budget
+          # with listings left starts the next run itself. It stops chaining once the list is done
+          # or every lane is out for the day.
+          if grep -q '^Time budget of' "$RUNNER_TEMP/triage.log" 2>/dev/null; then
+            gh workflow run gemini-triage.yml --ref main
+          fi

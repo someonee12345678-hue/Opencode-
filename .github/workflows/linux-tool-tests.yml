@@ -1,0 +1,118 @@
+name: Linux tool tests
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/linux-tool-tests.yml
+      - research/runs/LINUX_LIST_2026-12.csv
+      - runner/linux_tools.py
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      indices: ${{ steps.plan.outputs.indices }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 runner/linux_tools.py plan >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.indices) }}
+    services:
+      postgres:
+        image: ${{ matrix.service == 'postgres' && 'pgvector/pgvector:pg16' || '' }}
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 12
+      neo4j:
+        image: ${{ matrix.service == 'neo4j' && 'neo4j:5.26-community' || '' }}
+        env:
+          NEO4J_AUTH: none
+        ports:
+          - 7687:7687
+        options: --health-cmd "cypher-shell 'RETURN 1'" --health-interval 5s --health-retries 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          token: ''
+      - name: Check one tool
+        env:
+          INDEX: ${{ matrix.index }}
+        run: python3 -I runner/linux_tools.py run "$INDEX"
+        timeout-minutes: 11
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: row-${{ matrix.index }}
+          path: row-${{ matrix.index }}.csv
+          if-no-files-found: error
+          retention-days: 1
+
+  results:
+    needs: [plan, test]
+    if: "!cancelled() && needs.plan.result == 'success'"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: row-*
+          path: parts
+          merge-multiple: true
+      - run: python3 -I runner/linux_tools.py combine
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-results
+          path: linux-results.csv
+
+  comment:
+    needs: results
+    if: "!cancelled() && needs.results.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository"
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-results
+          path: report
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs')
+            const file = 'report/linux-results.csv'
+            if (!fs.lstatSync(file).isFile() || fs.statSync(file).size > 64000) {
+              throw Error('Invalid results file')
+            }
+            const csv = fs.readFileSync(file, 'utf8')
+            if (/[^a-zA-Z0-9_.,: /\r\n-]/.test(csv)) throw Error('Invalid CSV characters')
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.payload.pull_request.number,
+              body: '## Linux tool tests\n\n```csv\n' + csv + '\n```'
+            })

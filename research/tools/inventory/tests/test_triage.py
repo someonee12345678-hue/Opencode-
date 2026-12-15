@@ -36,7 +36,9 @@ class FakeHTTP:
                 {"name": f"models/{name}", "supportedGenerationMethods": ["generateContent"]}
                 for name in ("gemini-2.5-pro", MODEL, "gemma-3-27b-it")
             ]})
-        prompt = json.loads(request.data)["contents"][0]["parts"][0]["text"]
+        body = json.loads(request.data)
+        openai = "messages" in body
+        prompt = body["messages"][0]["content"] if openai else body["contents"][0]["parts"][0]["text"]
         listings = prompt.split("\nListings:\n")[1].splitlines()[0]
         batch = json.loads(listings)
         self.batches.append(batch)
@@ -45,13 +47,20 @@ class FakeHTTP:
             raise HTTPError(request.full_url, reply, "test error", {}, self.response(quota("Day")))
         if isinstance(reply, dict):
             raise HTTPError(request.full_url, 429, "test error", {}, self.response(reply))
+        if reply == "gone":
+            raise HTTPError(request.full_url, 404, "test error", {},
+                            self.response({"error": {"code": 404, "status": "NOT_FOUND"}}))
+        if reply == "server":
+            raise HTTPError(request.full_url, 500, "test error", {},
+                            self.response({"error": {"code": 500, "status": "INTERNAL"}}))
         if reply == "fix":
             assert "Fix the JSON" in prompt
         rows = [dict(id=row["id"], fit=3, category="Search", disposition="complements",
                      license="MIT", reason="Matches the public requirement.") for row in batch]
-        return self.response({"candidates": [{"content": {"parts": [
-            {"text": "broken {" if reply == "bad" else json.dumps(rows)}
-        ]}}]})
+        text = "broken {" if reply == "bad" else json.dumps(rows)
+        if openai:
+            return self.response({"choices": [{"message": {"content": text}}]})
+        return self.response({"candidates": [{"content": {"parts": [{"text": text}]}}]})
 
     @staticmethod
     def response(value):
@@ -81,12 +90,13 @@ class TriageTests(unittest.TestCase):
                 writer.writerow([f"Tool {index}", f"https://example.org/{index}",
                                  "Licensed MIT.", "Not in request"])
 
-    def run_triage(self, fake, cap=300, preferences=None, rpm=8):
+    def run_triage(self, fake, cap=300, preferences=None, rpm=8, key="fake", extra_lanes=(), minutes=None):
         sleeps = []
         if preferences is None:
             preferences = ["gemini-2.5-pro", MODEL]
         with patch.object(triage, "urlopen", fake), patch.object(triage.time, "monotonic", lambda: sum(sleeps)):
-            triage.run(self.root, "fake", preferences, cap, rpm, sleep=sleeps.append)
+            triage.run(self.root, key, preferences, cap, rpm, sleep=sleeps.append, extra_lanes=extra_lanes,
+                       minutes=minutes)
         return sleeps
 
     def test_model_discovery_skips_pro(self):
@@ -224,9 +234,13 @@ class TriageTests(unittest.TestCase):
         self.assertEqual(len(fake.batches), 2)
         self.state.unlink()
         fake = FakeHTTP(["bad", "bad"])
-        with self.assertRaises(triage.TriageError):
-            self.run_triage(fake)
+        self.run_triage(fake)  # never crashes: the batch is skipped and retried next run
         self.assertEqual(len(fake.batches), 2)
+        events = [json.loads(line) for line in self.state.read_text().splitlines()]
+        self.assertFalse(any("scores" in event for event in events))
+        again = FakeHTTP()
+        self.run_triage(again)
+        self.assertEqual(len(again.batches), 1)
 
     def test_daily_cap_includes_discovery_and_retry(self):
         self.listings(21)
@@ -237,6 +251,103 @@ class TriageTests(unittest.TestCase):
         same_day = FakeHTTP()
         self.run_triage(same_day, cap=3)
         self.assertEqual(same_day.requests, [])
+
+    def test_server_error_is_retried_not_fatal(self):
+        self.listings(21)
+        fake = FakeHTTP(["server", None, None])
+        sleeps = self.run_triage(fake)
+        self.assertIn(30, sleeps)
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 21)
+
+    def test_repeated_server_errors_switch_to_next_model(self):
+        self.listings(1)
+        fake = FakeHTTP(["server"] * 3)
+        self.run_triage(fake, preferences=[MODEL, "gemma-3-27b-it"])
+        self.assertTrue(fake.requests[-1].full_url.endswith(f"{MODEL}:generateContent"))
+        self.assertTrue(fake.requests[1].full_url.endswith("gemma-3-27b-it:generateContent"))
+        events = [json.loads(line) for line in self.state.read_text().splitlines()]
+        self.assertEqual(len(events[-1]["scores"]), 1)
+
+    def test_other_free_lane_scores_when_gemini_fails(self):
+        self.listings(21)
+        lane = ("nvidia", "https://lane.example/v1/chat/completions", "lane-model", "lane-key", 4)
+        fake = FakeHTTP(["server"] * 3)
+        self.run_triage(fake, preferences=[MODEL], extra_lanes=[lane])
+        lane_requests = [request for request in fake.requests if request.full_url.startswith("https://lane.example")]
+        self.assertEqual(len(lane_requests), 2)
+        self.assertEqual(lane_requests[0].get_header("Authorization"), "Bearer lane-key")
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 21)
+
+    def test_time_budget_saves_scores_before_the_job_limit(self):
+        self.listings(60)
+        fake = FakeHTTP()
+        self.run_triage(fake, preferences=[MODEL], minutes=0.1)
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 20)
+        saved = [json.loads(line) for line in self.state.read_text().splitlines()]
+        self.assertEqual(sum(len(entry.get("scores", [])) for entry in saved), 20)
+        resumed = FakeHTTP()
+        self.run_triage(resumed, preferences=[MODEL])
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 60)
+
+    def test_one_bad_batch_does_not_leave_the_fast_lane(self):
+        self.listings(60)
+        lane = ("nvidia", "https://lane.example/v1/chat/completions", "lane-model", "lane-key", 4)
+        fake = FakeHTTP([None, "bad", "bad", None, None])
+        self.run_triage(fake, preferences=[MODEL], extra_lanes=[lane])
+        lane_requests = [request for request in fake.requests if request.full_url.startswith("https://lane.example")]
+        self.assertEqual(len(lane_requests), 1)
+        self.assertEqual(len(fake.batches), 5)
+        self.assertNotIn("lane.example", fake.requests[-1].full_url)
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 60)
+
+    def test_model_that_cannot_generate_is_left_at_once(self):
+        self.listings(1)
+        lane = ("groq", "https://lane.example/v1/chat/completions", "lane-model", "lane-key", 2)
+        fake = FakeHTTP(["gone"])
+        sleeps = self.run_triage(fake, preferences=[MODEL], extra_lanes=[lane])
+        self.assertEqual(len(fake.batches), 2)
+        self.assertNotIn(30, sleeps)
+        self.assertTrue(fake.requests[-1].full_url.startswith("https://lane.example"))
+
+    def test_scores_merged_on_main_count_as_done_and_win(self):
+        self.listings(3)
+        known = self.root / "main_scores.csv"
+        known.write_text("name,url,fit,category,disposition,license,reason\n"
+                         "Tool 0,https://example.org/0,1,Search,complements,MIT,Scored by Muse.\n"
+                         "Bad,https://example.org/1,high,Search,complements,MIT,Not a number.\n", encoding="utf-8")
+        fake = FakeHTTP()
+        with patch.object(triage, "urlopen", fake):
+            triage.run(self.root, "fake", [MODEL], 300, 8, sleep=lambda delay: None, known=[known, self.root / "missing.csv"])
+        self.assertEqual(len(fake.batches[0]), 2)
+        muse = self.root / "muse"
+        muse.mkdir()
+        (muse / "tools_T1.csv").write_text("name,url,fit,category,disposition,license,reason\n"
+                                           "Tool 2,https://example.org/2,3,Search,complements,MIT,Muse batch.\n",
+                                           encoding="utf-8")
+        found = {row["url"]: row for row in triage.known_scores([known, str(muse / "tools_*.csv")])}
+        self.assertEqual(found["https://example.org/2"]["reason"], "Muse batch.")
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            rows = {row["url"]: row for row in csv.DictReader(stream)}
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows["https://example.org/0"]["reason"], "Scored by Muse.")
+
+    def test_other_lanes_run_without_a_gemini_key(self):
+        self.listings(1)
+        lane = ("groq", "https://lane.example/v1/chat/completions", "lane-model", "lane-key", 2)
+        fake = FakeHTTP()
+        self.run_triage(fake, key=None, extra_lanes=[lane])
+        self.assertEqual(len(fake.requests), 1)
+        self.assertTrue(fake.requests[0].full_url.startswith("https://lane.example"))
+
+    def test_lane_keys_come_only_from_named_secrets(self):
+        lanes = triage.openai_lanes({"CLAUDE": "n-key", "GROQ_API_KEY": "", "OTHER": "x"})
+        self.assertEqual([lane[0] for lane in lanes], ["nvidia"])
+        self.assertEqual(lanes[0][3], "n-key")
 
     def test_missing_key_message(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(sys, "argv", ["triage.py"]):

@@ -1,0 +1,69 @@
+{
+  "builds": {
+    "Windows-x64": [
+      "llama-b13016-bin-win-cpu-x64.zip",
+      "7e207a3cc9308f053f217bbf8b4f073625cff47bc48a54e6cf1132afb2a892aa"
+    ],
+    "Windows-x64-vulkan": [
+      "llama-b13016-bin-win-vulkan-x64.zip",
+      "7d4874f7936fea638fa044c75ca19b9d70090c5ec58fce507069c9837922cf26"
+    ],
+    "Windows-arm64": [
+      "llama-b13016-bin-win-cpu-arm64.zip",
+      "9ce7da39bade3163e1fa70f7b4c489fd5f01b1ac5077276393a5038784237a30"
+    ],
+    "Windows-arm64-vulkan": [
+      "llama-b13016-bin-win-vulkan-arm64.zip",
+      "1f55a589e313eb8fdef91e932767b2345b9fd75d715e9aa99781dceb05c06cb4"
+    ],
+    "Linux-x64": [
+      "llama-b13016-bin-ubuntu-x64.tar.gz",
+      "63f3a3aefa7c02059982b553a85173871e111f58ace687d4885136c4901b96f4"
+    ],
+    "Linux-x64-vulkan": [
+      "llama-b13016-bin-ubuntu-vulkan-x64.tar.gz",
+      "c42d75cbb67985d83ce3e1d93b32894618d782154e6e940acc0dff0f9f079901"
+    ],
+    "Linux-arm64": [
+      "llama-b13016-bin-ubuntu-arm64.tar.gz",
+      "c8cef68fc47a72fde6c0c750dc443f33bdeef54aa44792a30d428d9eee35a6e8"
+    ],
+    "Linux-arm64-vulkan": [
+      "llama-b13016-bin-ubuntu-vulkan-arm64.tar.gz",
+      "ad20166e8375d2553081fe6b9468a24ff4134cc9154b6aa8cb7eccec5d69b498"
+    ],
+    "Darwin-x64": [
+      "llama-b13016-bin-macos-x64.tar.gz",
+      "83805ef4f1bc5d0d4e35c65ad9503a6e29a036badd978542f5bb3c06f6f6de5b"
+    ],
+    "Darwin-arm64": [
+      "llama-b13016-bin-macos-arm64.tar.gz",
+      "72cba52eea8609a22963531291d621fe136d505eeef8309a544bad8703255a2d"
+    ]
+  },
+  "context": 4096,
+  "generated": 64,
+  "fast": 5,
+  "slow": 1,
+  "reserve": 20000000000,
+  "archive": 2000000000,
+  "revision": "9bf175881f7277a5721b020e78d42b0983b07cb1",
+  "shards": {
+    "UD-IQ2_XXS": [
+      11876524128,
+      "a3279790ac5ed52479275f9d7877f473f98261620541184d51a46d4414e2cc3b"
+    ],
+    "UD-IQ1_S": [
+      9752076384,
+      "4356054864a5999aabbf931e13198f0c05bc3e9a65f95ab625caa412a2ce25ee"
+    ],
+    "shared": [
+      11520258240,
+      "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    ]
+  },
+  "startupFree": 4000000000,
+  "minimumRam": 8000000000,
+  "fullOffload": 28000000000,
+  "allLayers": 99
+}

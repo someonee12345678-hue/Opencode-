@@ -1,0 +1,53 @@
+# Repo facts robot (no model): dates, licence and README signals for every tool in the
+# tool tests (#490-#496 and #526), read straight from GitHub. It fills the rows Muse
+# couldn't check after github.com rate-limited its browser, with nobody tapping anything.
+# Runs by itself when merged (push touching it), and on demand. Opens a draft PR with
+# research/facts/; Micah merges.
+name: Repo facts
+
+on:
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: "Tool-test issues to read (comma separated)"
+        type: string
+        default: "490,491,492,493,494,495,496,526"
+  push:
+    branches: [main]
+    paths: [".github/workflows/repo-facts.yml", "tools/repo_facts.py"]
+
+permissions:
+  contents: write
+  issues: read
+  pull-requests: write
+
+concurrency:
+  group: repo-facts
+  cancel-in-progress: false
+
+jobs:
+  facts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the facts from GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/repo_facts.py --issues "${{ inputs.issues || '490,491,492,493,494,495,496,526' }}" \
+            --out research/facts/REPO_FACTS_2026-12.csv | tee facts-result.json
+      - name: Draft PR with the table
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="facts/run-${{ github.run_number }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add research/facts/
+          git commit -m "Repo facts for the tool tests (run ${{ github.run_number }})"
+          git push origin "$branch"
+          gh pr create --draft --head "$branch" \
+            --title "Repo facts for the tool tests (run ${{ github.run_number }})" \
+            --body "Dates, licence and README signals for every tool in issues ${{ inputs.issues || '490-496 and 526' }}, read from GitHub by tools/repo_facts.py (no model). $(cat facts-result.json). Micah merges."

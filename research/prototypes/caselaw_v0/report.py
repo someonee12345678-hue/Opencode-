@@ -51,18 +51,19 @@ def _case_line(case):
 def step_table(logs):
     """The Steps table: one row per model or search step."""
     lines = [
-        "| Step | Model | Tokens in | Tokens out | Seconds | Error |",
-        "|---|---|---:|---:|---:|---|",
+        "| Step | Model | Tokens in | Tokens out | Seconds | Error | Note |",
+        "|---|---|---:|---:|---:|---|---|",
     ]
     for log in logs:
         model = _get(log, "model") or "—"
         provider = _get(log, "provider")
         label = f"{provider}/{model}" if provider else model
+        note = _get(log, "note") or "—"
         lines.append(
             f"| {_get(log, 'step')} | {label} | {_get(log, 'tokens_in', 0)} "
             f"| {_get(log, 'tokens_out', 0)} "
             f"| {float(_get(log, 'seconds', 0.0)):.2f} "
-            f"| {_get(log, 'error_code') or '—'} |")
+            f"| {_get(log, 'error_code') or '—'} | {note} |")
     return lines
 
 
