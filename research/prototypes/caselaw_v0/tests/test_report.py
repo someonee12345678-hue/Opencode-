@@ -98,5 +98,30 @@ class ReportTests(unittest.TestCase):
         self.assertIn("2020 BCCA 001", text)
 
 
+class CandidateNoteTests(unittest.TestCase):
+    def test_a_skipped_candidate_is_noted_in_the_steps_table(self):
+        class SkippingLLM:
+            def __init__(self):
+                self.skipped = [(
+                    "understand", "nvidia",
+                    "deepseek-ai/deepseek-v4.1-flash",
+                    "not listed on /v1/models; fell back to the normal rung",
+                )]
+
+            def call(self, step, prompt, **_):
+                return engine.llm.ModelResult(
+                    "nvidia", "minimaxai/minimax-m3.1-flash", "cheap",
+                    '{"issues": []}', 1, 1, 0.0)
+
+        ctx = engine.Context(llm_client=SkippingLLM())
+        engine.step_understand("a made-up scenario", ctx)
+        rows = report.step_table(ctx.logs)
+
+        self.assertTrue(any(
+            "deepseek-ai/deepseek-v4.1-flash" in row for row in rows))
+        self.assertTrue(any(
+            "not listed on /v1/models" in row for row in rows))
+
+
 if __name__ == "__main__":
     unittest.main()
