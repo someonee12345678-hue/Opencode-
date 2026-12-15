@@ -65,8 +65,38 @@ Each row links to the project and the material checked. Dates in the table are G
 
 Compare causes before and after a change using failures per 100 eligible runs. A quiet week with no dispatched jobs is missing coverage. Show the denominator and the count never started.
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[bigcode-project/bigcode-evaluation-harness](https://github.com/bigcode-project/bigcode-evaluation-harness/commit/8fc5bae6479c4fbbb28c3f8b644f6a15b3f3b5bd) | last commit: 2025-07-22 | alpha | Apache-2.0 | Independent local prototype
+[impactaky/capability-router](https://github.com/impactaky/capability-router/commit/abd13719a28d6c5e7051105d9bbb6495cfedb8ef) | last commit: 2026-10-19 | alpha | MIT | Independent local prototype
+[jenkinsci/build-failure-analyzer-plugin](https://github.com/jenkinsci/build-failure-analyzer-plugin/commit/dad3b30435fc99e351dc814fb66c876f928f25da) | last commit: 2026-08-08 | stable | MIT | Independent local prototype
+[ThreeMoonsLab/agents-shipgate](https://github.com/ThreeMoonsLab/agents-shipgate/commit/f588282c31faf33a463b5e5a5b2160659377f702) | last commit: 2026-12-12 | stable | Apache-2.0 | Independent local prototype
+[yashere69/skill-preflight](https://github.com/yashere69/skill-preflight/commit/dbdc71971c1b39ab570cbac230a6422a0aa3efa0) | last commit: 2026-11-17 | alpha | MIT | Independent local prototype
+
 ## Build first
 
 1. **N20 → [#399](https://github.com/someonee12345678-hue/apccs/issues/399) and [#416](https://github.com/someonee12345678-hue/apccs/issues/416).** Test the real launch path with a fake missing tool and an eligible backup.
 2. **N21 → [#398](https://github.com/someonee12345678-hue/apccs/issues/398).** Persist the repeat key and prove that the third independent failure creates one escalation.
 3. **N15 and N21 → [#420](https://github.com/someonee12345678-hue/apccs/issues/420) and [#372](https://github.com/someonee12345678-hue/apccs/issues/372).** Add rule-based weekly replay and a human-labeled shadow set before any grader can affect a decision.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Assign a failed job to the right repair path
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+jenkinsci/build-failure-analyzer-plugin | N21 | Chat can propose steps from pasted text but cannot inspect the worker queue. | More correct completions | Needless retries | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Block an assignment missing a required skill
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+yashere69/skill-preflight | N20 | Chat can propose steps from pasted text but cannot inspect the worker queue. | More correct completions | Needless retries | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ThreeMoonsLab/agents-shipgate | N20 | Chat can propose steps from pasted text but cannot inspect the worker queue. | More correct completions | Needless retries | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+impactaky/capability-router | N20 | Chat can propose steps from pasted text but cannot inspect the worker queue. | More correct completions | Needless retries | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

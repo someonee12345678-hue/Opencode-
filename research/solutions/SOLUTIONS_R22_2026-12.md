@@ -54,8 +54,39 @@ Each row links to the project and the material checked. Dates in the table are G
 
 A weekly fake incident should produce one trace, one prompt alert and no diagnostic values, even if the backup fails and the first run repeats.
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[golang/vuln](https://github.com/golang/vuln/commit/039e9e7ff8de846d324f0c5d818718b35cb10194) | last commit: 2026-12-10 | stable | BSD-3-Clause | Independent local prototype
+[google/osv-scanner](https://github.com/google/osv-scanner/commit/189c07e5c1a6ba0d5587d7ff43e3f31acfb99812) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[in-toto/in-toto](https://github.com/in-toto/in-toto/commit/e352b43ad7cb8915d84c36d791aa61346152a0a3) | last commit: 2026-08-27 | stable | NOASSERTION | Independent local prototype
+[semgrep/semgrep](https://github.com/semgrep/semgrep/commit/b4c8eefe0266a513f5e159ea8bd9ab8a9e7f8fef) | last commit: 2026-12-10 | stable | LGPL-2.1 | Independent local prototype
+[sigstore/gitsign](https://github.com/sigstore/gitsign/commit/d30817ebdb8298fefb8278990920e635859a6b25) | last commit: 2026-12-07 | stable | NOASSERTION | Independent local prototype
+
 ## Build first
 
 1. **N33 → [#422](https://github.com/someonee12345678-hue/apccs/issues/422).** Test the live deny rule against a contradictory worker configuration.
 2. **N33 → [#423](https://github.com/someonee12345678-hue/apccs/issues/423).** Reconstruct a synthetic red merge with distinct author and merger. Reject a forged marker.
 3. **N30 and N10 → [#421](https://github.com/someonee12345678-hue/apccs/issues/421).** Exercise the leak and backup drill before automating vulnerability dismissals.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Flag an outdated dependency against a test advisory
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+google/osv-scanner | N30 | Chat can propose steps from pasted text but cannot enforce permissions. | More correct completions | Excess prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+golang/vuln | N30 | Chat can propose steps from pasted text but cannot enforce permissions. | More correct completions | Excess prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+semgrep/semgrep | N30 | Chat can propose steps from pasted text but cannot enforce permissions. | More correct completions | Excess prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Identify a changed build artifact from its provenance
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+sigstore/gitsign | N33 | Chat can propose steps from pasted text but cannot enforce permissions. | More correct completions | Excess prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+in-toto/in-toto | N33 | Chat can propose steps from pasted text but cannot enforce permissions. | More correct completions | Excess prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

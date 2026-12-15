@@ -329,6 +329,76 @@ Useful tools that complement the builder and Conductor, checked the same day. So
 
 ---
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[AIDotNet/Octopus](https://github.com/AIDotNet/Octopus/commit/76dff5dc71bd6b48f8a2167c025a69f168630b41) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[aliengiraffe/vigilante](https://github.com/aliengiraffe/vigilante/commit/b68adaa3f9974e0e4edb63155cbfa6370829a3a1) | last commit: 2026-12-07 | stable | Apache-2.0 | Independent local prototype
+[ancyonio/ContextIQ](https://github.com/ancyonio/ContextIQ/commit/a5096297ca68248bdb2629d7533bf3a6e3653429) | last commit: 2026-08-20 | alpha | MIT | Independent local prototype
+[AndrewTtofi/llm-gateway](https://github.com/AndrewTtofi/llm-gateway/commit/4f46c1bf5df726f551e25a67c848df7781195a16) | last commit: 2026-10-06 | stable | MIT | Independent local prototype
+[arun-mi/cheapskate](https://github.com/arun-mi/cheapskate/commit/ecc2c4661e816c31f1925a1ab8fdbb4e54556d1c) | last commit: 2026-09-20 | alpha | MIT | Independent local prototype
+[AryanGonsalves/trl-token-reduction](https://github.com/AryanGonsalves/trl-token-reduction/commit/86584272e347fb0228cbdc1e8c6e0b82b5949601) | last commit: 2026-08-13 | alpha | Apache-2.0 | Independent local prototype
+[automerge/automerge](https://github.com/automerge/automerge/commit/d38fa0e14b66488c164d0372d50f6369f31f9a33) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[bluebear-io/baloo-bear](https://github.com/bluebear-io/baloo-bear/commit/ce72367ace64810fc369865af2119cd813851e80) | last commit: 2026-12-13 | stable | MIT | Independent local prototype
+[bobliang1979/code-guard](https://github.com/bobliang1979/code-guard/commit/555285cbd80af93aafa26bfef7170a6ff09e2fc0) | last commit: 2026-08-12 | alpha | MIT | Independent local prototype
+[boolybmc/prompt-budget-router](https://github.com/boolybmc/prompt-budget-router/commit/382ef1ac7cf560851c268f469907e62fc13ef03e) | last commit: 2026-12-10 | alpha | MIT | Independent local prototype
+[bridge-mind/BridgeWard](https://github.com/bridge-mind/BridgeWard/commit/77756767a646d34faf5b782f1df4ac4632d286d3) | last commit: 2026-04-30 | alpha | MIT | Independent local prototype
+[cheaper-inference/OmniRoute](https://github.com/cheaper-inference/OmniRoute/commit/0fb41d211dedc22ffb30fcd8a6b704435fcddcb7) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[chipfighter/context-attachment-manager](https://github.com/chipfighter/context-attachment-manager/commit/7c236d9009addee7f48a8215d1853cf0d77f0c35) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[clawnify/agent-permissions](https://github.com/clawnify/agent-permissions/commit/58b975c68fdfc1a88c523f023f6bacd6d85d7b05) | last commit: 2026-11-20 | alpha | MIT | Independent local prototype
+[ClipboardHealth/groundcrew](https://github.com/ClipboardHealth/groundcrew/commit/173251e1bc8903c740ac54db5de28cc30e7f0036) | last commit: 2026-12-14 | alpha | MIT | Independent local prototype
+[Compresr-ai/Context-Gateway](https://github.com/Compresr-ai/Context-Gateway/commit/9f419beb0015a3c1094b1c567abd6aff196cb9ee) | last commit: 2026-06-15 | alpha | Apache-2.0 | Independent local prototype
+[Continuum-AI-Corp/OrcaRouter-Lite](https://github.com/Continuum-AI-Corp/OrcaRouter-Lite/commit/7fd7b05a52cc2bdc4e5f90e52e59e962b1c6498e) | last commit: 2026-12-04 | alpha | MIT | Independent local prototype
+[dakshjain-1616/Helix-Self-Healing-CI-CD-Agent](https://github.com/dakshjain-1616/Helix-Self-Healing-CI-CD-Agent/commit/5dc054633f025682a321c100d2c83c79e2008f93) | last commit: 2026-03-18 | alpha | MIT | Independent local prototype
+[DaoyuanLi2816/RepoGuardBench](https://github.com/DaoyuanLi2816/RepoGuardBench/commit/49d6e51b5189f1f49a948bf360ed73d9487548a3) | last commit: 2026-10-03 | stable | MIT | Independent local prototype
+[decolua/9router](https://github.com/decolua/9router/commit/44e0aa4ffabc1ea8665b12a5de2a5bfb127a9cfd) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[duriantaco/skylos](https://github.com/duriantaco/skylos/commit/d48fe58a6b16d4428a603bf1713fa017c7b6141a) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[golutra/golutra](https://github.com/golutra/golutra/commit/52dbff2b7546e099fcb60a4af2b49994fa6d3dc1) | last commit: 2026-11-19 | alpha | NOASSERTION | Independent local prototype
+[gossipcat-ai/gossipcat-ai](https://github.com/gossipcat-ai/gossipcat-ai/commit/c1f2ff659614ceee88a2767b0d3e625bcfc120eb) | last commit: 2026-10-13 | alpha | MIT | Independent local prototype
+[greenfield-inc/Pane](https://github.com/greenfield-inc/Pane/commit/62718c4889db38f1d58302b0c98e3cd638201d77) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[gsalucci/boxd](https://github.com/gsalucci/boxd/commit/afadb4d960fe3d6f820a3247d4a63f39a8ccf8ec) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[heyuehuan/dashboard-for-claude-code](https://github.com/heyuehuan/dashboard-for-claude-code/commit/9c53ed8f011ae71b2e6b842db2b3b35c885cf84d) | last commit: 2026-11-07 | alpha | MIT | Independent local prototype
+[huanchong-99/SoloDawn](https://github.com/huanchong-99/SoloDawn/commit/11eb54609ae7c80ca160adf4c53b141df305425d) | last commit: 2026-12-14 | stable | Apache-2.0 | Independent local prototype
+[IvoryCanvas/QAMap](https://github.com/IvoryCanvas/QAMap/commit/fd44eb1a103f34e0504d6a21c0ff33d9b76e90f3) | last commit: 2026-11-24 | alpha | MIT | Independent local prototype
+[jfrog/agent-belt](https://github.com/jfrog/agent-belt/commit/c5acdaf06a0e86dc67c1bb39734a1af9b61df0c0) | last commit: 2026-11-16 | alpha | Apache-2.0 | Independent local prototype
+[kai-linux/agent-os](https://github.com/kai-linux/agent-os/commit/9ad005b2fbad427d459c1ee4dd042aefb66221d8) | last commit: 2026-12-01 | alpha | MIT | Independent local prototype
+[katanemo/plano](https://github.com/katanemo/plano/commit/b865d61fe742966a37d4000e09bb37521b327277) | last commit: 2026-12-13 | stable | Apache-2.0 | Independent local prototype
+[Kernel-Hunter/mudroom](https://github.com/Kernel-Hunter/mudroom/commit/1ab9b11a5e34c4ea95e6ce8dcef6cb64510f64ef) | last commit: 2026-12-13 | alpha | MIT | Independent local prototype
+[krishagarwal314/CodeJury](https://github.com/krishagarwal314/CodeJury/commit/4062ea3747e400289d7cc9dfcdf787765551ac7d) | last commit: 2026-08-06 | alpha | MIT | Independent local prototype
+[lasso-security/claude-hooks](https://github.com/lasso-security/claude-hooks/commit/8fbfd14c2a2271fe58a95c416b3b31880458c7bc) | last commit: 2026-01-08 | alpha | MIT | Independent local prototype
+[maneeshchaturvedi/resillm](https://github.com/maneeshchaturvedi/resillm/commit/d36ae3ad98c6d444bc05327e974f07f605a4eb56) | last commit: 2026-12-02 | alpha | MIT | Independent local prototype
+[mcpHQ/ai-gateway](https://github.com/mcpHQ/ai-gateway/commit/271e58a8567e51f63d52539f3c35c1d4d9f6173b) | last commit: 2026-11-03 | alpha | Apache-2.0 | Independent local prototype
+[miiidev/freemaxxing](https://github.com/miiidev/freemaxxing/commit/a0f019a10af816583a16a1e939983f008c38f40b) | last commit: 2026-09-05 | alpha | none located | Independent local prototype
+[mindsers/ohmyharness](https://github.com/mindsers/ohmyharness/commit/ab7928478700a7382606aaab99343c15899e0d89) | last commit: 2026-11-11 | alpha | MIT | Independent local prototype
+[nphardorworse/claude-dashboard](https://github.com/nphardorworse/claude-dashboard/commit/591d8149143246aa2cecee749349a35d6b8dcf3b) | last commit: 2026-11-17 | alpha | MIT | Independent local prototype
+[NVIDIA-NeMo/Switchyard](https://github.com/NVIDIA-NeMo/Switchyard/commit/d8e4f54385c205a47426a0a40e72fd3c7f30007f) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[OthmanAdi/planning-with-files](https://github.com/OthmanAdi/planning-with-files/commit/15109ceb006076635ef57e136848e822b07661b7) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[peter-evans/enable-pull-request-automerge](https://github.com/peter-evans/enable-pull-request-automerge/commit/dc1e82b3aec8baef67bbcaee0ede17f4009a8185) | last commit: 2026-11-24 | stable | MIT | Independent local prototype
+[PicadoLabs/ai-model-router](https://github.com/PicadoLabs/ai-model-router/commit/3c83be3b7f58dab2659af53c8c15925df8cabc6e) | last commit: 2026-12-14 | stable | NOASSERTION | Independent local prototype
+[Portkey-AI/gateway](https://github.com/Portkey-AI/gateway/commit/669825cbe89ee51569918b8f78a9db486fd69dd4) | last commit: 2026-05-25 | stable | MIT | Independent local prototype
+[PR3MM/Self-Healing-Agentic-CICD](https://github.com/PR3MM/Self-Healing-Agentic-CICD/commit/0cb6c88e243bc6f932ee76572dbb378be023295d) | last commit: 2026-06-25 | alpha | MIT | Independent local prototype
+[QuantumNous/new-api](https://github.com/QuantumNous/new-api/commit/65e80c796ab47c42e0e37a27fddf6bf21c6f6b11) | last commit: 2026-12-14 | stable | AGPL-3.0 | Independent local prototype
+[s0lda/hadron](https://github.com/s0lda/hadron/commit/001f106a1f8aac2043109eab356f98d5758a2505) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[sakthiharisht/mcp-policy-gateway](https://github.com/sakthiharisht/mcp-policy-gateway/commit/a546bcc3ec105627a9eec78bada6edf1a94941ac) | last commit: 2026-12-09 | alpha | MIT | Independent local prototype
+[Selen-W/Agent-Permission-Gateway-Agent-IAM](https://github.com/Selen-W/Agent-Permission-Gateway-Agent-IAM/commit/5f68f9d470b6deb6d2d1868125a45bab85cd96ac) | last commit: 2026-08-14 | alpha | MIT | Independent local prototype
+[seojoonkim/prompt-guard](https://github.com/seojoonkim/prompt-guard/commit/595a68449414131e97031ff35739cabeb69a4b53) | last commit: 2026-12-12 | stable | MIT | Independent local prototype
+[Seth-Peters/treebox](https://github.com/Seth-Peters/treebox/commit/b3a91afd2102e5be8c94f848ce92ed0b438e49ea) | last commit: 2026-11-22 | stable | Apache-2.0 | Independent local prototype
+[Sheernox/cedr](https://github.com/Sheernox/cedr/commit/f1b7e3addc4deaf38f68b0aa67e097a6d1fcf949) | last commit: 2026-12-12 | alpha | Apache-2.0 | Independent local prototype
+[SleuthCo/clawshield-public](https://github.com/SleuthCo/clawshield-public/commit/ead4c8c3708edf913b87e692e73b22b0eb42bf0d) | last commit: 2026-03-16 | stable | Apache-2.0 | Independent local prototype
+[Sompote/tiger_cowork](https://github.com/Sompote/tiger_cowork/commit/8fbae77d0d44dbca81eba9e3134ef711b3eb6b30) | last commit: 2026-07-06 | alpha | MIT | Independent local prototype
+[sshnaidm/spenda](https://github.com/sshnaidm/spenda/commit/2643df4ab940eef2a1a3d48dc6504b6e6e63d098) | last commit: 2026-10-20 | alpha | Apache-2.0 | Independent local prototype
+[tanmaytoraskar258-code/Ai-Agent-Permission-Firewall](https://github.com/tanmaytoraskar258-code/Ai-Agent-Permission-Firewall/commit/41599becc307991980d29421dd234740aa138a5d) | last commit: 2026-08-18 | alpha | MIT | Independent local prototype
+[tashfeenahmed/freellmapi](https://github.com/tashfeenahmed/freellmapi/commit/dc8228cd45f498ffe37f20920af480207cc3745e) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[ThreeMoonsLab/agents-shipgate](https://github.com/ThreeMoonsLab/agents-shipgate/commit/f588282c31faf33a463b5e5a5b2160659377f702) | last commit: 2026-12-12 | stable | Apache-2.0 | Independent local prototype
+[tokensafe-dev/tokensafe](https://github.com/tokensafe-dev/tokensafe/commit/8d7121d19693bb53529bb0d5d3cf74b4fe0888af) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[volekerb/hivemill](https://github.com/volekerb/hivemill/commit/c10b1b865d382db205806e0aa41706b386e5a949) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[vrajpal-jhala/langgraph-harness](https://github.com/vrajpal-jhala/langgraph-harness/commit/1df58b71155aca7fbddd5142a3cb5f5b33a17e4d) | last commit: 2026-12-10 | alpha | MIT | Independent local prototype
+[YigitEfe-DEV/TokenMaxxing](https://github.com/YigitEfe-DEV/TokenMaxxing/commit/17f636b785439a893fe196ff3f608e26300362ea) | last commit: 2026-10-28 | alpha | MIT | Independent local prototype
+[yohey-w/multi-agent-shogun](https://github.com/yohey-w/multi-agent-shogun/commit/aff8dc8495da26a2aad582257457655fa953b57e) | last commit: 2026-08-06 | stable | MIT | Independent local prototype
+
 ## What we would do first (build order)
 
 1. **Route ladder + quota guard** — OmniRoute as base, `prompt-budget-router` in front, per-agent caps from `OrcaRouter-Lite`. *(P7, D4, D14, F1)*
@@ -344,3 +414,124 @@ Useful tools that complement the builder and Conductor, checked the same day. So
 ---
 
 *Every repo above came from a real GitHub API response on 2026-12-11. Repo, licence, `pushed_at` and stars are in `REPO_LEDGER_2026-12.csv` with the API URL used. No secret, key, token, IP address or private case file appears in this file.*
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Stop at the requested milestone
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+cheaper-inference/OmniRoute | N12,F1,D12 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+decolua/9router | N12,F1 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+maneeshchaturvedi/resillm | N12,D4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Swap providers without changing the task
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+Portkey-AI/gateway | D12,D4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+QuantumNous/new-api | D12 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Choose the lowest cost eligible tier
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+NVIDIA-NeMo/Switchyard | D14,D4,F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Route a capped job to an eligible worker
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+katanemo/plano | F1 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Continuum-AI-Corp/OrcaRouter-Lite | P7,D14,F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+tashfeenahmed/freellmapi | P7,D12 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+boolybmc/prompt-budget-router | P7,D14,F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Compresr-ai/Context-Gateway | F1,P9 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+tokensafe-dev/tokensafe | F8,P9 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sshnaidm/spenda | F8,D14 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+heyuehuan/dashboard-for-claude-code | F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+nphardorworse/claude-dashboard | F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ThreeMoonsLab/agents-shipgate | F4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Sheernox/cedr | P7,N7 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ClipboardHealth/groundcrew | F2 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+aliengiraffe/vigilante | F4,F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Seth-Peters/treebox | F2,F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+mindsers/ohmyharness | F2,F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Kernel-Hunter/mudroom | F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+gsalucci/boxd | F2 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+SleuthCo/clawshield-public | F4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+clawnify/agent-permissions | F1 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sakthiharisht/mcp-policy-gateway | F1,F4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Selen-W/Agent-Permission-Gateway-Agent-IAM | F1 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+tanmaytoraskar258-code/Ai-Agent-Permission-Firewall | F1 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+OthmanAdi/planning-with-files | F1,N12 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+chipfighter/context-attachment-manager | F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+miiidev/freemaxxing | P7 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Recover from a simulated rate limit
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+AndrewTtofi/llm-gateway | D4,D12 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+mcpHQ/ai-gateway | D4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+PicadoLabs/ai-model-router | D4,D14 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Preserve a required fact under a short input budget
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+YigitEfe-DEV/TokenMaxxing | P9 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ancyonio/ContextIQ | P9,F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+arun-mi/cheapskate | P9 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+AryanGonsalves/trl-token-reduction | P9,F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+IvoryCanvas/QAMap | P9,N3,F8 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Resume only the failed step of a build
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+kai-linux/agent-os | N1 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+dakshjain-1616/Helix-Self-Healing-CI-CD-Agent | N1 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+PR3MM/Self-Healing-Agentic-CICD | N1 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Catch a missing requirement before delivery
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+bobliang1979/code-guard | P10,N1,F4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+gossipcat-ai/gossipcat-ai | P10,N3 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+jfrog/agent-belt | P10,N3,F4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+krishagarwal314/CodeJury | P10 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+seojoonkim/prompt-guard | P10 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+bridge-mind/BridgeWard | P10 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lasso-security/claude-hooks | P10 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+DaoyuanLi2816/RepoGuardBench | P10,F4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Recover a review after timeout
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+duriantaco/skylos | N3,F4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+bluebear-io/baloo-bear | N3 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+vrajpal-jhala/langgraph-harness | N3 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Hold an unapproved change
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+volekerb/hivemill | N9 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+s0lda/hadron | N9,F4 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+peter-evans/enable-pull-request-automerge | N9 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+huanchong-99/SoloDawn | N9 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Hand off one task without double dispatch
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+yohey-w/multi-agent-shogun | N7 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+AIDotNet/Octopus | N7,F2 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+greenfield-inc/Pane | N7,F2 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Sompote/tiger_cowork | N7 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+golutra/golutra | N7 | Chat can propose steps from pasted text but cannot dispatch or retry it. | More correct completions | Duplicate work | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

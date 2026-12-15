@@ -259,6 +259,119 @@ The Blockly lookup at [google/blockly](https://api.github.com/repos/google/block
 | C1 C5 | [assafelovic/gpt-researcher](https://github.com/assafelovic/gpt-researcher) · [Apache-2.0](https://github.com/assafelovic/gpt-researcher/blob/main/LICENSE) | 2026-11-28 · 31,162 | [v3.8.0](https://github.com/assafelovic/gpt-researcher/releases/tag/v3.8.0) 2026-11-09 · [open 5](https://api.github.com/repos/assafelovic/gpt-researcher/issues?state=open&per_page=5) / [closed 5](https://api.github.com/repos/assafelovic/gpt-researcher/issues?state=closed&per_page=5) · 3 recent, newest 2026-11-28 | [README](https://github.com/assafelovic/gpt-researcher/blob/main/README.md) · [`38bfe681`](https://github.com/assafelovic/gpt-researcher/commit/38bfe6814ef48dd9b8787b5f851a3c18236848ef) [filtering-by-domain.md](https://github.com/assafelovic/gpt-researcher/blob/38bfe6814ef48dd9b8787b5f851a3c18236848ef/docs/docs/gpt-researcher/context/filtering-by-domain.md), [agent.py](https://github.com/assafelovic/gpt-researcher/blob/38bfe6814ef48dd9b8787b5f851a3c18236848ef/gpt_researcher/agent.py) | Reject · loser/medium. A research manager duplicates the board and needs separately configured retrievers and models. Keep explicit local checks. |
 | N11 A7 | [microsoft/pxt](https://github.com/microsoft/pxt) · [MIT](https://github.com/microsoft/pxt/blob/master/LICENSE) | 2026-12-10 · 2,316 | No release · [open 5](https://api.github.com/repos/microsoft/pxt/issues?state=open&per_page=5) / [closed 5](https://api.github.com/repos/microsoft/pxt/issues?state=closed&per_page=5) · 3 recent, newest 2026-12-10 | [README](https://github.com/microsoft/pxt/blob/master/README.md) · [`a124ae65`](https://github.com/microsoft/pxt/commit/a124ae650d9a0e3ef8ec0fc8237ed8b1883f33e3) [editor-features.md](https://github.com/microsoft/pxt/blob/a124ae650d9a0e3ef8ec0fc8237ed8b1883f33e3/common-docs/about/editor-features.md), [blocks.tsx](https://github.com/microsoft/pxt/blob/a124ae650d9a0e3ef8ec0fc8237ed8b1883f33e3/webapp/src/blocks.tsx), [simulator.ts](https://github.com/microsoft/pxt/blob/a124ae650d9a0e3ef8ec0fc8237ed8b1883f33e3/webapp/src/simulator.ts) | Copy idea · win/high. Use immediate simulator feedback alongside block edits. Adopting a full target and editor would require a larger browser build. |
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[actions/runner](https://github.com/actions/runner/commit/b48fb9722f7a73c5ccdc6701d795c34c4158d81f) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[AjiKunjumon/self-healing-ci](https://github.com/AjiKunjumon/self-healing-ci/commit/75892c51515627e5258833b313ab6a2ad0241838) | last commit: 2026-11-20 | alpha | MIT | Independent local prototype
+[alphacep/vosk-api](https://github.com/alphacep/vosk-api/commit/62eff59f481bed86f32c16f0b5748902fee6a8f6) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[assafelovic/gpt-researcher](https://github.com/assafelovic/gpt-researcher/commit/38bfe6814ef48dd9b8787b5f851a3c18236848ef) | last commit: 2026-11-28 | stable | Apache-2.0 | Independent local prototype
+[cli/cli](https://github.com/cli/cli/commit/70e261e1c178c73e0818f303a24ffcea84d3e94a) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[CrazyDubya/kidverse](https://github.com/CrazyDubya/kidverse/commit/d08a33ca3d48bb7c07a227ae6e0c04e68a63525b) | last commit: 2026-12-05 | stable | MIT | Independent local prototype
+[danieltanfh95/continuity-search](https://github.com/danieltanfh95/continuity-search/commit/4e15d69e1b22054854453815a074dc1af394e8a7) | last commit: 2026-10-12 | alpha | MIT | Independent local prototype
+[dequelabs/axe-core](https://github.com/dequelabs/axe-core/commit/2c38c3e16dc302b228424e60f42b3e8fa34c43ce) | last commit: 2026-12-15 | stable | MPL-2.0 | Independent local prototype
+[excalidraw/excalidraw](https://github.com/excalidraw/excalidraw/commit/0d0121807d4ba7ec50b87f70f2cfcb9dc8817a91) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[explosion/spaCy](https://github.com/explosion/spaCy/commit/cb8edd4394654eaa430ad217d5a6beed189e34cd) | last commit: 2026-12-09 | stable | MIT | Independent local prototype
+[google/osv-scanner](https://github.com/google/osv-scanner/commit/189c07e5c1a6ba0d5587d7ff43e3f31acfb99812) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[GoogleChrome/workbox](https://github.com/GoogleChrome/workbox/commit/4ea3138a120fd2c87389b54130e25f47e0fd7089) | last commit: 2026-09-02 | stable | MIT | Independent local prototype
+[guidepup/guidepup](https://github.com/guidepup/guidepup/commit/5d6981a07bd8a793a64a4a5faa38032f01a3bd00) | last commit: 2026-12-04 | stable | MIT | Independent local prototype
+[huggingface/transformers](https://github.com/huggingface/transformers/commit/1d95f4f02a6d2dbfbbe5373b8af2325449259d3a) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[impactaky/capability-router](https://github.com/impactaky/capability-router/commit/abd13719a28d6c5e7051105d9bbb6495cfedb8ef) | last commit: 2026-10-19 | alpha | MIT | Independent local prototype
+[JiaheWSX-thu/agent-or-not](https://github.com/JiaheWSX-thu/agent-or-not/commit/720826c6c18623caa601c593aa5e1214c22f5822) | last commit: 2026-07-30 | alpha | none located | Independent local prototype
+[k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/commit/9a70a2268ae79ec822a772ec52c56c955bff25dc) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[kiwix/kiwix-js](https://github.com/kiwix/kiwix-js/commit/755ff85478441d9e527845fcdbb80441009fdd2d) | last commit: 2026-12-06 | stable | GPL-3.0 | Independent local prototype
+[learningequality/kolibri](https://github.com/learningequality/kolibri/commit/8d034f04e887a904cb912bd4fb70db9254aa1930) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[librariesio/libraries.io](https://github.com/librariesio/libraries.io/commit/21defa4ad5d3d9f98f6931f39da7b332bf9afcf5) | last commit: 2026-12-15 | stable | AGPL-3.0 | Independent local prototype
+[microsoft/playwright](https://github.com/microsoft/playwright/commit/5330e10dae9fb789d1b9d96895c5f8bdc6552ed8) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[microsoft/pxt](https://github.com/microsoft/pxt/commit/a124ae650d9a0e3ef8ec0fc8237ed8b1883f33e3) | last commit: 2026-12-10 | stable | MIT | Independent local prototype
+[mizcausevic-dev/agent-cards-spec](https://github.com/mizcausevic-dev/agent-cards-spec/commit/a7a1354301e7f95abbdb3fbb3bb35591a762433a) | last commit: 2026-06-11 | alpha | MIT | Independent local prototype
+[PyGithub/PyGithub](https://github.com/PyGithub/PyGithub/commit/c46b5024eb09a44294ebb16cd710b4d814d0af02) | last commit: 2026-12-09 | stable | LGPL-3.0 | Independent local prototype
+[RaspberryPiFoundation/blockly](https://github.com/RaspberryPiFoundation/blockly/commit/94195c24d3c881898f35c6c937510286297265ff) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[SamG-Coder/sparkforge-worlds-ai](https://github.com/SamG-Coder/sparkforge-worlds-ai/commit/04436237ef1d82d6dc94e97b49db232f8b54711b) | last commit: 2026-08-15 | alpha | none located | Independent local prototype
+[scratchfoundation/scratch-editor](https://github.com/scratchfoundation/scratch-editor/commit/2968f1b6648ab9f54822f455ad099add4a2186d3) | last commit: 2026-12-14 | stable | AGPL-3.0 | Independent local prototype
+[star-history/star-history](https://github.com/star-history/star-history/commit/8f5608175d95aa224c656e8b4efa55ed094b889f) | last commit: 2026-11-01 | stable | MIT | Independent local prototype
+[stavanparmar/Alistairs-Educational-Learning](https://github.com/stavanparmar/Alistairs-Educational-Learning/commit/5ba92d622f5fe0199e639bf88359a5cf8644dfc0) | last commit: 2026-11-18 | alpha | none located | Independent local prototype
+[techi101/app-review-miner](https://github.com/techi101/app-review-miner/commit/c2325f74b4b93b1396ed84ffdda00ef791de79c4) | last commit: 2026-11-27 | alpha | none located | Independent local prototype
+[test-zeus-ai/testzeus-hercules](https://github.com/test-zeus-ai/testzeus-hercules/commit/3af8952aa19cfc415050f49a4ae7ef1de0694370) | last commit: 2026-12-12 | stable | Apache-2.0 | Independent local prototype
+[textstat/textstat](https://github.com/textstat/textstat/commit/5679e7ccc0c2627bca1c0506eae1a7feb802a163) | last commit: 2026-10-26 | stable | MIT | Independent local prototype
+[ThreeMoonsLab/agents-shipgate](https://github.com/ThreeMoonsLab/agents-shipgate/commit/f588282c31faf33a463b5e5a5b2160659377f702) | last commit: 2026-12-12 | stable | Apache-2.0 | Independent local prototype
+[yashere69/skill-preflight](https://github.com/yashere69/skill-preflight/commit/dbdc71971c1b39ab570cbac230a6422a0aa3efa0) | last commit: 2026-11-17 | alpha | MIT | Independent local prototype
+
 ## Beyond what was asked
 
 Measure recovery independently of completion. On a synthetic journey, interrupt a save, withdraw microphone access and switch profiles during preview. Count steps back to a working version, lost edits, repeated requests and wrong-profile results. Any cross-profile result or permanent loss is a release blocker. Collect only aggregate test outcomes. The child should never have to diagnose a builder failure.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Choose the intended picture control
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+RaspberryPiFoundation/blockly | N11 A1 A2 A7 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+learningequality/kolibri | N11 A1 A4 A6 A9 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+textstat/textstat | N11 A1 A3 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Exit an edit without losing work
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+scratchfoundation/scratch-editor | N11 A2 A7 A8 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+excalidraw/excalidraw | N11 A2 A4 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Open the saved project offline
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+kiwix/kiwix-js | N11 A5 A6 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+GoogleChrome/workbox | N11 A5 A8 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Complete a task with a screen reader
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+microsoft/playwright | N11 A3 A5 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+dequelabs/axe-core | N11 A3 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+test-zeus-ai/testzeus-hercules | N11 A3 A8 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+guidepup/guidepup | N11 A3 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Enter a request by voice
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+k2-fsa/sherpa-onnx | N11 A4 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+alphacep/vosk-api | N11 A4 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Restore a child’s last edit after interruption
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+google/osv-scanner | N20 B | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+cli/cli | C1 C2 C4 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+PyGithub/PyGithub | C1 C2 C3 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+librariesio/libraries.io | C2 C3 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+explosion/spaCy | C4 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+yashere69/skill-preflight | N20 B | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ThreeMoonsLab/agents-shipgate | N20 B | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+mizcausevic-dev/agent-cards-spec | N20 B | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+impactaky/capability-router | N20 B | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+star-history/star-history | C3 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+danieltanfh95/continuity-search | C1 C2 C5 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+techi101/app-review-miner | C4 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Recover a broken build
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+actions/runner | N11 A8 N20 B | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+AjiKunjumon/self-healing-ci | N11 A8 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Run a block program
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+microsoft/pxt | N11 A7 | Chat can propose steps from pasted text but cannot inspect local saves. | More correct completions | Confusing controls | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

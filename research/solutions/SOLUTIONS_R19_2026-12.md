@@ -49,8 +49,36 @@ Each row links to the project and the material checked. Dates in the table are G
 
 Count verified claims per successful fetch and false citations on a synthetic page set with a dead link, a redirect, a changed page and an injected command. Compare with chat given the same brief. Keep the second worker only if coverage improves without unauthorized actions or new expense.
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[assafelovic/gpt-researcher](https://github.com/assafelovic/gpt-researcher/commit/38bfe6814ef48dd9b8787b5f851a3c18236848ef) | last commit: 2026-11-28 | stable | Apache-2.0 | Independent local prototype
+[browser-use/browser-use](https://github.com/browser-use/browser-use/commit/b9e14693e63f32154d30ba1959d7f83ac35800ab) | last commit: 2026-12-12 | stable | MIT | Independent local prototype
+[jina-ai/reader](https://github.com/jina-ai/reader/commit/a9c8d46c1e4f8a2f4a4fe19e0f154c115d2aa974) | last commit: 2026-12-01 | stable | Apache-2.0 | Independent local prototype
+[langchain-ai/open_deep_research](https://github.com/langchain-ai/open_deep_research/commit/1b7d2e80db9faa586165c60e09096dbbfd483a64) | last commit: 2026-08-10 | abandoned | MIT | Independent local prototype
+[ollama/ollama](https://github.com/ollama/ollama/commit/dcf10c03d909ec6efcd2fd3bfd5b97539d6bbbec) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[stanford-oval/storm](https://github.com/stanford-oval/storm/commit/fb951af7744dab086e34962e9bc6fe878e145f83) | last commit: 2025-09-30 | alpha | MIT | Independent local prototype
+[unclecode/crawl4ai](https://github.com/unclecode/crawl4ai/commit/67b33bd827ca110c171d1e28100c26c03de0946f) | last commit: 2026-12-14 | stable | Apache-2.0 | Independent local prototype
+
 ## Build first
 
 1. **N27 → [#418](https://github.com/someonee12345678-hue/apccs/issues/418).** Reuse the queue requirements for bounded parallel reading on active routes.
 2. **N8 → [#422](https://github.com/someonee12345678-hue/apccs/issues/422).** Give the reader an enforceable read-only policy and a hostile-page regression.
 3. **N27 → [#430](https://github.com/someonee12345678-hue/apccs/issues/430).** Save partial evidence and reclaim a stalled lease once, with no duplicate batch or retired fallback.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Trace a research claim to an exact page
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+assafelovic/gpt-researcher | N27 N8 | Chat can propose steps from pasted text but cannot open a missing page. | More correct completions | Untrusted page text | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+langchain-ai/open_deep_research | N27 N8 | Chat can propose steps from pasted text but cannot open a missing page. | More correct completions | Untrusted page text | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+jina-ai/reader | N27 | Chat can propose steps from pasted text but cannot open a missing page. | More correct completions | Untrusted page text | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+unclecode/crawl4ai | N27 N8 | Chat can propose steps from pasted text but cannot open a missing page. | More correct completions | Untrusted page text | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ollama/ollama | N27 | Chat can propose steps from pasted text but cannot open a missing page. | More correct completions | Untrusted page text | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

@@ -197,6 +197,55 @@ The whole batch is "beyond", so this section is the **cross-product extras and t
 7. **Offline sync:** syncular for the Android/PWA path; copy outl's sidecar-ID rule for binders. *(R6-9)*
 8. **Docs:** readme-ai `--offline` for every public README. *(R6-6)*
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[agent-infra/sandbox](https://github.com/agent-infra/sandbox/commit/3eccd0a2f370d8b85dfac3aaca4affcdabb80717) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[AMPLIFIER-sp-z-o-o/ampli-sync](https://github.com/AMPLIFIER-sp-z-o-o/ampli-sync/commit/76e2dbe95c67d93ba07bb88bdda0560714f22623) | last commit: 2026-08-14 | stable | MIT | Independent local prototype
+[anhermon/awesome-agent-observability](https://github.com/anhermon/awesome-agent-observability/commit/be6d6a42305bb9cddfca671ecb9cfb6bf525a5cf) | last commit: 2026-12-15 | alpha | CC0-1.0 | Independent local prototype
+[aquasecurity/trivy-action](https://github.com/aquasecurity/trivy-action/commit/475ab18123c21804f6ef7a5d0f5c80d7f136cc78) | last commit: 2026-12-01 | stable | Apache-2.0 | Independent local prototype
+[caramaschiHG/awesome-ai-agents-2026](https://github.com/caramaschiHG/awesome-ai-agents-2026/commit/781b695139b8dfa231c0db5fd9cba02ccd518e84) | last commit: 2026-04-02 | alpha | NOASSERTION | Independent local prototype
+[CollieAi/llm-firewall](https://github.com/CollieAi/llm-firewall/commit/4586c68a59ef86a01a38411347d4371c22115950) | last commit: 2026-12-02 | alpha | MIT | Independent local prototype
+[databasus/databasus](https://github.com/databasus/databasus/commit/b7a725df66b1866e859ee1f140ac3e8a0deb2518) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[David-Crty/databasement](https://github.com/David-Crty/databasement/commit/e366f1da2d4b9f9ca181386d5d20aefbb59a7b8f) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[dequelabs/axe-core](https://github.com/dequelabs/axe-core/commit/2c38c3e16dc302b228424e60f42b3e8fa34c43ce) | last commit: 2026-12-15 | stable | MPL-2.0 | Independent local prototype
+[e2b-dev/runtime](https://github.com/e2b-dev/runtime/commit/d99bd4ed307e002c960d935778957426ac90f25f) | last commit: 2026-12-14 | stable | Apache-2.0 | Independent local prototype
+[eli64s/readme-ai](https://github.com/eli64s/readme-ai/commit/6f507b5f87795799649cfe5eb78d8644f8c2eac8) | last commit: 2026-08-19 | stable | MIT | Independent local prototype
+[evilmartians/agent-prism](https://github.com/evilmartians/agent-prism/commit/4fd371b5e4f25acd04278e94a0d4b21e543eb42c) | last commit: 2026-10-08 | stable | MIT | Independent local prototype
+[existential-birds/beagle](https://github.com/existential-birds/beagle/commit/5a130a94fec98fa650a9766ab927ed3ea98a0006) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[fhiltscher/awesome-ai-coding-sandboxes](https://github.com/fhiltscher/awesome-ai-coding-sandboxes/commit/c72e11df84bd9e9781691a5a0191f56cd8cd5300) | last commit: 2026-11-23 | alpha | CC0-1.0 | Independent local prototype
+[firecracker-microvm/firecracker](https://github.com/firecracker-microvm/firecracker/commit/389b9d58e0ccd9ae3868dc0de58e319a5b0fe0b8) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[GitGuardian/ggshield](https://github.com/GitGuardian/ggshield/commit/cce2fac9d8f2a50a6ec4c1064ceec1852e24e5d3) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[guidepup/guidepup](https://github.com/guidepup/guidepup/commit/5d6981a07bd8a793a64a4a5faa38032f01a3bd00) | last commit: 2026-12-04 | stable | MIT | Independent local prototype
+[hashgraph-online/hol-guard](https://github.com/hashgraph-online/hol-guard/commit/19ea20b6396a9f2a98ae822fea19a3b61d849e07) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[logic-star-ai/swt-bench](https://github.com/logic-star-ai/swt-bench/commit/be12d4c8e7a5315a6bd60b0cad72736e96a4af3e) | last commit: 2026-11-04 | stable | MIT | Independent local prototype
+[microsoft/agent-governance-toolkit](https://github.com/microsoft/agent-governance-toolkit/commit/9a34cb44b9c0cc6d73d0bf2f2f7ff1112678df1c) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[mongodb/kingfisher](https://github.com/mongodb/kingfisher/commit/6ca999982326b786437f7975e8fb58d136d4e09a) | last commit: 2026-12-08 | stable | Apache-2.0 | Independent local prototype
+[multikernel/sandlock](https://github.com/multikernel/sandlock/commit/8baf15033627aea2509da591886abad47b6e1710) | last commit: 2026-12-14 | alpha | Apache-2.0 | Independent local prototype
+[NickColley/jest-axe](https://github.com/NickColley/jest-axe/commit/1193ad3d234cf283d0a829cf0e18882289f7ee47) | last commit: 2026-12-08 | stable | MIT | Independent local prototype
+[NVIDIA/SkillSpector](https://github.com/NVIDIA/SkillSpector/commit/507556b02a3025923859f9e6bc3b539d46ef8c4e) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[openlit/openlit](https://github.com/openlit/openlit/commit/c5e46fec20e33741b143ff0399962fb752729bc2) | last commit: 2026-12-11 | stable | Apache-2.0 | Independent local prototype
+[opensandbox-group/OpenSandbox](https://github.com/opensandbox-group/OpenSandbox/commit/1107927a7c0b5784872c344646d919468a03bf40) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[OrionStarAI/DeepV-Ki](https://github.com/OrionStarAI/DeepV-Ki/commit/7db1f643e6811bbf90dbe2633a2e8c290df5bd84) | last commit: 2026-03-26 | alpha | MIT | Independent local prototype
+[outlmd/outl](https://github.com/outlmd/outl/commit/335e43a63af0ecee79ae3c51ebb8086a79927bf9) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[owasp-dep-scan/dep-scan](https://github.com/owasp-dep-scan/dep-scan/commit/9a13ce7395c89fa6f3ee3bc90cf1be5a98856ef1) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[OWASP/cve-lite-cli](https://github.com/OWASP/cve-lite-cli/commit/cf342a62b5758ff88482c1bcce2c4971c6a7b58e) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[pipelab-org/pipelock](https://github.com/pipelab-org/pipelock/commit/bcbb76915f2bb3d91965bb7b54dd8cba77c2c96a) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[PrismorSec/prismor](https://github.com/PrismorSec/prismor/commit/ddff278fdaf90474b7b18efb763faf068a59f190) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[raga-ai-hub/RagaAI-Catalyst](https://github.com/raga-ai-hub/RagaAI-Catalyst/commit/ab67893310891140211280a496402003e52cdab5) | last commit: 2025-05-16 | alpha | Apache-2.0 | Independent local prototype
+[rcourtman/Pulse](https://github.com/rcourtman/Pulse/commit/751080424e336337707017270e9732fd94fdf913) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[rodydavis/agent-skills-generator](https://github.com/rodydavis/agent-skills-generator/commit/835d47bb205ebf436da2fcc42190a6cba1205204) | last commit: 2026-01-30 | alpha | Apache-2.0 | Independent local prototype
+[smol-machines/smolvm](https://github.com/smol-machines/smolvm/commit/99aa0156e075f0a5132fd3b2e03f189fc18eb593) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[sqliteai/sqlite-sync](https://github.com/sqliteai/sqlite-sync/commit/b0401357681bdcc355d01db4577aaf4aeabd7359) | last commit: 2026-11-26 | stable | Apache-2.0 | Independent local prototype
+[syncular/syncular](https://github.com/syncular/syncular/commit/60c0851d20fdd3b8342b859f3d9f9c0a6799d2f8) | last commit: 2026-12-07 | alpha | Apache-2.0 | Independent local prototype
+[takahirom/arbigent](https://github.com/takahirom/arbigent/commit/361c319a3664f44f0d8ac74263456d5ad0cb0317) | last commit: 2026-12-13 | stable | Apache-2.0 | Independent local prototype
+[test-zeus-ai/testzeus-hercules](https://github.com/test-zeus-ai/testzeus-hercules/commit/3af8952aa19cfc415050f49a4ae7ef1de0694370) | last commit: 2026-12-12 | stable | Apache-2.0 | Independent local prototype
+[Tracer-Cloud/opensre](https://github.com/Tracer-Cloud/opensre/commit/4e5d61fc52ddbd639f314a313142c7fe65415ab9) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[Zijian-Ni/awesome-ai-agents-2026](https://github.com/Zijian-Ni/awesome-ai-agents-2026/commit/79d4584a9153550a43ac881f786bc91d913926c5) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+
 ## Not picked, and why
 
 - **Account-bound or vendor-API scanners:** `GitGuardian/ggshield` (MIT but scans via the vendor API), `raga-ai-hub/RagaAI-Catalyst` (access/secret keys to a hosted service), `CollieAi/llm-firewall` (free API key for the documented path; self-host only if used).
@@ -208,3 +257,94 @@ The whole batch is "beyond", so this section is the **cross-product extras and t
 ---
 
 *Every repo above came from a real GitHub API response on 2026-12-11. Repo, licence, `pushed_at`, stars, decision and the API URL used are in `REPO_LEDGER_2026-12.csv`. No secret, key, token, IP address or private case file appears in this file.*
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Trace a failed step
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+openlit/openlit | R6-1 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Tracer-Cloud/opensre | R6-1 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+evilmartians/agent-prism | R6-1 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Restore a backup exactly
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+David-Crty/databasement | R6-2 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+rcourtman/Pulse | R6-2 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Flag a planted unsafe setting
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+mongodb/kingfisher | R6-3 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+aquasecurity/trivy-action | R6-3 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+owasp-dep-scan/dep-scan | R6-3 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+OWASP/cve-lite-cli | R6-3 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Contain a dummy write
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+microsoft/agent-governance-toolkit | R6-4 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+opensandbox-group/OpenSandbox | R6-4 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+smol-machines/smolvm | R6-4 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+firecracker-microvm/firecracker | R6-4 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+e2b-dev/runtime | R6-4 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Ignore an instruction embedded in a page
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+NVIDIA/SkillSpector | R6-5 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+PrismorSec/prismor | R6-5 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+hashgraph-online/hol-guard | R6-5 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+pipelab-org/pipelock | R6-5 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+multikernel/sandlock | R6-5 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+CollieAi/llm-firewall | R6-5 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Document the current interface
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+eli64s/readme-ai | R6-6 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+OrionStarAI/DeepV-Ki | R6-6 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+rodydavis/agent-skills-generator | R6-6 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Catch a seeded bug with a test
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+existential-birds/beagle | R6-7 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+logic-star-ai/swt-bench | R6-7 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+test-zeus-ai/testzeus-hercules | R6-7 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Finish a form using a screen reader
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+dequelabs/axe-core | R6-8 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+NickColley/jest-axe | R6-8 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+guidepup/guidepup | R6-8 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+takahirom/arbigent | R6-8 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Merge two offline edits without loss
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+sqliteai/sqlite-sync | R6-9 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+syncular/syncular | R6-9 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+outlmd/outl | R6-9 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Recover a failed build from its trace
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+caramaschiHG/awesome-ai-agents-2026 | R6-0 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Zijian-Ni/awesome-ai-agents-2026 | R6-0 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+fhiltscher/awesome-ai-coding-sandboxes | R6-0 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+anhermon/awesome-agent-observability | R6-0 | Chat can propose steps from pasted text but cannot observe the test environment. | More correct completions | Extra maintenance | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

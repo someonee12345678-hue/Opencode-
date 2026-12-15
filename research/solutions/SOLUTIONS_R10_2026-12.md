@@ -67,6 +67,42 @@ Each row links to the project and the material checked. Dates in the table are G
 | N13 | [arjinexe/llm-canary](https://github.com/arjinexe/llm-canary) · [MIT](https://github.com/arjinexe/llm-canary/blob/main/LICENSE) | 2026-03-06 · 1 | [v1.0.0](https://github.com/arjinexe/llm-canary/releases/tag/v1.0.0) | [README](https://github.com/arjinexe/llm-canary/blob/main/README.md) · [`0a455459`](https://github.com/arjinexe/llm-canary/commit/0a455459b55c47d0c631967e90e698d020e2a366) [core.py](https://github.com/arjinexe/llm-canary/blob/0a455459b55c47d0c631967e90e698d020e2a366/llm_canary/core.py) | Copy idea · toolbox/medium. Version tiny test cases and compare runs. The provider adapters can require paid APIs and retry throttles. Skip those adapters. |
 | N13 P7 | [Jwrede/llmprobe](https://github.com/Jwrede/llmprobe) · [MIT](https://github.com/Jwrede/llmprobe/blob/main/LICENSE) | 2026-10-18 · 9 | [v1.4.0](https://github.com/Jwrede/llmprobe/releases/tag/v1.4.0) | [README](https://github.com/Jwrede/llmprobe/blob/main/README.md) · [`3dc0a02f`](https://github.com/Jwrede/llmprobe/commit/3dc0a02f1d540ad5ab744f36fdec1b613c53dd08) [probe.go](https://github.com/Jwrede/llmprobe/blob/3dc0a02f1d540ad5ab744f36fdec1b613c53dd08/cmd/probe.go) | Copy idea · win/high. Keep separate first-token time, total time and degraded status. Reuse the measurement idea in the existing runner without a Go service. |
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[ahmedawaadd/Canary](https://github.com/ahmedawaadd/Canary/commit/ec5644ddd25ab82c2237e347193a6f3150272573) | last commit: 2026-06-16 | alpha | none located | Independent local prototype
+[amarisaster/Context-Canary](https://github.com/amarisaster/Context-Canary/commit/2d04c45af28dd648711f74b2d888546b9f0a2bc4) | last commit: 2026-12-04 | stable | Apache-2.0 | Independent local prototype
+[arjinexe/llm-canary](https://github.com/arjinexe/llm-canary/commit/0a455459b55c47d0c631967e90e698d020e2a366) | last commit: 2026-03-06 | stable | MIT | Independent local prototype
+[conorbronsdon/context-drift](https://github.com/conorbronsdon/context-drift/commit/8b12f32f6bccb5c6c5a1870f16c542629acd0ebf) | last commit: 2026-12-13 | alpha | MIT | Independent local prototype
+[Dicklesworthstone/post_compact_reminder](https://github.com/Dicklesworthstone/post_compact_reminder/commit/96c035968972d0e7bc4528d0bdbb440cc771887b) | last commit: 2026-10-14 | alpha | NOASSERTION | Independent local prototype
+[evidentlyai/evidently](https://github.com/evidentlyai/evidently/commit/34771fe41c08ca074d96a52aaf4a45cd640cbaf5) | last commit: 2026-09-10 | stable | Apache-2.0 | Independent local prototype
+[FlorianBruniaux/claude-code-ultimate-guide](https://github.com/FlorianBruniaux/claude-code-ultimate-guide/commit/04561c2b62ddf71305b3d93c2b5125c5b4c18e43) | last commit: 2026-12-13 | alpha | CC-BY-SA-4.0 | Independent local prototype
+[Jwrede/llmprobe](https://github.com/Jwrede/llmprobe/commit/3dc0a02f1d540ad5ab744f36fdec1b613c53dd08) | last commit: 2026-10-18 | stable | MIT | Independent local prototype
+[online-ml/river](https://github.com/online-ml/river/commit/545241f3dd0b2c125e9caeeffbeedf75331103d4) | last commit: 2026-12-11 | stable | BSD-3-Clause | Independent local prototype
+[promptfoo/promptfoo](https://github.com/promptfoo/promptfoo/commit/fe106340735f72245690793f6125a087002f72d2) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[thebiltheory/canary-guard](https://github.com/thebiltheory/canary-guard/commit/b2b0d7362ca86424e96e48fb44d95e6061f54365) | last commit: 2026-06-27 | alpha | MIT | Independent local prototype
+
 ## Beyond what was asked
 
 Run a shadow replay before switching on automatic holds. Compare unchanged, degraded, timeout-only and mixed streams at each lane's real sampling frequency. Measure days to alarm, false holds per healthy lane-month and recovery time. Keep one stable control question when refreshing the others. If only the new questions start failing across all routes, inspect the test bank before disabling every worker.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Spot a failing route among healthy controls
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+thebiltheory/canary-guard | N13 D6 | Chat can propose steps from pasted text but cannot probe a live route. | More correct completions | False alarms | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ahmedawaadd/Canary | D6 | Chat can propose steps from pasted text but cannot probe a live route. | More correct completions | False alarms | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+FlorianBruniaux/claude-code-ultimate-guide | N13 P10 | Chat can propose steps from pasted text but cannot probe a live route. | More correct completions | False alarms | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+conorbronsdon/context-drift | P10 | Chat can propose steps from pasted text but cannot probe a live route. | More correct completions | False alarms | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+amarisaster/Context-Canary | P9 D1 | Chat can propose steps from pasted text but cannot probe a live route. | More correct completions | False alarms | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+online-ml/river | D5 | Chat can propose steps from pasted text but cannot probe a live route. | More correct completions | False alarms | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+evidentlyai/evidently | D5 | Chat can propose steps from pasted text but cannot probe a live route. | More correct completions | False alarms | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+arjinexe/llm-canary | N13 | Chat can propose steps from pasted text but cannot probe a live route. | More correct completions | False alarms | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Jwrede/llmprobe | N13 P7 | Chat can propose steps from pasted text but cannot probe a live route. | More correct completions | False alarms | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

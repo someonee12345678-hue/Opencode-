@@ -330,6 +330,25 @@ Verdicts are win / toolbox / loser versus plain chatbots, with confidence.
 - Pi README claims firsthand: NOT CHECKED line-by-line (repo verified via API; <1,000-token claim from
   multiple secondary sources).
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[aaif-goose/goose](https://github.com/aaif-goose/goose/commit/c9605c738564da7cdf2c4409a01faefa4587a08c) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[Aider-AI/aider](https://github.com/Aider-AI/aider/commit/5dc9490bb35f9729ef2c95d00a19ccd30c26339c) | last commit: 2026-05-22 | stable | Apache-2.0 | Independent local prototype
+[anomalyco/opencode](https://github.com/anomalyco/opencode/commit/4e97712e1cc135002f861dbcff9dfd75ebedb836) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[charmbracelet/crush](https://github.com/charmbracelet/crush/commit/e814c9858408bb3ed87e7885bb8a1715cefdd649) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[cline/cline](https://github.com/cline/cline/commit/df56020eed56a6f375e39f04746968d41d0b4df6) | last commit: 2026-12-13 | stable | Apache-2.0 | Independent local prototype
+[earendil-works/pi](https://github.com/earendil-works/pi/commit/f3c297dedc632de392c49b2f826fe0f0c6408255) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[google-gemini/gemini-cli](https://github.com/google-gemini/gemini-cli/commit/a9b6c75ccb3c6ebed5c5118d290657dccf10a2fe) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[microsoft/LLMLingua](https://github.com/microsoft/LLMLingua/commit/2c6af3f84b9a8f85d6b0903ec13dbed26b7dccf8) | last commit: 2026-11-24 | stable | MIT | Independent local prototype
+[OpenHands/OpenHands](https://github.com/OpenHands/OpenHands/commit/484c5984b6c58ddf3ba132a4c525bb4356ebcbe0) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[QwenLM/qwen-code](https://github.com/QwenLM/qwen-code/commit/5091f3fd2d7c4feb563bf6c70e651a03f5e561c9) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[spotify/portal-ai-plugins](https://github.com/spotify/portal-ai-plugins/commit/85ce28d091385c90ce1acf883603d848560aea52) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[SWE-agent/mini-swe-agent](https://github.com/SWE-agent/mini-swe-agent/commit/04d809ceab9df28f9adaed044884180159172930) | last commit: 2026-09-03 | stable | MIT | Independent local prototype
+
 ## Build first — three picks
 
 1. Bulk-reader hook + reader script (pick 5 pattern, free Flash/Groq/ local reader, 350-line threshold,
@@ -347,3 +366,28 @@ harness tax and full human control, and still wins for one-off questions
 and exact-text work. Every win above wins by acting in the repo,
 enforcing routing, or not re-sending context — not by being a chatbot
 with more tools.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Measure how much of the budget is spent before the task
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+earendil-works/pi | N19;N22;N31;N32 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Aider-AI/aider | N19;N22 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+spotify/portal-ai-plugins | N19;N22 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+microsoft/LLMLingua | N19;N22 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Fit a fixed patch task into a short input budget
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+SWE-agent/mini-swe-agent | N31;N32 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+anomalyco/opencode | N31;N32 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+OpenHands/OpenHands | N31 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+cline/cline | N31 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+QwenLM/qwen-code | N31 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+aaif-goose/goose | N31 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+charmbracelet/crush | N31 | Chat can propose steps from pasted text but cannot meter hidden overhead. | More correct completions | Omitted context | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

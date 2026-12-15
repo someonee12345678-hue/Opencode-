@@ -66,6 +66,35 @@ Each row links to the project and the material checked. Dates in the table are G
 
 Build a standard-library reader with no network or write authority beyond a local result and cursor. Use made-up JSONL, conversation and Markdown fixtures for the same task. Test conflicting instructions, quoted attacks, delayed evidence, omitted prompts, duplicate receipts, warranted retries, missing tools, a split session and a second identical run. Expect identical findings across complete formats, no action on embedded text, one card after restart and no pass for unknown evidence. Verify against labeled traces before any gating. No private history or live critic was tested here.
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[confident-ai/deepeval](https://github.com/confident-ai/deepeval/commit/aefa74102d0f865919349aff45f8bc67bf97c98b) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[google-research/google-research](https://github.com/google-research/google-research/commit/4f8b1d34ffe4f6440b4ed5a14af16b22699e8546) | last commit: 2026-12-11 | stable | Apache-2.0 | Independent local prototype
+[kvsankar/agent-history](https://github.com/kvsankar/agent-history/commit/dc95100682cc68340418d73fee72a8d21f8afa84) | last commit: 2026-10-14 | stable | MIT | Independent local prototype
+[openai/codex](https://github.com/openai/codex/commit/709e721fb1c718dc7c5d126693015fa08b3497b7) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[openai/evals](https://github.com/openai/evals/commit/8eac7a7de5215c907fbddc30efdaf316913eccdd) | last commit: 2026-04-14 | stable | NOASSERTION | Independent local prototype
+[promptfoo/promptfoo](https://github.com/promptfoo/promptfoo/commit/fe106340735f72245690793f6125a087002f72d2) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[siegerts/agent-transcript](https://github.com/siegerts/agent-transcript/commit/94be437bfd3e286335a4841c43659c70cd51ee1d) | last commit: 2026-03-08 | alpha | MIT | Independent local prototype
+
 ## Beyond what was asked
 
 Track the fraction of applicable instructions with verifiable evidence. If it drops after a logger change, fix the missing receipts before blaming the worker. A weekly sample of dismissed warnings can reveal overly broad checks without storing more conversation text.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Match each instruction to a delivered change
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+siegerts/agent-transcript | P10 D16 | Chat can propose steps from pasted text but cannot inspect hidden run steps. | More correct completions | Misleading green checks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+kvsankar/agent-history | P10 D16 | Chat can propose steps from pasted text but cannot inspect hidden run steps. | More correct completions | Misleading green checks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+google-research/google-research | D7 P10 | Chat can propose steps from pasted text but cannot inspect hidden run steps. | More correct completions | Misleading green checks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+promptfoo/promptfoo | P10 D7 | Chat can propose steps from pasted text but cannot inspect hidden run steps. | More correct completions | Misleading green checks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+openai/codex | P10 D16 | Chat can propose steps from pasted text but cannot inspect hidden run steps. | More correct completions | Misleading green checks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+confident-ai/deepeval | D6 D7 | Chat can propose steps from pasted text but cannot inspect hidden run steps. | More correct completions | Misleading green checks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
