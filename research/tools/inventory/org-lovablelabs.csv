@@ -1,0 +1,17 @@
+name,SPDX,last commit,verdict,one-line reason
+lovablelabs/deal-exemption-bot,none located,2026-08-18,copy idea,Study the design only. Check integration fit against the existing builder before adopting another dependency
+lovablelabs/list,MPL-2.0,2025-07-18,copy idea,Study the design only. Use for discovery and confirm each offer with the original provider
+lovablelabs/lovable-cursor-plugin,none located,2026-07-13,copy idea,Study the design only. Check integration fit against the existing builder before adopting another dependency
+lovablelabs/maglev-hash,Apache-2.0,2026-03-05,toolbox,Check integration fit against the existing builder before adopting another dependency
+lovablelabs/mcp,Apache-2.0,2026-11-16,toolbox,Check integration fit against the existing builder before adopting another dependency
+lovablelabs/molnett-ephemeral-environment-action,Apache-2.0,2025-05-15,toolbox,Check integration fit against the existing builder before adopting another dependency
+lovablelabs/molnett-setup-molnctl-action,Apache-2.0,2025-06-23,toolbox,Check integration fit against the existing builder before adopting another dependency
+lovablelabs/molnett-valv,Apache-2.0,2024-10-11,toolbox,Check integration fit against the existing builder before adopting another dependency
+lovablelabs/neon-operator,Apache-2.0,2026-05-06,toolbox,Check integration fit against the existing builder before adopting another dependency
+lovablelabs/oj,MIT,2026-12-15,toolbox,Check integration fit against the existing builder before adopting another dependency
+lovablelabs/opentelemetry-go,Apache-2.0,2025-12-19,toolbox,Compare event fields with the existing run log before adding instrumentation
+lovablelabs/pg-schema-diff,MIT,2026-03-12,toolbox,Check integration fit against the existing builder before adopting another dependency
+lovablelabs/rules_typescript,MIT,2026-12-15,toolbox,Check integration fit against the existing builder before adopting another dependency
+lovablelabs/sglang,Apache-2.0,2026-10-30,toolbox,Benchmark local serving on the laptop as a fallback when free quotas run out
+lovablelabs/vllm,Apache-2.0,2026-10-23,toolbox,Benchmark local serving on the laptop as a fallback when free quotas run out
+lovablelabs/wide-event,Apache-2.0,2026-11-12,toolbox,Compare event fields with the existing run log before adding instrumentation

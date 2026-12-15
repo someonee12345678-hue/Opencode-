@@ -377,6 +377,16 @@ behaviour, compact-screen fit, plain-language fit, and completion to next steps.
 - Model, hosting, and translation costs: outside scope, except Docassemble hosting and Dexie Cloud flags above.
 - Target reading-grade for short answers: to be set and tested; none invented here.
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[dexie/Dexie.js](https://github.com/dexie/Dexie.js/commit/c293506814563ee55b5b2f5075370f271c7af87e) | last commit: 2026-12-08 | stable | Apache-2.0 | Independent local prototype
+[GoogleChrome/workbox](https://github.com/GoogleChrome/workbox/commit/4ea3138a120fd2c87389b54130e25f47e0fd7089) | last commit: 2026-09-02 | stable | MIT | Independent local prototype
+[jhpyle/docassemble](https://github.com/jhpyle/docassemble/commit/1313b8db4cb899a096768e7e9e36348fa91097be) | last commit: 2026-12-12 | stable | MIT | Independent local prototype
+
 ## 8. Sources opened firsthand, 2026-12-12
 1. Streaming latency UX — https://kadhar.dev/blog/streaming-latency-ux
 2. Web Vitals — https://web.dev/articles/vitals?hl=en&%3Bauthuser=4&authuser=4
@@ -391,3 +401,20 @@ https://www.gavel.io/alternatives/docassemble-vs-gavel-workflows 12. Workbox rep
 Dexie.js repo data — https://opensourcedex.com/tool/dexie-js
 
 Ledger fragment: ledger_R24.csv (same folder), three verified repos only, no header, columns as briefed.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Show a sourced answer on a small offline screen
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+GoogleChrome/workbox | D13 | Chat can propose steps from pasted text but cannot render the phone interface. | More correct completions | Stale cached text | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+dexie/Dexie.js | D13 | Chat can propose steps from pasted text but cannot render the phone interface. | More correct completions | Stale cached text | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Finish a form without horizontal scrolling
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+jhpyle/docassemble | D17 | Chat can propose steps from pasted text but cannot render the phone interface. | More correct completions | Stale cached text | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

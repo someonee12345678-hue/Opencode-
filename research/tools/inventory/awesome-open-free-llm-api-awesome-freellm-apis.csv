@@ -1,0 +1,6 @@
+name,SPDX,last commit,verdict,one-line reason
+ggerganov/llama.cpp,MIT,2026-12-15,toolbox,Benchmark local serving on the laptop as a fallback when free quotas run out
+LostRuins/koboldcpp,AGPL-3.0,2026-12-06,copy idea,Study the design only. Benchmark local serving on the laptop as a fallback when free quotas run out
+open-free-llm-api/awesome-free-llm-apis,MIT,2026-12-14,reference,Use for discovery and confirm each offer with the original provider
+open-free-llm-api/free-llm-models-python,none located,2026-10-18,copy idea,Study the design only. Compare quota and fallback handling with the existing router before adding another provider
+open-free-llm-api/lapwing,MIT,2026-12-15,toolbox,Compare quota and fallback handling with the existing router before adding another provider

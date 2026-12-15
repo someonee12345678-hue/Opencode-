@@ -46,8 +46,64 @@ Each row links to the project and the material checked. Dates in the table are G
 
 Record separate timestamps for event creation, worker start and first durable checkpoint. A late start and a hung job call for different fixes. Store only the clock deltas and job reference.
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[actions/checkout](https://github.com/actions/checkout/commit/f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a) | last commit: 2026-07-20 | stable | MIT | Independent local prototype
+[actions/github-script](https://github.com/actions/github-script/commit/3a2844b7e9c422d3c10d287c895573f7108da1b3) | last commit: 2026-04-09 | stable | MIT | Independent local prototype
+[actions/upload-artifact](https://github.com/actions/upload-artifact/commit/cf430e030ddbb5b0abf93d22962f4752f3646cd9) | last commit: 2026-10-07 | stable | MIT | Independent local prototype
+[dawidd6/action-download-artifact](https://github.com/dawidd6/action-download-artifact/commit/30b9797461a741ae8a80424f002dcec62bdc1497) | last commit: 2026-12-04 | stable | MIT | Independent local prototype
+[dawidd6/action-download-artifact](https://github.com/dawidd6/action-download-artifact/commit/30b9797461a741ae8a80424f002dcec62bdc1497) | last commit: 2026-12-04 | stable | MIT | Independent local prototype
+[EndBug/add-and-commit](https://github.com/EndBug/add-and-commit/commit/959af500a092f0b6e99a3fb18a0e8c0d2790d78c) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[evertonmiranda777-glitch/everton-devops-shared](https://github.com/evertonmiranda777-glitch/everton-devops-shared/commit/e548e8617ebfb6ef833644d194f58b93321a63e8) | last commit: 2026-05-01 | alpha | none located | Independent local prototype
+[github/gh-actions-lock](https://github.com/github/gh-actions-lock/commit/0f2448c295a1595a53f7a1c341e28099bbddf69f) | last commit: 2026-12-03 | alpha | MIT | Independent local prototype
+[int128/trigger-actions-bot](https://github.com/int128/trigger-actions-bot/commit/924fb4bf10a4ac0af68505d329db3e64bed60340) | last commit: 2026-12-12 | stable | Apache-2.0 | Independent local prototype
+[KGA-Life/kga-api-factory-merge-actions](https://github.com/KGA-Life/kga-api-factory-merge-actions/commit/e0df1c231afc692e20ef29713e62c6bd01d6fe61) | last commit: 2026-08-17 | alpha | none located | Independent local prototype
+[peter-evans/enable-pull-request-automerge](https://github.com/peter-evans/enable-pull-request-automerge/commit/dc1e82b3aec8baef67bbcaee0ede17f4009a8185) | last commit: 2026-11-24 | stable | MIT | Independent local prototype
+[peter-evans/enable-pull-request-automerge](https://github.com/peter-evans/enable-pull-request-automerge/commit/dc1e82b3aec8baef67bbcaee0ede17f4009a8185) | last commit: 2026-11-24 | stable | MIT | Independent local prototype
+[peter-evans/repository-dispatch](https://github.com/peter-evans/repository-dispatch/commit/3a4d3d07cdafaea1f8bf7da965901626f387be2e) | last commit: 2026-12-01 | stable | MIT | Independent local prototype
+[rhysd/actionlint](https://github.com/rhysd/actionlint/commit/011a6d15e749bb3f2d771eed9c7aa0e7e3e10ee7) | last commit: 2026-04-19 | stable | MIT | Independent local prototype
+[silverstripe/gha-dispatch-ci](https://github.com/silverstripe/gha-dispatch-ci/commit/9157b1a7f17042b78e8305417f45b380f437e769) | last commit: 2026-12-11 | stable | BSD-3-Clause | Independent local prototype
+[tjenkinson/gh-action-auto-merge-dependency-updates](https://github.com/tjenkinson/gh-action-auto-merge-dependency-updates/commit/68630a43149baffd286b872fe1cbcf74743de570) | last commit: 2026-12-01 | stable | MIT | Independent local prototype
+
 ## Build first
 
 1. **N25 and N2 → [#397](https://github.com/someonee12345678-hue/apccs/issues/397) and [#392](https://github.com/someonee12345678-hue/apccs/issues/392).** Reconcile job evidence by SHA and test empty runs.
 2. **N24 → [#396](https://github.com/someonee12345678-hue/apccs/issues/396) and [#398](https://github.com/someonee12345678-hue/apccs/issues/398).** Reproduce a sparse checkout, stale base and failed revert with fakes.
 3. **N29 → [#420](https://github.com/someonee12345678-hue/apccs/issues/420) and [Opencode- #401](https://github.com/someonee12345678-hue/Opencode-/pull/401).** Add a forced-stop resume test and count any lost or duplicated item.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Distinguish a skipped job from a passing job
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+int128/trigger-actions-bot | N2 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+actions/github-script | N2 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+rhysd/actionlint | N2 N25 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Detect a check that ran on the wrong revision
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+github/gh-actions-lock | N24 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+EndBug/add-and-commit | N24 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+actions/checkout | N24 N25 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+KGA-Life/kga-api-factory-merge-actions | N24 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Identify a skipped CI check behind a green run
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+peter-evans/enable-pull-request-automerge | N25 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+tjenkinson/gh-action-auto-merge-dependency-updates | N25 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+silverstripe/gha-dispatch-ci | N26 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+dawidd6/action-download-artifact | N29 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+actions/upload-artifact | N29 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+peter-evans/repository-dispatch | N29 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+dawidd6/action-download-artifact | N29 | Chat can propose steps from pasted text but cannot inspect job events. | More correct completions | Alert fatigue | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

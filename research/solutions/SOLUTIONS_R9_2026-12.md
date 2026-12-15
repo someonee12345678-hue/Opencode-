@@ -162,6 +162,78 @@ These are not one of the six requirements, but they make the answer cheaper or s
 6. **Roblox stack** — Rojo/Selene/StyLua/Lune/luau-lsp/lutest + headless renderer; wire the PNG into CI. *(R9-5)*
 7. **Parental digest** — git-quick-stats + ActivityWatch + screenshots, 200M budget line, weekly send. *(R9-6)*
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[ActivityWatch/activitywatch](https://github.com/ActivityWatch/activitywatch/commit/ce83fc2b682d3532cb668fb8e37adc2fbed3bda0) | last commit: 2026-12-15 | stable | MPL-2.0 | Independent local prototype
+[ActivityWatch/aw-server](https://github.com/ActivityWatch/aw-server/commit/06c86814eaa0873da7c0305c883eaa81a84d21ce) | last commit: 2026-12-15 | stable | MPL-2.0 | Independent local prototype
+[adambie/screenguard](https://github.com/adambie/screenguard/commit/f211099737f0023b99e6d51474b8bed580536e08) | last commit: 2026-12-14 | alpha | AGPL-3.0 | Independent local prototype
+[akashmukherjee333/4eyes](https://github.com/akashmukherjee333/4eyes/commit/9daaf09b4f53195cc001910396a9a7fe965f9bf3) | last commit: 2026-06-29 | alpha | MIT | Independent local prototype
+[anhquan220708/rbx-api-ref](https://github.com/anhquan220708/rbx-api-ref/commit/b6ef84ee5998000e5744e0e3b16785e8ecfb2df7) | last commit: 2026-12-15 | alpha | none located | Independent local prototype
+[asdf-vm/asdf](https://github.com/asdf-vm/asdf/commit/ab17b93dffe53d675500cb6480a18c384c527a7b) | last commit: 2026-12-02 | stable | MIT | Independent local prototype
+[astra-void/lattice-ui](https://github.com/astra-void/lattice-ui/commit/46f246fde665dd185b22c4f4d784479a8b684783) | last commit: 2026-11-11 | alpha | MIT | Independent local prototype
+[axolotl-ai-cloud/axolotl](https://github.com/axolotl-ai-cloud/axolotl/commit/17f98e2e8eecf075d4e52f20b52d835e858e1aa3) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[cashapp/hermit](https://github.com/cashapp/hermit/commit/cabbdf17676b872b2b76827b7d80de433169821d) | last commit: 2026-12-10 | stable | Apache-2.0 | Independent local prototype
+[copier-org/copier](https://github.com/copier-org/copier/commit/14fc09054de1436ea110514acc4ea439c9b95ecd) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[CrazyDubya/kidverse](https://github.com/CrazyDubya/kidverse/commit/d08a33ca3d48bb7c07a227ae6e0c04e68a63525b) | last commit: 2026-12-05 | stable | MIT | Independent local prototype
+[ctrl-gaurav/effGen](https://github.com/ctrl-gaurav/effGen/commit/37de05a6b4ed01c90ee38b9c254a162927ca2ac2) | last commit: 2026-10-01 | stable | Apache-2.0 | Independent local prototype
+[daseinlabs/parsec](https://github.com/daseinlabs/parsec/commit/e97063caac17067e1da876f80d8ee15c41060b18) | last commit: 2026-10-01 | alpha | MIT | Independent local prototype
+[data-privacy-stack/presidio](https://github.com/data-privacy-stack/presidio/commit/49e7011093502c7143942f73d26763386b90dbd3) | last commit: 2026-12-13 | stable | MIT | Independent local prototype
+[decorhoopswallart-tech/luau-place-splicer](https://github.com/decorhoopswallart-tech/luau-place-splicer/commit/80e8aafe95239e087b6e25b60406a8cf61f5a47e) | last commit: 2026-12-15 | alpha | none located | Independent local prototype
+[deeflect/smart-spawn](https://github.com/deeflect/smart-spawn/commit/83e0141a16890e052e6a2adee29311a32da5ae82) | last commit: 2026-03-18 | alpha | MIT | Independent local prototype
+[EL4CTEO/roblox-skills](https://github.com/EL4CTEO/roblox-skills/commit/726361be30971bc58076b9fc0d3b71b089c1e54c) | last commit: 2026-12-01 | stable | MIT | Independent local prototype
+[git-quick-stats/git-quick-stats](https://github.com/git-quick-stats/git-quick-stats/commit/0f9481a507120ca2ef58c0559f78a007db2291a2) | last commit: 2026-04-18 | stable | MIT | Independent local prototype
+[github-linguist/linguist](https://github.com/github-linguist/linguist/commit/ebda35ed17a8c60935e25f0a9845507b1417e479) | last commit: 2026-12-09 | stable | MIT | Independent local prototype
+[go-enry/go-enry](https://github.com/go-enry/go-enry/commit/0e596021ca5224343eefb2ef1cd0822a794f0b9b) | last commit: 2026-11-08 | stable | Apache-2.0 | Independent local prototype
+[haard18/tracekit](https://github.com/haard18/tracekit/commit/481685d5446555e16fa11c056ea12c4edcb378d4) | last commit: 2026-07-19 | alpha | NOASSERTION | Independent local prototype
+[hiyouga/LlamaFactory](https://github.com/hiyouga/LlamaFactory/commit/6f0ec85c4aca070985c00aaf9f4984f6d84bc759) | last commit: 2026-12-11 | stable | Apache-2.0 | Independent local prototype
+[ilyasyassir/luau-harness-forge](https://github.com/ilyasyassir/luau-harness-forge/commit/32c11a8a01104ac4f99e318fcacbabb6713aae33) | last commit: 2026-12-15 | alpha | none located | Independent local prototype
+[impactaky/capability-router](https://github.com/impactaky/capability-router/commit/abd13719a28d6c5e7051105d9bbb6495cfedb8ef) | last commit: 2026-10-19 | alpha | MIT | Independent local prototype
+[jdx/mise](https://github.com/jdx/mise/commit/74421ccc430fed8714a41852b3e6808b30a38080) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[jetify-com/devbox](https://github.com/jetify-com/devbox/commit/d95a7620d4cad5b843e77082a2c45ffda380c1b7) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[JohnnyMorganz/luau-lsp](https://github.com/JohnnyMorganz/luau-lsp/commit/a45442ae19fadbd1e64dd2de6ab1d3cdfbecf9df) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[JohnnyMorganz/StyLua](https://github.com/JohnnyMorganz/StyLua/commit/5b8e3eb3b415b312bab9d185a05b7deffc859c9f) | last commit: 2026-12-13 | stable | MPL-2.0 | Independent local prototype
+[Kampfkarren/selene](https://github.com/Kampfkarren/selene/commit/37118d0bc7abc21d4842f41bbaa436aa34171907) | last commit: 2026-11-30 | stable | MPL-2.0 | Independent local prototype
+[knotinline/Milo](https://github.com/knotinline/Milo/commit/40a58273fd7a75a522a616155e9823f6c8a74200) | last commit: 2026-08-20 | alpha | none located | Independent local prototype
+[KuiYL/ParentControlApp](https://github.com/KuiYL/ParentControlApp/commit/9f2c90aa06e0681b318b755fb8e7034b593e270b) | last commit: 2026-06-28 | stable | MIT | Independent local prototype
+[lm-sys/RouteLLM](https://github.com/lm-sys/RouteLLM/commit/0b64fdafe049e596a3f5657c219329f24af24198) | last commit: 2024-08-10 | alpha | Apache-2.0 | Independent local prototype
+[luau-lang/luau](https://github.com/luau-lang/luau/commit/d87dca357ec377579c12e68651356f7d08fbedfb) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[lune-org/lune](https://github.com/lune-org/lune/commit/1608bcd453faa49090f3fc41a7b0b4121f5fc948) | last commit: 2026-11-30 | stable | MPL-2.0 | Independent local prototype
+[lutest-dev/lutest](https://github.com/lutest-dev/lutest/commit/5e575c5597bd62538fa2238fc70b624c4700e9fb) | last commit: 2026-08-28 | abandoned | MIT | Independent local prototype
+[MakazhanAlpamys/Soup](https://github.com/MakazhanAlpamys/Soup/commit/2705fe9fe936f18e70c959cd613a2a86da012556) | last commit: 2026-12-05 | alpha | Apache-2.0 | Independent local prototype
+[MaximumADHD/Roblox-File-Format](https://github.com/MaximumADHD/Roblox-File-Format/commit/8634c2864cde9436a68d08ee7b186d1aa73154d1) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[microsoft/agent-lightning](https://github.com/microsoft/agent-lightning/commit/6a48944cbf0cc9a466f067d703b525ad66e262cd) | last commit: 2026-12-09 | stable | MIT | Independent local prototype
+[MilkThink-Lab/RouterEval](https://github.com/MilkThink-Lab/RouterEval/commit/bf94b49cc9f8b37181715a7309e1b70ff5308942) | last commit: 2026-06-03 | stable | MIT | Independent local prototype
+[mizcausevic-dev/agent-cards-spec](https://github.com/mizcausevic-dev/agent-cards-spec/commit/a7a1354301e7f95abbdb3fbb3bb35591a762433a) | last commit: 2026-06-11 | alpha | MIT | Independent local prototype
+[mudler/cogito](https://github.com/mudler/cogito/commit/0abd53bf6c4deef0695d89f408dbe4cdc505cc2a) | last commit: 2026-12-03 | stable | Apache-2.0 | Independent local prototype
+[NVIDIA-NeMo/Switchyard](https://github.com/NVIDIA-NeMo/Switchyard/commit/d8e4f54385c205a47426a0a40e72fd3c7f30007f) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[pesde-pkg/pesde](https://github.com/pesde-pkg/pesde/commit/1141567ecb758a6278ff8efab031a335b0c37653) | last commit: 2026-11-24 | stable | MIT | Independent local prototype
+[pre-commit/pre-commit](https://github.com/pre-commit/pre-commit/commit/60fc0f46df50e81255d3db66477bcea4222f5155) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[PRMS-magnet/luau-run](https://github.com/PRMS-magnet/luau-run/commit/9e23ba528842198b3d884fefc81f01d97cdaa538) | last commit: 2026-10-26 | alpha | MIT | Independent local prototype
+[reliasdomi/roblox-agent-skills](https://github.com/reliasdomi/roblox-agent-skills/commit/72e69e89dccd381bc379b7f81314dff081b6c5e0) | last commit: 2026-10-13 | alpha | MIT | Independent local prototype
+[roblox-ts/roblox-ts](https://github.com/roblox-ts/roblox-ts/commit/ecd27d0c3f4de4f7abfc9fe286bd50bd296b0ecf) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[Roblox/testez](https://github.com/Roblox/testez/commit/26a5247631279154c74425b94583c189b8447d0f) | last commit: 2023-01-30 | abandoned | Apache-2.0 | Independent local prototype
+[rojo-rbx/rojo](https://github.com/rojo-rbx/rojo/commit/1b7c43dabd1507e5276166e4daba1a59b1bca978) | last commit: 2026-12-09 | stable | MPL-2.0 | Independent local prototype
+[rojo-rbx/rokit](https://github.com/rojo-rbx/rokit/commit/c8f279983046739d3a80a2d5fe976da08d26add7) | last commit: 2026-09-27 | stable | MIT | Independent local prototype
+[rojo-rbx/run-in-roblox](https://github.com/rojo-rbx/run-in-roblox/commit/40fb70c0f76d0e47aa497d32669c30732d40f551) | last commit: 2020-07-20 | alpha | MIT | Independent local prototype
+[S4US/Roqer](https://github.com/S4US/Roqer/commit/6981b70446df4df56a8a3d989d0c9048e2f9208e) | last commit: 2026-11-29 | alpha | AGPL-3.0 | Independent local prototype
+[saidlourou15-prog/Roblox-DOM-Forge](https://github.com/saidlourou15-prog/Roblox-DOM-Forge/commit/4087a14f4044afb4ed90e11e2bf3c682d21a3738) | last commit: 2026-12-15 | alpha | none located | Independent local prototype
+[sebattfg/ZeroScript-Free](https://github.com/sebattfg/ZeroScript-Free/commit/32dd8463580ac49fba5434bcc6fb2207aa14a45c) | last commit: 2026-09-10 | stable | GPL-3.0 | Independent local prototype
+[simonw/shot-scraper](https://github.com/simonw/shot-scraper/commit/f14311db6b2176f859205b4ff0adbf59f07bbc9f) | last commit: 2026-12-07 | stable | Apache-2.0 | Independent local prototype
+[sprigly/local-model-capability-postcard](https://github.com/sprigly/local-model-capability-postcard/commit/cb8de01b3fc9ba9b2b2d0eee75d6f3fbdb3af01a) | last commit: 2026-10-11 | alpha | MIT | Independent local prototype
+[SSSeelan/deploy-history-oracle](https://github.com/SSSeelan/deploy-history-oracle/commit/a36c938af161d215e1ac9516cf8ec16470da62fc) | last commit: 2026-12-15 | alpha | none located | Independent local prototype
+[StudioPlatforms/aistupidmeter-web](https://github.com/StudioPlatforms/aistupidmeter-web/commit/037ec2099c65f2703af068f2cd47fbb8138916d5) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[SyphoDev-yt/roblox-ai-skills](https://github.com/SyphoDev-yt/roblox-ai-skills/commit/cf6891a952c9dff7c6d102fc4fcedac8947bb90c) | last commit: 2026-12-10 | stable | NOASSERTION | Independent local prototype
+[TabooHarmony/roblox-brain](https://github.com/TabooHarmony/roblox-brain/commit/df19f2545ec5eae64022cf22754b0ee29d6b6aa9) | last commit: 2026-12-02 | stable | MIT | Independent local prototype
+[TabooHarmony/roblox-headless-renderer](https://github.com/TabooHarmony/roblox-headless-renderer/commit/c0b02ca0daffb1bedec1fa7245eba571265d96c0) | last commit: 2026-09-29 | alpha | Apache-2.0 | Independent local prototype
+[unslothai/unsloth](https://github.com/unslothai/unsloth/commit/feb6f90b256a0b0762e39c3e40f8f9568226bf7f) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[wtn273/llm-capability-cards](https://github.com/wtn273/llm-capability-cards/commit/689e56eca1223b6bd30de903bd78837b052d7308) | last commit: 2026-01-14 | alpha | none located | Independent local prototype
+[ynulihao/LLMRouterBench](https://github.com/ynulihao/LLMRouterBench/commit/811df08b1b37646064eeb8cb6acfd498bf99885a) | last commit: 2026-11-02 | stable | NOASSERTION | Independent local prototype
+[YoungZ365/SOD](https://github.com/YoungZ365/SOD/commit/110c4b8e843aee274d3cd648199569369ee2403e) | last commit: 2026-05-22 | alpha | Apache-2.0 | Independent local prototype
+
 ## Not picked, and why
 
 - **No licence (idea only):** `knotinline/Milo`, `wtn273/llm-capability-cards`, and the Roblox SEO look-alikes `decorhoopswallart-tech/luau-place-splicer`, `ilyasyassir/luau-harness-forge`, `saidlourou15-prog/Roblox-DOM-Forge`, `anhquan220708/rbx-api-ref`, `SSSeelan/deploy-history-oracle` — never paste their code.
@@ -173,3 +245,93 @@ These are not one of the six requirements, but they make the answer cheaper or s
 ---
 
 *Every repo above came from a real GitHub API response on 2026-12-11. Repo, licence, `pushed_at` and stars are in `REPO_LEDGER_2026-12.csv` with the API URL used. No secret, key, token, IP address or private case file appears in this file.*
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Select the cheapest capable tier for a toy project
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+NVIDIA-NeMo/Switchyard | R9-1 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ynulihao/LLMRouterBench | R9-1 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+MilkThink-Lab/RouterEval | R9-1 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+StudioPlatforms/aistupidmeter-web | R9-1 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+mizcausevic-dev/agent-cards-spec | R9-1 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sprigly/local-model-capability-postcard | R9-1 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+impactaky/capability-router | R9-1 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+deeflect/smart-spawn | R9-1 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+TabooHarmony/roblox-brain | R9-BEYOND | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+EL4CTEO/roblox-skills | R9-BEYOND | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+reliasdomi/roblox-agent-skills | R9-BEYOND | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+astra-void/lattice-ui | R9-BEYOND | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+MaximumADHD/Roblox-File-Format | R9-BEYOND | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+SyphoDev-yt/roblox-ai-skills | R9-BEYOND | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sebattfg/ZeroScript-Free | R9-REJECT | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+S4US/Roqer | R9-REJECT | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+adambie/screenguard | R9-REJECT | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Exclude bad examples from a training set
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+microsoft/agent-lightning | R9-2 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+MakazhanAlpamys/Soup | R9-2 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+unslothai/unsloth | R9-2 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+axolotl-ai-cloud/axolotl | R9-2 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+hiyouga/LlamaFactory | R9-2 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+YoungZ365/SOD | R9-2 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+haard18/tracekit | R9-2 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+data-privacy-stack/presidio | R9-2 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Apply the correct playbook
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+ctrl-gaurav/effGen | R9-3 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+mudler/cogito | R9-3 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+daseinlabs/parsec | R9-3 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+akashmukherjee333/4eyes | R9-3 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Choose the correct stack test
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+github-linguist/linguist | R9-4 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+go-enry/go-enry | R9-4 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+jdx/mise | R9-4 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+pre-commit/pre-commit | R9-4 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+copier-org/copier | R9-4 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+jetify-com/devbox | R9-4 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+cashapp/hermit | R9-4 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+asdf-vm/asdf | R9-4 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Catch a Luau type error
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+rojo-rbx/rojo | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Kampfkarren/selene | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+JohnnyMorganz/StyLua | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lune-org/lune | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+JohnnyMorganz/luau-lsp | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+luau-lang/luau | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+pesde-pkg/pesde | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+rojo-rbx/rokit | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+roblox-ts/roblox-ts | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lutest-dev/lutest | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+PRMS-magnet/luau-run | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+TabooHarmony/roblox-headless-renderer | R9-5 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Summarise only the correct child’s activity
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+ActivityWatch/activitywatch | R9-6 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ActivityWatch/aw-server | R9-6 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+simonw/shot-scraper | R9-6 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+git-quick-stats/git-quick-stats | R9-6 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+KuiYL/ParentControlApp | R9-6 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+CrazyDubya/kidverse | R9-6 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+knotinline/Milo | R9-6 | Chat can propose steps from pasted text but cannot benchmark the tiers. | More correct completions | Wrong escalation | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

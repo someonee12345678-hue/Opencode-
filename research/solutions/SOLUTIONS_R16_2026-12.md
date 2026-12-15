@@ -347,6 +347,160 @@ Useful 2026 tools that complement the brain (all API-checked 2026-12-11; licence
 
 ---
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[aether-aiagent/aether](https://github.com/aether-aiagent/aether/commit/6f3d555285d3a64557ae51185fa0c31ae6d242fd) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[alibaba/MNN](https://github.com/alibaba/MNN/commit/65b14fd142563977f72bb140bede48f487a65877) | last commit: 2026-12-14 | stable | Apache-2.0 | Independent local prototype
+[anishh15/WhoWins](https://github.com/anishh15/WhoWins/commit/4638423e017f6d018777ac315ba610af0731099b) | last commit: 2026-10-27 | alpha | Apache-2.0 | Independent local prototype
+[anthropics/claude-code](https://github.com/anthropics/claude-code/commit/6bed66eec4443b6f9a10b2353724a0215890ee23) | last commit: 2026-12-15 | stable | none located | Independent local prototype
+[Arize-ai/phoenix](https://github.com/Arize-ai/phoenix/commit/01ebcd4fefd7d4e9d0f42635144e00f49e2d85f7) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[asg017/sqlite-vec](https://github.com/asg017/sqlite-vec/commit/04d28bd21773981e2d266bbf6aa4efbd011eb4f6) | last commit: 2026-05-18 | stable | Apache-2.0 | Independent local prototype
+[aurelio-labs/semantic-router](https://github.com/aurelio-labs/semantic-router/commit/ec0bc63c5e295babf3bed6b627098b25fb6ef0d5) | last commit: 2026-12-08 | stable | MIT | Independent local prototype
+[big0lives/codex-task-pointer](https://github.com/big0lives/codex-task-pointer/commit/7d9ef12c81a789cd1cd52fcd311be6bc0c1eb0f5) | last commit: 2026-10-16 | alpha | MIT | Independent local prototype
+[blader/baton](https://github.com/blader/baton/commit/c7213e1411b6fb1c9cc8d2d5fb8e7744319fb208) | last commit: 2026-06-14 | alpha | MIT | Independent local prototype
+[boadij/pi-herdsman](https://github.com/boadij/pi-herdsman/commit/ca1adc221745b746f25279782868188359c30042) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[chroma-core/chroma](https://github.com/chroma-core/chroma/commit/de23e66316caa9edbc571427c9d9e617a8abf458) | last commit: 2026-11-28 | stable | Apache-2.0 | Independent local prototype
+[Compresr-ai/Context-Gateway](https://github.com/Compresr-ai/Context-Gateway/commit/9f419beb0015a3c1094b1c567abd6aff196cb9ee) | last commit: 2026-06-15 | alpha | Apache-2.0 | Independent local prototype
+[confident-ai/deepeval](https://github.com/confident-ai/deepeval/commit/aefa74102d0f865919349aff45f8bc67bf97c98b) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[crewAIInc/crewAI](https://github.com/crewAIInc/crewAI/commit/17a3510d6b7d180f4148200ae7d33549e695006f) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[Enderfga/claw-orchestrator](https://github.com/Enderfga/claw-orchestrator/commit/29267f64fd06f6bbb05229ace868134041276986) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[EthanReedLabs/sulde](https://github.com/EthanReedLabs/sulde/commit/4a8cf80f4f5953febf18f4b4452ffe36bc007418) | last commit: 2026-10-09 | alpha | MIT | Independent local prototype
+[facebookresearch/faiss](https://github.com/facebookresearch/faiss/commit/c2d2811c9ef740490333a3f1532c6a13b9c770c2) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[famclaw/famclaw](https://github.com/famclaw/famclaw/commit/bad1dc89fe4e0193033243d221997f48369c0529) | last commit: 2026-12-15 | alpha | AGPL-3.0 | Independent local prototype
+[Flowerf19/another-brain](https://github.com/Flowerf19/another-brain/commit/1ea17192b0e118bf5957b52eac4ea7d1a375c031) | last commit: 2026-10-27 | alpha | MIT | Independent local prototype
+[GabrielMartinMoran/mind](https://github.com/GabrielMartinMoran/mind/commit/4e9a41e9432810269553e7a369d05d0bd1f36852) | last commit: 2026-10-27 | stable | MIT | Independent local prototype
+[getzep/graphiti](https://github.com/getzep/graphiti/commit/7a8efd5b27a24be9f9e9201568b7d3a09a67a6bf) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[getzep/zep](https://github.com/getzep/zep/commit/5e9f35d7c7dcc7eb1d92f180d9296f39a8c64de8) | last commit: 2026-11-17 | stable | Apache-2.0 | Independent local prototype
+[ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp/commit/08c00f2becc85024ef5cb4d705e402bf9a65b0a0) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[langchain-ai/langgraph](https://github.com/langchain-ai/langgraph/commit/e9711e6a0177877dde3ba2dfa08dbba69f678a7e) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[langfuse/langfuse](https://github.com/langfuse/langfuse/commit/b113ad6592ede65ae8b206669edac98e7907db3f) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[letta-ai/letta](https://github.com/letta-ai/letta/commit/8816d3a8516893bfdc0fa14bfb1235226012e295) | last commit: 2026-10-18 | stable | Apache-2.0 | Independent local prototype
+[letta-ai/letta-code](https://github.com/letta-ai/letta-code/commit/c6a522a6e4010e93682062339795614bb77f75f9) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[lm-sys/RouteLLM](https://github.com/lm-sys/RouteLLM/commit/0b64fdafe049e596a3f5657c219329f24af24198) | last commit: 2024-08-10 | alpha | Apache-2.0 | Independent local prototype
+[LucknowAI/loki_llm](https://github.com/LucknowAI/loki_llm/commit/5f135c45fe8e64ffbe0b6b32cf60edbc2e53b04a) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[MaisseneJradi/KidAI](https://github.com/MaisseneJradi/KidAI/commit/d0e437fe2d2f46da4954eef9ae247628086b3caf) | last commit: 2026-12-10 | alpha | none located | Independent local prototype
+[mem0ai/mem0](https://github.com/mem0ai/mem0/commit/50d6f4435b39a94fcc410fc25b45e237849d3bc5) | last commit: 2026-12-08 | stable | Apache-2.0 | Independent local prototype
+[memex-lab/memex](https://github.com/memex-lab/memex/commit/8249adb25696c9fcc8c5b60d01d4f564d05b80f5) | last commit: 2026-12-10 | stable | GPL-3.0 | Independent local prototype
+[microsoft/autogen](https://github.com/microsoft/autogen/commit/8390985108cb1e3881f5f7297765758d8ad2540c) | last commit: 2026-11-12 | abandoned | CC-BY-4.0 | Independent local prototype
+[MinishLab/model2vec](https://github.com/MinishLab/model2vec/commit/aeb7b0c23bf19a99954c115c1e5e54b07869cfec) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[mlc-ai/mlc-llm](https://github.com/mlc-ai/mlc-llm/commit/f84d991c7da97a210af740e670f451b01662f5e1) | last commit: 2026-12-12 | stable | Apache-2.0 | Independent local prototype
+[neuml/txtai](https://github.com/neuml/txtai/commit/a5028668ff81ca2b568ed0cd6fc3c402bab2b054) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[ollama/ollama](https://github.com/ollama/ollama/commit/dcf10c03d909ec6efcd2fd3bfd5b97539d6bbbec) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[openai/codex](https://github.com/openai/codex/commit/709e721fb1c718dc7c5d126693015fa08b3497b7) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[openai/openai-agents-python](https://github.com/openai/openai-agents-python/commit/856612f2e23919237bc4514acbc9f072d5134c07) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[OpenHands/OpenHands](https://github.com/OpenHands/OpenHands/commit/484c5984b6c58ddf3ba132a4c525bb4356ebcbe0) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[OpenHands/software-agent-sdk](https://github.com/OpenHands/software-agent-sdk/commit/9df2299e7174e7cd527bfb5e42c96ee18d3a0584) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[OthmanAdi/planning-with-files](https://github.com/OthmanAdi/planning-with-files/commit/15109ceb006076635ef57e136848e822b07661b7) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[plii05/llm-eval-flywheel](https://github.com/plii05/llm-eval-flywheel/commit/bdabbc6c8baa348a6a1c0bd0b3f264a7ce64a810) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[promptfoo/promptfoo](https://github.com/promptfoo/promptfoo/commit/fe106340735f72245690793f6125a087002f72d2) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[pytorch/executorch](https://github.com/pytorch/executorch/commit/5c1e0df609ffae5c6373f5fbbebb28de1ddb6efd) | last commit: 2024-08-02 | alpha | NOASSERTION | Independent local prototype
+[qdrant/fastembed](https://github.com/qdrant/fastembed/commit/f4cf05edae68311f28cbc279ae5dad5384791112) | last commit: 2026-12-14 | stable | Apache-2.0 | Independent local prototype
+[qdrant/qdrant](https://github.com/qdrant/qdrant/commit/f3b7a4fba9f7876d436d11018c106e1f2f14e926) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[quickwit-oss/tantivy](https://github.com/quickwit-oss/tantivy/commit/ce201d5ed094d9fc220d872f3ee48f28a77839e3) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[ReviewDebtZero/rd0-jinx](https://github.com/ReviewDebtZero/rd0-jinx/commit/e1f51625aa56a8a52f65f8835c51c783b7e7bf60) | last commit: 2026-12-05 | alpha | MIT | Independent local prototype
+[reyamm/Wahaty](https://github.com/reyamm/Wahaty/commit/b8399e3289da0cab37885a6a5d5a4068ccd3b431) | last commit: 2026-05-19 | alpha | none located | Independent local prototype
+[sdwolf4103/opencode-working-memory](https://github.com/sdwolf4103/opencode-working-memory/commit/701cf8e74672ca62f14c77a89686ae0a25a4c808) | last commit: 2026-10-23 | stable | MIT | Independent local prototype
+[shubham0204/SmolChat-Android](https://github.com/shubham0204/SmolChat-Android/commit/76b947b302a1a6334a69002cc46a5efb6a2949d1) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[umarpazir11/pocketsage](https://github.com/umarpazir11/pocketsage/commit/85cf43229ba980f98426894e9b66f3e676a41924) | last commit: 2026-05-08 | alpha | none located | Independent local prototype
+[unum-cloud/USearch](https://github.com/unum-cloud/USearch/commit/6c0fe56fa225ff597a12fec719bb23ffec2643bf) | last commit: 2026-12-12 | stable | Apache-2.0 | Independent local prototype
+[veyselalevcan/agent-supervisor-placement](https://github.com/veyselalevcan/agent-supervisor-placement/commit/43024f66470dd38cf18609287938148fb6977d96) | last commit: 2026-12-03 | alpha | none located | Independent local prototype
+[VisionForge-OU/foreman](https://github.com/VisionForge-OU/foreman/commit/92d7f7971ca40442f95d552e167d214939a0390d) | last commit: 2026-06-24 | alpha | NOASSERTION | Independent local prototype
+[vllm-project/semantic-router](https://github.com/vllm-project/semantic-router/commit/3eb53ac228a6288cd82fad3348b45152189aa015) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[XLIAaron/BABR](https://github.com/XLIAaron/BABR/commit/1c7ff02def802ce74f07509484dc3b88def1a048) | last commit: 2026-12-02 | alpha | none located | Independent local prototype
+
 ## WHAT YOU NEED TO DO NEXT
 
 Nothing is needed from you to read this research. When you want the prototype, the one decision to make is which lane the child profiles may use by default (local-only, or local plus the free cloud lanes). Until then, nothing here changes a product.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Dispatch a local task offline
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+aether-aiagent/aether | R16-1 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+alibaba/MNN | R16-1 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+mlc-ai/mlc-llm | R16-1 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+pytorch/executorch | R16-1 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+shubham0204/SmolChat-Android | R16-1 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+XLIAaron/BABR | R16-1 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ggml-org/llama.cpp | R16-1;R16-3 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ollama/ollama | R16-1 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+aurelio-labs/semantic-router | R16-1 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+vllm-project/semantic-router | R16-1 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lm-sys/RouteLLM | R16-1 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Retrieve the current project note
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+asg017/sqlite-vec | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+MinishLab/model2vec | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Flowerf19/another-brain | R16-2;R16-6 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+GabrielMartinMoran/mind | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+mem0ai/mem0 | R16-2;R16-6 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+getzep/graphiti | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+getzep/zep | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+qdrant/fastembed | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+neuml/txtai | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+unum-cloud/USearch | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+facebookresearch/faiss | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+chroma-core/chroma | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+qdrant/qdrant | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+quickwit-oss/tantivy | R16-2 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Retain a rule after compaction
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+OpenHands/software-agent-sdk | R16-3;R16-4;R16-5 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sdwolf4103/opencode-working-memory | R16-3 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+blader/baton | R16-3 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+anishh15/WhoWins | R16-3 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+OthmanAdi/planning-with-files | R16-3 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Compresr-ai/Context-Gateway | R16-3 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+big0lives/codex-task-pointer | R16-3 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Recover a stalled worker
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+Enderfga/claw-orchestrator | R16-4 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+boadij/pi-herdsman | R16-4 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+langchain-ai/langgraph | R16-4 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+crewAIInc/crewAI | R16-4 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+openai/openai-agents-python | R16-4 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+EthanReedLabs/sulde | R16-4 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+VisionForge-OU/foreman | R16-4 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+letta-ai/letta-code | R16-4;R16-6 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+anthropics/claude-code | R16-4 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+letta-ai/letta | R16-4 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+veyselalevcan/agent-supervisor-placement | R16-4 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Detect a known bad result
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+plii05/llm-eval-flywheel | R16-5 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ReviewDebtZero/rd0-jinx | R16-5 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+langfuse/langfuse | R16-5 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Arize-ai/phoenix | R16-5 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+promptfoo/promptfoo | R16-5 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+confident-ai/deepeval | R16-5 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Isolate two child profiles
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+MaisseneJradi/KidAI | R16-6 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+memex-lab/memex | R16-6 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+LucknowAI/loki_llm | R16-6 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+umarpazir11/pocketsage | R16-6 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+reyamm/Wahaty | R16-6 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+famclaw/famclaw | R16-6 | Chat can propose steps from pasted text but cannot enforce profile isolation. | More correct completions | Cross-profile leaks | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

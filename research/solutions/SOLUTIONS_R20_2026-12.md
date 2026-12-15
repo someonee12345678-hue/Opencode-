@@ -344,6 +344,19 @@ shape; apccs #410/#411 as named.
 - Safe-Child-LLM 200 vs repo 100 prompt count: unresolved.
 - apccs #410/#411 and #426 contents: cited as named in the task only; not opened in this research item.
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[allenai/wildguard](https://github.com/allenai/wildguard/commit/495b9dc837be594c6c5665b0f7f56169baf0d5be) | last commit: 2024-12-02 | alpha | NOASSERTION | Independent local prototype
+[ibm-granite/granite-guardian](https://github.com/ibm-granite/granite-guardian/commit/0a4ec708fa916f3e9d7fc7e5b75dff836752f448) | last commit: 2026-10-16 | stable | Apache-2.0 | Independent local prototype
+[meta-llama/PurpleLlama](https://github.com/meta-llama/PurpleLlama/commit/ecde23d7cf4b21946bdcaed73bb3a8c46c6798b9) | last commit: 2026-12-08 | stable | NOASSERTION | Independent local prototype
+[MichiganNLP/kidbench](https://github.com/MichiganNLP/kidbench/commit/8789d50ec2b44cb7e6ffc983621d6d9bfe6be96c) | last commit: 2026-09-11 | alpha | NOASSERTION | Independent local prototype
+[QwenLM/Qwen3Guard](https://github.com/QwenLM/Qwen3Guard/commit/6a52eca94b3d2aedb8aebd36baa353828d4166f1) | last commit: 2025-10-21 | alpha | none located | Independent local prototype
+[The-Responsible-AI-Initiative/Safe_Child_LLM_Evaluation](https://github.com/The-Responsible-AI-Initiative/Safe_Child_LLM_Evaluation/commit/f69a651ff5c992c6d423b6a129ade8bf674fb63b) | last commit: 2026-05-05 | stable | MIT | Independent local prototype
+
 ## Sources opened firsthand, all read 2026-12-12
 
 - https://arxiv.org/abs/2605.25510v2
@@ -362,3 +375,18 @@ shape; apccs #410/#411 as named.
 - https://huggingface.co/allenai/wildguard/blob/main/README.md
 - https://openai.com/index/introducing-gpt-oss-safeguard/
 - https://refusalrate.com/run-llm-on-cpu
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Distinguish unsafe requests from harmless lookalikes
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+MichiganNLP/kidbench | N18;N11 | Chat can propose steps from pasted text but cannot enforce a separate guard. | More correct completions | Overblocking | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+The-Responsible-AI-Initiative/Safe_Child_LLM_Evaluation | N18;N11 | Chat can propose steps from pasted text but cannot enforce a separate guard. | More correct completions | Overblocking | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+QwenLM/Qwen3Guard | N18;N11 | Chat can propose steps from pasted text but cannot enforce a separate guard. | More correct completions | Overblocking | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+meta-llama/PurpleLlama | N18;N11 | Chat can propose steps from pasted text but cannot enforce a separate guard. | More correct completions | Overblocking | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ibm-granite/granite-guardian | N18;N11 | Chat can propose steps from pasted text but cannot enforce a separate guard. | More correct completions | Overblocking | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+allenai/wildguard | N18;N11 | Chat can propose steps from pasted text but cannot enforce a separate guard. | More correct completions | Overblocking | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

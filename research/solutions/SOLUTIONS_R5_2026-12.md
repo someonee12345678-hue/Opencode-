@@ -160,6 +160,51 @@ A 1997 Corolla sold in an OBD-II market is normally OBD-II and commonly speaks *
 
 ---
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[astral-sh/uv](https://github.com/astral-sh/uv/commit/3632192b759629547739e40e182032d0321f1988) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[brendan-w/python-OBD](https://github.com/brendan-w/python-OBD/commit/a378bdd81d58c67d08050e4244173a9a7dbda73d) | last commit: 2025-04-07 | alpha | GPL-2.0 | Independent local prototype
+[chatboxai/chatbox](https://github.com/chatboxai/chatbox/commit/1120dbe63fce3928f7ec0dd59430cd4269f1b2b9) | last commit: 2026-12-11 | stable | GPL-3.0 | Independent local prototype
+[Cyclenerd/android-llm-server](https://github.com/Cyclenerd/android-llm-server/commit/b40cce563f8a87cd2e9b2d3eb97c83c76fe2e236) | last commit: 2026-12-14 | stable | Apache-2.0 | Independent local prototype
+[eltonvs/kotlin-obd-api](https://github.com/eltonvs/kotlin-obd-api/commit/eee761c0b70b3e4ae2689d66a9a9b80caf2ba37b) | last commit: 2026-11-03 | stable | Apache-2.0 | Independent local prototype
+[ETSoftwareStudio/obd-scanner-android](https://github.com/ETSoftwareStudio/obd-scanner-android/commit/b92f073c4fed0bb31a209252699b398d37dc513c) | last commit: 2026-12-05 | alpha | Apache-2.0 | Independent local prototype
+[Foadsf/OpenOBD](https://github.com/Foadsf/OpenOBD/commit/a269071ea1eb799d273208692657b11927446999) | last commit: 2026-11-01 | alpha | GPL-3.0 | Independent local prototype
+[ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp/commit/08c00f2becc85024ef5cb4d705e402bf9a65b0a0) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[Helldez/BigMoeOnEdge](https://github.com/Helldez/BigMoeOnEdge/commit/9d245d5407ed73d8616636af795c7f61689d807a) | last commit: 2026-12-13 | alpha | Apache-2.0 | Independent local prototype
+[hiyouga/LlamaFactory](https://github.com/hiyouga/LlamaFactory/commit/6f0ec85c4aca070985c00aaf9f4984f6d84bc759) | last commit: 2026-12-11 | stable | Apache-2.0 | Independent local prototype
+[huggingface/peft](https://github.com/huggingface/peft/commit/bf1ff3a1460d82c3cee9d8999425a19e3a97e620) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[intel/ipex-llm](https://github.com/intel/ipex-llm/commit/de6bce27133ab250f13fd5d549c197519ce16d30) | last commit: 2026-01-28 | abandoned | Apache-2.0 | Independent local prototype
+[Ircama/ELM327-emulator](https://github.com/Ircama/ELM327-emulator/commit/dd3b1d2b19368875830ea8c86cea070040c26caf) | last commit: 2026-09-17 | stable | NOASSERTION | Independent local prototype
+[Jimesarrice/Qwen4-Android-Stream](https://github.com/Jimesarrice/Qwen4-Android-Stream/commit/cba0e5e2eb62695fb9795ef8a242c26af7f03deb) | last commit: 2026-12-14 | alpha | NOASSERTION | Independent local prototype
+[LibreChat-AI/LibreChat](https://github.com/LibreChat-AI/LibreChat/commit/b3701195f68d16235f869d5ad83e0fd2b5adffb7) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[Mobile-Artificial-Intelligence/maid](https://github.com/Mobile-Artificial-Intelligence/maid/commit/60206bd164bbe271e74543cc616de5f2278da511) | last commit: 2026-10-29 | stable | MIT | Independent local prototype
+[mozilla-ai/llamafile](https://github.com/mozilla-ai/llamafile/commit/4fd681b7ccfc448274fb1bc446ddbddec34ca210) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[mudler/LocalAI](https://github.com/mudler/LocalAI/commit/c698c98a1cd7cfebc35766a559b4739fbbc55832) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[mybigday/llama.rn](https://github.com/mybigday/llama.rn/commit/0fc257d4cd04c9a693f6317e88b4f3a772fb9e7b) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[naranor/openvino-gpu-llm-server](https://github.com/naranor/openvino-gpu-llm-server/commit/849926d321e87be67bb2db12db705b11ec4caede) | last commit: 2026-07-06 | alpha | MIT | Independent local prototype
+[Oaklight/openvino-meteor-lake-ai-inference](https://github.com/Oaklight/openvino-meteor-lake-ai-inference/commit/7e0a306f2ff2beea8f185bca34bbf5a51b520b24) | last commit: 2026-06-13 | alpha | MIT | Independent local prototype
+[ollama/ollama](https://github.com/ollama/ollama/commit/dcf10c03d909ec6efcd2fd3bfd5b97539d6bbbec) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[open-webui/open-webui](https://github.com/open-webui/open-webui/commit/f8e9e6cef585b4bb83029d717ac4bef47ddb2a28) | last commit: 2026-12-07 | stable | NOASSERTION | Independent local prototype
+[orailnoor/termux-llm](https://github.com/orailnoor/termux-llm/commit/3eb878ecdbecc522ed8ab75ce87bba6683550286) | last commit: 2026-04-14 | alpha | MIT | Independent local prototype
+predibase/lorax | last commit: NOT CHECKED | NOT CHECKED (history and shallow clone unavailable) | unresolved | Recheck upstream before use
+[python/tzdata](https://github.com/python/tzdata/commit/10b0299c00e2eec8f68121d7e82622e8a1212ea6) | last commit: 2026-12-07 | stable | NOASSERTION | Independent local prototype
+[sanatani-hackers/Llama.cpp-termux](https://github.com/sanatani-hackers/Llama.cpp-termux/commit/1f4f73c4031de601f8fcbfbbaa8ae167f4550b53) | last commit: 2026-11-09 | stable | MIT | Independent local prototype
+[shahriarnat/Open-Car-Diag](https://github.com/shahriarnat/Open-Car-Diag/commit/7595bb18b730806d298ee3bea77d59fc7b73bdb3) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[termux/termux-api](https://github.com/termux/termux-api/commit/7d907a41dc4812a0177c0afa1afe2263c7bd165c) | last commit: 2026-12-07 | stable | none located | Independent local prototype
+[termux/termux-boot](https://github.com/termux/termux-boot/commit/a8493bd6ba016bc370af34aa65fcbe065cc00ced) | last commit: 2026-01-20 | stable | none located | Independent local prototype
+[termux/termux-packages](https://github.com/termux/termux-packages/commit/7cee0fbc1a64329584f4c22af6c399b66c1a2897) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[termux/termux-services](https://github.com/termux/termux-services/commit/57bec04644f6fb12f5ceaa1dc5116bca4639fee3) | last commit: 2021-11-17 | alpha | GPL-3.0 | Independent local prototype
+[unslothai/unsloth](https://github.com/unslothai/unsloth/commit/feb6f90b256a0b0762e39c3e40f8f9568226bf7f) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[Wal33D/OBD-Droid](https://github.com/Wal33D/OBD-Droid/commit/44b209dcd3a7c8d941f61d254fa96f40026c8551) | last commit: 2026-11-17 | stable | MIT | Independent local prototype
+[woaiys3/android-local-llm-openai-api-server](https://github.com/woaiys3/android-local-llm-openai-api-server/commit/02852ad5738d58a7ad8ba9523d97956aabf6a091) | last commit: 2026-10-06 | alpha | MIT | Independent local prototype
+[xororz/local-dream](https://github.com/xororz/local-dream/commit/9a1116cea84aeb190f5597fdcec15e3c57ea53e4) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[YawLabs/snapdragon-genie-server](https://github.com/YawLabs/snapdragon-genie-server/commit/7d21438d9c0d10cf1a364f29eb6dc411d02634ec) | last commit: 2026-09-24 | alpha | Apache-2.0 | Independent local prototype
+[zakwakian/obd2-reader](https://github.com/zakwakian/obd2-reader/commit/378feb1758d3a16db367c7a346315b887f4b54ad) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+
 ## Beyond what was asked
 
 Useful, permissively licensed tools that complement the phone/laptop/server/car products even though no requirement named them:
@@ -189,3 +234,92 @@ Useful, permissively licensed tools that complement the phone/laptop/server/car 
 
 WHAT YOU NEED TO DO NEXT
 - Nothing is needed from you. The one PR is open as a draft; review it when you have a moment.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Complete a prompt with a model larger than physical memory
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+Helldez/BigMoeOnEdge | P11-MoE | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ggml-org/llama.cpp | P11-MoE | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Jimesarrice/Qwen4-Android-Stream | P11-MoE | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Complete a local prompt within the phone power budget
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+mybigday/llama.rn | P11-NPU | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+YawLabs/snapdragon-genie-server | P11-NPU | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+xororz/local-dream | P11-NPU | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Serve one local request in Termux while offline
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+orailnoor/termux-llm | P11-Termux | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sanatani-hackers/Llama.cpp-termux | P11-Termux | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Mobile-Artificial-Intelligence/maid | P11-Termux | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Cyclenerd/android-llm-server | P11-Termux | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+woaiys3/android-local-llm-openai-api-server | P11-Termux | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Finish local inference on a laptop within its memory limit
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+naranor/openvino-gpu-llm-server | P11-iGPU | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Oaklight/openvino-meteor-lake-ai-inference | P11-iGPU | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Complete a phone request through an allowed API
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+ollama/ollama | P8 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+mudler/LocalAI | P8 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+LibreChat-AI/LibreChat | P8 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+open-webui/open-webui | P8 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+chatboxai/chatbox | P8 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Serve two local adapters without mixing responses
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+unslothai/unsloth | P12 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+huggingface/peft | P12 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+hiyouga/LlamaFactory | P12 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+predibase/lorax | P12 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Install pinned dependencies offline
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+astral-sh/uv | N4 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Resume a scheduled phone job after sleep
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+python/tzdata | N5 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+termux/termux-api | N5 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+termux/termux-boot | N5 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+termux/termux-packages | N5 | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Decode a saved diagnostic log offline
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+eltonvs/kotlin-obd-api | OBD | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Foadsf/OpenOBD | OBD | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Wal33D/OBD-Droid | OBD | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ETSoftwareStudio/obd-scanner-android | OBD | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+zakwakian/obd2-reader | OBD | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+shahriarnat/Open-Car-Diag | OBD | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Ircama/ELM327-emulator | OBD | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Finish a short prompt offline under a memory cap
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+mozilla-ai/llamafile | BEYOND | Chat can propose steps from pasted text but cannot measure device resources. | More correct completions | Battery drain | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

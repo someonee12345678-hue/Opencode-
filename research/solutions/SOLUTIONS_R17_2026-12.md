@@ -61,6 +61,22 @@ All 9 repos examined are appended to `research/solutions/REPO_LEDGER_2026-12.csv
 2. **N23 → apccs #419: pre-flight request fitter.** Count tokens before dispatch; if a request exceeds a provider's per-minute budget (the Groq "request too large" failure), route it to a provider that fits or split/summarise first — default-on and fail-closed, unlike OmniRoute's opt-in.
 3. **S3 + N28: zero-overage lock + legal-safe free pool.** prompt-budget-router pattern (`ZERO_OVERAGE_LOCK`, fail closed) over a pool tagged by terms: Groq / OpenRouter-with-opt-out / Cloudflare / SambaNova for public legal text; NVIDIA-trial and Gemini-free public-text-only; DeepSeek-served and Gemini-free exclusions from AGENTS.md enforced in the tag set, so legal work stops waiting on two capped providers.
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[AndrewTtofi/llm-gateway](https://github.com/AndrewTtofi/llm-gateway/commit/4f46c1bf5df726f551e25a67c848df7781195a16) | last commit: 2026-10-06 | stable | MIT | Independent local prototype
+[BerriAI/litellm](https://github.com/BerriAI/litellm/commit/5aabfce462669f4f36083e80cee2a5e7b092822d) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[boolybmc/prompt-budget-router](https://github.com/boolybmc/prompt-budget-router/commit/382ef1ac7cf560851c268f469907e62fc13ef03e) | last commit: 2026-12-10 | alpha | MIT | Independent local prototype
+[cheaper-inference/OmniRoute](https://github.com/cheaper-inference/OmniRoute/commit/0fb41d211dedc22ffb30fcd8a6b704435fcddcb7) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[Continuum-AI-Corp/OrcaRouter-Lite](https://github.com/Continuum-AI-Corp/OrcaRouter-Lite/commit/7fd7b05a52cc2bdc4e5f90e52e59e962b1c6498e) | last commit: 2026-12-04 | alpha | MIT | Independent local prototype
+[maneeshchaturvedi/resillm](https://github.com/maneeshchaturvedi/resillm/commit/d36ae3ad98c6d444bc05327e974f07f605a4eb56) | last commit: 2026-12-02 | alpha | MIT | Independent local prototype
+[pacocartones/free-llm-api-hub](https://github.com/pacocartones/free-llm-api-hub/commit/199b862dec6f80929b41cdd7b2bdf8db4706bb5e) | last commit: 2026-12-13 | stable | MIT | Independent local prototype
+[piperoll/seismograph](https://github.com/piperoll/seismograph/commit/a66096d2b2f15dd8a7a76307a116ed66a70596a6) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[Portkey-AI/gateway](https://github.com/Portkey-AI/gateway/commit/669825cbe89ee51569918b8f78a9db486fd69dd4) | last commit: 2026-05-25 | stable | MIT | Independent local prototype
+
 ## Audit & tokens
 
 - Checked firsthand 2026-12-12: 11 providers' official pages, 9 repos (README/licence/source as text), LiteLLM router docs. NOT CHECKED items are marked in place; the three needing a re-read before any figure is published are NVIDIA RPM, Groq gpt-oss-120b free limits, and SambaNova Free Tier RPM/TPD.
@@ -68,3 +84,52 @@ All 9 repos examined are appended to `research/solutions/REPO_LEDGER_2026-12.csv
 - Recorded in AUDIT_LOG_MUSE. No paid APIs, secrets, personal or case data used.
 
 WHAT YOU NEED TO DO NEXT: Nothing is needed from you.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Switch routes after a simulated outage
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+BerriAI/litellm | R17-2 | Chat can propose steps from pasted text but cannot switch endpoints itself. | More correct completions | Duplicate requests | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+cheaper-inference/OmniRoute | R17-2 | Chat can propose steps from pasted text but cannot switch endpoints itself. | More correct completions | Duplicate requests | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Portkey-AI/gateway | R17-2 | Chat can propose steps from pasted text but cannot switch endpoints itself. | More correct completions | Duplicate requests | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Recover after a retryable error without repeating a completed job
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+maneeshchaturvedi/resillm | R17-3 | Chat can propose steps from pasted text but cannot switch endpoints itself. | More correct completions | Duplicate requests | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+AndrewTtofi/llm-gateway | R17-3 | Chat can propose steps from pasted text but cannot switch endpoints itself. | More correct completions | Duplicate requests | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Fit all required facts within a fixed input limit
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+boolybmc/prompt-budget-router | R17-4 | Chat can propose steps from pasted text but cannot switch endpoints itself. | More correct completions | Duplicate requests | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Continuum-AI-Corp/OrcaRouter-Lite | R17-4 | Chat can propose steps from pasted text but cannot switch endpoints itself. | More correct completions | Duplicate requests | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Detect a stale provider listing
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+pacocartones/free-llm-api-hub | R17-5 | Chat can propose steps from pasted text but cannot switch endpoints itself. | More correct completions | Duplicate requests | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+piperoll/seismograph | R17-5 | Chat can propose steps from pasted text but cannot switch endpoints itself. | More correct completions | Duplicate requests | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Select a permitted fallback after a simulated quota failure
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+NVIDIA NIM | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Groq | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Google Gemini (AI Studio) | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+OpenCode Zen (Console) | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Cerebras | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+SambaNova | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+OpenRouter `:free` | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+GitHub Models | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Cloudflare Workers AI | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Mistral La Plateforme | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Hugging Face Inference Providers | R17-1 | Chat can propose steps from pasted text but cannot inspect live quotas. | More correct completions | Unexpected charges | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

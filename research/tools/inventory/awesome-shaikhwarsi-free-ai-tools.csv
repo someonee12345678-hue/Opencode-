@@ -1,0 +1,16 @@
+name,SPDX,last commit,verdict,one-line reason
+anomalyco/opencode,MIT,2026-12-15,toolbox,Compare a small offline coding task against the current builder
+block/goose,Apache-2.0,2026-12-15,toolbox,Compare a small offline coding task against the current builder
+can3p/ohmypi,none located,NOT CHECKED,hold,Repository unavailable at linked name. Resolve its current upstream before reuse
+cheahjs/free-llm-api-resources,none located,NOT CHECKED,hold,Repository unavailable at linked name. Resolve its current upstream before reuse
+forgecode/forgecode,none located,2026-06-25,copy idea,Study the design only. Compare a small offline coding task against the current builder
+inmve/free-ai-coding,none located,2026-09-26,copy idea,Study the design only. Compare a small offline coding task against the current builder
+maximhq/bifrost,Apache-2.0,2026-12-15,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+mnfst/awesome-free-llm-apis,CC0-1.0,2026-12-15,copy idea,Study the design only. Use for discovery and confirm each offer with the original provider
+nowork-studio/awesome-ai-startups,CC0-1.0,2026-12-15,copy idea,Study the design only. Use for discovery and confirm each offer with the original provider
+openai/codex,Apache-2.0,2026-12-15,toolbox,Compare a small offline coding task against the current builder
+openai/whisper,MIT,2026-08-31,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+rhasspy/piper,MIT,2025-08-26,copy idea,Archived upstream. Reimplement only the useful pattern locally
+RooCodeInc/Roo-Code,Apache-2.0,2026-05-15,copy idea,Archived upstream. Reimplement only the useful pattern locally
+ShaikhWarsi/free-ai-tools,MIT,2026-10-11,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+vostride/agent-qa,none located,2026-12-14,copy idea,Study the design only. Compare a small offline coding task against the current builder

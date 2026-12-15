@@ -384,6 +384,23 @@ free.
 - Whether a free always-on server exists for Micah today: not in the three files read; assumed none, per SYSTEM_MAP "phone only… on a free server, or
   both" with no server named.
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[crewAIInc/crewAI](https://github.com/crewAIInc/crewAI/commit/17a3510d6b7d180f4148200ae7d33549e695006f) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[kestra-io/kestra](https://github.com/kestra-io/kestra/commit/56b38f089e497cd40987df24bf9828d97f3c9eb4) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[langchain-ai/langgraph](https://github.com/langchain-ai/langgraph/commit/e9711e6a0177877dde3ba2dfa08dbba69f678a7e) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[langgenius/dify](https://github.com/langgenius/dify/commit/2e18831f9cd8c09aa7dab2fb99175fc258218211) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[microsoft/autogen](https://github.com/microsoft/autogen/commit/8390985108cb1e3881f5f7297765758d8ad2540c) | last commit: 2026-11-12 | abandoned | CC-BY-4.0 | Independent local prototype
+[n8n-io/n8n](https://github.com/n8n-io/n8n/commit/56bd5766f67004eceb07e35c099cbc2da5b453e9) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[OpenHands/OpenHands](https://github.com/OpenHands/OpenHands/commit/484c5984b6c58ddf3ba132a4c525bb4356ebcbe0) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[promptfoo/promptfoo](https://github.com/promptfoo/promptfoo/commit/fe106340735f72245690793f6125a087002f72d2) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[temporalio/temporal](https://github.com/temporalio/temporal/commit/d79f955886cd59b4dd5591698141fff3e60eaff6) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[windmill-labs/windmill](https://github.com/windmill-labs/windmill/commit/b809c0bffb5356d8b3554f96725aa12c6f855c25) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+
 ## Sources opened firsthand, all read 2026-12-12
 
 - apccs plan/RULEBOOK.md, plan/SYSTEM_MAP.md, plan/FAILSAFE.md — via GitHub connector get_file_contents.
@@ -401,3 +418,19 @@ free.
   read via connector for n8n-io/n8n, langgenius/dify, promptfoo/promptfoo.
 
 Ledger fragment: ledger_R25.csv (same folder), ten verified repos only, no header, columns as briefed.
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Keep an approval pending across a worker failure
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+temporalio/temporal | S1;S2 | Chat can propose steps from pasted text but cannot enforce the approval boundary. | More correct completions | Operational complexity | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+kestra-io/kestra | S1;S2 | Chat can propose steps from pasted text but cannot enforce the approval boundary. | More correct completions | Operational complexity | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+promptfoo/promptfoo | S7;S8 | Chat can propose steps from pasted text but cannot enforce the approval boundary. | More correct completions | Operational complexity | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+langchain-ai/langgraph | S1;S7 | Chat can propose steps from pasted text but cannot enforce the approval boundary. | More correct completions | Operational complexity | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+OpenHands/OpenHands | S2 | Chat can propose steps from pasted text but cannot enforce the approval boundary. | More correct completions | Operational complexity | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+n8n-io/n8n | S2 | Chat can propose steps from pasted text but cannot enforce the approval boundary. | More correct completions | Operational complexity | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+windmill-labs/windmill | S1 | Chat can propose steps from pasted text but cannot enforce the approval boundary. | More correct completions | Operational complexity | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

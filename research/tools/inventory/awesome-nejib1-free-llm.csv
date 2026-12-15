@@ -1,0 +1,7 @@
+name,SPDX,last commit,verdict,one-line reason
+ggml-org/llama.cpp,MIT,2026-12-15,toolbox,Benchmark local serving on the laptop as a fallback when free quotas run out
+LostRuins/koboldcpp,AGPL-3.0,2026-12-06,copy idea,Study the design only. Benchmark local serving on the laptop as a fallback when free quotas run out
+mozilla-ai/llamafile,none located,2026-12-15,copy idea,Study the design only. Benchmark local serving on the laptop as a fallback when free quotas run out
+nejib1/Free-LLM,MIT,2026-12-15,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+off-grid-ai/OGAD,AGPL-3.0,2026-12-15,copy idea,Study the design only. Compare quota and fallback handling with the existing router before adding another provider
+oobabooga/textgen,AGPL-3.0,2026-08-17,copy idea,Study the design only. Compare quota and fallback handling with the existing router before adding another provider

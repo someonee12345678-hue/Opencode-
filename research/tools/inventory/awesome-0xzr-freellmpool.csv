@@ -1,0 +1,6 @@
+name,SPDX,last commit,verdict,one-line reason
+0xzr/freellmpool,MIT,2026-12-15,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+BerriAI/litellm,none located,2026-12-15,copy idea,Study the design only. Compare quota and fallback handling with the existing router before adding another provider
+diegosouzapw/OmniRoute,MIT,2026-12-15,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+mnfst/awesome-free-llm-apis,CC0-1.0,2026-12-15,copy idea,Study the design only. Use for discovery and confirm each offer with the original provider
+tashfeenahmed/freellmapi,MIT,2026-12-11,toolbox,Compare quota and fallback handling with the existing router before adding another provider
