@@ -84,7 +84,7 @@ class TagShortlistTest(unittest.TestCase):
 
     def test_a_topic_outside_the_library_is_ignored(self):
         papers = [paper(1)]
-        tagger = FakeTagger(topic=9)
+        tagger = FakeTagger(topic=99)
         count = harvest.tag_shortlist(papers, tagger=tagger)
         self.assertEqual(count, 0)
         self.assertNotIn("suggested_topic", papers[0])

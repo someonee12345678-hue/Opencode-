@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import csv
 import json
 import hashlib
 import http.client
@@ -15,10 +16,13 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from legal_matcher import HOLD_LABEL, WAITING_LABEL, WAITING_MESSAGE, WAITING_SECONDS, is_legal
+if __package__:
+    from .legal_matcher import HOLD_LABEL
+else:
+    from legal_matcher import HOLD_LABEL
 
 OWNER = "someonee12345678-hue"
 WORKFLOWS = "workflows"
@@ -57,6 +61,7 @@ BRIDGE_HOME_DIR = "deepseek-github-bridge"
 BRIDGE_PROCESS_MARKER = f"{BRIDGE_HOME_DIR}/bridge.py"
 BRIDGE_LOG_NAME = "bridge.log"
 BRIDGE_LOG_LINES = 20
+BRIDGE_BUILD_LOG_LINES = 40
 BRIDGE_START_COMMAND = (
     "python",
     f"~/{BRIDGE_PROCESS_MARKER}",
@@ -109,30 +114,26 @@ O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 CARD_REPO = "Opencode-"
 CARDS_PREFIX = "research/library/cards/"
 STATUS_CSV_PATH = "research/library/status.csv"
-CARD_BATCH_TASK_PATH = "research/library/CARD_BATCH_TASK.md"
-CARD_BATCH_TITLE_PREFIX = "Library: abstract cards, batch auto-"
-CARD_BATCH_TITLE = CARD_BATCH_TITLE_PREFIX + "{date}-{n} (25 papers)"
+CARD_BATCH_TITLE_PREFIX = "Library: paper cards for all unread papers"
+CARD_BATCH_TASK = """ChatGPT/Codex, write one abstract card for every paper marked unread in
+research/library/status.csv, in file order, as one batch. Follow AGENTS.md and
+research/library/CARD_BATCH_TASK.md steps 2 to 4 and 7 to 8. Use only the
+corresponding research/arxiv/2026/index.csv row for each paper. Credit the
+actual bot, model and date. Update status.csv once for the entire batch.
+Assign yourself or comment here when you take the batch.
+Run the library tests and open one draft pull request that closes this issue.
+If interrupted, push progress and report how many papers remain.
+"""
+CARD_HANDOFF_MARKER = "PAPER CARD HANDOFF"
+CARD_TAKEN = {"muse-taken", "chatgpt-taken", "codex-taken"}
+CLOSING_ISSUE = re.compile(r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s+#(\d{1,12})\b", re.I)
 CARD_CHECK_PASS = "Card check passed (check_cards.py)."
-CARD_PROMPT = (
-    "/oc Do what this issue says, following AGENTS.md. "
-    "Abstract only, 25 cards, then mark.py, then one pull request."
-)
-CARD_PROMPT_RETRY = (
-    "/oc Do what this issue says, following AGENTS.md. "
-    "Abstract only, 12 cards, then mark.py, then one pull request."
-)
-CARD_STALLED = "Card lane stalled"
-MAX_CARD_BATCHES_PER_DAY = 40
-CARD_RETRY_MINUTES = 90
-CARD_RUN_WORKFLOW = "opencode.yml"
+LEGACY_MUSE_LABEL = "for-muse"
+FOR_CHATGPT = "for-chatgpt"
 
-QUEUE_LABEL = "oc-queue"
-QUEUE_PRIORITY_LABEL = "oc-priority"
-QUEUE_STARTED_LABEL = "oc-started"
-QUEUE_PROMPT = "/oc Do what this issue says, following AGENTS.md. One pull request."
-MAX_QUEUE_IN_FLIGHT = 2
-MAX_QUEUE_DISPATCHES_PER_DAY = 24
-QUEUE_STATE_NAME = "phone-runner-queue.json"
+# The archived runner/opencode_queue.py imports these alongside list_queued_jobs.
+MAX_QUEUE_IN_FLIGHT = 0
+QUEUE_PROMPT = ""
 
 AUTO_MERGE_BRANCH_PREFIX = "opencode/issue"
 AUTO_MERGE_DAILY_LIMIT = 8
@@ -142,33 +143,23 @@ AUTO_MERGE_REVIEW_MARKER = "AUTO-MERGE REVIEW REQUEST"
 AUTO_MERGE_LANE_MARKER = "AUTO-MERGE LANE RECORD"
 AUTO_MERGE_FIX_MARKER = "AUTO-MERGE FIX ROUND"
 AUTO_MERGE_HANDOFF_MARKER = "AUTO-MERGE HANDOFF"
-# Review lanes (9 Dec 2026). Groq's free tier allows 8,000 tokens a minute and one
-# OpenCode request is about 9,300 tokens, so a Groq review fails with 413/429.
-# Reviews use NVIDIA or Zen only.
-REVIEW_LANES = ("nvidia", "zen")
-# A review run that ends without a trusted verdict (free-lane limits, timeouts) is
-# asked for again after a wait, on the other review lane when there is one, up to
-# this many times per commit. Then Micah gets the pull request.
-REVIEW_RETRY_LIMIT = 2
+REVIEW_LANES = ("codex", "chatgpt")
+LANE_NAMES = {"codex": "Codex", "chatgpt": "ChatGPT"}
 REVIEW_DIFF_LIMIT = 150_000
-REVIEW_RETRY_WAIT_SECONDS = 90 * 60
-REVIEW_RUN_LINE = re.compile(
-    r"Review run:\s*https://github\.com/([^/\s]+)/([^/\s]+)/actions/runs/(\d+)"
-)
-AUTO_MERGE_QUEUE_CAP = 5
+REVIEW_TIMEOUT = timedelta(hours=3)
+AUTO_MERGE_STATUS_CAP = 5
 STATUS_LOG_LINES = 10
 STATUS_LOG_LINES_MIN = 5
 REVIEW_PASS = "REVIEW VERDICT: PASS"
 REVIEW_FAIL = "REVIEW VERDICT: FAIL"
 PR_TESTS_NAME = "PR tests"
-KNOWN_LANES = {"nvidia", "groq", "zen"}
-AUTHOR_LANES = KNOWN_LANES | {"gemini"}
+AUTHOR_LANES = {"nvidia", "groq", "zen", "gemini", "muse", *REVIEW_LANES}
 GEMINI_NOTES = {
     "research/tools/inventory/triage_state.jsonl",
     "research/solutions/TRIAGE_inventory_2026-12.csv",
     "research/solutions/TRIAGE_top50_2026-12.md",
 }
-REVIEW_BOT_LOGINS = {"github-actions", "github-actions[bot]"}
+CODEX_LOGINS = {"chatgpt-codex-connector", "chatgpt-codex-connector[bot]"}
 AUTHOR_LANE_LABEL = "Author lane:"
 REVIEW_LANE_LABEL = "Review lane:"
 PROTECTED_COMMENT = "Needs Micah's merge: it changes a control file."
@@ -210,6 +201,8 @@ def _is_protected_path(path):
 
 def _normalize_lane(value):
     text = str(value or "").strip().lower()
+    if text in {"codex", "@codex", *CODEX_LOGINS}:
+        return "codex"
     if "nvidia" in text:
         return "nvidia"
     if "groq" in text:
@@ -217,29 +210,6 @@ def _normalize_lane(value):
     if "zen" in text or "opencode" in text or "deepseek" in text:
         return "zen"
     return text
-
-
-def _other_lane(author_lane):
-    author = _normalize_lane(author_lane)
-    for lane in REVIEW_LANES:
-        if lane != author:
-            return lane
-    return REVIEW_LANES[0]
-
-
-def _retry_lane(author_lane, tried_lanes):
-    """The lane for a repeat review: a review lane that isn't the author's,
-    preferring one not tried yet for this commit."""
-    author = _normalize_lane(author_lane)
-    options = [lane for lane in REVIEW_LANES if lane != author] or list(REVIEW_LANES)
-    for lane in options:
-        if lane not in tried_lanes:
-            return lane
-    last = tried_lanes[-1] if tried_lanes else None
-    for lane in options:
-        if lane != last:
-            return lane
-    return options[0]
 
 
 class GitHubError(RuntimeError):
@@ -589,7 +559,13 @@ def _process_elapsed_seconds(proc_root, pid):
     try:
         uptime = float((Path(proc_root) / "uptime").read_text(encoding="utf-8").split()[0])
     except (OSError, IndexError, ValueError):
-        return None
+        # Android can deny /proc/uptime to apps; the boot clock is the same count.
+        if str(proc_root) != "/proc" or not hasattr(time, "CLOCK_BOOTTIME"):
+            return None
+        try:
+            uptime = time.clock_gettime(time.CLOCK_BOOTTIME)
+        except OSError:
+            return None
     try:
         hertz = os.sysconf("SC_CLK_TCK")
     except (ValueError, OSError):
@@ -876,10 +852,10 @@ class PhoneRunner:
         self._github_ok = False
         self._last_sweep = None
         self._omniroute_last_telemetry = None
-        self._card_batch_pending = False
-        self._queue_dispatch_in_sweep = False
+        self.card_batches_enabled = os.environ.get("PHONE_CARD_BATCHES") != "0"
         self._author_lanes = {}
-        self._author_lanes = {}
+        self._pending_reviews = {}
+        self._review_started_in_sweep = False
 
     def log(self, message):
         print(f"[phone-runner] {_redact(str(message))}", flush=True)
@@ -1108,6 +1084,9 @@ class PhoneRunner:
             pid = int(entry.name)
             elapsed = _process_elapsed_seconds(self.proc_root, pid)
             started = self._epoch() - elapsed if elapsed is not None else None
+            if started is None:
+                # A worker this runner started itself: use the time it started it.
+                started = getattr(self, "_spawned_bridge_starts", {}).get(pid)
             workers.append(BridgeWorker(pid, cwd, started, argv))
         return workers
 
@@ -1189,6 +1168,32 @@ class PhoneRunner:
                                  f"line {number}: {shown}")
         return found
 
+    def _bridge_build_log_tail(self, number=None, limit=BRIDGE_BUILD_LOG_LINES):
+        """Last lines of a bridge APK build log, redacted.
+
+        Inputs: number, the build issue number (None: the newest apk-build-*.log in ~); limit.
+        Outputs: (log name, list of lines), or (None, []) when there is no log.
+        Errors: none; an unreadable log gives (name, ["could not read the log"]).
+        """
+        if number is not None:
+            path = self.home / f"apk-build-{number}.log"
+            if not path.is_file():
+                return None, []
+        else:
+            try:
+                logs = [entry for entry in self.home.glob("apk-build-*.log") if entry.is_file()]
+            except OSError:
+                return None, []
+            if not logs:
+                return None, []
+            path = max(logs, key=lambda entry: entry.stat().st_mtime)
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return path.name, ["could not read the log"]
+        entries = [entry for entry in text.splitlines() if entry.strip()]
+        return path.name, [_redact_log(entry)[:300] for entry in entries[-limit:]]
+
     def _bridge_lock_refusal_line(self):
         for entry in reversed(self._read_bridge_log(200)):
             if "another worker is running" in entry:
@@ -1205,7 +1210,7 @@ class PhoneRunner:
         origin = self.run(["git", "-C", str(directory), "config", "--get", "remote.origin.url"])
         return origin.returncode == 0 and _bridge_origin_matches(origin.stdout)
 
-    def _status_lines(self, queue_limit=None, log_limit=BRIDGE_LOG_LINES, auto_limit=None, workers=None):
+    def _status_lines(self, log_limit=BRIDGE_LOG_LINES, auto_limit=None, workers=None):
         lines = []
         if workers is None:
             workers = self._bridge_workers()
@@ -1253,8 +1258,6 @@ class PhoneRunner:
         lines.append(f"Opencode- main on GitHub: {github_main}")
         update = self._last_runner_update_line()
         lines.append(f"Runner updates: {update}" if update else "Runner updates: none yet")
-        lines.extend(self._queue_status_lines(queue_limit))
-        lines.append(self._last_dispatch_line())
         lines.extend(self._auto_merge_status_lines(auto_limit))
         lines.append(self._review_failure_status_line())
         access = self._read_shell_access()
@@ -1267,23 +1270,34 @@ class PhoneRunner:
         lines.extend(self._read_shell_audit_tail())
         return lines
 
+    def _build_log_status_lines(self):
+        """The newest APK build log's last lines, for the status reply.
+
+        Inputs: none. Outputs: a heading line and the redacted log lines, or [] when there is no log.
+        Errors: none. These lines go after the 40-line status cap, so the end of the log (where a
+        build failure is) is never the part that gets cut.
+        """
+        name, tail = self._bridge_build_log_tail()
+        if not name:
+            return []
+        return [f"Last {len(tail)} lines of ~/{name}:", *tail]
+
     def job_status(self, fields):
         workers = self._bridge_workers()
         lines = self._status_lines(workers=workers)
         if len(lines) > MAX_SUMMARY_LINES:
             lines = self._status_lines(
-                queue_limit=AUTO_MERGE_QUEUE_CAP,
                 log_limit=STATUS_LOG_LINES,
                 workers=workers,
             )
         if len(lines) > MAX_SUMMARY_LINES:
             lines = self._status_lines(
-                queue_limit=AUTO_MERGE_QUEUE_CAP,
                 log_limit=STATUS_LOG_LINES_MIN,
-                auto_limit=AUTO_MERGE_QUEUE_CAP,
+                auto_limit=AUTO_MERGE_STATUS_CAP,
                 workers=workers,
             )
-        return "\n".join(lines[:max(MAX_SUMMARY_LINES, len(workers) + 2)])
+        lines = lines[:max(MAX_SUMMARY_LINES, len(workers) + 2)]
+        return "\n".join(lines + self._build_log_status_lines())
 
     def _access_folder(self):
         workers = self._bridge_workers()
@@ -1941,7 +1955,7 @@ class PhoneRunner:
                 "--repo",
                 f"{OWNER}/{repo}",
                 "--json",
-                "number,title,body,isDraft,isCrossRepository,mergeable,mergeStateStatus,"
+                "number,title,body,state,isDraft,isCrossRepository,mergeable,mergeStateStatus,"
                 "labels,headRefName,headRepository,headRepositoryOwner,commits,"
                 "statusCheckRollup,comments,reviews,files,changedFiles,headRefOid,url",
             ],
@@ -2015,7 +2029,10 @@ class PhoneRunner:
             created = _parse_time(comment.get("createdAt"))
             if (
                 author == OWNER.lower()
+                # ChatGPT replies use the owner account. A review quoting the
+                # manual approval phrase must never bypass review checks.
                 and READY_TEXT in str(comment.get("body") or "")
+                and "REVIEW VERDICT:" not in str(comment.get("body") or "")
                 and created is not None
                 and newest is not None
                 and created > newest
@@ -2025,7 +2042,6 @@ class PhoneRunner:
 
     @staticmethod
     def _has_independent_review(pr, newest):
-        codex_logins = {"chatgpt-codex-connector", "chatgpt-codex-connector[bot]"}
         actions_logins = {"github-actions", "github-actions[bot]"}
         for comment in pr.get("comments") or []:
             author = ((comment.get("author") or {}).get("login") or "").lower()
@@ -2033,7 +2049,7 @@ class PhoneRunner:
             if created is None or newest is None or created <= newest:
                 continue
             body = str(comment.get("body") or "")
-            if author in codex_logins and CODEX_TEXT in body:
+            if author in CODEX_LOGINS and CODEX_TEXT in body:
                 return True
             if author in actions_logins and "APPROVED" in body:
                 return True
@@ -2043,7 +2059,7 @@ class PhoneRunner:
             if submitted is None or newest is None or submitted <= newest:
                 continue
             body = str(review.get("body") or "")
-            if author in codex_logins and CODEX_TEXT in body:
+            if author in CODEX_LOGINS and CODEX_TEXT in body:
                 return True
         return False
 
@@ -2084,15 +2100,19 @@ class PhoneRunner:
         return str(((comment or {}).get("author") or {}).get("login") or "").strip()
 
     @staticmethod
+    def _runner_comments(pr, marker):
+        """Match only owner comments headed by the runner's exact marker."""
+        return [
+            comment for comment in pr.get("comments") or []
+            if PhoneRunner._comment_author(comment).lower() == OWNER.lower()
+            and str(comment.get("body") or "").splitlines()[:1] == [marker]
+        ]
+
+    @staticmethod
     def _lane_record(pr):
         """The author lane the runner pinned in a comment of its own."""
-        for comment in pr.get("comments") or []:
-            if PhoneRunner._comment_author(comment).lower() != OWNER.lower():
-                continue
-            body = str((comment or {}).get("body") or "")
-            if AUTO_MERGE_LANE_MARKER not in body:
-                continue
-            value = PhoneRunner._lane_value(body, AUTHOR_LANE_LABEL)
+        for comment in PhoneRunner._runner_comments(pr, AUTO_MERGE_LANE_MARKER):
+            value = PhoneRunner._lane_value(comment["body"], AUTHOR_LANE_LABEL)
             if value:
                 return value
         return ""
@@ -2101,12 +2121,7 @@ class PhoneRunner:
     def _runner_requests(pr, newest=None):
         """The runner's own review requests, oldest first."""
         found = []
-        for comment in pr.get("comments") or []:
-            body = str((comment or {}).get("body") or "")
-            if AUTO_MERGE_REVIEW_MARKER not in body:
-                continue
-            if PhoneRunner._comment_author(comment).lower() != OWNER.lower():
-                continue
+        for comment in PhoneRunner._runner_comments(pr, AUTO_MERGE_REVIEW_MARKER):
             created = _parse_time((comment or {}).get("createdAt"))
             if created is None:
                 continue
@@ -2146,116 +2161,92 @@ class PhoneRunner:
         number = str((comment or {}).get("id") or "").strip()
         return number if number.isdigit() else ""
 
-    @staticmethod
-    def _run_link_run_id(body):
-        match = re.search(
-            r"github\.com/([^/\s]+)/([^/\s]+)/actions/runs/(\d+)",
-            str(body or ""),
-        )
-        if not match:
-            return None
-        return match.group(1), match.group(2), match.group(3)
-
-    def _review_run_matches(self, repo, owner, run_repo, run_id, request_id):
-        if owner.lower() != OWNER.lower() or run_repo.lower() != repo.lower():
-            return False
-        if not run_id or not request_id:
-            return False
-        try:
-            data = self._gh_json(
-                [
-                    "api",
-                    f"repos/{OWNER}/{repo}/actions/runs/{run_id}/jobs",
-                ]
-            )
-        except GitHubError:
-            return False
-        if isinstance(data, dict):
-            jobs = data.get("jobs") or []
-        elif isinstance(data, list):
-            jobs = data
-        else:
-            jobs = []
-        expected = f"auto-merge-review-{request_id}"
-        for job in jobs:
-            if not isinstance(job, dict):
-                continue
-            if str(job.get("name") or "").strip() != expected:
-                continue
-            if str(job.get("conclusion") or "").strip().lower() == "success":
-                return True
-        return False
-
-    def _auto_merge_review(self, repo, number, pr, newest, request):
-        """The one trusted verdict: the review run the runner itself started."""
-        request_time = _parse_time((request or {}).get("createdAt"))
-        request_id = self._comment_number(request)
+    def _codex_review(self, repo, pr, requested):
+        """The connector updates one summary in place, without a request ID."""
         latest = None
         for comment in pr.get("comments") or []:
-            body = str((comment or {}).get("body") or "")
-            if any(
-                marker in body
-                for marker in (
-                    AUTO_MERGE_REVIEW_MARKER,
-                    AUTO_MERGE_LANE_MARKER,
-                    AUTO_MERGE_FIX_MARKER,
-                    AUTO_MERGE_HANDOFF_MARKER,
-                )
-            ):
+            if self._comment_author(comment).lower() not in CODEX_LOGINS:
                 continue
-            verdict = None
-            for match in re.finditer(
-                r"(?im)^\s*REVIEW VERDICT:\s*(PASS|FAIL)\s*$", body
-            ):
-                verdict = match.group(1).upper()
-            if verdict is None:
-                if REVIEW_PASS in body:
-                    verdict = "PASS"
-                elif REVIEW_FAIL in body:
-                    verdict = "FAIL"
-            if verdict is None:
+            body = comment.get("body") or ""
+            # A task reply can quote a summary. Only read the leading marker
+            # of the connector's own summary, never a quoted example.
+            marker = re.match(
+                r"\s*(?:<!-- codex-pull-request-review-summary -->\s*)?"
+                r"<!-- codex-review-state:v1 (.+?) -->", body,
+            )
+            if not marker or body.count("<!-- codex-review-state:") != 1:
                 continue
-            author = self._comment_author(comment)
-            created = _parse_time((comment or {}).get("createdAt"))
-            if (
-                created is None
-                or newest is None
-                or created <= newest
-                or request_time is None
-                or created <= request_time
-            ):
-                self.log(
-                    f"auto-merge: ignoring REVIEW VERDICT from "
-                    f"{author or 'unknown'} (not after the review request)"
-                )
+            try:
+                review = json.loads(marker.group(1))["code_review"]
+            except (ValueError, KeyError, TypeError):
                 continue
-            if author.lower() not in REVIEW_BOT_LOGINS:
-                self.log(
-                    f"auto-merge: ignoring REVIEW VERDICT from "
-                    f"{author or 'unknown'} (not the review bot)"
-                )
+            if (not isinstance(review, dict) or review.get("status") != "completed"
+                    or review.get("commit_sha") != pr["headRefOid"]
+                    or not isinstance(review.get("has_unresolved_findings"), bool)):
                 continue
-            link = self._run_link_run_id(body)
-            if link is None:
-                self.log(
-                    f"auto-merge: ignoring REVIEW VERDICT from {author} "
-                    "(no Actions run link)"
-                )
+            updated = comment.get("updatedAt") or comment.get("lastEditedAt")
+            comment_id = self._comment_number(comment)
+            if not updated and comment_id:
+                # gh pr view omits the edit time. Check the same body against
+                # GitHub's edit timestamp before accepting a reused summary.
+                try:
+                    current = self._gh_json([
+                        "api", f"repos/{OWNER}/{repo}/issues/comments/{comment_id}"
+                    ], default={})
+                except GitHubError as error:
+                    self.log(f"could not verify Codex summary: {self._safe_error(error)}")
+                    continue
+                if current.get("body") != body or not current.get("updated_at"):
+                    continue
+                updated = current.get("updated_at")
+            at = _parse_time(updated or comment.get("createdAt"))
+            if not at or not requested < at <= requested + REVIEW_TIMEOUT:
                 continue
-            owner, run_repo, run_id = link
-            if not self._review_run_matches(
-                repo, owner, run_repo, run_id, request_id
-            ):
-                self.log(
-                    f"auto-merge: ignoring REVIEW VERDICT from {author} "
-                    f"(run {run_id} is not this review)"
-                )
+            verdict = REVIEW_FAIL if review["has_unresolved_findings"] else REVIEW_PASS
+            if latest is None or at > latest[0]:
+                latest = (at, verdict)
+        return latest[1] if latest else None
+
+    def _auto_merge_review(self, repo, pr, request, lane):
+        """Only accept a verdict addressed to this request on this exact head."""
+        request_id = self._comment_number(request)
+        if not request_id:
+            return None
+        requested = _parse_time(request.get("createdAt"))
+        if lane == "codex":
+            return self._codex_review(repo, pr, requested)
+        if lane != "chatgpt":
+            return None
+        # ChatGPT replies are posted through the owner account. Never infer identity from a
+        # label, a claimed lane in a reply, or a generic Actions bot comment.
+        latest = None
+        for reply in (pr.get("comments") or []) + (pr.get("reviews") or []):
+            author = self._comment_author(reply).lower()
+            body = str(reply.get("body") or "")
+            created = _parse_time(reply.get("submittedAt") or reply.get("createdAt"))
+            if (not created or not requested < created <= requested + REVIEW_TIMEOUT
+                    or reply.get("state") == "DISMISSED"):
+                continue
+            lines = [line.strip() for line in body.splitlines()]
+            verdicts = [line for line in lines if line.startswith("REVIEW VERDICT:")]
+            if verdicts not in ([REVIEW_PASS], [REVIEW_FAIL]):
+                continue
+            if author != OWNER.lower():
+                self.log(f"auto-merge: ignoring REVIEW VERDICT from {author or 'unknown'}")
+                continue
+            expected = {
+                "Review request:": request_id,
+                "Review head:": pr["headRefOid"],
+                REVIEW_LANE_LABEL: lane,
+            }
+            if any([line for line in lines if line.startswith(key)] != [f"{key} {value}"]
+                   for key, value in expected.items()):
+                continue
+            if reply.get("state") == "CHANGES_REQUESTED" and verdicts == [REVIEW_PASS]:
                 continue
             if latest is None or created > latest[0]:
-                latest = (created, verdict, body)
-        if latest is None:
-            return None
-        return {"verdict": latest[1], "body": latest[2]}
+                latest = (created, verdicts[0])
+        return latest[1] if latest else None
 
     @staticmethod
     def _auto_merge_files(pr):
@@ -2305,45 +2296,34 @@ class PhoneRunner:
         return True, newest
 
     @staticmethod
-    def _review_request_after(pr, newest):
-        return bool(PhoneRunner._runner_requests(pr, newest))
-
-    @staticmethod
-    def _comment_count(pr, marker):
-        return sum(
-            1
-            for comment in (pr.get("comments") or [])
-            if marker in str((comment or {}).get("body") or "")
-        )
-
-    @staticmethod
-    def _review_prompt(author_lane, review_lane):
+    def _review_prompt(author_lane, review_lane, head):
+        if review_lane == "codex":
+            return (
+                f"{AUTO_MERGE_REVIEW_MARKER}\n@codex review\n"
+                f"{AUTHOR_LANE_LABEL} {author_lane}\n"
+                f"Review head: {head}\n{REVIEW_LANE_LABEL} codex"
+            )
+        if review_lane != "chatgpt":
+            raise ValueError("unsupported review lane")
         return (
             f"{AUTO_MERGE_REVIEW_MARKER}\n"
-            "/oc You are the independent review run for this pull request. "
-            "Do not push to the branch. Read the issue and the diff, run the tests, "
-            "and check each numbered requirement of the issue. One line each: "
-            "met / not met.\n"
-            f"{AUTHOR_LANE_LABEL} {author_lane or '(read the authoring run)'}\n"
+            "ChatGPT, please review this pull request independently. Do not push changes. "
+            "Follow AGENTS.md. Read the issue and diff, run tests and report "
+            "met or not met for each numbered requirement.\n"
+            f"{AUTHOR_LANE_LABEL} {author_lane}\n"
+            "Reply with these three lines, replacing <id> with this comment's "
+            "numeric issuecomment ID, then exactly one verdict line.\n"
+            "Review request: <id>\n"
+            f"Review head: {head}\n"
             f"{REVIEW_LANE_LABEL} {review_lane}\n"
-            "Reply with both lane lines and exactly one verdict line: "
-            f"{REVIEW_PASS} or {REVIEW_FAIL}. If FAIL, list the problems under "
-            "\"Reviewer's list:\"."
-        )
-
-    @staticmethod
-    def _fix_prompt(review_body):
-        return (
-            f"{AUTO_MERGE_FIX_MARKER}\n"
-            "/oc Fix these review findings, following AGENTS.md. One pull request update.\n"
-            f"{review_body}"
+            f"Use {REVIEW_PASS} or {REVIEW_FAIL}. On failure list the findings."
         )
 
     @staticmethod
     def _handoff_comment(reason="the review failed twice"):
         return (
             f"{AUTO_MERGE_HANDOFF_MARKER}\n"
-            f"Auto-merge stopped: {reason}. Micah, this needs your merge."
+            f"Auto-merge stopped: {reason}. Micah (@{OWNER}), this needs your merge."
         )
 
     def _comment_pull_request(self, repo, number, body):
@@ -2380,17 +2360,17 @@ class PhoneRunner:
             ] if isinstance(entries, list) else []
         return state
 
-    def _record_review_failure(self, repo, run_id, finished, reason, at_limit):
+    def _record_review_failure(self, repo, request_id, reason, at_limit):
         state = self._load_auto_merge_state()
         cutoff = self._epoch() - 86400
         failures = [
             item for item in state["review_failures"] if float(item["at"]) >= cutoff
         ]
-        key = f"{repo}/{run_id}"
-        if finished.timestamp() < cutoff or any(item.get("run") == key for item in failures):
+        key = f"{repo}/issuecomment-{request_id}"
+        if any(item.get("run") == key for item in failures):
             return
         failures.append({
-            "run": key, "at": finished.timestamp(), "reason": reason, "limit": at_limit,
+            "run": key, "at": self._epoch(), "reason": reason, "limit": at_limit,
         })
         state["review_failures"] = failures
         self._save_auto_merge_state(state)
@@ -2489,184 +2469,66 @@ class PhoneRunner:
             lines.append(f"  and {len(merges) - max_items} more")
         return lines
 
+    def _label_pr(self, repo, number, label):
+        self._gh(["pr", "edit", str(number), "--repo", f"{OWNER}/{repo}",
+                  "--add-label", label])
+
     @staticmethod
-    def _waiting_for_lane(item):
-        return any(label.get("name") == WAITING_LABEL for label in item.get("labels") or [])
+    def _lane_unavailable(pr, lane):
+        labels = {str(label.get("name") or "").lower() for label in pr.get("labels") or []}
+        return any(f"{lane}-{state}" in labels for state in ("refused", "stalled", "failed"))
 
-    def _legal_review(self, repo, number, pr):
-        comments = [comment.get("body") for comment in pr.get("comments") or []]
-        paths = self._auto_merge_files(pr)
-        if is_legal(pr.get("title"), pr.get("body"), paths,
-                    labels=pr.get("labels") or [], comments=comments):
-            return True
-        if "changedFiles" in pr:
-            entries = self._flatten_event_pages(self._gh_json([
-                "api", f"repos/{OWNER}/{repo}/pulls/{number}/files?per_page=100",
-                "--paginate", "--slurp",
-            ]))
-            if len(entries) != pr["changedFiles"] or {entry.get("filename") for entry in entries} != set(paths):
-                return True
-            if is_legal(paths=[entry["previous_filename"] for entry in entries
-                               if entry.get("previous_filename")]):
-                return True
-        source = re.match(r"opencode/issue(\d+)-", pr.get("headRefName") or "")
-        if source and int(source[1]) != number:
-            issue = self._gh_json(["api", f"repos/{OWNER}/{repo}/issues/{source[1]}"])
-            return not isinstance(issue, dict) or is_legal(
-                issue.get("title"), issue.get("body"), labels=issue.get("labels") or []
-            )
-        return False
-
-    def _start_auto_merge_review(self, repo, number, pr, newest):
-        if getattr(self, "_review_started_in_sweep", False):
-            return
-        if getattr(self, "_queue_dispatch_in_sweep", False):
-            return
-        if self._review_request_after(pr, newest) or self._waiting_for_lane(pr):
-            return
-        try:
-            if self._opencode_run_is_going():
-                self.log(
-                    "auto-merge: waiting because an OpenCode run is going"
-                )
-                return
-        except GitHubError as error:
-            self.log(
-                f"auto-merge: could not read OpenCode runs: {self._safe_error(error)}"
-            )
-            return
-        author_lane = self._author_lane(repo, number, pr)
-        if not author_lane:
-            self.log(
-                f"auto-merge: {repo}#{number} has no author lane record; needs Micah"
-            )
-            return
-        review_lane = "nvidia" if self._legal_review(repo, number, pr) else _other_lane(author_lane)
-        self._comment_pull_request(
-            repo, number, self._review_prompt(author_lane, review_lane)
-        )
-        self._review_started_in_sweep = True
-        self.log(f"auto-merge: started the review for {repo}#{number}")
-
-    def _retry_failed_review(self, repo, number, pr, requests, author_lane):
-        """Ask again when the last review run ended without a trusted verdict.
-
-        The review job links its run in the request comment ("Review run: ...")
-        even when it fails. Before 9 Dec 2026 a failed run left the pull request
-        waiting forever (free-lane limits stopped #229's review)."""
-        request = requests[-1][1]
-        match = REVIEW_RUN_LINE.search(str((request or {}).get("body") or ""))
-        if not match:
-            return
-        owner, run_repo, run_id = match.groups()
-        if owner.lower() != OWNER.lower() or run_repo.lower() != repo.lower():
-            return
-        try:
-            run = self._gh_json(["api", f"repos/{OWNER}/{repo}/actions/runs/{run_id}"])
-        except GitHubError as error:
-            self.log(
-                f"auto-merge: could not read review run {run_id}: {self._safe_error(error)}"
-            )
-            return
-        if not isinstance(run, dict) or str(run.get("status") or "") != "completed":
-            return
-        finished = _parse_time(run.get("updated_at"))
-        if finished is None:
-            return
-        timed_out = self._review_timed_out(repo, run_id, request, run)
-        at_limit = len(requests) > REVIEW_RETRY_LIMIT
-        self._record_review_failure(
-            repo, run_id, finished, "timeout" if timed_out else "no verdict", at_limit
-        )
-        if at_limit:
-            if self._comment_count(pr, AUTO_MERGE_HANDOFF_MARKER) == 0:
-                self._comment_pull_request(
-                    repo, number, self._review_runs_failed_comment(len(requests))
-                )
-                self.log(
-                    f"auto-merge: handed {repo}#{number} to Micah after "
-                    f"{len(requests)} review runs without a verdict"
-                )
-            return
-        elapsed = (self.now() - finished).total_seconds()
-        if self._waiting_for_lane(pr) and elapsed < WAITING_SECONDS:
-            return
-        if not timed_out and elapsed < REVIEW_RETRY_WAIT_SECONDS:
-            return
-        if getattr(self, "_queue_dispatch_in_sweep", False) or getattr(
-            self, "_review_started_in_sweep", False
-        ):
-            return
-        try:
-            if self.list_queued_jobs():
-                return
-            if self._opencode_run_is_going():
-                self.log("auto-merge: waiting because an OpenCode run is going")
-                return
-        except GitHubError as error:
-            self.log(
-                f"auto-merge: could not read OpenCode runs: {self._safe_error(error)}"
-            )
-            return
-        tried = [
-            _normalize_lane(self._lane_value((comment or {}).get("body"), REVIEW_LANE_LABEL))
-            for _, comment in requests
-        ]
-        lane = "nvidia" if self._legal_review(repo, number, pr) else _retry_lane(author_lane, tried)
-        self._comment_pull_request(repo, number, self._review_prompt(author_lane, lane))
-        self._review_started_in_sweep = True
-        self.log(
-            f"auto-merge: review run {run_id} for {repo}#{number} ended without a "
-            f"verdict ({run.get('conclusion') or 'no conclusion'}); asked again on {lane}"
-        )
-
-    def _review_timed_out(self, repo, run_id, request, run):
-        if run.get("conclusion") == "timed_out":
-            return True
-        jobs = self._gh_json(["api", f"repos/{OWNER}/{repo}/actions/runs/{run_id}/jobs"])
-        expected = f"auto-merge-review-{self._comment_number(request)}"
-        step_limits = {
-            "Run the review (NVIDIA)": 60,
-            "Run the review (Groq)": 15,
-            "Run the review (Zen)": 40,
-        }
-        for job in jobs.get("jobs", []) if isinstance(jobs, dict) else []:
-            if job.get("name") != expected:
+    def _request_review(self, repo, number, pr, author, lanes):
+        for lane in lanes:
+            if lane not in REVIEW_LANES or lane == author or self._lane_unavailable(pr, lane):
                 continue
-            if job.get("conclusion") == "timed_out":
-                return True
-            for step in job.get("steps") or []:
-                if step.get("conclusion") not in {"failure", "cancelled", "timed_out"}:
-                    continue
-                minutes = step_limits.get(step.get("name"))
-                if minutes is None:
-                    continue
-                started = _parse_time(step.get("started_at"))
-                ended = _parse_time(step.get("completed_at"))
-                if step["conclusion"] == "timed_out" or (
-                    started and ended and (ended - started).total_seconds() >= minutes * 60
-                ):
-                    return True
-        return False
-
-    @staticmethod
-    def _review_runs_failed_comment(count):
-        return (
-            f"{AUTO_MERGE_HANDOFF_MARKER}\n"
-            f"Auto-merge stopped: {count} review runs ended without a verdict "
-            "(free-lane limits or timeouts). Micah, this needs your merge."
-        )
-
-    def _handle_auto_merge_fail(self, repo, number, pr, review_body):
-        if self._comment_count(pr, AUTO_MERGE_FIX_MARKER) == 0:
-            self._comment_pull_request(repo, number, self._fix_prompt(review_body))
+            try:
+                if lane == "chatgpt":
+                    self._label_pr(repo, number, FOR_CHATGPT)
+                self._comment_pull_request(
+                    repo, number, self._review_prompt(author, lane, pr["headRefOid"])
+                )
+            except GitHubError as error:
+                self.log(f"auto-merge: could not request {lane}: {self._safe_error(error)}")
+                continue
             self._review_started_in_sweep = True
-            self.log(f"auto-merge: posted one fix round for {repo}#{number}")
-        elif self._comment_count(pr, AUTO_MERGE_HANDOFF_MARKER) == 0:
+            self._pending_reviews[repo, number] = pr["headRefOid"]
+            self.log(f"auto-merge: requested {lane} review for {repo}#{number}")
+            return
+        self._comment_pull_request(
+            repo, number, self._handoff_comment("no independent reviewer available")
+        )
+        self._pending_reviews.pop((repo, number), None)
+
+    def _handle_auto_merge_fail(self, repo, number, pr, reviewer, request):
+        if self._runner_comments(pr, AUTO_MERGE_FIX_MARKER):
             self._comment_pull_request(repo, number, self._handoff_comment())
-            self.log(
-                f"auto-merge: handed {repo}#{number} to Micah after a second FAIL"
+            return
+        # Don't replay untrusted reviewer text as a command. The fixer can
+        # read the findings on this PR and cannot review its own update.
+        fixer = "chatgpt" if reviewer == "codex" else "codex"
+        if self._lane_unavailable(pr, fixer):
+            self._comment_pull_request(
+                repo, number, self._handoff_comment(f"{LANE_NAMES[fixer]} is unavailable")
             )
+            return
+        prompt = (
+            f"{AUTO_MERGE_FIX_MARKER}\nFix lane: {fixer}\nFix head: {pr['headRefOid']}\n"
+            f"{LANE_NAMES[fixer]}, fix the findings for "
+            f"review request {self._comment_number(request)} on this branch. "
+            "Follow AGENTS.md. One update only."
+        )
+        try:
+            # Both task types use the manual inbox. Only reviews use @codex.
+            self._label_pr(repo, number, FOR_CHATGPT)
+            self._comment_pull_request(repo, number, prompt)
+        except GitHubError:
+            self._comment_pull_request(
+                repo, number, self._handoff_comment(f"could not request a fix from {LANE_NAMES[fixer]}")
+            )
+            return
+        self._review_started_in_sweep = True
+        self._pending_reviews[repo, number] = pr["headRefOid"]
 
     def process_auto_merge_pull_request(self, repo, number, pr):
         if self._auto_merge_stopped(repo):
@@ -2691,7 +2553,7 @@ class PhoneRunner:
             return False, pr
         notes_only = bool(notes_paths) and self._notes_files(pr, notes_paths)
         if not notes_only:
-            if self._comment_count(pr, AUTO_MERGE_HANDOFF_MARKER):
+            if self._runner_comments(pr, AUTO_MERGE_HANDOFF_MARKER):
                 return False, pr
             diff = self._gh(
                 ["pr", "diff", str(number), "--repo", f"{OWNER}/{repo}", "--color", "never"]
@@ -2707,40 +2569,131 @@ class PhoneRunner:
             return False, pr
         if notes_only:
             return self._merge_auto_candidate(repo, number, pr, "notes-only", "none")
-        newest = detail
-        requests = self._runner_requests(pr, newest)
-        request = requests[-1][1] if requests else None
-        if request is None:
-            self._start_auto_merge_review(repo, number, pr, newest)
+        head = pr.get("headRefOid")
+        if not head:
             return False, pr
-        author_lane = self._author_lane(repo, number, pr)
-        if not author_lane:
-            self.log(
-                f"auto-merge: {repo}#{number} has no author lane record; needs Micah"
-            )
+        author = self._author_lane(repo, number, pr)
+        if not author:
+            self.log(f"auto-merge: {repo}#{number} has no author lane record; needs Micah")
             return False, pr
-        review = self._auto_merge_review(repo, number, pr, newest, request)
-        if review is None:
-            self._retry_failed_review(repo, number, pr, requests, author_lane)
+
+        return self._process_review(repo, number, pr, author, detail)
+
+    @staticmethod
+    def _codex_setup_reply(comment):
+        body = str(comment.get("body") or "").strip().lower()
+        return (PhoneRunner._comment_author(comment).lower() in CODEX_LOGINS
+                and bool(re.match(r"^to use codex here,\s*\[?create an environment\b", body)))
+
+    def _lane_failure(self, pr, lane, created):
+        """Each review or fix request gets its own three-hour deadline."""
+        if lane not in REVIEW_LANES:
+            return "the previous lane is retired"
+        if self._lane_unavailable(pr, lane):
+            return f"{LANE_NAMES[lane]} is unavailable"
+        if lane == "codex" and any(
+            self._codex_setup_reply(c) and (_parse_time(c.get("createdAt")) or created) > created
+            for c in pr.get("comments") or []
+        ):
+            return "Codex needs an environment"
+        if self.now() >= created + REVIEW_TIMEOUT:
+            return "timeout"
+        return None
+
+    def _poll_pending_reviews(self):
+        """Check timeouts and connector replies between sweeps. Never merge here."""
+        if not self._pending_reviews or self.repo_has_stop(CARD_REPO):
+            return
+        for (repo, number), head in list(self._pending_reviews.items()):
+            try:
+                pr = self.pr_data(repo, number)
+                labels = {str(label.get("name") or "").lower() for label in pr.get("labels") or []}
+                if (pr.get("state") != "OPEN" or pr.get("headRefOid") != head
+                        or pr.get("isDraft") or labels & STOP_LABELS
+                        or CLAUDE_MARKER in (pr.get("body") or "")
+                        or self._runner_comments(pr, AUTO_MERGE_HANDOFF_MARKER)):
+                    self._pending_reviews.pop((repo, number), None)
+                    continue
+                author = _normalize_lane(self._lane_record(pr))
+                newest = self._newest_commit_time(pr)
+                if author in AUTHOR_LANES and newest:
+                    self._process_review(repo, number, pr, author, newest, poll_only=True)
+            except GitHubError as error:
+                self.log(f"review poll failed for {repo}#{number}: {self._safe_error(error)}")
+
+    def _process_review(self, repo, number, pr, author, newest, poll_only=False):
+        head = pr["headRefOid"]
+        # An outstanding assignment from the previous runner could still be picked up.
+        if any(label.get("name") == LEGACY_MUSE_LABEL for label in pr.get("labels") or []):
+            try:
+                self._gh(["pr", "edit", str(number), "--repo", f"{OWNER}/{repo}",
+                          "--remove-label", LEGACY_MUSE_LABEL])
+            except GitHubError:
+                self._comment_pull_request(repo, number, self._handoff_comment("could not clear the old assignment"))
+                self._pending_reviews.pop((repo, number), None)
+                return False, pr
+        # A fix request is not a second FAIL. Wait for a new head, then
+        # exclude both the pinned author and the lane asked to make the fix.
+        excluded = {author}
+        for fix in self._runner_comments(pr, AUTO_MERGE_FIX_MARKER):
+            body = fix["body"]
+            fixer = self._lane_value(body, "Fix lane:")
+            if self._lane_value(body, "Fix head:") == head:
+                self._pending_reviews[repo, number] = head
+                created = _parse_time(fix.get("createdAt"))
+                failure = created and self._lane_failure(pr, fixer, created)
+                if failure:
+                    reason = "the fix did not arrive within 3 hours" if failure == "timeout" else failure
+                    self._comment_pull_request(repo, number, self._handoff_comment(reason))
+                    self._pending_reviews.pop((repo, number), None)
+                return False, pr
+            excluded.add(fixer)
+        lanes = [lane for lane in REVIEW_LANES if lane not in excluded]
+        # Ignore retired reviewers even on head-bound requests from an older runner.
+        requests = [
+            (created, comment) for created, comment in self._runner_requests(pr, newest)
+            if self._lane_value(comment["body"], "Review head:") == head
+            and self._lane_value(comment["body"], REVIEW_LANE_LABEL) in REVIEW_LANES
+        ]
+        if not requests:
+            # Limit fresh starts per sweep, never time-sensitive backups.
+            if not poll_only and (not lanes or not self._review_started_in_sweep):
+                self._request_review(repo, number, pr, author, lanes)
             return False, pr
-        review_lane = _normalize_lane(
-            self._lane_value(request.get("body"), REVIEW_LANE_LABEL)
+        created, request = requests[-1]
+        lane = self._lane_value(request["body"], REVIEW_LANE_LABEL)
+        if lane not in lanes or self._lane_value(request["body"], AUTHOR_LANE_LABEL) != author:
+            return False, pr
+        verdict = self._auto_merge_review(repo, pr, request, lane)
+        if verdict:
+            self._pending_reviews.pop((repo, number), None)
+            if poll_only:
+                return False, pr
+            if verdict == REVIEW_PASS:
+                return self._merge_auto_candidate(repo, number, pr, author, lane)
+            self._handle_auto_merge_fail(repo, number, pr, lane, request)
+            return False, pr
+
+        self._pending_reviews[repo, number] = head
+        failure = self._lane_failure(pr, lane, created)
+        if not failure:
+            return False, pr
+
+        # A failed ChatGPT review always ends the chain, even after a restart.
+        tried = {self._lane_value(c["body"], REVIEW_LANE_LABEL) for _, c in requests}
+        backup = lane == "codex" and "chatgpt" in lanes and "chatgpt" not in tried
+        self._record_review_failure(
+            repo, self._comment_number(request),
+            "timeout" if failure == "timeout" else "no verdict", not backup,
         )
-        if review_lane not in KNOWN_LANES:
-            self.log(
-                f"auto-merge: {repo}#{number} has an unknown review lane; needs Micah"
-            )
-            return False, pr
-        if author_lane == review_lane:
-            self.log(
-                f"auto-merge: {repo}#{number} review lane matches the author lane; "
-                "needs Micah"
-            )
-            return False, pr
-        if review["verdict"] == "FAIL":
-            self._handle_auto_merge_fail(repo, number, pr, review["body"])
-            return False, pr
-        return self._merge_auto_candidate(repo, number, pr, author_lane, review_lane)
+        if backup:
+            self._request_review(repo, number, pr, author, ["chatgpt"])
+        else:
+            reason = (f"{LANE_NAMES[lane]} returned no valid verdict within 3 hours"
+                      if failure == "timeout" else failure)
+            self._comment_pull_request(repo, number, self._handoff_comment(reason))
+            self._pending_reviews.pop((repo, number), None)
+        return False, pr
 
     @staticmethod
     def _is_notes_path(path):
@@ -2812,27 +2765,53 @@ class PhoneRunner:
         self.log(f"auto-merge: merged {repo}#{number}")
         return True, pr
 
-    def list_auto_card_issues(self, state="open"):
-        issues = self._gh_json(
-            [
-                "issue",
-                "list",
-                "--repo",
-                f"{OWNER}/{CARD_REPO}",
-                "--state",
-                state,
-                "--limit",
-                "1000",
-                "--json",
-                "number,title,createdAt",
-            ]
-        )
-        picked = [
-            issue
-            for issue in issues
-            if str(issue.get("title") or "").startswith(CARD_BATCH_TITLE_PREFIX)
+    def _card_issues(self, state):
+        # A claim can replace the routing label, as on #536. Old, retired
+        # small batches have neither a live label nor the all-unread title.
+        args = [
+            "issue", "list", "--repo", f"{OWNER}/{CARD_REPO}", "--state", state,
+            "--limit", "1000", "--json", "number,title,createdAt,labels,assignees",
         ]
-        return sorted(picked, key=lambda item: int(item.get("number", 0)))
+        if state == "closed":
+            # Only a batch created today can block today's slot.
+            args.extend(["--search", f"created:>={harvest_tool.night_name(self.now())}"])
+        issues = self._gh_json(args)
+        active_labels = CARD_TAKEN | {LEGACY_MUSE_LABEL, FOR_CHATGPT}
+        return [
+            issue for issue in issues
+            if re.search(r"\b(?:paper|abstract)[ -]+cards?\b", issue.get("title") or "", re.I)
+            and (issue["title"].startswith(CARD_BATCH_TITLE_PREFIX)
+                 or any(label["name"] in active_labels for label in issue.get("labels") or []))
+        ]
+
+    def _check_card_handoff(self, issue, linked):
+        number = issue["number"]
+        created = _parse_time(issue.get("createdAt"))
+        labels = {label["name"] for label in issue.get("labels") or []}
+        if (not created or self.now() < created + timedelta(days=1)
+                or number in linked or issue.get("assignees") or labels & CARD_TAKEN
+                or not labels & {FOR_CHATGPT, LEGACY_MUSE_LABEL}):
+            return
+        details = self._gh_json([
+            "issue", "view", str(number), "--repo", f"{OWNER}/{CARD_REPO}",
+            "--json", "comments,state",
+        ], default={})
+        if details.get("state") != "OPEN":
+            return
+        # The owner posts the handoff too, so a repeated sweep or restart
+        # sees it as a reply and cannot send another notification.
+        for comment in details.get("comments") or []:
+            login = self._comment_author(comment).lower()
+            if (comment.get("body") or "").lstrip().lower().startswith("@codex"):
+                continue
+            if login == OWNER.lower() or (login in CODEX_LOGINS and not self._codex_setup_reply(comment)):
+                return
+        self.comment_issue(
+            number, f"{CARD_HANDOFF_MARKER}\nMicah (@{OWNER}), nobody has taken this "
+            "paper card batch in 24 hours.\n\n## WHAT YOU NEED TO DO NEXT\n\n"
+            f"[Assign this batch](https://github.com/{OWNER}/{CARD_REPO}/issues/{number}) "
+            "to a writer.", repo=CARD_REPO,
+        )
 
     def run_card_check(self, branch):
         destination = self.repos_dir / CARD_REPO
@@ -2910,14 +2889,14 @@ class PhoneRunner:
         return True, pr
 
     def _close_card_issue(self, pr):
-        open_issues = self.list_auto_card_issues("open")
+        open_issues = [
+            issue for issue in self._card_issues("open")
+            if issue["title"].startswith(CARD_BATCH_TITLE_PREFIX)
+        ]
         if not open_issues:
             return None
         target = None
-        match = re.search(
-            r"(?i)\b(?:closes|fixes|resolves)\s+#(\d+)",
-            str(pr.get("body") or ""),
-        )
+        match = CLOSING_ISSUE.search(str(pr.get("body") or ""))
         if match:
             number = int(match.group(1))
             if any(int(issue.get("number", 0)) == number for issue in open_issues):
@@ -2926,70 +2905,9 @@ class PhoneRunner:
             self.close_issue(target, repo=CARD_REPO)
         return target
 
-    def _opencode_run_is_going(self):
-        return self._opencode_runs_at_limit(1)
-
-    def _opencode_runs_at_limit(self, limit):
-        run_ids = set()
-        for status in ("queued", "in_progress"):
-            runs = self._gh_json(
-                [
-                    "run",
-                    "list",
-                    "-R",
-                    f"{OWNER}/{CARD_REPO}",
-                    "--workflow",
-                    CARD_RUN_WORKFLOW,
-                    "--status",
-                    status,
-                    "--json",
-                    "databaseId",
-                ]
-            )
-            run_ids.update(run["databaseId"] for run in runs)
-            if len(run_ids) >= limit:
-                return True
-        return False
-
-    def _queue_state_path(self):
-        return self.home / QUEUE_STATE_NAME
-
-    def _load_queue_state(self):
-        state = {"dispatches": [], "last": None}
-        try:
-            data = json.loads(self._queue_state_path().read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return state
-        if not isinstance(data, dict):
-            return state
-        dispatches = data.get("dispatches")
-        if isinstance(dispatches, list):
-            state["dispatches"] = [
-                float(item) for item in dispatches if _is_number(item)
-            ]
-        last = data.get("last")
-        if isinstance(last, dict) and _is_number(last.get("at")):
-            state["last"] = {
-                "at": float(last["at"]),
-                "number": int(last.get("number") or 0),
-                "title": str(last.get("title") or ""),
-            }
-        return state
-
-    def _save_queue_state(self, state):
-        try:
-            self._queue_state_path().write_text(
-                json.dumps(state), encoding="utf-8"
-            )
-        except OSError:
-            pass
-
-    @staticmethod
-    def _queue_position(body):
-        match = re.search(
-            r"(?im)^\s*Queue position:\s*(\d+)\s*$", str(body or "")
-        )
-        return int(match.group(1)) if match else None
+    def list_queued_jobs(self):
+        """Compatibility for the archived queue client. Never poll or dispatch."""
+        return []
 
     @staticmethod
     def _flatten_event_pages(data):
@@ -2998,204 +2916,6 @@ class PhoneRunner:
         if all(isinstance(page, list) for page in data):
             return [event for page in data for event in page]
         return [event for event in data if isinstance(event, dict)]
-
-    def _queue_label_added_by_owner(self, number):
-        events = self._gh_json(
-            [
-                "api",
-                f"repos/{OWNER}/{CARD_REPO}/issues/{number}/events?per_page=100",
-                "--paginate",
-                "--slurp",
-            ]
-        )
-        latest = None
-        for event in self._flatten_event_pages(events):
-            if str((event or {}).get("event") or "") != "labeled":
-                continue
-            label = event.get("label") or {}
-            if str(label.get("name") or "").lower() != QUEUE_LABEL:
-                continue
-            latest = event
-        if latest is None:
-            return False
-        actor = (latest.get("actor") or {}).get("login") or ""
-        return actor.lower() == OWNER.lower()
-
-    def _dispatch_urgent_queue_item(self):
-        """Queue position 0 means urgent (9 Dec 2026): it starts before reviews.
-
-        Reviews still go before ordinary queue work. Only the top item, and only
-        when there is capacity and the daily limit allows it."""
-        try:
-            queued = self.list_queued_jobs()
-            if not queued or queued[0].get("queue_position") != 0:
-                return
-            if self._opencode_runs_at_limit(MAX_QUEUE_IN_FLIGHT):
-                return
-            if self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
-                return
-            self.log(f"queue: urgent #{queued[0].get('number')} goes before reviews")
-            self._dispatch_queued_issue(queued[0])
-            self._queue_dispatch_in_sweep = True
-        except GitHubError as error:
-            self.log(f"queue: urgent dispatch failed: {self._safe_error(error)}")
-            self._backoff(0)
-
-    def list_queued_jobs(self):
-        """Return the owner-labelled queue issues in dispatch order."""
-        issues = self._gh_json(
-            [
-                "issue",
-                "list",
-                "--repo",
-                f"{OWNER}/{CARD_REPO}",
-                "--state",
-                "open",
-                "--label",
-                QUEUE_LABEL,
-                "--limit",
-                "1000",
-                "--json",
-                "number,title,body,labels",
-            ]
-        )
-        queued = []
-        for issue in issues:
-            labels = {
-                str((label or {}).get("name", "")).lower()
-                for label in (issue.get("labels") or [])
-            }
-            if QUEUE_LABEL not in labels or labels & {HOLD_LABEL, WAITING_LABEL}:
-                continue
-            number = int(issue.get("number") or 0)
-            if not self._queue_label_added_by_owner(number):
-                self.log(
-                    f"queue: ignored {CARD_REPO}#{number}: "
-                    f"{QUEUE_LABEL} was not added by {OWNER}"
-                )
-                continue
-            position = self._queue_position(issue.get("body"))
-            queued.append(
-                {
-                    "number": number,
-                    "title": str(issue.get("title") or ""),
-                    "body": str(issue.get("body") or ""),
-                    "priority": QUEUE_PRIORITY_LABEL in labels,
-                    "queue_position": position,
-                    "position": position if position is not None else number,
-                }
-            )
-        queued.extend(self._waiting_author_jobs())
-        return sorted(
-            queued,
-            key=lambda item: (
-                not item["priority"],
-                item["number"] if item["priority"] else item["position"],
-                item["number"],
-            ),
-        )
-
-    def _waiting_author_jobs(self):
-        # The issues API also returns PRs, including failed author/fix runs.
-        # A trusted workflow comment anchors the delay across runner restarts.
-        endpoint = f"repos/{OWNER}/{CARD_REPO}/issues"
-        issues = self._flatten_event_pages(self._gh_json([
-            "api", f"{endpoint}?state=open&labels={WAITING_LABEL}&per_page=100",
-            "--paginate", "--slurp",
-        ]))
-        for issue in issues:
-            labels = {str(label.get("name") or "").lower() for label in issue.get("labels") or []}
-            if HOLD_LABEL in labels:
-                continue
-            number = issue["number"]
-            comments = self._flatten_event_pages(self._gh_json([
-                "api", f"{endpoint}/{number}/comments?per_page=100",
-                "--paginate", "--slurp",
-            ]))
-            prompt = None
-            waiting_at = None
-            for comment in comments:
-                login = (comment.get("user") or {}).get("login", "").lower()
-                body = comment.get("body") or ""
-                if login == OWNER.lower() and "/oc" in body:
-                    prompt = body
-                    waiting_at = None
-                elif login == "github-actions[bot]" and body == WAITING_MESSAGE:
-                    waiting_at = _parse_time(comment.get("created_at"))
-            if not prompt or AUTO_MERGE_REVIEW_MARKER in prompt or waiting_at is None:
-                continue
-            if (self.now() - waiting_at).total_seconds() < WAITING_SECONDS:
-                continue
-            position = self._queue_position(issue.get("body"))
-            yield {
-                "number": number,
-                "title": issue["title"],
-                "priority": QUEUE_PRIORITY_LABEL in labels,
-                "queue_position": position,
-                "position": position if position is not None else number,
-                "retry_prompt": prompt,
-                "body": str(issue.get("body") or ""),
-            }
-
-    def _queue_dispatches_today(self):
-        today = self.now().date().isoformat()
-        count = 0
-        for at in self._load_queue_state()["dispatches"]:
-            try:
-                day = datetime.fromtimestamp(at, timezone.utc).date().isoformat()
-            except (OverflowError, OSError, ValueError):
-                continue
-            if day == today:
-                count += 1
-        return count
-
-    def _dispatch_queued_issue(self, issue):
-        number = issue["number"]
-        if "retry_prompt" in issue:
-            self._gh([
-                "api", f"repos/{OWNER}/{CARD_REPO}/issues/{number}/comments",
-                "-f", f"body={issue['retry_prompt']}",
-            ])
-        else:
-            self.comment_issue(number, QUEUE_PROMPT, repo=CARD_REPO)
-            self._gh(
-                [
-                    "issue",
-                    "edit",
-                    str(number),
-                    "--repo",
-                    f"{OWNER}/{CARD_REPO}",
-                    "--remove-label",
-                    QUEUE_LABEL,
-                    "--add-label",
-                    QUEUE_STARTED_LABEL,
-                ]
-            )
-        state = self._load_queue_state()
-        at = self._epoch()
-        state["dispatches"].append(at)
-        state["last"] = {
-            "at": at,
-            "number": number,
-            "title": issue["title"],
-        }
-        self._save_queue_state(state)
-        self.log(f"queue: dispatched {CARD_REPO}#{number} ({issue['title']})")
-        return issue
-
-    def dispatch_next_queued_job(self):
-        """Dispatch the first owner-labelled queue issue when the queue has capacity."""
-        if self.is_stopped():
-            return None
-        queued = self.list_queued_jobs()
-        if not queued:
-            return None
-        if self._opencode_runs_at_limit(MAX_QUEUE_IN_FLIGHT):
-            return None
-        if self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
-            self.log("queue: daily dispatch limit reached")
-            return None
-        return self._dispatch_queued_issue(queued[0])
 
     def _last_runner_update_line(self):
         try:
@@ -3209,176 +2929,53 @@ class PhoneRunner:
                 return _redact_log(line.strip())
         return None
 
-    def _last_dispatch_line(self):
-        last = self._load_queue_state()["last"]
-        if not last:
-            return "Last dispatch: none yet"
-        stamp = _format_local_time(last["at"])
-        return f"Last dispatch: #{last['number']} {last['title']} ({stamp})".strip()
-
-    def _queue_status_lines(self, max_items=None):
-        try:
-            queued = self.list_queued_jobs()
-        except GitHubError as error:
-            return [f"Queue: could not read ({self._safe_error(error)})"]
-        if not queued:
-            return ["Queue: none"]
-        lines = ["Queue:"]
-        shown = queued if max_items is None else queued[:max_items]
-        for item in shown:
-            lines.append(
-                f"  {item['position']}. #{item['number']} {item['title']}".rstrip()
-            )
-        if max_items is not None and len(queued) > max_items:
-            lines.append(f"  and {len(queued) - max_items} more")
-        return lines
-
-    def _next_batch_papers(self):
-        """Count the papers that next_batch.py prints for the abstract tier."""
-        destination = self.repos_dir / CARD_REPO
-        result = self.run(
-            [
-                "python3",
-                "research/library/tools/next_batch.py",
-                "25",
-                "--tier",
-                "abstract",
-            ],
-            cwd=destination,
-        )
-        if result.returncode != 0:
-            return 0
-        blocks = [
-            block for block in (result.stdout or "").split("\n\n") if block.strip()
-        ]
-        return len(blocks)
-
-    def _card_batch_slot(self):
-        """Return (today, batch number) when a card batch may be opened."""
-        if self.is_stopped():
+    def start_next_card_batch(self, linked=()):
+        """Check unclaimed jobs even if tonight's harvest has not run yet."""
+        if not self.card_batches_enabled or self.is_stopped():
             return None
-        if getattr(self, "_queue_dispatch_in_sweep", False):
+        opened = self._card_issues("open")
+        if opened:
+            for issue in opened:
+                self._check_card_handoff(issue, linked)
             return None
-        try:
-            if self.list_queued_jobs():
-                return None
-        except GitHubError as error:
-            self.log(
-                f"card lane: could not read the queue: {self._safe_error(error)}"
-            )
+        if harvest_tool is None:
             return None
-        if self.list_auto_card_issues("open"):
+        today = harvest_tool.night_name(self.now())
+        state = self._load_harvest_state()
+        if today not in (state.get("last_night"), state.get("last_harvest_merge")):
             return None
-        now = self.now()
-        today = now.date().isoformat()
-        todays = []
-        for issue in self.list_auto_card_issues("all"):
+        if state.get("last_card_batch") == today:
+            return None
+        # Also respect batches opened outside this process or before a
+        # restart, even when already closed. Use the harvest's date boundary.
+        for issue in self._card_issues("closed"):
             created = _parse_time(issue.get("createdAt"))
-            if created is not None and created.date().isoformat() == today:
-                todays.append(issue)
-        if len(todays) >= MAX_CARD_BATCHES_PER_DAY:
-            self.log("card lane: daily batch limit reached")
-            return None
-        try:
-            run_is_going = self._opencode_run_is_going()
-        except GitHubError as error:
-            self.log(f"card lane: could not read the OpenCode runs: {self._safe_error(error)}")
-            self._card_batch_pending = True
-            return None
-        if run_is_going:
-            self.log(
-                "card lane: skipped the next batch because another OpenCode run is going; "
-                "the next sweep tries again"
-            )
-            self._card_batch_pending = True
-            return None
-        return today, len(todays) + 1
+            if created and harvest_tool.night_name(created) == today:
+                return None
 
-    def _open_card_batch(self, today, number):
-        """Open the auto card issue for the next batch and comment the job."""
-        destination = self.repos_dir / CARD_REPO
+        self.sync_repo(CARD_REPO)
+        status = self.repos_dir / CARD_REPO / STATUS_CSV_PATH
         try:
-            body = (destination / CARD_BATCH_TASK_PATH).read_text(encoding="utf-8")
-        except OSError as error:
-            self.log(f"card lane: could not read {CARD_BATCH_TASK_PATH}: {error}")
+            with status.open(encoding="utf-8", newline="") as stream:
+                unread = sum(row.get("tier") == "unread" for row in csv.DictReader(stream))
+        except (OSError, UnicodeError, csv.Error) as error:
+            self.log(f"card lane: could not read status.csv: {self._safe_error(error)}")
             return None
-        title = CARD_BATCH_TITLE.format(date=today, n=number)
-        created = self._gh(
-            [
-                "issue",
-                "create",
-                "--repo",
-                f"{OWNER}/{CARD_REPO}",
-                "--title",
-                title,
-                "--body",
-                body,
-            ]
-        )
-        output = (created.stdout or "").strip().splitlines()
-        link = output[-1] if output else ""
-        match = re.search(r"/issues/(\d+)(?:\D*)$", link)
-        if match:
-            self.comment_issue(int(match.group(1)), CARD_PROMPT, repo=CARD_REPO)
+        if not unread:
+            return None
+        title = f"{CARD_BATCH_TITLE_PREFIX} ({today}, {unread} waiting)"
+        self._gh([
+            "issue", "create", "--repo", f"{OWNER}/{CARD_REPO}",
+            "--title", title, "--body", CARD_BATCH_TASK, "--label", FOR_CHATGPT,
+        ], retries=1)
+        state["last_card_batch"] = today
+        self._save_harvest_state(state)
+        self.log(f"card lane: requested ChatGPT/Codex batch ({unread} unread)")
         return title
-
-    def _card_batch_ready(self):
-        """Return (slot, papers) after the guards pass, or None."""
-        slot = self._card_batch_slot()
-        if slot is None:
-            return None
-        try:
-            self.sync_repo(CARD_REPO)
-        except GitHubError as error:
-            self.log(f"card lane: sync failed: {self._safe_error(error)}")
-            return None
-        return slot, self._next_batch_papers()
-
-    def start_next_card_batch(self):
-        """Open the next card batch issue when every guard allows it."""
-        ready = self._card_batch_ready()
-        if ready is None:
-            return None
-        slot, papers = ready
-        if not papers:
-            self.log("card lane: no abstract papers left")
-            return None
-        return self._open_card_batch(*slot)
-
-    def _restart_card_lane(self, after_harvest=False):
-        """Start the card lane when no batch is open and papers are waiting."""
-        ready = self._card_batch_ready()
-        if ready is None:
-            return None
-        slot, papers = ready
-        if not papers:
-            return None
-        title = self._open_card_batch(*slot)
-        if title:
-            if after_harvest:
-                self.log("card lane: restarted after harvest")
-            else:
-                self.log(f"card lane: restarted, {papers} unread waiting")
-        return title
-
-    def restart_card_lane_if_idle(self):
-        """Start the card lane when a sweep finds no batch open and papers waiting."""
-        return self._restart_card_lane()
-
-    def restart_card_lane_after_harvest(self):
-        """Start the card lane when a sweep merges new harvest papers."""
-        return self._restart_card_lane(after_harvest=True)
 
     def after_card_merge(self, pr):
-        self._close_card_issue(pr)
-        return self.start_next_card_batch()
-
-    def after_harvest_merge(self):
-        """Start the card lane again after the harvest added unread papers."""
-        title = self.start_next_card_batch()
-        if title:
-            self.log("card lane: restarted after harvest")
-        return title
+        if self.card_batches_enabled:
+            self._close_card_issue(pr)
 
     @staticmethod
     def _is_harvest_branch(branch):
@@ -3439,6 +3036,24 @@ class PhoneRunner:
             lines.append("")
             lines.extend(output.splitlines())
         return "\n".join(lines[:MAX_SUMMARY_LINES])
+
+    def maybe_night_qwen4_bench(self):
+        if harvest_tool is None or self.is_stopped():
+            return
+        local = harvest_tool.local_now(self.now())
+        if not 1 <= local.hour < 6:
+            return
+        folder = Path(__file__).resolve().parent / "llm" / "qwen4"
+        if not folder.is_dir():
+            return
+        try:
+            if str(folder) not in sys.path:
+                sys.path.append(str(folder))
+            import night_bench
+            night_bench.night(local.date().isoformat(), self.log, self._gh,
+                              f"{OWNER}/Opencode-", self.is_stopped)
+        except Exception:
+            self.log("Qwen4 overnight check or results post failed")
 
     def maybe_night_harvest(self):
         """Start one harvest per night, between 01:00 and 06:00 in Vancouver."""
@@ -3548,75 +3163,6 @@ class PhoneRunner:
             )
         self.merge_pr(repo, number)
         return True, pr
-
-    def check_card_lane(self):
-        if self.is_stopped():
-            return []
-        issues = self.list_auto_card_issues("open")
-        if not issues:
-            return []
-        pull_requests = self._gh_json(
-            [
-                "pr",
-                "list",
-                "--repo",
-                f"{OWNER}/{CARD_REPO}",
-                "--state",
-                "open",
-                "--limit",
-                "1000",
-                "--json",
-                "number,body",
-            ]
-        )
-        now = self.now()
-        actions = []
-        for issue in issues:
-            number = int(issue.get("number"))
-            details = self._gh_json(
-                [
-                    "issue",
-                    "view",
-                    str(number),
-                    "--repo",
-                    f"{OWNER}/{CARD_REPO}",
-                    "--json",
-                    "comments,createdAt",
-                ]
-            )
-            comments = details.get("comments") or []
-            bodies = [str((comment or {}).get("body") or "") for comment in comments]
-            if any(CARD_STALLED in body for body in bodies):
-                continue
-            has_pr = any(
-                re.search(r"#%d(?!\d)" % number, str(pr.get("body") or ""))
-                for pr in pull_requests
-            )
-            if has_pr:
-                continue
-            created = _parse_time(issue.get("createdAt")) or _parse_time(
-                details.get("createdAt")
-            )
-            if created is None:
-                continue
-            if (now - created).total_seconds() < CARD_RETRY_MINUTES * 60:
-                continue
-            retries = [
-                comment
-                for comment in comments
-                if CARD_PROMPT_RETRY in str((comment or {}).get("body") or "")
-            ]
-            if not retries:
-                self.comment_issue(number, CARD_PROMPT_RETRY, repo=CARD_REPO)
-                actions.append(("retry", number))
-                continue
-            retried = _parse_time(retries[-1].get("createdAt"))
-            if retried is None:
-                continue
-            if (now - retried).total_seconds() >= CARD_RETRY_MINUTES * 60:
-                self.comment_issue(number, CARD_STALLED, repo=CARD_REPO)
-                actions.append(("stalled", number))
-        return actions
 
     def check_merge_rules(self, repo, number, card=False, harvest=False):
         repo = normalize_repo(repo)
@@ -3917,7 +3463,11 @@ class PhoneRunner:
                 source = re.search(r"^Source: ([0-9a-f]{7,40})\s*$", text, re.MULTILINE)
                 staged = re.search(r"^In-app update: version (.+) \((\d+)\) is ready", text, re.MULTILINE)
                 if "APK build failed" in text:
-                    return "Build check: FAILED: " + text.strip().splitlines()[0][:200]
+                    line = "Build check: FAILED: " + text.strip().splitlines()[0][:200]
+                    name, tail = self._bridge_build_log_tail(int(number))
+                    if name:
+                        line += f"\nLast {len(tail)} lines of ~/{name}:\n" + "\n".join(tail)
+                    return line
                 if not source or source[1] != full:
                     built = source[1][:10] if source else "unknown"
                     return (f"Build check: WRONG APP: built from {built}, not {full[:10]}. "
@@ -4447,6 +3997,10 @@ class PhoneRunner:
             lines.append("No bridge worker was running; started it with the fixed command.")
 
         pid = getattr(process, "pid", None)
+        if pid is not None:
+            if not hasattr(self, "_spawned_bridge_starts"):
+                self._spawned_bridge_starts = {}
+            self._spawned_bridge_starts[int(pid)] = self._epoch()
         if pid is None:
             lines.append(f"Bridge worker is not running (commit {new_commit}).")
             return "\n".join(lines)
@@ -4937,29 +4491,16 @@ class PhoneRunner:
             return None
         return self.process_job(jobs[0])
 
-    def _retry_card_batch(self):
-        if not self._card_batch_pending:
-            return None
-        self._card_batch_pending = False
-        try:
-            return self.start_next_card_batch()
-        except GitHubError as error:
-            self.log(f"card lane: could not start the next batch: {self._safe_error(error)}")
-            self._card_batch_pending = True
-            self._backoff(0)
-            return None
-
     def sweep(self):
         if self.is_stopped():
             return []
-        self._queue_dispatch_in_sweep = False
-        self._review_started_in_sweep = False
-        self._dispatch_urgent_queue_item()
         try:
             self.sync_repo(CARD_REPO)
         except (GitHubError, OSError) as error:
             self.log(f"sweep could not pull {CARD_REPO}: {self._safe_error(error)}")
+        self._review_started_in_sweep = False
         merged = []
+        linked = set()
         for repo in ALLOWED_REPOS:
             try:
                 pull_requests = self._gh_json(
@@ -4981,6 +4522,8 @@ class PhoneRunner:
                 self._backoff(0)
                 continue
             for pull_request in sorted(pull_requests, key=lambda item: int(item.get("number", 0))):
+                if repo == CARD_REPO:
+                    linked.update(int(n) for n in CLOSING_ISSUE.findall(pull_request.get("body") or ""))
                 number = pull_request.get("number")
                 branch = str(pull_request.get("headRefName") or "")
                 is_harvest = repo == HARVEST_REPO and self._is_harvest_branch(branch)
@@ -5019,13 +4562,11 @@ class PhoneRunner:
                         if harvest_merged:
                             merged.append((repo, number))
                             self.log(f"sweep merged {repo}#{number}")
-                            try:
-                                self.restart_card_lane_after_harvest()
-                            except GitHubError as error:
-                                self.log(
-                                    f"card lane restart failed: {self._safe_error(error)}"
-                                )
-                                self._backoff(0)
+                            # A merged nightly branch also qualifies if this
+                            # runner did not launch the harvest itself.
+                            state = self._load_harvest_state()
+                            state["last_harvest_merge"] = branch[len(HARVEST_PREFIX):]
+                            self._save_harvest_state(state)
                         continue
                     if is_card:
                         card_merged, pr = self.process_card_pull_request(
@@ -5044,45 +4585,12 @@ class PhoneRunner:
                 except GitHubError as error:
                     self.log(f"sweep could not check {repo}#{number}: {self._safe_error(error)}")
                     self._backoff(0)
-        queue_empty = True
-        try:
-            queued = self.list_queued_jobs()
-        except GitHubError as error:
-            self.log(f"queue: could not read the queue: {self._safe_error(error)}")
-            self._backoff(0)
-            queued = []
-        if queued:
-            queue_empty = False
+        if self.card_batches_enabled:
             try:
-                if self._queue_dispatch_in_sweep:
-                    pass  # an urgent item was dispatched at the start of this sweep
-                elif self._review_started_in_sweep:
-                    # Finish work before starting new work: a review started in this
-                    # sweep takes the free slot, and the queue waits (9 Dec 2026).
-                    self.log("queue: waiting because a review started in this sweep")
-                elif self._opencode_runs_at_limit(MAX_QUEUE_IN_FLIGHT):
-                    self.log("queue: waiting because the OpenCode run limit is reached")
-                elif self._queue_dispatches_today() >= MAX_QUEUE_DISPATCHES_PER_DAY:
-                    self.log("queue: daily dispatch limit reached")
-                else:
-                    self._dispatch_queued_issue(queued[0])
-                    self._queue_dispatch_in_sweep = True
+                self.start_next_card_batch(linked)
             except GitHubError as error:
-                self.log(f"queue: dispatch failed: {self._safe_error(error)}")
+                self.log(f"card lane check failed: {self._safe_error(error)}")
                 self._backoff(0)
-        try:
-            self.check_card_lane()
-        except GitHubError as error:
-            self.log(f"card lane check failed: {self._safe_error(error)}")
-            self._backoff(0)
-        if queue_empty:
-            self._retry_card_batch()
-            try:
-                self.restart_card_lane_if_idle()
-            except GitHubError as error:
-                self.log(f"card lane restart failed: {self._safe_error(error)}")
-                self._backoff(0)
-        self._queue_dispatch_in_sweep = False
         return merged
 
     def _self_update_ready(self):
@@ -5181,8 +4689,11 @@ class PhoneRunner:
                 if self._last_sweep is None or now - self._last_sweep >= self.sweep_seconds:
                     self.sweep()
                     self._last_sweep = self.clock()
+                else:
+                    self._poll_pending_reviews()
                 job_result = self.process_next_job()
                 self.maybe_night_harvest()
+                self.maybe_night_qwen4_bench()
                 self.watchdog(stopped=False)
                 if job_result is None:
                     self.maybe_self_update()

@@ -189,6 +189,64 @@ The summary reports the Hexagon architecture and runtime errors. If Termux
 cannot open a FastRPC session, the next test is Android Wireless debugging
 with Termux `adb` to localhost. This stage requires neither root nor a PC.
 
+## Qwen4 coder step 1
+
+Both tests report to the **Qwen4 step 1 results** issue in Opencode-.
+
+After the Stage 1 install, leave the phone runner on with Termux:API available.
+Between 01:00 and 06:00 Vancouver time it automatically runs the CPU benchmark
+once per night when plugged in, connected to Wi-Fi, below 40 °C and out of
+owner mode. A pass skips future nights until bench.py or bench.sh changes.
+The managed shared server pauses during the run and resumes afterward.
+Unplugging, losing Wi-Fi, exceeding 42 °C or exceeding 8,192 MiB server
+peak RSS stops the benchmark.
+
+For a manual fallback, close owner mode and run in Termux:
+
+```sh
+bash ~/repos/Opencode-/phone/llm/qwen4/bench.sh coder
+```
+
+The run uses Qwen4-35B-A3B `UD-IQ2_XXS`, memory-mapped weights and lazy reads,
+and four generation and batch threads. It sends 4,032 synthetic coding prompt
+tokens and requests 64 generated tokens in one 4,096-token context. A pass
+requires complete timings and measured server `VmHWM` at or below 8,192 MiB.
+Pick up `results.json` and `summary.txt` from the printed results directory.
+
+Once the workflow in `runner/qwen4-kaggle-auto.yml` is installed in Actions,
+merging changes to `phone/llm/qwen4/kaggle_memory.py` or `training/qwen4/**`
+into main automatically starts a private Kaggle probe. GitHub Actions supplies
+`KAGGLE_API_TOKEN` or the legacy username and key pair. Kaggle’s
+[kernel metadata format](https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels_metadata.md)
+lists `machine_shape` as `NvidiaTeslaT4` for two T4 GPUs.
+
+For a manual fallback, open the
+[Unsloth Qwen4 GGUF Kaggle notebook](https://www.kaggle.com/notebooks/welcome?src=https://github.com/unslothai/notebooks/blob/main/nb/Kaggle-Qwen4_%2835B_A3B%29-GGUF_Conversational_IQ2_XXS.ipynb&accelerator=nvidiaTeslaT4)
+with internet access and GPU T4 x2. Run its **Installation** cell. Upload
+[`kaggle_memory.py`](qwen4/kaggle_memory.py) to the notebook or attach the script
+as a Kaggle input. Run it in a fresh Python process from a notebook cell,
+using its actual path:
+
+```python
+!python /kaggle/working/kaggle_memory.py
+```
+
+The default probe trains four optimizer steps at 1,024 tokens on synthetic
+coding data. It uses packed `UD-IQ2_XXS` with automatic layer placement and
+attention-only LoRA at rank 16, alpha 16 and learning rate 2e-4. Batch size
+is 1 with accumulation 4 and packing disabled. To test the smaller quant of
+the same model, run with `--quant UD-IQ1_S`. To test longer training sequences,
+pass `--length 2048` or `--length 4096` in a separate run.
+
+Each run writes `memory.json` under its own `/kaggle/working/qwen4-memory-*`
+directory. It records wall-clock seconds per optimizer step, per-GPU PyTorch
+allocator peaks and the training process's peak RSS. The `through_training`
+snapshot excludes export. The last stage in the report helps locate a failure
+if Kaggle kills the process. A successful run saves a smoke-test LoRA GGUF in
+the output directory. Keep it in Kaggle for this probe. The [Unsloth Qwen4
+training guide](https://unsloth.ai/docs/models/qwen4/train) covers the loader
+and export API.
+
 ## BigMoeOnEdge Stage 2 candidate
 
 After Claude moves `runner/phone-bigmoe-build.yml` into the Actions workflows,

@@ -35,8 +35,9 @@ class AskEngineWorkflowTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", self.text)
         self.assertIn("scenario:", self.text)
 
-    def test_the_job_is_capped_at_twenty_minutes(self):
-        self.assertRegex(self.text, r"(?m)^    timeout-minutes: 20$")
+    def test_the_job_allows_time_to_post_the_report_after_the_engine_stops(self):
+        self.assertRegex(self.text, r"(?m)^    timeout-minutes: 50$")
+        self.assertRegex(self.text, r'(?m)^          CASELAW_TIME_BUDGET_SECONDS: "2400"$')
 
     def test_permissions_are_only_contents_read_and_issues_write(self):
         match = re.search(r"(?m)^permissions:\n((?:  [^\n]*\n)+)", self.text)
