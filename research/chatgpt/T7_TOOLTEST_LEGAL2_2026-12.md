@@ -20,10 +20,15 @@ Start with A2AJ for decisions and legislation, LEGISinfo for federal bills and a
 
 Use a local Python worker behind the [controller adapter](../muse/M10_BRAIN_CONNECTORS_2026-12.md). Let either model request the same structured result. Keep the original evidence outside model context and send the smallest passage needed for review. No measured token reduction.
 
-[132 rows](T7_TOOLTEST_LEGAL2_2026-12.csv) cover [#496](https://github.com/someonee12345678-hue/Opencode-/issues/496). Three installations ran locally. The other 129 received repository review. All repository pages opened. The legal-skills-open archive exceeded the download limit. No prior Run A, Run C or C5 match.
+[132 rows](T7_TOOLTEST_LEGAL2_2026-12.csv) cover [#496](https://github.com/someonee12345678-hue/Opencode-/issues/496). Three installations ran locally. The other 129 have follow-up records. All repository pages opened. The legal-skills-open archive was truncated after the demo script. No prior Run A, Run C or C5 match.
+
+- [Positions 70–99](../runs/R2_RUNTIME_001_099_2026-12.csv) include 15 focused passes, three smoke checks, four manifest checks, two projects without a program and six blocked checks.
+- [Positions 100–198](T7_RUNTIME_100_198_2026-12.csv) include 39 suite passes, 31 component passes, five sample runs, five contract or data checks, three startup checks, ten without a local runtime, five blocked checks and one mismatch.
+
+Add a reporter classification test before trusting extracted citations. [Pro Se AI Toolkit](https://github.com/Traviseric/pro-se-ai-toolkit) found both sample citations but classified a federal reporter as regional. Score detection and classification separately. The [CanLII connector](https://github.com/Vaquill-AI/canlii-mcp) constructed a server offline. Lookup remains untested.
 
 ## Reading the evidence
 
-Checked 2026-12-13 UTC. Each CSV links the public repository and detected licence. GitHub's default-branch commit date, open and closed issue counts excluding PRs, and latest published non-prerelease describe the check date. Stale means before 2025-12-13. A missing root licence grants no assumed reuse rights. Review separate data terms before importing content.
+Repository checks date to 2026-12-13 UTC. On 2026-12-15 we joined existing results by URL and verified every available revision. The number in “R2 runtime reused” identifies the log position. Seconds there measure the recorded command. Separate installation status and duration were unrecorded. No new installations or runs in this reconciliation. Each CSV links the public repository and detected licence. GitHub's default-branch commit date, open and closed issue counts excluding PRs, and latest published non-prerelease describe the check date. Stale means before 2025-12-13. A missing root licence grants no assumed reuse rights. Review separate data terms before importing content.
 
 Windows, endpoint, cost and interface columns screen README and repository metadata for mentions. They can include dependencies or clients. Verify direction, price and compatibility before deployment. Test paths and README mentions identify evidence to inspect. Only the measured column records execution. No live model, key or Windows test. New install times exclude downloads and shared environment setup. Prior runs retain their own versions and total minutes. Use means pilot the specified component. Borrow means consider the design independently of code rights.
