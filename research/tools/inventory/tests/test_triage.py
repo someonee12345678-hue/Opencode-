@@ -47,6 +47,9 @@ class FakeHTTP:
             raise HTTPError(request.full_url, reply, "test error", {}, self.response(quota("Day")))
         if isinstance(reply, dict):
             raise HTTPError(request.full_url, 429, "test error", {}, self.response(reply))
+        if reply == "gone":
+            raise HTTPError(request.full_url, 404, "test error", {},
+                            self.response({"error": {"code": 404, "status": "NOT_FOUND"}}))
         if reply == "server":
             raise HTTPError(request.full_url, 500, "test error", {},
                             self.response({"error": {"code": 500, "status": "INTERNAL"}}))
@@ -289,6 +292,49 @@ class TriageTests(unittest.TestCase):
         self.run_triage(resumed, preferences=[MODEL])
         with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
             self.assertEqual(len(list(csv.DictReader(stream))), 60)
+
+    def test_one_bad_batch_does_not_leave_the_fast_lane(self):
+        self.listings(60)
+        lane = ("nvidia", "https://lane.example/v1/chat/completions", "lane-model", "lane-key", 4)
+        fake = FakeHTTP([None, "bad", "bad", None, None])
+        self.run_triage(fake, preferences=[MODEL], extra_lanes=[lane])
+        lane_requests = [request for request in fake.requests if request.full_url.startswith("https://lane.example")]
+        self.assertEqual(len(lane_requests), 1)
+        self.assertEqual(len(fake.batches), 5)
+        self.assertNotIn("lane.example", fake.requests[-1].full_url)
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 60)
+
+    def test_model_that_cannot_generate_is_left_at_once(self):
+        self.listings(1)
+        lane = ("groq", "https://lane.example/v1/chat/completions", "lane-model", "lane-key", 2)
+        fake = FakeHTTP(["gone"])
+        sleeps = self.run_triage(fake, preferences=[MODEL], extra_lanes=[lane])
+        self.assertEqual(len(fake.batches), 2)
+        self.assertNotIn(30, sleeps)
+        self.assertTrue(fake.requests[-1].full_url.startswith("https://lane.example"))
+
+    def test_scores_merged_on_main_count_as_done_and_win(self):
+        self.listings(3)
+        known = self.root / "main_scores.csv"
+        known.write_text("name,url,fit,category,disposition,license,reason\n"
+                         "Tool 0,https://example.org/0,1,Search,complements,MIT,Scored by Muse.\n"
+                         "Bad,https://example.org/1,high,Search,complements,MIT,Not a number.\n", encoding="utf-8")
+        fake = FakeHTTP()
+        with patch.object(triage, "urlopen", fake):
+            triage.run(self.root, "fake", [MODEL], 300, 8, sleep=lambda delay: None, known=[known, self.root / "missing.csv"])
+        self.assertEqual(len(fake.batches[0]), 2)
+        muse = self.root / "muse"
+        muse.mkdir()
+        (muse / "tools_T1.csv").write_text("name,url,fit,category,disposition,license,reason\n"
+                                           "Tool 2,https://example.org/2,3,Search,complements,MIT,Muse batch.\n",
+                                           encoding="utf-8")
+        found = {row["url"]: row for row in triage.known_scores([known, str(muse / "tools_*.csv")])}
+        self.assertEqual(found["https://example.org/2"]["reason"], "Muse batch.")
+        with (self.solutions / "TRIAGE_inventory_2026-12.csv").open(newline="") as stream:
+            rows = {row["url"]: row for row in csv.DictReader(stream)}
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows["https://example.org/0"]["reason"], "Scored by Muse.")
 
     def test_other_lanes_run_without_a_gemini_key(self):
         self.listings(1)

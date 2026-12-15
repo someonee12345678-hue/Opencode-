@@ -5,6 +5,7 @@ on:
     paths:
       - phone/llm/qwen4/kaggle_memory.py
       - training/qwen4/**
+      - .github/workflows/qwen4-kaggle-auto.yml
 permissions:
   contents: read
   issues: write

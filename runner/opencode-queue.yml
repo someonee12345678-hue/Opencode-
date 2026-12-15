@@ -1,0 +1,74 @@
+name: opencode-queue
+
+# Instant research queue (apccs #418): start the next oc-queue item the
+# moment an opencode run finishes or an item is queued, instead of waiting
+# for the phone runner's polling loop. Claude moves this file into
+# .github/workflows/opencode-queue.yml in a reviewed pull request
+# (AGENTS.md rule 6); runner/opencode_queue.py stays in runner/.
+#
+# Selection order is the phone runner's own (PhoneRunner.list_queued_jobs,
+# imported by the script, not copied): oc-priority first, then oldest,
+# skipping oc-started, waiting-lane inside its retry spacing, and hold-*.
+# At most MAX_QUEUE_IN_FLIGHT (2) opencode runs go at once.
+#
+# The start comment must come from a personal token, not GITHUB_TOKEN:
+# events made with GITHUB_TOKEN do not start other workflows, and the
+# opencode workflow only starts for a comment by the Owner.
+# secrets.OPENCODE is the OpenCode API key (opencode.yml passes it as
+# OPENCODE_API_KEY), not a GitHub token, so this uses secrets.QUEUE_TOKEN.
+# If QUEUE_TOKEN is missing the run ends with the Owner instruction for
+# adding it and fails, so the missing token is visible.
+on:
+  workflow_run:
+    workflows: ["opencode"]
+    types: [completed]
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+  schedule:
+    # Safety net only; the events above are the instant path.
+    - cron: "*/30 * * * *"
+
+# Least privilege for GITHUB_TOKEN: read the code and the run list. The
+# label and comment writes are done with QUEUE_TOKEN, not this token.
+permissions:
+  contents: read
+  actions: read
+
+# One queue run at a time, so two events cannot start the same item.
+# (The oc-started label is the lock against the phone runner as well.)
+concurrency:
+  group: opencode-queue
+  cancel-in-progress: false
+
+jobs:
+  start-next:
+    name: Start next queued item
+    # A label event only counts when the Owner added oc-queue or
+    # oc-priority, so nobody else can spend the Owner's lanes in this
+    # public repository. Manual dispatch is limited by GitHub to people
+    # with write access.
+    if: >-
+      github.event_name != 'issues' ||
+      ((github.event.label.name == 'oc-queue' ||
+      github.event.label.name == 'oc-priority') &&
+      github.event.sender.login == 'someonee12345678-hue')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Start queued items up to the in-flight limit
+        env:
+          QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
+          GH_TOKEN: ${{ secrets.QUEUE_TOKEN }}
+          # Only for counting in-flight runs (actions: read above);
+          # QUEUE_TOKEN is Issues-only and cannot read the run list.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 runner/opencode_queue.py
