@@ -343,6 +343,10 @@ def benchmark(root, quant, device, threads, mtp, *, coder=False):
                 "--verbose", *draft,
             ], env=env, stdout=log, stderr=subprocess.STDOUT)
             try:
+                if coder and os.environ.get("QWEN4_MONITOR"):
+                    monitor = Path(os.environ["QWEN4_MONITOR"])
+                    (monitor / "pid.tmp").write_text(str(process.pid))
+                    (monitor / "pid.tmp").replace(monitor / "pid")
                 final, first_read, last_read, first_count = generate(
                     sock, process, prompt_tokens, prompt_text, timeout,
                 )
@@ -426,6 +430,8 @@ def main(choice):
 
     if choice == "coder":
         passed = save(benchmark(root, "UD-IQ2_XXS", "none", 4, False, coder=True))
+        if os.environ.get("QWEN4_MONITOR"):
+            (Path(os.environ["QWEN4_MONITOR"]) / "result").write_text(str(destination))
         print(summary(rows), end="")
         print(f"Results directory {destination}")
         return 0 if passed else 1
