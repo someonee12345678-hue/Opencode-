@@ -1,0 +1,4052 @@
+{
+  "generated_at": "2026-12-06",
+  "rules": [
+    {
+      "source": "A2AJ Canadian Legal Data API",
+      "decision": "automatic search allowed",
+      "note": "Public search API, no key, 1,000 requests/hour and 5,000 requests/day per IP. Bulk work goes to HuggingFace.",
+      "link": "https://api.a2aj.ca/docs"
+    },
+    {
+      "source": "bccourts.ca judgment search",
+      "decision": "tap-to-search link only",
+      "note": "No public API; POST/ASP.NET form with no GET shortcut. The Court blocks search-engine indexing and gives no permission for automated searches.",
+      "link": "https://www.bccourts.ca/search_judgments.aspx"
+    },
+    {
+      "source": "CanLII",
+      "decision": "tap-to-search link only; API not used",
+      "note": "Terms prohibit systematic downloading, including by program. The API is read-only metadata and has no keyword-search endpoint.",
+      "link": "https://www.canlii.org/en/info/terms.html"
+    }
+  ],
+  "documents": [
+    {
+      "doc_id": "parenting_time",
+      "title": "[MADE-UP DOCUMENT — NOT A REAL CASE. NO REAL NAMES OR CASE FILES.]"
+    },
+    {
+      "doc_id": "relocation",
+      "title": "[MADE-UP DOCUMENT — NOT A REAL CASE. NO REAL NAMES OR CASE FILES.]"
+    },
+    {
+      "doc_id": "spousal_support",
+      "title": "[MADE-UP DOCUMENT — NOT A REAL CASE. NO REAL NAMES OR CASE FILES.]"
+    }
+  ],
+  "terms": [
+    {
+      "term": "August 18, 2023",
+      "kind": "fact",
+      "source_doc": "parenting_time",
+      "quote": "The parties separated on August 18, 2023.",
+      "offset": 219
+    },
+    {
+      "term": "September 3, 2018",
+      "kind": "fact",
+      "source_doc": "parenting_time",
+      "quote": "They have one child, Jamie Sample, born September 3, 2018.",
+      "offset": 261
+    },
+    {
+      "term": "school",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "Jamie is 7 years old and attends Cedar Grove Elementary School.",
+      "offset": 320
+    },
+    {
+      "term": "7 years",
+      "kind": "fact",
+      "source_doc": "parenting_time",
+      "quote": "Jamie is 7 years old and attends Cedar Grove Elementary School.",
+      "offset": 320
+    },
+    {
+      "term": "7 years old",
+      "kind": "fact",
+      "source_doc": "parenting_time",
+      "quote": "Jamie is 7 years old and attends Cedar Grove Elementary School.",
+      "offset": 320
+    },
+    {
+      "term": "decision-making responsibility",
+      "kind": "issue",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "parenting time",
+      "kind": "issue",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "Family Law Act",
+      "kind": "statute",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "s. 40",
+      "kind": "statute",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "s. 41",
+      "kind": "statute",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "access",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "custody",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "guardianship",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "parenting schedule",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "residential schedule",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "time-sharing",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The applicant seeks parenting time under s. 40 of the Family Law Act, S.B.C. 2011, c. 25, and decision-making responsibility under s. 41.",
+      "offset": 387
+    },
+    {
+      "term": "alternating weekends",
+      "kind": "fact",
+      "source_doc": "parenting_time",
+      "quote": "The current schedule gives the respondent parenting time on alternating weekends from Friday after school to Monday morning, and every Wednesday for dinner.",
+      "offset": 528
+    },
+    {
+      "term": "family violence",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "The applicant alleges family violence, including pushing and shouting during an argument in 2022.",
+      "offset": 688
+    },
+    {
+      "term": "abuse",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The applicant alleges family violence, including pushing and shouting during an argument in 2022.",
+      "offset": 688
+    },
+    {
+      "term": "domestic violence",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The applicant alleges family violence, including pushing and shouting during an argument in 2022.",
+      "offset": 688
+    },
+    {
+      "term": "best interests of the child",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "The court must consider the best interests of the child under s. 37 of the Family Law Act, including family violence, the child's views, and the child's relationships with each parent.",
+      "offset": 867
+    },
+    {
+      "term": "s. 37",
+      "kind": "statute",
+      "source_doc": "parenting_time",
+      "quote": "The court must consider the best interests of the child under s. 37 of the Family Law Act, including family violence, the child's views, and the child's relationships with each parent.",
+      "offset": 867
+    },
+    {
+      "term": "best interests",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The court must consider the best interests of the child under s. 37 of the Family Law Act, including family violence, the child's views, and the child's relationships with each parent.",
+      "offset": 867
+    },
+    {
+      "term": "welfare of the child",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The court must consider the best interests of the child under s. 37 of the Family Law Act, including family violence, the child's views, and the child's relationships with each parent.",
+      "offset": 867
+    },
+    {
+      "term": "extracurricular activities",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "The parties disagree about school choice, medical appointments, and extracurricular activities.",
+      "offset": 1174
+    },
+    {
+      "term": "medical appointments",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "The parties disagree about school choice, medical appointments, and extracurricular activities.",
+      "offset": 1174
+    },
+    {
+      "term": "communication",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "They have poor communication and often argue at exchanges.",
+      "offset": 1270
+    },
+    {
+      "term": "shared parenting",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "The applicant proposes a shared parenting schedule of 2-2-3.",
+      "offset": 1332
+    },
+    {
+      "term": "2-2-3",
+      "kind": "fact",
+      "source_doc": "parenting_time",
+      "quote": "The applicant proposes a shared parenting schedule of 2-2-3.",
+      "offset": 1332
+    },
+    {
+      "term": "section 211 report",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "The court ordered a section 211 report.",
+      "offset": 1456
+    },
+    {
+      "term": "s. 211",
+      "kind": "statute",
+      "source_doc": "parenting_time",
+      "quote": "The court ordered a section 211 report.",
+      "offset": 1456
+    },
+    {
+      "term": "mediation",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "The parties attended mediation but reached only a partial agreement about school holidays.",
+      "offset": 1576
+    },
+    {
+      "term": "parenting coordinator",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "The court encourages them to use a parenting coordinator.",
+      "offset": 1667
+    },
+    {
+      "term": "parenting coordination",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The court encourages them to use a parenting coordinator.",
+      "offset": 1667
+    },
+    {
+      "term": "primary residence",
+      "kind": "legal_term",
+      "source_doc": "parenting_time",
+      "quote": "The respondent asks for primary residence and final decision-making responsibility.",
+      "offset": 1828
+    },
+    {
+      "term": "primary home",
+      "kind": "variant",
+      "source_doc": "parenting_time",
+      "quote": "The respondent asks for primary residence and final decision-making responsibility.",
+      "offset": 1828
+    },
+    {
+      "term": "June 12, 2010",
+      "kind": "fact",
+      "source_doc": "relocation",
+      "quote": "The parties married on June 12, 2010 and separated on March 14, 2022.",
+      "offset": 217
+    },
+    {
+      "term": "March 14, 2022",
+      "kind": "fact",
+      "source_doc": "relocation",
+      "quote": "The parties married on June 12, 2010 and separated on March 14, 2022.",
+      "offset": 217
+    },
+    {
+      "term": "May 2, 2016",
+      "kind": "fact",
+      "source_doc": "relocation",
+      "quote": "They have one child, Riley Sample, born May 2, 2016.",
+      "offset": 287
+    },
+    {
+      "term": "school",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "Riley is 10 years old and attends Cedar Grove Elementary School.",
+      "offset": 340
+    },
+    {
+      "term": "10 years",
+      "kind": "fact",
+      "source_doc": "relocation",
+      "quote": "Riley is 10 years old and attends Cedar Grove Elementary School.",
+      "offset": 340
+    },
+    {
+      "term": "10 years old",
+      "kind": "fact",
+      "source_doc": "relocation",
+      "quote": "Riley is 10 years old and attends Cedar Grove Elementary School.",
+      "offset": 340
+    },
+    {
+      "term": "relocation",
+      "kind": "issue",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample applies under s. 46 of the Family Law Act, S.B.C. 2011, c. 25 for an order permitting her to relocate with Riley from Victoria, British Columbia to Calgary, Alberta.",
+      "offset": 408
+    },
+    {
+      "term": "Family Law Act",
+      "kind": "statute",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample applies under s. 46 of the Family Law Act, S.B.C. 2011, c. 25 for an order permitting her to relocate with Riley from Victoria, British Columbia to Calgary, Alberta.",
+      "offset": 408
+    },
+    {
+      "term": "s. 46",
+      "kind": "statute",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample applies under s. 46 of the Family Law Act, S.B.C. 2011, c. 25 for an order permitting her to relocate with Riley from Victoria, British Columbia to Calgary, Alberta.",
+      "offset": 408
+    },
+    {
+      "term": "mobility",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample applies under s. 46 of the Family Law Act, S.B.C. 2011, c. 25 for an order permitting her to relocate with Riley from Victoria, British Columbia to Calgary, Alberta.",
+      "offset": 408
+    },
+    {
+      "term": "move",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample applies under s. 46 of the Family Law Act, S.B.C. 2011, c. 25 for an order permitting her to relocate with Riley from Victoria, British Columbia to Calgary, Alberta.",
+      "offset": 408
+    },
+    {
+      "term": "moving away",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample applies under s. 46 of the Family Law Act, S.B.C. 2011, c. 25 for an order permitting her to relocate with Riley from Victoria, British Columbia to Calgary, Alberta.",
+      "offset": 408
+    },
+    {
+      "term": "relocat*",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample applies under s. 46 of the Family Law Act, S.B.C. 2011, c. 25 for an order permitting her to relocate with Riley from Victoria, British Columbia to Calgary, Alberta.",
+      "offset": 408
+    },
+    {
+      "term": "1,000 km",
+      "kind": "fact",
+      "source_doc": "relocation",
+      "quote": "The proposed move is approximately 1,000 km away.",
+      "offset": 585
+    },
+    {
+      "term": "income",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample says she has accepted a job offer with an annual salary of $92,000 and has arranged housing in Calgary.",
+      "offset": 638
+    },
+    {
+      "term": "$92,000",
+      "kind": "fact",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample says she has accepted a job offer with an annual salary of $92,000 and has arranged housing in Calgary.",
+      "offset": 638
+    },
+    {
+      "term": "earnings",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample says she has accepted a job offer with an annual salary of $92,000 and has arranged housing in Calgary.",
+      "offset": 638
+    },
+    {
+      "term": "salary",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample says she has accepted a job offer with an annual salary of $92,000 and has arranged housing in Calgary.",
+      "offset": 638
+    },
+    {
+      "term": "parenting time",
+      "kind": "issue",
+      "source_doc": "relocation",
+      "quote": "He says the move would disrupt Riley's schooling, friendships, and regular parenting time.",
+      "offset": 866
+    },
+    {
+      "term": "access",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "He says the move would disrupt Riley's schooling, friendships, and regular parenting time.",
+      "offset": 866
+    },
+    {
+      "term": "parenting schedule",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "He says the move would disrupt Riley's schooling, friendships, and regular parenting time.",
+      "offset": 866
+    },
+    {
+      "term": "residential schedule",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "He says the move would disrupt Riley's schooling, friendships, and regular parenting time.",
+      "offset": 866
+    },
+    {
+      "term": "time-sharing",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "He says the move would disrupt Riley's schooling, friendships, and regular parenting time.",
+      "offset": 866
+    },
+    {
+      "term": "alternating week",
+      "kind": "fact",
+      "source_doc": "relocation",
+      "quote": "He proposes that Riley remain in Victoria and that the parties share parenting time on an alternating week schedule.",
+      "offset": 957
+    },
+    {
+      "term": "best interests of the child",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "Section 46 of the Family Law Act requires the court to consider the best interests of the child, the reasons for the relocation, the impact on the child, and the parenting arrangement.",
+      "offset": 1077
+    },
+    {
+      "term": "best interests",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "Section 46 of the Family Law Act requires the court to consider the best interests of the child, the reasons for the relocation, the impact on the child, and the parenting arrangement.",
+      "offset": 1077
+    },
+    {
+      "term": "welfare of the child",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "Section 46 of the Family Law Act requires the court to consider the best interests of the child, the reasons for the relocation, the impact on the child, and the parenting arrangement.",
+      "offset": 1077
+    },
+    {
+      "term": "medical appointments",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "Mr. Sample has been involved in school pickups, medical appointments, and weekend activities.",
+      "offset": 1404
+    },
+    {
+      "term": "primary caregiver",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample has been the primary caregiver during the week.",
+      "offset": 1498
+    },
+    {
+      "term": "parenting plan",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "The parties have a parenting plan that provides for parenting time every second weekend, Wednesday evening dinner, and alternating school holidays.",
+      "offset": 1560
+    },
+    {
+      "term": "every second weekend",
+      "kind": "fact",
+      "source_doc": "relocation",
+      "quote": "The parties have a parenting plan that provides for parenting time every second weekend, Wednesday evening dinner, and alternating school holidays.",
+      "offset": 1560
+    },
+    {
+      "term": "Wednesday evening dinner",
+      "kind": "fact",
+      "source_doc": "relocation",
+      "quote": "The parties have a parenting plan that provides for parenting time every second weekend, Wednesday evening dinner, and alternating school holidays.",
+      "offset": 1560
+    },
+    {
+      "term": "standard of living",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "Ms. Sample says the move would improve her household income and standard of living and allow her to spend more time with Riley.",
+      "offset": 1767
+    },
+    {
+      "term": "family violence",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "The court must also consider family violence, although no family violence has been alleged in this case.",
+      "offset": 2060
+    },
+    {
+      "term": "abuse",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "The court must also consider family violence, although no family violence has been alleged in this case.",
+      "offset": 2060
+    },
+    {
+      "term": "domestic violence",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "The court must also consider family violence, although no family violence has been alleged in this case.",
+      "offset": 2060
+    },
+    {
+      "term": "mediation",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "The parties attended mediation in 2023 but did not reach an agreement.",
+      "offset": 2169
+    },
+    {
+      "term": "parenting coordinator",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "The court encourages the parties to consider a parenting coordinator if the relocation is permitted.",
+      "offset": 2240
+    },
+    {
+      "term": "parenting coordination",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "The court encourages the parties to consider a parenting coordinator if the relocation is permitted.",
+      "offset": 2240
+    },
+    {
+      "term": "child support",
+      "kind": "issue",
+      "source_doc": "relocation",
+      "quote": "The applicant seeks an order for relocation, a new parenting schedule, and a review of child support.",
+      "offset": 2345
+    },
+    {
+      "term": "review",
+      "kind": "legal_term",
+      "source_doc": "relocation",
+      "quote": "The applicant seeks an order for relocation, a new parenting schedule, and a review of child support.",
+      "offset": 2345
+    },
+    {
+      "term": "child maintenance",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "The applicant seeks an order for relocation, a new parenting schedule, and a review of child support.",
+      "offset": 2345
+    },
+    {
+      "term": "support guidelines",
+      "kind": "variant",
+      "source_doc": "relocation",
+      "quote": "The applicant seeks an order for relocation, a new parenting schedule, and a review of child support.",
+      "offset": 2345
+    },
+    {
+      "term": "January 9, 2023",
+      "kind": "fact",
+      "source_doc": "spousal_support",
+      "quote": "The parties married on July 5, 2008 and separated on January 9, 2023.",
+      "offset": 215
+    },
+    {
+      "term": "July 5, 2008",
+      "kind": "fact",
+      "source_doc": "spousal_support",
+      "quote": "The parties married on July 5, 2008 and separated on January 9, 2023.",
+      "offset": 215
+    },
+    {
+      "term": "spousal support",
+      "kind": "issue",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks spousal support under s. 15.2 of the Divorce Act, R.S.C. 1985, c. 3 (2nd Supp.), and s. 160 of the Family Law Act, S.B.C. 2011, c. 25.",
+      "offset": 327
+    },
+    {
+      "term": "Divorce Act",
+      "kind": "statute",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks spousal support under s. 15.2 of the Divorce Act, R.S.C. 1985, c. 3 (2nd Supp.), and s. 160 of the Family Law Act, S.B.C. 2011, c. 25.",
+      "offset": 327
+    },
+    {
+      "term": "Family Law Act",
+      "kind": "statute",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks spousal support under s. 15.2 of the Divorce Act, R.S.C. 1985, c. 3 (2nd Supp.), and s. 160 of the Family Law Act, S.B.C. 2011, c. 25.",
+      "offset": 327
+    },
+    {
+      "term": "s. 15.2",
+      "kind": "statute",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks spousal support under s. 15.2 of the Divorce Act, R.S.C. 1985, c. 3 (2nd Supp.), and s. 160 of the Family Law Act, S.B.C. 2011, c. 25.",
+      "offset": 327
+    },
+    {
+      "term": "s. 160",
+      "kind": "statute",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks spousal support under s. 15.2 of the Divorce Act, R.S.C. 1985, c. 3 (2nd Supp.), and s. 160 of the Family Law Act, S.B.C. 2011, c. 25.",
+      "offset": 327
+    },
+    {
+      "term": "alimony",
+      "kind": "variant",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks spousal support under s. 15.2 of the Divorce Act, R.S.C. 1985, c. 3 (2nd Supp.), and s. 160 of the Family Law Act, S.B.C. 2011, c. 25.",
+      "offset": 327
+    },
+    {
+      "term": "maintenance",
+      "kind": "variant",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks spousal support under s. 15.2 of the Divorce Act, R.S.C. 1985, c. 3 (2nd Supp.), and s. 160 of the Family Law Act, S.B.C. 2011, c. 25.",
+      "offset": 327
+    },
+    {
+      "term": "income",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "During the 15-year marriage, the respondent worked as an engineer with an annual income of $145,000.",
+      "offset": 485
+    },
+    {
+      "term": "$145,000",
+      "kind": "fact",
+      "source_doc": "spousal_support",
+      "quote": "During the 15-year marriage, the respondent worked as an engineer with an annual income of $145,000.",
+      "offset": 485
+    },
+    {
+      "term": "earnings",
+      "kind": "variant",
+      "source_doc": "spousal_support",
+      "quote": "During the 15-year marriage, the respondent worked as an engineer with an annual income of $145,000.",
+      "offset": 485
+    },
+    {
+      "term": "salary",
+      "kind": "variant",
+      "source_doc": "spousal_support",
+      "quote": "During the 15-year marriage, the respondent worked as an engineer with an annual income of $145,000.",
+      "offset": 485
+    },
+    {
+      "term": "$28,000",
+      "kind": "fact",
+      "source_doc": "spousal_support",
+      "quote": "The applicant worked part-time and earned $28,000 per year while caring for the children.",
+      "offset": 586
+    },
+    {
+      "term": "compensatory support",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "The applicant says the marriage resulted in a career sacrifice and seeks compensatory support.",
+      "offset": 679
+    },
+    {
+      "term": "standard of living",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "The applicant also says she needs support to meet her needs and maintain a reasonable standard of living.",
+      "offset": 774
+    },
+    {
+      "term": "Spousal Support Advisory Guidelines",
+      "kind": "statute",
+      "source_doc": "spousal_support",
+      "quote": "The respondent relies on the Spousal Support Advisory Guidelines.",
+      "offset": 982
+    },
+    {
+      "term": "$650,000",
+      "kind": "fact",
+      "source_doc": "spousal_support",
+      "quote": "The parties own a home in Victoria with equity of approximately $650,000.",
+      "offset": 1051
+    },
+    {
+      "term": "retirement savings",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "They have retirement savings and a family vehicle.",
+      "offset": 1125
+    },
+    {
+      "term": "disability",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "The applicant says she has a disability that limits full-time work.",
+      "offset": 1179
+    },
+    {
+      "term": "financial consequences",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "The court must consider the length of the marriage, the roles of the parties, the financial consequences of the marriage breakdown, and any undue hardship.",
+      "offset": 1306
+    },
+    {
+      "term": "length of the marriage",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "The court must consider the length of the marriage, the roles of the parties, the financial consequences of the marriage breakdown, and any undue hardship.",
+      "offset": 1306
+    },
+    {
+      "term": "undue hardship",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "The court must consider the length of the marriage, the roles of the parties, the financial consequences of the marriage breakdown, and any undue hardship.",
+      "offset": 1306
+    },
+    {
+      "term": "hardship",
+      "kind": "variant",
+      "source_doc": "spousal_support",
+      "quote": "The court must consider the length of the marriage, the roles of the parties, the financial consequences of the marriage breakdown, and any undue hardship.",
+      "offset": 1306
+    },
+    {
+      "term": "child support",
+      "kind": "issue",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks $4,200 per month in spousal support and child support under the Federal Child Support Guidelines, SOR/97-175.",
+      "offset": 1465
+    },
+    {
+      "term": "Federal Child Support Guidelines",
+      "kind": "statute",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks $4,200 per month in spousal support and child support under the Federal Child Support Guidelines, SOR/97-175.",
+      "offset": 1465
+    },
+    {
+      "term": "$4,200",
+      "kind": "fact",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks $4,200 per month in spousal support and child support under the Federal Child Support Guidelines, SOR/97-175.",
+      "offset": 1465
+    },
+    {
+      "term": "child maintenance",
+      "kind": "variant",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks $4,200 per month in spousal support and child support under the Federal Child Support Guidelines, SOR/97-175.",
+      "offset": 1465
+    },
+    {
+      "term": "support guidelines",
+      "kind": "variant",
+      "source_doc": "spousal_support",
+      "quote": "The applicant seeks $4,200 per month in spousal support and child support under the Federal Child Support Guidelines, SOR/97-175.",
+      "offset": 1465
+    },
+    {
+      "term": "mediation",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "The parties attended mediation in 2024.",
+      "offset": 1726
+    },
+    {
+      "term": "imputing income",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "The court will consider whether a needs-based or compensatory support award is appropriate, and whether income should be imputed to either party.",
+      "offset": 1823
+    },
+    {
+      "term": "needs-based support",
+      "kind": "legal_term",
+      "source_doc": "spousal_support",
+      "quote": "The court will consider whether a needs-based or compensatory support award is appropriate, and whether income should be imputed to either party.",
+      "offset": 1823
+    }
+  ],
+  "queries": [
+    {
+      "rank": 1,
+      "source": "a2aj",
+      "text": "(\"decision-making responsibility\" OR access OR mobility)",
+      "terms": [
+        "decision-making responsibility",
+        "access",
+        "mobility"
+      ],
+      "narrowness": 1,
+      "label": "broad issue + variants",
+      "source_doc": "parenting_time",
+      "params": {
+        "query": "(\"decision-making responsibility\" OR access OR mobility)",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC,SCC"
+      }
+    },
+    {
+      "rank": 2,
+      "source": "bccourts",
+      "text": "\"decision-making responsibility\" OR access OR mobility",
+      "terms": [
+        "decision-making responsibility",
+        "access",
+        "mobility"
+      ],
+      "narrowness": 1,
+      "label": "broad issue + variants",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 3,
+      "source": "canlii",
+      "text": "(\"decision-making responsibility\" OR access OR mobility)",
+      "terms": [
+        "decision-making responsibility",
+        "access",
+        "mobility"
+      ],
+      "narrowness": 1,
+      "label": "broad issue + variants",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 4,
+      "source": "a2aj",
+      "text": "\"decision-making responsibility\" AND school",
+      "terms": [
+        "decision-making responsibility",
+        "school"
+      ],
+      "narrowness": 2,
+      "label": "issue + legal term",
+      "source_doc": "parenting_time",
+      "params": {
+        "query": "\"decision-making responsibility\" AND school",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC,SCC"
+      }
+    },
+    {
+      "rank": 5,
+      "source": "bccourts",
+      "text": "\"decision-making responsibility\" AND school",
+      "terms": [
+        "decision-making responsibility",
+        "school"
+      ],
+      "narrowness": 2,
+      "label": "issue + legal term",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 6,
+      "source": "canlii",
+      "text": "\"decision-making responsibility\" AND school",
+      "terms": [
+        "decision-making responsibility",
+        "school"
+      ],
+      "narrowness": 2,
+      "label": "issue + legal term",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 7,
+      "source": "a2aj",
+      "text": "\"decision-making responsibility\" NEAR/5 school",
+      "terms": [
+        "decision-making responsibility",
+        "school"
+      ],
+      "narrowness": 3,
+      "label": "same-sentence proximity",
+      "source_doc": "parenting_time",
+      "params": {
+        "query": "\"decision-making responsibility\" NEAR/5 school",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC,SCC"
+      }
+    },
+    {
+      "rank": 8,
+      "source": "bccourts",
+      "text": "\"decision-making responsibility\" w/5 school",
+      "terms": [
+        "decision-making responsibility",
+        "school"
+      ],
+      "narrowness": 3,
+      "label": "same-sentence proximity",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 9,
+      "source": "canlii",
+      "text": "\"decision-making responsibility\" /s school",
+      "terms": [
+        "decision-making responsibility",
+        "school"
+      ],
+      "narrowness": 3,
+      "label": "same-sentence proximity",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 10,
+      "source": "a2aj",
+      "text": "relocation AND income",
+      "terms": [
+        "relocation",
+        "income"
+      ],
+      "narrowness": 4,
+      "label": "second issue + second legal term",
+      "source_doc": "relocation",
+      "params": {
+        "query": "relocation AND income",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC,SCC"
+      }
+    },
+    {
+      "rank": 11,
+      "source": "bccourts",
+      "text": "relocation AND income",
+      "terms": [
+        "relocation",
+        "income"
+      ],
+      "narrowness": 4,
+      "label": "second issue + second legal term",
+      "source_doc": "relocation",
+      "params": {}
+    },
+    {
+      "rank": 12,
+      "source": "canlii",
+      "text": "relocation AND income",
+      "terms": [
+        "relocation",
+        "income"
+      ],
+      "narrowness": 4,
+      "label": "second issue + second legal term",
+      "source_doc": "relocation",
+      "params": {}
+    },
+    {
+      "rank": 13,
+      "source": "a2aj",
+      "text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+      "terms": [
+        "Family Law Act",
+        "decision-making responsibility"
+      ],
+      "narrowness": 5,
+      "label": "statute + issue",
+      "source_doc": "parenting_time",
+      "params": {
+        "query": "\"Family Law Act\" AND \"decision-making responsibility\"",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC"
+      }
+    },
+    {
+      "rank": 14,
+      "source": "bccourts",
+      "text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+      "terms": [
+        "Family Law Act",
+        "decision-making responsibility"
+      ],
+      "narrowness": 5,
+      "label": "statute + issue",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 15,
+      "source": "canlii",
+      "text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+      "terms": [
+        "Family Law Act",
+        "decision-making responsibility"
+      ],
+      "narrowness": 5,
+      "label": "statute + issue",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 16,
+      "source": "a2aj",
+      "text": "\"s. 46\" AND \"decision-making responsibility\"",
+      "terms": [
+        "s. 46",
+        "decision-making responsibility"
+      ],
+      "narrowness": 6,
+      "label": "section + issue",
+      "source_doc": "parenting_time",
+      "params": {
+        "query": "\"s. 46\" AND \"decision-making responsibility\"",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC"
+      }
+    },
+    {
+      "rank": 17,
+      "source": "bccourts",
+      "text": "\"s. 46\" AND \"decision-making responsibility\"",
+      "terms": [
+        "s. 46",
+        "decision-making responsibility"
+      ],
+      "narrowness": 6,
+      "label": "section + issue",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 18,
+      "source": "canlii",
+      "text": "\"s. 46\" AND \"decision-making responsibility\"",
+      "terms": [
+        "s. 46",
+        "decision-making responsibility"
+      ],
+      "narrowness": 6,
+      "label": "section + issue",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 19,
+      "source": "a2aj",
+      "text": "school AND income",
+      "terms": [
+        "school",
+        "income"
+      ],
+      "narrowness": 7,
+      "label": "two legal terms",
+      "source_doc": "parenting_time",
+      "params": {
+        "query": "school AND income",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC",
+        "start_date": "2015-01-01"
+      }
+    },
+    {
+      "rank": 20,
+      "source": "bccourts",
+      "text": "school AND income",
+      "terms": [
+        "school",
+        "income"
+      ],
+      "narrowness": 7,
+      "label": "two legal terms",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 21,
+      "source": "canlii",
+      "text": "school AND income",
+      "terms": [
+        "school",
+        "income"
+      ],
+      "narrowness": 7,
+      "label": "two legal terms",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 22,
+      "source": "a2aj",
+      "text": "relocation AND \"spousal support\"",
+      "terms": [
+        "relocation",
+        "spousal support"
+      ],
+      "narrowness": 8,
+      "label": "two issues",
+      "source_doc": "relocation",
+      "params": {
+        "query": "relocation AND \"spousal support\"",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC",
+        "start_date": "2015-01-01"
+      }
+    },
+    {
+      "rank": 23,
+      "source": "bccourts",
+      "text": "relocation AND \"spousal support\"",
+      "terms": [
+        "relocation",
+        "spousal support"
+      ],
+      "narrowness": 8,
+      "label": "two issues",
+      "source_doc": "relocation",
+      "params": {}
+    },
+    {
+      "rank": 24,
+      "source": "canlii",
+      "text": "relocation AND \"spousal support\"",
+      "terms": [
+        "relocation",
+        "spousal support"
+      ],
+      "narrowness": 8,
+      "label": "two issues",
+      "source_doc": "relocation",
+      "params": {}
+    },
+    {
+      "rank": 25,
+      "source": "a2aj",
+      "text": "\"decision-making responsibility\" AND school NOT access",
+      "terms": [
+        "decision-making responsibility",
+        "school"
+      ],
+      "narrowness": 9,
+      "label": "issue + legal term, exclude a variant",
+      "source_doc": "parenting_time",
+      "params": {
+        "query": "\"decision-making responsibility\" AND school NOT access",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC",
+        "start_date": "2015-01-01"
+      }
+    },
+    {
+      "rank": 26,
+      "source": "bccourts",
+      "text": "\"decision-making responsibility\" AND school AND NOT access",
+      "terms": [
+        "decision-making responsibility",
+        "school"
+      ],
+      "narrowness": 9,
+      "label": "issue + legal term, exclude a variant",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 27,
+      "source": "canlii",
+      "text": "\"decision-making responsibility\" AND school NOT access",
+      "terms": [
+        "decision-making responsibility",
+        "school"
+      ],
+      "narrowness": 9,
+      "label": "issue + legal term, exclude a variant",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 28,
+      "source": "a2aj",
+      "text": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+      "terms": [
+        "decision-making responsibility",
+        "school",
+        "spousal support"
+      ],
+      "narrowness": 10,
+      "label": "three-term narrow query",
+      "source_doc": "parenting_time",
+      "params": {
+        "query": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC",
+        "start_date": "2015-01-01"
+      }
+    },
+    {
+      "rank": 29,
+      "source": "bccourts",
+      "text": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+      "terms": [
+        "decision-making responsibility",
+        "school",
+        "spousal support"
+      ],
+      "narrowness": 10,
+      "label": "three-term narrow query",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 30,
+      "source": "canlii",
+      "text": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+      "terms": [
+        "decision-making responsibility",
+        "school",
+        "spousal support"
+      ],
+      "narrowness": 10,
+      "label": "three-term narrow query",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 31,
+      "source": "a2aj",
+      "text": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+      "terms": [
+        "Family Law Act",
+        "school",
+        "decision-making responsibility"
+      ],
+      "narrowness": 11,
+      "label": "statute + legal + issue",
+      "source_doc": "parenting_time",
+      "params": {
+        "query": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC",
+        "start_date": "2015-01-01"
+      }
+    },
+    {
+      "rank": 32,
+      "source": "bccourts",
+      "text": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+      "terms": [
+        "Family Law Act",
+        "school",
+        "decision-making responsibility"
+      ],
+      "narrowness": 11,
+      "label": "statute + legal + issue",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 33,
+      "source": "canlii",
+      "text": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+      "terms": [
+        "Family Law Act",
+        "school",
+        "decision-making responsibility"
+      ],
+      "narrowness": 11,
+      "label": "statute + legal + issue",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 34,
+      "source": "a2aj",
+      "text": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+      "terms": [
+        "August 18, 2023",
+        "decision-making responsibility"
+      ],
+      "narrowness": 12,
+      "label": "fact + issue",
+      "source_doc": "parenting_time",
+      "params": {
+        "query": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+        "search_type": "full_text",
+        "doc_type": "cases",
+        "size": 10,
+        "search_language": "en",
+        "sort_results": "default",
+        "dataset": "BCCA,BCSC",
+        "start_date": "2015-01-01"
+      }
+    },
+    {
+      "rank": 35,
+      "source": "bccourts",
+      "text": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+      "terms": [
+        "August 18, 2023",
+        "decision-making responsibility"
+      ],
+      "narrowness": 12,
+      "label": "fact + issue",
+      "source_doc": "parenting_time",
+      "params": {}
+    },
+    {
+      "rank": 36,
+      "source": "canlii",
+      "text": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+      "terms": [
+        "August 18, 2023",
+        "decision-making responsibility"
+      ],
+      "narrowness": 12,
+      "label": "fact + issue",
+      "source_doc": "parenting_time",
+      "params": {}
+    }
+  ],
+  "runs": [
+    {
+      "query": {
+        "rank": 1,
+        "source": "a2aj",
+        "text": "(\"decision-making responsibility\" OR access OR mobility)",
+        "terms": [
+          "decision-making responsibility",
+          "access",
+          "mobility"
+        ],
+        "narrowness": 1,
+        "label": "broad issue + variants",
+        "source_doc": "parenting_time",
+        "params": {
+          "query": "(\"decision-making responsibility\" OR access OR mobility)",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC,SCC"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 1,
+          "query_source": "a2aj",
+          "query_text": "(\"decision-making responsibility\" OR access OR mobility)",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 1,
+            "citation": "2009 BCSC 44",
+            "court": "BCSC",
+            "date": "2009-03-20",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and the best interests of the child",
+            "url": "https://example.invalid/fake-old-bcsc",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2009 BCSC 44",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2009-03-20T00:00:00",
+              "snippet": "relocation and the best interests of the child",
+              "url_en": "https://example.invalid/fake-old-bcsc",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 1,
+          "query_source": "a2aj",
+          "query_text": "(\"decision-making responsibility\" OR access OR mobility)",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 1,
+            "citation": "2024 BCCA 7",
+            "court": "BCCA",
+            "date": "2024-01-19",
+            "title": "Sample v. Sample",
+            "snippet": "spousal support, income, and undue hardship",
+            "url": "https://example.invalid/fake-bcca-support",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2024 BCCA 7",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-01-19T00:00:00",
+              "snippet": "spousal support, income, and undue hardship",
+              "url_en": "https://example.invalid/fake-bcca-support",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 1,
+          "query_source": "a2aj",
+          "query_text": "(\"decision-making responsibility\" OR access OR mobility)",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 1,
+            "citation": "2024 BCSC 88",
+            "court": "BCSC",
+            "date": "2024-05-06",
+            "title": "R. v. Sample",
+            "snippet": "criminal sentence and parole",
+            "url": "https://example.invalid/fake-criminal",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2024 BCSC 88",
+              "name_en": "R. v. Sample",
+              "document_date_en": "2024-05-06T00:00:00",
+              "snippet": "criminal sentence and parole",
+              "url_en": "https://example.invalid/fake-criminal",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no family-law topic in title or snippet",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 1,
+          "query_source": "a2aj",
+          "query_text": "(\"decision-making responsibility\" OR access OR mobility)",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 1,
+            "citation": "2024 SCC 3",
+            "court": "SCC",
+            "date": "2024-02-02",
+            "title": "Sample v. Sample",
+            "snippet": "best interests of the child and parenting time",
+            "url": "https://example.invalid/fake-scc-family",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "SCC",
+              "citation_en": "2024 SCC 3",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-02-02T00:00:00",
+              "snippet": "best interests of the child and parenting time",
+              "url_en": "https://example.invalid/fake-scc-family",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 2,
+        "source": "bccourts",
+        "text": "\"decision-making responsibility\" OR access OR mobility",
+        "terms": [
+          "decision-making responsibility",
+          "access",
+          "mobility"
+        ],
+        "narrowness": 1,
+        "label": "broad issue + variants",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 3,
+        "source": "canlii",
+        "text": "(\"decision-making responsibility\" OR access OR mobility)",
+        "terms": [
+          "decision-making responsibility",
+          "access",
+          "mobility"
+        ],
+        "narrowness": 1,
+        "label": "broad issue + variants",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=%28%22decision-making%20responsibility%22%20OR%20access%20OR%20mobility%29",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 4,
+        "source": "a2aj",
+        "text": "\"decision-making responsibility\" AND school",
+        "terms": [
+          "decision-making responsibility",
+          "school"
+        ],
+        "narrowness": 2,
+        "label": "issue + legal term",
+        "source_doc": "parenting_time",
+        "params": {
+          "query": "\"decision-making responsibility\" AND school",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC,SCC"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 4,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 4,
+            "citation": "2024 BCCA 7",
+            "court": "BCCA",
+            "date": "2024-01-19",
+            "title": "Sample v. Sample",
+            "snippet": "spousal support, income, and undue hardship",
+            "url": "https://example.invalid/fake-bcca-support",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2024 BCCA 7",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-01-19T00:00:00",
+              "snippet": "spousal support, income, and undue hardship",
+              "url_en": "https://example.invalid/fake-bcca-support",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 4,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 4,
+            "citation": "2024 BCSC 88",
+            "court": "BCSC",
+            "date": "2024-05-06",
+            "title": "R. v. Sample",
+            "snippet": "criminal sentence and parole",
+            "url": "https://example.invalid/fake-criminal",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2024 BCSC 88",
+              "name_en": "R. v. Sample",
+              "document_date_en": "2024-05-06T00:00:00",
+              "snippet": "criminal sentence and parole",
+              "url_en": "https://example.invalid/fake-criminal",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no family-law topic in title or snippet",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 4,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 4,
+            "citation": "2024 SCC 3",
+            "court": "SCC",
+            "date": "2024-02-02",
+            "title": "Sample v. Sample",
+            "snippet": "best interests of the child and parenting time",
+            "url": "https://example.invalid/fake-scc-family",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "SCC",
+              "citation_en": "2024 SCC 3",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-02-02T00:00:00",
+              "snippet": "best interests of the child and parenting time",
+              "url_en": "https://example.invalid/fake-scc-family",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 4,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 4,
+            "citation": "2023 BCSC 9",
+            "court": "BCSC",
+            "date": "2023-01-10",
+            "title": "Sample v. Sample",
+            "snippet": "family violence and decision-making responsibility",
+            "url": "https://example.invalid/fake-bcsc-violence",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2023 BCSC 9",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-01-10T00:00:00",
+              "snippet": "family violence and decision-making responsibility",
+              "url_en": "https://example.invalid/fake-bcsc-violence",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCSC; 2023; family law; matched decision-making responsibility",
+            "matched_terms": [
+              "decision-making responsibility"
+            ],
+            "score": 333
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 5,
+        "source": "bccourts",
+        "text": "\"decision-making responsibility\" AND school",
+        "terms": [
+          "decision-making responsibility",
+          "school"
+        ],
+        "narrowness": 2,
+        "label": "issue + legal term",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 6,
+        "source": "canlii",
+        "text": "\"decision-making responsibility\" AND school",
+        "terms": [
+          "decision-making responsibility",
+          "school"
+        ],
+        "narrowness": 2,
+        "label": "issue + legal term",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=%22decision-making%20responsibility%22%20AND%20school",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 7,
+        "source": "a2aj",
+        "text": "\"decision-making responsibility\" NEAR/5 school",
+        "terms": [
+          "decision-making responsibility",
+          "school"
+        ],
+        "narrowness": 3,
+        "label": "same-sentence proximity",
+        "source_doc": "parenting_time",
+        "params": {
+          "query": "\"decision-making responsibility\" NEAR/5 school",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC,SCC"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 7,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" NEAR/5 school",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 7,
+            "citation": "2024 BCSC 88",
+            "court": "BCSC",
+            "date": "2024-05-06",
+            "title": "R. v. Sample",
+            "snippet": "criminal sentence and parole",
+            "url": "https://example.invalid/fake-criminal",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2024 BCSC 88",
+              "name_en": "R. v. Sample",
+              "document_date_en": "2024-05-06T00:00:00",
+              "snippet": "criminal sentence and parole",
+              "url_en": "https://example.invalid/fake-criminal",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no family-law topic in title or snippet",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 7,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" NEAR/5 school",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 7,
+            "citation": "2024 SCC 3",
+            "court": "SCC",
+            "date": "2024-02-02",
+            "title": "Sample v. Sample",
+            "snippet": "best interests of the child and parenting time",
+            "url": "https://example.invalid/fake-scc-family",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "SCC",
+              "citation_en": "2024 SCC 3",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-02-02T00:00:00",
+              "snippet": "best interests of the child and parenting time",
+              "url_en": "https://example.invalid/fake-scc-family",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 7,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" NEAR/5 school",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 7,
+            "citation": "2023 BCSC 9",
+            "court": "BCSC",
+            "date": "2023-01-10",
+            "title": "Sample v. Sample",
+            "snippet": "family violence and decision-making responsibility",
+            "url": "https://example.invalid/fake-bcsc-violence",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2023 BCSC 9",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-01-10T00:00:00",
+              "snippet": "family violence and decision-making responsibility",
+              "url_en": "https://example.invalid/fake-bcsc-violence",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCSC; 2023; family law; matched decision-making responsibility",
+            "matched_terms": [
+              "decision-making responsibility"
+            ],
+            "score": 333
+          }
+        },
+        {
+          "query_rank": 7,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" NEAR/5 school",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 7,
+            "citation": "2023 BCCA 101",
+            "court": "BCCA",
+            "date": "2023-04-14",
+            "title": "Sample v. Sample",
+            "snippet": "relocation, parenting time, and the best interests of the child",
+            "url": "https://example.invalid/fake-bcca-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2023 BCCA 101",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-04-14T00:00:00",
+              "snippet": "relocation, parenting time, and the best interests of the child",
+              "url_en": "https://example.invalid/fake-bcca-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 8,
+        "source": "bccourts",
+        "text": "\"decision-making responsibility\" w/5 school",
+        "terms": [
+          "decision-making responsibility",
+          "school"
+        ],
+        "narrowness": 3,
+        "label": "same-sentence proximity",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 9,
+        "source": "canlii",
+        "text": "\"decision-making responsibility\" /s school",
+        "terms": [
+          "decision-making responsibility",
+          "school"
+        ],
+        "narrowness": 3,
+        "label": "same-sentence proximity",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=%22decision-making%20responsibility%22%20%2Fs%20school",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 10,
+        "source": "a2aj",
+        "text": "relocation AND income",
+        "terms": [
+          "relocation",
+          "income"
+        ],
+        "narrowness": 4,
+        "label": "second issue + second legal term",
+        "source_doc": "relocation",
+        "params": {
+          "query": "relocation AND income",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC,SCC"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 10,
+          "query_source": "a2aj",
+          "query_text": "relocation AND income",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 10,
+            "citation": "2024 SCC 3",
+            "court": "SCC",
+            "date": "2024-02-02",
+            "title": "Sample v. Sample",
+            "snippet": "best interests of the child and parenting time",
+            "url": "https://example.invalid/fake-scc-family",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "SCC",
+              "citation_en": "2024 SCC 3",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-02-02T00:00:00",
+              "snippet": "best interests of the child and parenting time",
+              "url_en": "https://example.invalid/fake-scc-family",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 10,
+          "query_source": "a2aj",
+          "query_text": "relocation AND income",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 10,
+            "citation": "2023 BCSC 9",
+            "court": "BCSC",
+            "date": "2023-01-10",
+            "title": "Sample v. Sample",
+            "snippet": "family violence and decision-making responsibility",
+            "url": "https://example.invalid/fake-bcsc-violence",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2023 BCSC 9",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-01-10T00:00:00",
+              "snippet": "family violence and decision-making responsibility",
+              "url_en": "https://example.invalid/fake-bcsc-violence",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 10,
+          "query_source": "a2aj",
+          "query_text": "relocation AND income",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 10,
+            "citation": "2023 BCCA 101",
+            "court": "BCCA",
+            "date": "2023-04-14",
+            "title": "Sample v. Sample",
+            "snippet": "relocation, parenting time, and the best interests of the child",
+            "url": "https://example.invalid/fake-bcca-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2023 BCCA 101",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-04-14T00:00:00",
+              "snippet": "relocation, parenting time, and the best interests of the child",
+              "url_en": "https://example.invalid/fake-bcca-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCCA; 2023; family law; matched relocation",
+            "matched_terms": [
+              "relocation"
+            ],
+            "score": 433
+          }
+        },
+        {
+          "query_rank": 10,
+          "query_source": "a2aj",
+          "query_text": "relocation AND income",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 10,
+            "citation": "2022 BCSC 202",
+            "court": "BCSC",
+            "date": "2022-09-01",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and a new parenting time schedule",
+            "url": "https://example.invalid/fake-bcsc-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2022 BCSC 202",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2022-09-01T00:00:00",
+              "snippet": "relocation and a new parenting time schedule",
+              "url_en": "https://example.invalid/fake-bcsc-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCSC; 2022; family law; matched relocation",
+            "matched_terms": [
+              "relocation"
+            ],
+            "score": 332
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 11,
+        "source": "bccourts",
+        "text": "relocation AND income",
+        "terms": [
+          "relocation",
+          "income"
+        ],
+        "narrowness": 4,
+        "label": "second issue + second legal term",
+        "source_doc": "relocation",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 12,
+        "source": "canlii",
+        "text": "relocation AND income",
+        "terms": [
+          "relocation",
+          "income"
+        ],
+        "narrowness": 4,
+        "label": "second issue + second legal term",
+        "source_doc": "relocation",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=relocation%20AND%20income",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 13,
+        "source": "a2aj",
+        "text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+        "terms": [
+          "Family Law Act",
+          "decision-making responsibility"
+        ],
+        "narrowness": 5,
+        "label": "statute + issue",
+        "source_doc": "parenting_time",
+        "params": {
+          "query": "\"Family Law Act\" AND \"decision-making responsibility\"",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 13,
+          "query_source": "a2aj",
+          "query_text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 13,
+            "citation": "2023 BCSC 9",
+            "court": "BCSC",
+            "date": "2023-01-10",
+            "title": "Sample v. Sample",
+            "snippet": "family violence and decision-making responsibility",
+            "url": "https://example.invalid/fake-bcsc-violence",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2023 BCSC 9",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-01-10T00:00:00",
+              "snippet": "family violence and decision-making responsibility",
+              "url_en": "https://example.invalid/fake-bcsc-violence",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCSC; 2023; family law; matched decision-making responsibility",
+            "matched_terms": [
+              "decision-making responsibility"
+            ],
+            "score": 333
+          }
+        },
+        {
+          "query_rank": 13,
+          "query_source": "a2aj",
+          "query_text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 13,
+            "citation": "2023 BCCA 101",
+            "court": "BCCA",
+            "date": "2023-04-14",
+            "title": "Sample v. Sample",
+            "snippet": "relocation, parenting time, and the best interests of the child",
+            "url": "https://example.invalid/fake-bcca-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2023 BCCA 101",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-04-14T00:00:00",
+              "snippet": "relocation, parenting time, and the best interests of the child",
+              "url_en": "https://example.invalid/fake-bcca-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 13,
+          "query_source": "a2aj",
+          "query_text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 13,
+            "citation": "2022 BCSC 202",
+            "court": "BCSC",
+            "date": "2022-09-01",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and a new parenting time schedule",
+            "url": "https://example.invalid/fake-bcsc-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2022 BCSC 202",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2022-09-01T00:00:00",
+              "snippet": "relocation and a new parenting time schedule",
+              "url_en": "https://example.invalid/fake-bcsc-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 13,
+          "query_source": "a2aj",
+          "query_text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 13,
+            "citation": "2021 ONCA 33",
+            "court": "ONCA",
+            "date": "2021-02-11",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and the best interests of the child",
+            "url": "https://example.invalid/fake-onca-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "ONCA",
+              "citation_en": "2021 ONCA 33",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2021-02-11T00:00:00",
+              "snippet": "relocation and the best interests of the child",
+              "url_en": "https://example.invalid/fake-onca-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: non-BC court (ONCA)",
+            "matched_terms": [],
+            "score": 0
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 14,
+        "source": "bccourts",
+        "text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+        "terms": [
+          "Family Law Act",
+          "decision-making responsibility"
+        ],
+        "narrowness": 5,
+        "label": "statute + issue",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 15,
+        "source": "canlii",
+        "text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+        "terms": [
+          "Family Law Act",
+          "decision-making responsibility"
+        ],
+        "narrowness": 5,
+        "label": "statute + issue",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=%22Family%20Law%20Act%22%20AND%20%22decision-making%20responsibility%22",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 16,
+        "source": "a2aj",
+        "text": "\"s. 46\" AND \"decision-making responsibility\"",
+        "terms": [
+          "s. 46",
+          "decision-making responsibility"
+        ],
+        "narrowness": 6,
+        "label": "section + issue",
+        "source_doc": "parenting_time",
+        "params": {
+          "query": "\"s. 46\" AND \"decision-making responsibility\"",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 16,
+          "query_source": "a2aj",
+          "query_text": "\"s. 46\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 16,
+            "citation": "2023 BCCA 101",
+            "court": "BCCA",
+            "date": "2023-04-14",
+            "title": "Sample v. Sample",
+            "snippet": "relocation, parenting time, and the best interests of the child",
+            "url": "https://example.invalid/fake-bcca-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2023 BCCA 101",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-04-14T00:00:00",
+              "snippet": "relocation, parenting time, and the best interests of the child",
+              "url_en": "https://example.invalid/fake-bcca-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 16,
+          "query_source": "a2aj",
+          "query_text": "\"s. 46\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 16,
+            "citation": "2022 BCSC 202",
+            "court": "BCSC",
+            "date": "2022-09-01",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and a new parenting time schedule",
+            "url": "https://example.invalid/fake-bcsc-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2022 BCSC 202",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2022-09-01T00:00:00",
+              "snippet": "relocation and a new parenting time schedule",
+              "url_en": "https://example.invalid/fake-bcsc-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 16,
+          "query_source": "a2aj",
+          "query_text": "\"s. 46\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 16,
+            "citation": "2021 ONCA 33",
+            "court": "ONCA",
+            "date": "2021-02-11",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and the best interests of the child",
+            "url": "https://example.invalid/fake-onca-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "ONCA",
+              "citation_en": "2021 ONCA 33",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2021-02-11T00:00:00",
+              "snippet": "relocation and the best interests of the child",
+              "url_en": "https://example.invalid/fake-onca-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: non-BC court (ONCA)",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 16,
+          "query_source": "a2aj",
+          "query_text": "\"s. 46\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 16,
+            "citation": "2009 BCSC 44",
+            "court": "BCSC",
+            "date": "2009-03-20",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and the best interests of the child",
+            "url": "https://example.invalid/fake-old-bcsc",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2009 BCSC 44",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2009-03-20T00:00:00",
+              "snippet": "relocation and the best interests of the child",
+              "url_en": "https://example.invalid/fake-old-bcsc",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 17,
+        "source": "bccourts",
+        "text": "\"s. 46\" AND \"decision-making responsibility\"",
+        "terms": [
+          "s. 46",
+          "decision-making responsibility"
+        ],
+        "narrowness": 6,
+        "label": "section + issue",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 18,
+        "source": "canlii",
+        "text": "\"s. 46\" AND \"decision-making responsibility\"",
+        "terms": [
+          "s. 46",
+          "decision-making responsibility"
+        ],
+        "narrowness": 6,
+        "label": "section + issue",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=%22s.%2046%22%20AND%20%22decision-making%20responsibility%22",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 19,
+        "source": "a2aj",
+        "text": "school AND income",
+        "terms": [
+          "school",
+          "income"
+        ],
+        "narrowness": 7,
+        "label": "two legal terms",
+        "source_doc": "parenting_time",
+        "params": {
+          "query": "school AND income",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC",
+          "start_date": "2015-01-01"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 19,
+          "query_source": "a2aj",
+          "query_text": "school AND income",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 19,
+            "citation": "2022 BCSC 202",
+            "court": "BCSC",
+            "date": "2022-09-01",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and a new parenting time schedule",
+            "url": "https://example.invalid/fake-bcsc-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2022 BCSC 202",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2022-09-01T00:00:00",
+              "snippet": "relocation and a new parenting time schedule",
+              "url_en": "https://example.invalid/fake-bcsc-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 19,
+          "query_source": "a2aj",
+          "query_text": "school AND income",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 19,
+            "citation": "2021 ONCA 33",
+            "court": "ONCA",
+            "date": "2021-02-11",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and the best interests of the child",
+            "url": "https://example.invalid/fake-onca-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "ONCA",
+              "citation_en": "2021 ONCA 33",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2021-02-11T00:00:00",
+              "snippet": "relocation and the best interests of the child",
+              "url_en": "https://example.invalid/fake-onca-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: non-BC court (ONCA)",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 19,
+          "query_source": "a2aj",
+          "query_text": "school AND income",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 19,
+            "citation": "2009 BCSC 44",
+            "court": "BCSC",
+            "date": "2009-03-20",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and the best interests of the child",
+            "url": "https://example.invalid/fake-old-bcsc",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2009 BCSC 44",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2009-03-20T00:00:00",
+              "snippet": "relocation and the best interests of the child",
+              "url_en": "https://example.invalid/fake-old-bcsc",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 19,
+          "query_source": "a2aj",
+          "query_text": "school AND income",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 19,
+            "citation": "2024 BCCA 7",
+            "court": "BCCA",
+            "date": "2024-01-19",
+            "title": "Sample v. Sample",
+            "snippet": "spousal support, income, and undue hardship",
+            "url": "https://example.invalid/fake-bcca-support",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2024 BCCA 7",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-01-19T00:00:00",
+              "snippet": "spousal support, income, and undue hardship",
+              "url_en": "https://example.invalid/fake-bcca-support",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCCA; 2024; family law; matched income",
+            "matched_terms": [
+              "income"
+            ],
+            "score": 434
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 20,
+        "source": "bccourts",
+        "text": "school AND income",
+        "terms": [
+          "school",
+          "income"
+        ],
+        "narrowness": 7,
+        "label": "two legal terms",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 21,
+        "source": "canlii",
+        "text": "school AND income",
+        "terms": [
+          "school",
+          "income"
+        ],
+        "narrowness": 7,
+        "label": "two legal terms",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=school%20AND%20income",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 22,
+        "source": "a2aj",
+        "text": "relocation AND \"spousal support\"",
+        "terms": [
+          "relocation",
+          "spousal support"
+        ],
+        "narrowness": 8,
+        "label": "two issues",
+        "source_doc": "relocation",
+        "params": {
+          "query": "relocation AND \"spousal support\"",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC",
+          "start_date": "2015-01-01"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 22,
+          "query_source": "a2aj",
+          "query_text": "relocation AND \"spousal support\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 22,
+            "citation": "2021 ONCA 33",
+            "court": "ONCA",
+            "date": "2021-02-11",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and the best interests of the child",
+            "url": "https://example.invalid/fake-onca-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "ONCA",
+              "citation_en": "2021 ONCA 33",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2021-02-11T00:00:00",
+              "snippet": "relocation and the best interests of the child",
+              "url_en": "https://example.invalid/fake-onca-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: non-BC court (ONCA)",
+            "matched_terms": [
+              "relocation"
+            ],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 22,
+          "query_source": "a2aj",
+          "query_text": "relocation AND \"spousal support\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 22,
+            "citation": "2009 BCSC 44",
+            "court": "BCSC",
+            "date": "2009-03-20",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and the best interests of the child",
+            "url": "https://example.invalid/fake-old-bcsc",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2009 BCSC 44",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2009-03-20T00:00:00",
+              "snippet": "relocation and the best interests of the child",
+              "url_en": "https://example.invalid/fake-old-bcsc",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: dated 2009, before 2015",
+            "matched_terms": [
+              "relocation"
+            ],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 22,
+          "query_source": "a2aj",
+          "query_text": "relocation AND \"spousal support\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 22,
+            "citation": "2024 BCCA 7",
+            "court": "BCCA",
+            "date": "2024-01-19",
+            "title": "Sample v. Sample",
+            "snippet": "spousal support, income, and undue hardship",
+            "url": "https://example.invalid/fake-bcca-support",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2024 BCCA 7",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-01-19T00:00:00",
+              "snippet": "spousal support, income, and undue hardship",
+              "url_en": "https://example.invalid/fake-bcca-support",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCCA; 2024; family law; matched spousal support",
+            "matched_terms": [
+              "spousal support"
+            ],
+            "score": 434
+          }
+        },
+        {
+          "query_rank": 22,
+          "query_source": "a2aj",
+          "query_text": "relocation AND \"spousal support\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 22,
+            "citation": "2024 BCSC 88",
+            "court": "BCSC",
+            "date": "2024-05-06",
+            "title": "R. v. Sample",
+            "snippet": "criminal sentence and parole",
+            "url": "https://example.invalid/fake-criminal",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2024 BCSC 88",
+              "name_en": "R. v. Sample",
+              "document_date_en": "2024-05-06T00:00:00",
+              "snippet": "criminal sentence and parole",
+              "url_en": "https://example.invalid/fake-criminal",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no family-law topic in title or snippet",
+            "matched_terms": [],
+            "score": 0
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 23,
+        "source": "bccourts",
+        "text": "relocation AND \"spousal support\"",
+        "terms": [
+          "relocation",
+          "spousal support"
+        ],
+        "narrowness": 8,
+        "label": "two issues",
+        "source_doc": "relocation",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 24,
+        "source": "canlii",
+        "text": "relocation AND \"spousal support\"",
+        "terms": [
+          "relocation",
+          "spousal support"
+        ],
+        "narrowness": 8,
+        "label": "two issues",
+        "source_doc": "relocation",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=relocation%20AND%20%22spousal%20support%22",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 25,
+        "source": "a2aj",
+        "text": "\"decision-making responsibility\" AND school NOT access",
+        "terms": [
+          "decision-making responsibility",
+          "school"
+        ],
+        "narrowness": 9,
+        "label": "issue + legal term, exclude a variant",
+        "source_doc": "parenting_time",
+        "params": {
+          "query": "\"decision-making responsibility\" AND school NOT access",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC",
+          "start_date": "2015-01-01"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 25,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school NOT access",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 25,
+            "citation": "2009 BCSC 44",
+            "court": "BCSC",
+            "date": "2009-03-20",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and the best interests of the child",
+            "url": "https://example.invalid/fake-old-bcsc",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2009 BCSC 44",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2009-03-20T00:00:00",
+              "snippet": "relocation and the best interests of the child",
+              "url_en": "https://example.invalid/fake-old-bcsc",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 25,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school NOT access",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 25,
+            "citation": "2024 BCCA 7",
+            "court": "BCCA",
+            "date": "2024-01-19",
+            "title": "Sample v. Sample",
+            "snippet": "spousal support, income, and undue hardship",
+            "url": "https://example.invalid/fake-bcca-support",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2024 BCCA 7",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-01-19T00:00:00",
+              "snippet": "spousal support, income, and undue hardship",
+              "url_en": "https://example.invalid/fake-bcca-support",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 25,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school NOT access",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 25,
+            "citation": "2024 BCSC 88",
+            "court": "BCSC",
+            "date": "2024-05-06",
+            "title": "R. v. Sample",
+            "snippet": "criminal sentence and parole",
+            "url": "https://example.invalid/fake-criminal",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2024 BCSC 88",
+              "name_en": "R. v. Sample",
+              "document_date_en": "2024-05-06T00:00:00",
+              "snippet": "criminal sentence and parole",
+              "url_en": "https://example.invalid/fake-criminal",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no family-law topic in title or snippet",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 25,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school NOT access",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 25,
+            "citation": "2024 SCC 3",
+            "court": "SCC",
+            "date": "2024-02-02",
+            "title": "Sample v. Sample",
+            "snippet": "best interests of the child and parenting time",
+            "url": "https://example.invalid/fake-scc-family",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "SCC",
+              "citation_en": "2024 SCC 3",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-02-02T00:00:00",
+              "snippet": "best interests of the child and parenting time",
+              "url_en": "https://example.invalid/fake-scc-family",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 26,
+        "source": "bccourts",
+        "text": "\"decision-making responsibility\" AND school AND NOT access",
+        "terms": [
+          "decision-making responsibility",
+          "school"
+        ],
+        "narrowness": 9,
+        "label": "issue + legal term, exclude a variant",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 27,
+        "source": "canlii",
+        "text": "\"decision-making responsibility\" AND school NOT access",
+        "terms": [
+          "decision-making responsibility",
+          "school"
+        ],
+        "narrowness": 9,
+        "label": "issue + legal term, exclude a variant",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=%22decision-making%20responsibility%22%20AND%20school%20NOT%20access",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 28,
+        "source": "a2aj",
+        "text": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+        "terms": [
+          "decision-making responsibility",
+          "school",
+          "spousal support"
+        ],
+        "narrowness": 10,
+        "label": "three-term narrow query",
+        "source_doc": "parenting_time",
+        "params": {
+          "query": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC",
+          "start_date": "2015-01-01"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 28,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 28,
+            "citation": "2024 BCCA 7",
+            "court": "BCCA",
+            "date": "2024-01-19",
+            "title": "Sample v. Sample",
+            "snippet": "spousal support, income, and undue hardship",
+            "url": "https://example.invalid/fake-bcca-support",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2024 BCCA 7",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-01-19T00:00:00",
+              "snippet": "spousal support, income, and undue hardship",
+              "url_en": "https://example.invalid/fake-bcca-support",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCCA; 2024; family law; matched spousal support",
+            "matched_terms": [
+              "spousal support"
+            ],
+            "score": 434
+          }
+        },
+        {
+          "query_rank": 28,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 28,
+            "citation": "2024 BCSC 88",
+            "court": "BCSC",
+            "date": "2024-05-06",
+            "title": "R. v. Sample",
+            "snippet": "criminal sentence and parole",
+            "url": "https://example.invalid/fake-criminal",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2024 BCSC 88",
+              "name_en": "R. v. Sample",
+              "document_date_en": "2024-05-06T00:00:00",
+              "snippet": "criminal sentence and parole",
+              "url_en": "https://example.invalid/fake-criminal",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no family-law topic in title or snippet",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 28,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 28,
+            "citation": "2024 SCC 3",
+            "court": "SCC",
+            "date": "2024-02-02",
+            "title": "Sample v. Sample",
+            "snippet": "best interests of the child and parenting time",
+            "url": "https://example.invalid/fake-scc-family",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "SCC",
+              "citation_en": "2024 SCC 3",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-02-02T00:00:00",
+              "snippet": "best interests of the child and parenting time",
+              "url_en": "https://example.invalid/fake-scc-family",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 28,
+          "query_source": "a2aj",
+          "query_text": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 28,
+            "citation": "2023 BCSC 9",
+            "court": "BCSC",
+            "date": "2023-01-10",
+            "title": "Sample v. Sample",
+            "snippet": "family violence and decision-making responsibility",
+            "url": "https://example.invalid/fake-bcsc-violence",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2023 BCSC 9",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-01-10T00:00:00",
+              "snippet": "family violence and decision-making responsibility",
+              "url_en": "https://example.invalid/fake-bcsc-violence",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCSC; 2023; family law; matched decision-making responsibility",
+            "matched_terms": [
+              "decision-making responsibility"
+            ],
+            "score": 333
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 29,
+        "source": "bccourts",
+        "text": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+        "terms": [
+          "decision-making responsibility",
+          "school",
+          "spousal support"
+        ],
+        "narrowness": 10,
+        "label": "three-term narrow query",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 30,
+        "source": "canlii",
+        "text": "\"decision-making responsibility\" AND school AND \"spousal support\"",
+        "terms": [
+          "decision-making responsibility",
+          "school",
+          "spousal support"
+        ],
+        "narrowness": 10,
+        "label": "three-term narrow query",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=%22decision-making%20responsibility%22%20AND%20school%20AND%20%22spousal%20support%22",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 31,
+        "source": "a2aj",
+        "text": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+        "terms": [
+          "Family Law Act",
+          "school",
+          "decision-making responsibility"
+        ],
+        "narrowness": 11,
+        "label": "statute + legal + issue",
+        "source_doc": "parenting_time",
+        "params": {
+          "query": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC",
+          "start_date": "2015-01-01"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 31,
+          "query_source": "a2aj",
+          "query_text": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 31,
+            "citation": "2024 BCSC 88",
+            "court": "BCSC",
+            "date": "2024-05-06",
+            "title": "R. v. Sample",
+            "snippet": "criminal sentence and parole",
+            "url": "https://example.invalid/fake-criminal",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2024 BCSC 88",
+              "name_en": "R. v. Sample",
+              "document_date_en": "2024-05-06T00:00:00",
+              "snippet": "criminal sentence and parole",
+              "url_en": "https://example.invalid/fake-criminal",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no family-law topic in title or snippet",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 31,
+          "query_source": "a2aj",
+          "query_text": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 31,
+            "citation": "2024 SCC 3",
+            "court": "SCC",
+            "date": "2024-02-02",
+            "title": "Sample v. Sample",
+            "snippet": "best interests of the child and parenting time",
+            "url": "https://example.invalid/fake-scc-family",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "SCC",
+              "citation_en": "2024 SCC 3",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-02-02T00:00:00",
+              "snippet": "best interests of the child and parenting time",
+              "url_en": "https://example.invalid/fake-scc-family",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 31,
+          "query_source": "a2aj",
+          "query_text": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 31,
+            "citation": "2023 BCSC 9",
+            "court": "BCSC",
+            "date": "2023-01-10",
+            "title": "Sample v. Sample",
+            "snippet": "family violence and decision-making responsibility",
+            "url": "https://example.invalid/fake-bcsc-violence",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2023 BCSC 9",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-01-10T00:00:00",
+              "snippet": "family violence and decision-making responsibility",
+              "url_en": "https://example.invalid/fake-bcsc-violence",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCSC; 2023; family law; matched decision-making responsibility",
+            "matched_terms": [
+              "decision-making responsibility"
+            ],
+            "score": 333
+          }
+        },
+        {
+          "query_rank": 31,
+          "query_source": "a2aj",
+          "query_text": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 31,
+            "citation": "2023 BCCA 101",
+            "court": "BCCA",
+            "date": "2023-04-14",
+            "title": "Sample v. Sample",
+            "snippet": "relocation, parenting time, and the best interests of the child",
+            "url": "https://example.invalid/fake-bcca-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2023 BCCA 101",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-04-14T00:00:00",
+              "snippet": "relocation, parenting time, and the best interests of the child",
+              "url_en": "https://example.invalid/fake-bcca-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 32,
+        "source": "bccourts",
+        "text": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+        "terms": [
+          "Family Law Act",
+          "school",
+          "decision-making responsibility"
+        ],
+        "narrowness": 11,
+        "label": "statute + legal + issue",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 33,
+        "source": "canlii",
+        "text": "\"Family Law Act\" AND school AND \"decision-making responsibility\"",
+        "terms": [
+          "Family Law Act",
+          "school",
+          "decision-making responsibility"
+        ],
+        "narrowness": 11,
+        "label": "statute + legal + issue",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=%22Family%20Law%20Act%22%20AND%20school%20AND%20%22decision-making%20responsibility%22",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 34,
+        "source": "a2aj",
+        "text": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+        "terms": [
+          "August 18, 2023",
+          "decision-making responsibility"
+        ],
+        "narrowness": 12,
+        "label": "fact + issue",
+        "source_doc": "parenting_time",
+        "params": {
+          "query": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+          "search_type": "full_text",
+          "doc_type": "cases",
+          "size": 10,
+          "search_language": "en",
+          "sort_results": "default",
+          "dataset": "BCCA,BCSC",
+          "start_date": "2015-01-01"
+        }
+      },
+      "mode": "auto",
+      "tap_url": "",
+      "tap_note": "",
+      "error": "",
+      "response_status": 200,
+      "results": [
+        {
+          "query_rank": 34,
+          "query_source": "a2aj",
+          "query_text": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 34,
+            "citation": "2024 SCC 3",
+            "court": "SCC",
+            "date": "2024-02-02",
+            "title": "Sample v. Sample",
+            "snippet": "best interests of the child and parenting time",
+            "url": "https://example.invalid/fake-scc-family",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "SCC",
+              "citation_en": "2024 SCC 3",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2024-02-02T00:00:00",
+              "snippet": "best interests of the child and parenting time",
+              "url_en": "https://example.invalid/fake-scc-family",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 34,
+          "query_source": "a2aj",
+          "query_text": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 34,
+            "citation": "2023 BCSC 9",
+            "court": "BCSC",
+            "date": "2023-01-10",
+            "title": "Sample v. Sample",
+            "snippet": "family violence and decision-making responsibility",
+            "url": "https://example.invalid/fake-bcsc-violence",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2023 BCSC 9",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-01-10T00:00:00",
+              "snippet": "family violence and decision-making responsibility",
+              "url_en": "https://example.invalid/fake-bcsc-violence",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": true,
+            "reason": "kept: BCSC; 2023; family law; matched decision-making responsibility",
+            "matched_terms": [
+              "decision-making responsibility"
+            ],
+            "score": 333
+          }
+        },
+        {
+          "query_rank": 34,
+          "query_source": "a2aj",
+          "query_text": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 34,
+            "citation": "2023 BCCA 101",
+            "court": "BCCA",
+            "date": "2023-04-14",
+            "title": "Sample v. Sample",
+            "snippet": "relocation, parenting time, and the best interests of the child",
+            "url": "https://example.invalid/fake-bcca-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCCA",
+              "citation_en": "2023 BCCA 101",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2023-04-14T00:00:00",
+              "snippet": "relocation, parenting time, and the best interests of the child",
+              "url_en": "https://example.invalid/fake-bcca-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        },
+        {
+          "query_rank": 34,
+          "query_source": "a2aj",
+          "query_text": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+          "result": {
+            "source": "a2aj",
+            "query_rank": 34,
+            "citation": "2022 BCSC 202",
+            "court": "BCSC",
+            "date": "2022-09-01",
+            "title": "Sample v. Sample",
+            "snippet": "relocation and a new parenting time schedule",
+            "url": "https://example.invalid/fake-bcsc-relocation",
+            "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+            "raw": {
+              "dataset": "BCSC",
+              "citation_en": "2022 BCSC 202",
+              "name_en": "Sample v. Sample",
+              "document_date_en": "2022-09-01T00:00:00",
+              "snippet": "relocation and a new parenting time schedule",
+              "url_en": "https://example.invalid/fake-bcsc-relocation",
+              "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+            }
+          },
+          "assessment": {
+            "keep": false,
+            "reason": "dropped: no query term matched",
+            "matched_terms": [],
+            "score": 0
+          }
+        }
+      ]
+    },
+    {
+      "query": {
+        "rank": 35,
+        "source": "bccourts",
+        "text": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+        "terms": [
+          "August 18, 2023",
+          "decision-making responsibility"
+        ],
+        "narrowness": 12,
+        "label": "fact + issue",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.bccourts.ca/search_judgments.aspx?court=0",
+      "tap_note": "One tap opens the judgment search page. Paste the query into Full Text; the site has no GET shortcut for an automatic search.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    },
+    {
+      "query": {
+        "rank": 36,
+        "source": "canlii",
+        "text": "\"August 18, 2023\" AND \"decision-making responsibility\"",
+        "terms": [
+          "August 18, 2023",
+          "decision-making responsibility"
+        ],
+        "narrowness": 12,
+        "label": "fact + issue",
+        "source_doc": "parenting_time",
+        "params": {}
+      },
+      "mode": "tap",
+      "tap_url": "https://www.canlii.org/en/#search/type=decision&text=%22August%2018%2C%202023%22%20AND%20%22decision-making%20responsibility%22",
+      "tap_note": "One tap opens a normal CanLII case search in the browser.",
+      "error": "",
+      "response_status": 0,
+      "results": []
+    }
+  ],
+  "kept": [
+    {
+      "query_rank": 19,
+      "query_source": "a2aj",
+      "query_text": "school AND income",
+      "result": {
+        "source": "a2aj",
+        "query_rank": 19,
+        "citation": "2024 BCCA 7",
+        "court": "BCCA",
+        "date": "2024-01-19",
+        "title": "Sample v. Sample",
+        "snippet": "spousal support, income, and undue hardship",
+        "url": "https://example.invalid/fake-bcca-support",
+        "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+        "raw": {
+          "dataset": "BCCA",
+          "citation_en": "2024 BCCA 7",
+          "name_en": "Sample v. Sample",
+          "document_date_en": "2024-01-19T00:00:00",
+          "snippet": "spousal support, income, and undue hardship",
+          "url_en": "https://example.invalid/fake-bcca-support",
+          "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+        }
+      },
+      "assessment": {
+        "keep": true,
+        "reason": "kept: BCCA; 2024; family law; matched income",
+        "matched_terms": [
+          "income"
+        ],
+        "score": 434
+      }
+    },
+    {
+      "query_rank": 10,
+      "query_source": "a2aj",
+      "query_text": "relocation AND income",
+      "result": {
+        "source": "a2aj",
+        "query_rank": 10,
+        "citation": "2023 BCCA 101",
+        "court": "BCCA",
+        "date": "2023-04-14",
+        "title": "Sample v. Sample",
+        "snippet": "relocation, parenting time, and the best interests of the child",
+        "url": "https://example.invalid/fake-bcca-relocation",
+        "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+        "raw": {
+          "dataset": "BCCA",
+          "citation_en": "2023 BCCA 101",
+          "name_en": "Sample v. Sample",
+          "document_date_en": "2023-04-14T00:00:00",
+          "snippet": "relocation, parenting time, and the best interests of the child",
+          "url_en": "https://example.invalid/fake-bcca-relocation",
+          "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+        }
+      },
+      "assessment": {
+        "keep": true,
+        "reason": "kept: BCCA; 2023; family law; matched relocation",
+        "matched_terms": [
+          "relocation"
+        ],
+        "score": 433
+      }
+    },
+    {
+      "query_rank": 4,
+      "query_source": "a2aj",
+      "query_text": "\"decision-making responsibility\" AND school",
+      "result": {
+        "source": "a2aj",
+        "query_rank": 4,
+        "citation": "2023 BCSC 9",
+        "court": "BCSC",
+        "date": "2023-01-10",
+        "title": "Sample v. Sample",
+        "snippet": "family violence and decision-making responsibility",
+        "url": "https://example.invalid/fake-bcsc-violence",
+        "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+        "raw": {
+          "dataset": "BCSC",
+          "citation_en": "2023 BCSC 9",
+          "name_en": "Sample v. Sample",
+          "document_date_en": "2023-01-10T00:00:00",
+          "snippet": "family violence and decision-making responsibility",
+          "url_en": "https://example.invalid/fake-bcsc-violence",
+          "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+        }
+      },
+      "assessment": {
+        "keep": true,
+        "reason": "kept: BCSC; 2023; family law; matched decision-making responsibility",
+        "matched_terms": [
+          "decision-making responsibility"
+        ],
+        "score": 333
+      }
+    },
+    {
+      "query_rank": 10,
+      "query_source": "a2aj",
+      "query_text": "relocation AND income",
+      "result": {
+        "source": "a2aj",
+        "query_rank": 10,
+        "citation": "2022 BCSC 202",
+        "court": "BCSC",
+        "date": "2022-09-01",
+        "title": "Sample v. Sample",
+        "snippet": "relocation and a new parenting time schedule",
+        "url": "https://example.invalid/fake-bcsc-relocation",
+        "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+        "raw": {
+          "dataset": "BCSC",
+          "citation_en": "2022 BCSC 202",
+          "name_en": "Sample v. Sample",
+          "document_date_en": "2022-09-01T00:00:00",
+          "snippet": "relocation and a new parenting time schedule",
+          "url_en": "https://example.invalid/fake-bcsc-relocation",
+          "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+        }
+      },
+      "assessment": {
+        "keep": true,
+        "reason": "kept: BCSC; 2022; family law; matched relocation",
+        "matched_terms": [
+          "relocation"
+        ],
+        "score": 332
+      }
+    }
+  ],
+  "dropped": [
+    {
+      "query_rank": 1,
+      "query_source": "a2aj",
+      "query_text": "(\"decision-making responsibility\" OR access OR mobility)",
+      "result": {
+        "source": "a2aj",
+        "query_rank": 1,
+        "citation": "2009 BCSC 44",
+        "court": "BCSC",
+        "date": "2009-03-20",
+        "title": "Sample v. Sample",
+        "snippet": "relocation and the best interests of the child",
+        "url": "https://example.invalid/fake-old-bcsc",
+        "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+        "raw": {
+          "dataset": "BCSC",
+          "citation_en": "2009 BCSC 44",
+          "name_en": "Sample v. Sample",
+          "document_date_en": "2009-03-20T00:00:00",
+          "snippet": "relocation and the best interests of the child",
+          "url_en": "https://example.invalid/fake-old-bcsc",
+          "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+        }
+      },
+      "assessment": {
+        "keep": false,
+        "reason": "dropped: no query term matched",
+        "matched_terms": [],
+        "score": 0
+      }
+    },
+    {
+      "query_rank": 1,
+      "query_source": "a2aj",
+      "query_text": "(\"decision-making responsibility\" OR access OR mobility)",
+      "result": {
+        "source": "a2aj",
+        "query_rank": 1,
+        "citation": "2024 BCSC 88",
+        "court": "BCSC",
+        "date": "2024-05-06",
+        "title": "R. v. Sample",
+        "snippet": "criminal sentence and parole",
+        "url": "https://example.invalid/fake-criminal",
+        "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+        "raw": {
+          "dataset": "BCSC",
+          "citation_en": "2024 BCSC 88",
+          "name_en": "R. v. Sample",
+          "document_date_en": "2024-05-06T00:00:00",
+          "snippet": "criminal sentence and parole",
+          "url_en": "https://example.invalid/fake-criminal",
+          "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+        }
+      },
+      "assessment": {
+        "keep": false,
+        "reason": "dropped: no family-law topic in title or snippet",
+        "matched_terms": [],
+        "score": 0
+      }
+    },
+    {
+      "query_rank": 1,
+      "query_source": "a2aj",
+      "query_text": "(\"decision-making responsibility\" OR access OR mobility)",
+      "result": {
+        "source": "a2aj",
+        "query_rank": 1,
+        "citation": "2024 SCC 3",
+        "court": "SCC",
+        "date": "2024-02-02",
+        "title": "Sample v. Sample",
+        "snippet": "best interests of the child and parenting time",
+        "url": "https://example.invalid/fake-scc-family",
+        "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+        "raw": {
+          "dataset": "SCC",
+          "citation_en": "2024 SCC 3",
+          "name_en": "Sample v. Sample",
+          "document_date_en": "2024-02-02T00:00:00",
+          "snippet": "best interests of the child and parenting time",
+          "url_en": "https://example.invalid/fake-scc-family",
+          "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+        }
+      },
+      "assessment": {
+        "keep": false,
+        "reason": "dropped: no query term matched",
+        "matched_terms": [],
+        "score": 0
+      }
+    },
+    {
+      "query_rank": 13,
+      "query_source": "a2aj",
+      "query_text": "\"Family Law Act\" AND \"decision-making responsibility\"",
+      "result": {
+        "source": "a2aj",
+        "query_rank": 13,
+        "citation": "2021 ONCA 33",
+        "court": "ONCA",
+        "date": "2021-02-11",
+        "title": "Sample v. Sample",
+        "snippet": "relocation and the best interests of the child",
+        "url": "https://example.invalid/fake-onca-relocation",
+        "upstream_license": "FAKE FIXTURE ONLY - not a real decision",
+        "raw": {
+          "dataset": "ONCA",
+          "citation_en": "2021 ONCA 33",
+          "name_en": "Sample v. Sample",
+          "document_date_en": "2021-02-11T00:00:00",
+          "snippet": "relocation and the best interests of the child",
+          "url_en": "https://example.invalid/fake-onca-relocation",
+          "upstream_license": "FAKE FIXTURE ONLY - not a real decision"
+        }
+      },
+      "assessment": {
+        "keep": false,
+        "reason": "dropped: non-BC court (ONCA)",
+        "matched_terms": [],
+        "score": 0
+      }
+    }
+  ]
+}
