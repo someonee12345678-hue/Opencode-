@@ -299,6 +299,21 @@ class PrimaryLane(unittest.TestCase):
 
 
 class LegacyLedger(unittest.TestCase):
+    def test_new_muse_job_stays_with_muse(self):
+        gh = world()
+        job = gh.add(mf.REPO, 574, "New research", [mf.FOR_MUSE], created=t(10, day=15))
+        run(gh, t(10, 1, day=15))
+        self.assertEqual(job["labels"], [mf.FOR_MUSE])
+
+    def test_only_jobs_before_migration_move_to_chatgpt(self):
+        gh = world()
+        cutoff = datetime(2026, 12, 13, 15, 9, 37, tzinfo=timezone.utc)
+        old = gh.add(mf.REPO, 470, "Legacy research", [mf.FOR_MUSE], created=cutoff - timedelta(seconds=1))
+        new = gh.add(mf.REPO, 471, "New research", [mf.FOR_MUSE], created=cutoff)
+        run(gh, t(10, day=15))
+        self.assertEqual(old["labels"], [mf.FOR_CHATGPT])
+        self.assertEqual(new["labels"], [mf.FOR_MUSE])
+
     def test_previously_claimed_job_is_removed_from_retired_inbox_once(self):
         gh = world()
         job = gh.add(mf.REPO, 470, "Old bundle", [mf.FOR_MUSE, mf.TAKEN], created=t(10))
