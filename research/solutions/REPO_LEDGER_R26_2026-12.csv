@@ -1,0 +1,4 @@
+batch,requirement_ids,full_name,url,license,pushed_at,stars,decision,reason,api_url
+R26,K34 K35,anomalyco/opencode,https://github.com/anomalyco/opencode,MIT,2026-12-12T20:11:41Z,232639,toolbox,ACP worker,https://api.github.com/repos/anomalyco/opencode
+R26,K8 K37,ollama/ollama,https://github.com/ollama/ollama,MIT,2026-12-13T04:29:02Z,190034,toolbox,Local inference service for the laptop. Model capacity and licence vary.,https://api.github.com/repos/ollama/ollama
+R26,K35,openai/codex,https://github.com/openai/codex,Apache-2.0,2026-12-13T06:18:10Z,138145,copy idea,Thread lifecycle,https://api.github.com/repos/openai/codex

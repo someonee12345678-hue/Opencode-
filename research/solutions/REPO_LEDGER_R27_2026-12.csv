@@ -1,0 +1,2 @@
+batch,requirement_ids,full_name,url,license,pushed_at,stars,decision,reason,api_url
+R27,K54,ollama/ollama,https://github.com/ollama/ollama,MIT,2026-12-13T04:29:02Z,190034,toolbox,Local inference service for the laptop. Model capacity and licence vary.,https://api.github.com/repos/ollama/ollama
