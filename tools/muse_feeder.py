@@ -26,6 +26,9 @@ MAP_ISSUE = 411
 VANCOUVER = ZoneInfo("America/Vancouver")
 WORK_START, WORK_END = 9, 22  # working hours, Vancouver
 
+# Commit 76d16ba introduced the migration for jobs already open at that instant.
+MUSE_MIGRATION_CUTOFF = datetime(2026, 12, 13, 15, 9, 37, tzinfo=timezone.utc)
+
 FOR_MUSE, TAKEN, QUEUE, STALLED = "for-muse", "muse-taken", "muse-queue", "muse-stalled"
 LANE, BUILD, LEDGER, WAITING = "muse-lane", "chatgpt-build", "muse-ledger", "waiting-lane"
 FOR_CHATGPT, FOR_DEEPSEEK, REFUSED = "for-chatgpt", "for-deepseek", "muse-refused"
@@ -528,6 +531,8 @@ class Feeder:
         status = {}
         linked = None
         for issue in self.gh.issues(REPO, labels=FOR_MUSE):
+            if not issue.get("created_at") or parse_time(issue["created_at"]) >= MUSE_MIGRATION_CUTOFF:
+                continue
             n = issue["number"]
             labels = set(issue["labels"])
             if n == self.ledger or is_card_job(issue) or "hold" in labels:
