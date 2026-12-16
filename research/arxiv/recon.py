@@ -38,7 +38,8 @@ TODAY = dt.date.today()
 START = "202601010000"
 END = TODAY.strftime("%Y%m%d") + "2359"
 
-CATS = ["cs.CL", "cs.AI", "cs.LG", "cs.IR", "cs.SE", "cs.MA", "cs.CY"]
+CATS = ["cs.CL", "cs.AI", "cs.LG", "cs.IR", "cs.SE", "cs.MA", "cs.CY",
+        "cs.PL", "cs.HC"]
 CAT_QUERY = "(" + " OR ".join("cat:" + c for c in CATS) + ")"
 
 TOPICS = {
@@ -112,6 +113,34 @@ TOPICS = {
         ],
         "project": "UCLRCDE phone core and the later local model server",
     },
+    8: {
+        "name": "Software factory: automated, self-repairing coding pipelines",
+        "phrases": [
+            '"automated program repair"', '"software engineering agent"',
+            '"SWE-bench"', '"self-healing"', '"continuous integration"',
+            '"test generation"', '"fault localization"', '"issue resolution"',
+            '"sandboxed execution"', '"code verification"', '"agentic coding"',
+            '"repository-level"', '"flaky tests"', '"build failure"',
+            '"end-user programming"', '"child-computer interaction"',
+        ],
+        "project": "APCCS software factory (R15): sandboxed jobs, tests before PR, "
+                   "self-repair, scale, child-friendly building",
+    },
+    9: {
+        "name": "Offline brain: local controller, project memory and automatic "
+                "context management",
+        "phrases": [
+            '"context management"', '"memory compaction"',
+            '"context summarization"', '"agent supervisor"',
+            '"hierarchical agents"', '"LLM cascade"', '"query routing"',
+            '"local-first"', '"on-device agent"', '"long-term memory"',
+            '"session memory"', '"agent operating system"',
+            '"personalized assistant"', '"user modeling"',
+        ],
+        "project": "APCCS main controller on the phone: offline routing, project "
+                   "RAG, context pruning and rotation, agent supervision, "
+                   "per-child profiles",
+    },
 }
 
 # Keyword weights used by the keyword-only scorer (no model reading).
@@ -133,6 +162,20 @@ SCORE_KEYWORDS = {
         "prompt compression", "instruction hierarchy", "prompt", "compress"],
     7: ["on-device", "device", "mobile", "quantiz", "small language", "distill",
         "edge", "inference"],
+    8: ["program repair", "patch generation", "fault locali", "swe-bench",
+        "software engineering agent", "agentic coding", "issue resolution",
+        "repository-level", "test generation", "unit test generation",
+        "flaky test", "continuous integration", "ci/cd", "build failure",
+        "self-heal", "self-repair", "sandbox", "container",
+        "reproducible build", "verification", "formal verification",
+        "token-efficient", "cost-efficient", "devops", "end-user programming",
+        "novice programmer", "block-based programming",
+        "natural language programming", "child-computer interaction", "children"],
+    9: ["context management", "context window", "compaction", "compress",
+        "summariz", "prune", "pruning", "memory hierarchy", "long-term memory",
+        "session", "handoff", "supervisor", "orchestrat", "cascade", "router",
+        "routing", "local-first", "on-device agent", "offline", "small model",
+        "personaliz", "user model", "child profile", "children"],
 }
 
 HEADER = ["arxiv_id", "date", "title", "first_author", "categories",

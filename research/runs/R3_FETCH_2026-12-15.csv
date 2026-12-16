@@ -1,0 +1,18 @@
+repo,source_ref,stage,curl_exit,test_status,prior_check
+anefzaoui/ai-rulebook,heads/main,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3
+Eysn0130/DeepLaw,tags/v0.12.0,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3 tests/test_commercial_release.py::test_authoritative_source_matrix_binds_exact_signed_catalog tests/test_evaluation_protocol.py::test_protocol_generates_and_verifies_complete_report_package tests/test_evaluation_protocol.py::test_report_verifier_rejects_component_tampering
+ykarapazar/fontes,tags/v0.1.9,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3 --ignore=tests/live
+GobbyAI/gobby,tags/v0.4.9,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3
+WHITEJACK5/RegRAG,heads/main,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3
+BohanSu/verifiable-deep-research-harness,heads/main,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3
+neo4j/neo4j-graphrag-python,tags/1.24.0,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3 tests/e2e/pinecone_e2e/test_pinecone_e2e.py tests/unit/retrievers/external/test_pinecone.py
+olarewajumary/legal-case-research-assistant,heads/master,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3
+AbdulKader-devs90/uae-labour-law-rag,heads/main,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3
+stardog-union/txtai,heads/master,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3 -o 'python_files=test*.py' test/python/testann.py
+getsimpledirect/flash-1-mini,heads/main,codeload ZIP,6,not started,"python -c ""import transformers,torch"""
+backnotprop/prompt-tower,tags/v1.3.0,codeload ZIP,6,not started,npm test
+ollama/ollama,tags/v0.40.22,codeload ZIP,6,not started,go test -p 2 ./...
+zhnt/loushang,heads/main,codeload ZIP,6,not started,python -m pytest -q --tb=short --maxfail=3
+langfuse/langfuse,tags/v4.98.0,codeload ZIP,6,not started,cd ai-gateway && CARGO_PROFILE_TEST_DEBUG=0 CARGO_BUILD_JOBS=2 cargo test --locked
+YASSERRMD/Verdex,heads/main,codeload ZIP,6,not started,npm test
+katanemo/plano,tags/0.4.40,codeload ZIP,6,not started,brightstaff --help

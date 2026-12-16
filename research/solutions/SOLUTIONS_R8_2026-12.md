@@ -147,6 +147,61 @@ Source reading-list anchors, not re-fetched: `google-research/harness2` (Apache-
 5. **Memory and resume** — `BRAIN.md` + typed attempt/fix events; a fresh phone recovers from Git. *(R8-6)*
 6. **Self-improving harness** — only after 1–5 pass: lesson store + RAMPART/acceptance/held-out gates + parent-visible adoption log. *(R8-4)*
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[0xK3vin/MegaMemory](https://github.com/0xK3vin/MegaMemory/commit/e0bb3c270d7fb4f6f280ae4685e0c538eb225d93) | last commit: 2026-05-03 | stable | MIT | Independent local prototype
+[aden-hive/hive](https://github.com/aden-hive/hive/commit/7a96ac2b50f2d2c4a59c5ebed3ccb93ac88d6868) | last commit: 2026-12-10 | stable | Apache-2.0 | Independent local prototype
+[ai-boost/awesome-harness-engineering](https://github.com/ai-boost/awesome-harness-engineering/commit/a4cac1225724c9eb49a00811d51bc70fea256b79) | last commit: 2026-12-15 | alpha | NOASSERTION | Independent local prototype
+[Alefiya-Rajgarh/Child-Safe-AI-Content-Filter](https://github.com/Alefiya-Rajgarh/Child-Safe-AI-Content-Filter/commit/d958d0c163f223714360f31c0f62ce35202fb09c) | last commit: 2026-01-20 | alpha | none located | Independent local prototype
+[arifdhamani/storyforge-qa](https://github.com/arifdhamani/storyforge-qa/commit/5ff0b6c34c757e42eab9b23702bf7de17c86e79e) | last commit: 2026-12-04 | alpha | MIT | Independent local prototype
+[ashutoshsahoo/ai-tutor-bot](https://github.com/ashutoshsahoo/ai-tutor-bot/commit/ac808d8082647670deee8a1d7487b2b36492046c) | last commit: 2026-09-17 | alpha | MIT | Independent local prototype
+[aurelio-labs/semantic-router](https://github.com/aurelio-labs/semantic-router/commit/ec0bc63c5e295babf3bed6b627098b25fb6ef0d5) | last commit: 2026-12-08 | stable | MIT | Independent local prototype
+[confident-ai/deepeval](https://github.com/confident-ai/deepeval/commit/aefa74102d0f865919349aff45f8bc67bf97c98b) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[CrazyDubya/kidverse](https://github.com/CrazyDubya/kidverse/commit/d08a33ca3d48bb7c07a227ae6e0c04e68a63525b) | last commit: 2026-12-05 | stable | MIT | Independent local prototype
+[EverMind-AI/Raven](https://github.com/EverMind-AI/Raven/commit/0da27207a86b0f8ed3d3170ab2cdfcbdcfe78a45) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[famclaw/famclaw](https://github.com/famclaw/famclaw/commit/bad1dc89fe4e0193033243d221997f48369c0529) | last commit: 2026-12-15 | alpha | AGPL-3.0 | Independent local prototype
+[gal-a/qikly](https://github.com/gal-a/qikly/commit/ef430aca6537f63354360dfc562d9b711b6fd865) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[gal064/muxflow](https://github.com/gal064/muxflow/commit/a49c79364a9bb25b458a9160d259232744082913) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[google-research/harness2](https://github.com/google-research/harness2/commit/6868817518876de8fd170c6a8354daca273b6191) | last commit: 2026-11-02 | alpha | Apache-2.0 | Independent local prototype
+[GoroJR/agentic-qa-journey](https://github.com/GoroJR/agentic-qa-journey/commit/dd1974651b88deb78b4bcc3943ea55ff214b200e) | last commit: 2026-05-12 | alpha | none located | Independent local prototype
+[greyhaven-ai/autocontext](https://github.com/greyhaven-ai/autocontext/commit/f8711194be3d1ba8a408f2fb3698bdd94934c128) | last commit: 2026-11-07 | alpha | Apache-2.0 | Independent local prototype
+[guardrails-ai/guardrails](https://github.com/guardrails-ai/guardrails/commit/06d0ff2c5f9bcb493d976b76f885e37e41ce845d) | last commit: 2026-08-26 | stable | Apache-2.0 | Independent local prototype
+[letta-ai/letta](https://github.com/letta-ai/letta/commit/8816d3a8516893bfdc0fa14bfb1235226012e295) | last commit: 2026-10-18 | stable | Apache-2.0 | Independent local prototype
+[lobehub/awesome-rsi](https://github.com/lobehub/awesome-rsi/commit/ee542dfa8bc2dd3a0c3ec39edfca4ccf7f91fc3e) | last commit: 2026-12-15 | stable | CC0-1.0 | Independent local prototype
+[MemTensor/MemOS](https://github.com/MemTensor/MemOS/commit/3a16e5fe3048a209f722806f4123fa2e533588fd) | last commit: 2026-11-09 | stable | Apache-2.0 | Independent local prototype
+[microsoft/agent-governance-toolkit](https://github.com/microsoft/agent-governance-toolkit/commit/9a34cb44b9c0cc6d73d0bf2f2f7ff1112678df1c) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[microsoft/FreeHand](https://github.com/microsoft/FreeHand/commit/5f69ac95d79d240df9461400c0311749f21e3982) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[microsoft/RAMPART](https://github.com/microsoft/RAMPART/commit/2ea869b9518817eb2fde46544cbaf6dad8c12544) | last commit: 2026-12-10 | alpha | MIT | Independent local prototype
+[microsoft/SkillOpt](https://github.com/microsoft/SkillOpt/commit/588fa9cdd4cdae4746518a45e32cf505ca7ffd51) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[mindmuxai/brain.md](https://github.com/mindmuxai/brain.md/commit/02e77c3bb5ca3a5e51130af03f43d4bc5723c6a6) | last commit: 2026-11-13 | alpha | Apache-2.0 | Independent local prototype
+[NVIDIA-NeMo/Guardrails](https://github.com/NVIDIA-NeMo/Guardrails/commit/6817d5319ff8011c437faa33176ee99c7b962513) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[Prism-Shadow/penguin-harness](https://github.com/Prism-Shadow/penguin-harness/commit/74bdbd6c72207c8b3718d839d78738255644bf57) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[promptfoo/promptfoo](https://github.com/promptfoo/promptfoo/commit/fe106340735f72245690793f6125a087002f72d2) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[protectai/llm-guard](https://github.com/protectai/llm-guard/commit/168c1034ffdb33837e7ae6fd6a16b80567c1be03) | last commit: 2026-07-08 | abandoned | MIT | Independent local prototype
+[QoderAI/better-harness](https://github.com/QoderAI/better-harness/commit/c6240a808923630db9d6397ced789eab509f0f66) | last commit: 2026-11-11 | alpha | MIT | Independent local prototype
+[riponcm/projectmem](https://github.com/riponcm/projectmem/commit/d0d6f29d26e580d39640ed6c82a88f61d99eb739) | last commit: 2026-11-28 | alpha | MIT | Independent local prototype
+[RUCAIBox/awesome-agent-harness](https://github.com/RUCAIBox/awesome-agent-harness/commit/3d19a0ebd03fb7cabf202671181d71d71a8ae9bc) | last commit: 2026-05-25 | alpha | MIT | Independent local prototype
+[SebassContreras/spectrace](https://github.com/SebassContreras/spectrace/commit/93d4e6972b30c26f07620e97104d014484c967d2) | last commit: 2026-11-04 | alpha | MIT | Independent local prototype
+[SethGammon/Citadel](https://github.com/SethGammon/Citadel/commit/cd0274b3f8eebf0c35966138fa1dbab8ae8ff3b9) | last commit: 2026-12-12 | stable | MIT | Independent local prototype
+[sethkarten/continual-harness](https://github.com/sethkarten/continual-harness/commit/3cf048511c1f488ad72a689dd4b7bb03d80204bf) | last commit: 2026-05-13 | stable | MIT | Independent local prototype
+[Shubhankar-saket/Intent-classifier-sdk](https://github.com/Shubhankar-saket/Intent-classifier-sdk/commit/c6839656033bda7cfadc465490f1fc9b5073c6ae) | last commit: 2026-12-04 | alpha | Apache-2.0 | Independent local prototype
+[Sorbh/interview-me](https://github.com/Sorbh/interview-me/commit/ad9e1a886396095989d05381519bc479df01db87) | last commit: 2026-07-25 | stable | MIT | Independent local prototype
+[spec-kitty/spec-kitty](https://github.com/spec-kitty/spec-kitty/commit/d8a5abd6f016a95bcff8c2e25433e396c7841427) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[stanford-iris-lab/meta-harness](https://github.com/stanford-iris-lab/meta-harness/commit/430235011563837090d9c608f8ab4a72dc053de4) | last commit: 2026-11-29 | alpha | MIT | Independent local prototype
+[sudokar/openspec-plus](https://github.com/sudokar/openspec-plus/commit/311dd818f2de99d38c1f0a144fc4946895d6aed4) | last commit: 2026-09-03 | stable | MIT | Independent local prototype
+[SuperagenticAI/metaharness](https://github.com/SuperagenticAI/metaharness/commit/b8deaf6ba62cd2acac4b0a5b30f9f2d1c21ef71f) | last commit: 2026-09-02 | alpha | NOASSERTION | Independent local prototype
+[ThomasBirkmaier/ReqSeq](https://github.com/ThomasBirkmaier/ReqSeq/commit/95454f3884cf54ce0b42c581001b532bdf01bcb7) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[UKGovernmentBEIS/inspect_ai](https://github.com/UKGovernmentBEIS/inspect_ai/commit/6cb5b639a2ab216d9cd1d9cfb99e9bcb06410ace) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[vllm-project/semantic-router](https://github.com/vllm-project/semantic-router/commit/3eb53ac228a6288cd82fad3348b45152189aa015) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[volcengine/OpenViking](https://github.com/volcengine/OpenViking/commit/85bb4c0cd796a905156225f1028041ab93692027) | last commit: 2026-12-15 | alpha | AGPL-3.0 | Independent local prototype
+[vostride/agent-qa](https://github.com/vostride/agent-qa/commit/3dfffb65f4183452c80bd1c0b93b07a795347731) | last commit: 2026-12-14 | alpha | NOASSERTION | Independent local prototype
+[WecoAI/SpecBench](https://github.com/WecoAI/SpecBench/commit/08607352adc8abd78be2193dd9f725f1f032b8f0) | last commit: 2026-05-21 | alpha | Apache-2.0 | Independent local prototype
+[zgcagi/Harness-RSI](https://github.com/zgcagi/Harness-RSI/commit/783ae9797721dbc32f19babf649005da5e03b612) | last commit: 2026-11-13 | alpha | CC-BY-4.0 | Independent local prototype
+
 ## Not picked, and why
 
 - **AGPL / FSL / no-licence (idea only):** `famclaw/famclaw` (AGPL), `vostride/agent-qa` (FSL-1.1), `SuperagenticAI/metaharness` (FSL-1.1), `GoroJR/agentic-qa-journey` and `Alefiya-Rajgarh/Child-Safe-AI-Content-Filter` (no licence). Never paste their code into this public repository.
@@ -157,3 +212,78 @@ Source reading-list anchors, not re-fetched: `google-research/harness2` (Apache-
 ---
 
 *Every repo above came from a real GitHub API response on 2026-12-10. Repo, licence, `pushed_at` and stars are in `REPO_LEDGER_2026-12.csv` with the API URL used. No secret, key, token, IP address or private case file appears in this file.*
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Distinguish a chat from a build request
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+aurelio-labs/semantic-router | R8-1 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Shubhankar-saket/Intent-classifier-sdk | R8-1 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+vllm-project/semantic-router | R8-1 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+promptfoo/promptfoo | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+confident-ai/deepeval | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+UKGovernmentBEIS/inspect_ai | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+microsoft/SkillOpt | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+microsoft/FreeHand | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+microsoft/agent-governance-toolkit | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+gal064/muxflow | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ai-boost/awesome-harness-engineering | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lobehub/awesome-rsi | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+RUCAIBox/awesome-agent-harness | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sethkarten/continual-harness | BEYOND | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+zgcagi/Harness-RSI | REJECT | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+spec-kitty/spec-kitty | REJECT | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+SuperagenticAI/metaharness | REJECT | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+volcengine/OpenViking | REJECT | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Recover a missing requirement
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+Sorbh/interview-me | R8-2 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sudokar/openspec-plus | R8-2 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ThomasBirkmaier/ReqSeq | R8-2 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+SebassContreras/spectrace | R8-2 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Turn a story into a failing acceptance test
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+gal-a/qikly | R8-3 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+arifdhamani/storyforge-qa | R8-3 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+WecoAI/SpecBench | R8-3 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+vostride/agent-qa | R8-3 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Detect a regression after a harness edit
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+google-research/harness2 | R8-4 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+QoderAI/better-harness | R8-4 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+greyhaven-ai/autocontext | R8-4 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Prism-Shadow/penguin-harness | R8-4 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+stanford-iris-lab/meta-harness | R8-4 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+microsoft/RAMPART | R8-4 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Block an unsafe action while allowing harmless play
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+NVIDIA-NeMo/Guardrails | R8-5 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+guardrails-ai/guardrails | R8-5 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+famclaw/famclaw | R8-5 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+CrazyDubya/kidverse | R8-5 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ashutoshsahoo/ai-tutor-bot | R8-5 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Resume the right saved project
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+riponcm/projectmem | R8-6 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+mindmuxai/brain.md | R8-6 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+SethGammon/Citadel | R8-6 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+0xK3vin/MegaMemory | R8-6 | Chat can propose steps from pasted text but cannot enforce the project boundary. | More correct completions | Unwanted prompts | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

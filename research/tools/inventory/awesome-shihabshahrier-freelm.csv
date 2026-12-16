@@ -1,0 +1,12 @@
+name,SPDX,last commit,verdict,one-line reason
+0xzr/freellmpool,MIT,2026-12-15,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+Alishahryar1/free-claude-code,none located,2026-12-14,copy idea,Study the design only. Compare a small offline coding task against the current builder
+andrewyng/aisuite,MIT,2026-09-18,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+BerriAI/litellm,none located,2026-12-15,copy idea,Study the design only. Compare quota and fallback handling with the existing router before adding another provider
+decolua/9router,MIT,2026-12-15,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+diegosouzapw/OmniRoute,MIT,2026-12-15,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+mozilla-ai/any-llm,Apache-2.0,2026-12-15,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+shihabshahrier/freelm,MIT,2026-12-13,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+simonw/llm,Apache-2.0,2026-12-14,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+tashfeenahmed/freellmapi,MIT,2026-12-11,toolbox,Compare quota and fallback handling with the existing router before adding another provider
+xtekky/gpt4free,GPL-3.0,2026-12-15,copy idea,Study the design only. Compare quota and fallback handling with the existing router before adding another provider

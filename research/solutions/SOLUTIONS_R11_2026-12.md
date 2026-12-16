@@ -272,6 +272,69 @@ These are useful, 2026-pushed tools that complement R11. All were checked throug
 
 ---
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[0xhimanshu/governor](https://github.com/0xhimanshu/governor/commit/709ddcd71350afa83d610b403bd74d73abb1eb04) | last commit: 2026-12-10 | alpha | MIT | Independent local prototype
+[Adamchanadam/agent-handoff-kit](https://github.com/Adamchanadam/agent-handoff-kit/commit/03470b1de68952de7972a715b74f8ec36b04c210) | last commit: 2026-11-21 | alpha | MIT | Independent local prototype
+[adigulalkari/Jev_GC](https://github.com/adigulalkari/Jev_GC/commit/1829c33b594ebc2b302a96ad4d15e8c1d9883f4a) | last commit: 2026-09-25 | alpha | MIT | Independent local prototype
+[aeroxy/ast-bro](https://github.com/aeroxy/ast-bro/commit/9af90194d699ad7591f2772a2abffad4aee1a059) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[aoci-spec/aoci-code](https://github.com/aoci-spec/aoci-code/commit/2bdf27238765dd77e8866efb776b664de8d5d2ba) | last commit: 2026-12-13 | alpha | NOASSERTION | Independent local prototype
+[avksp/agent-lifecycle-kit](https://github.com/avksp/agent-lifecycle-kit/commit/271236aa6031ac820d9623166e7b0a3aa4c460e3) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[big0lives/codex-task-pointer](https://github.com/big0lives/codex-task-pointer/commit/7d9ef12c81a789cd1cd52fcd311be6bc0c1eb0f5) | last commit: 2026-10-16 | alpha | MIT | Independent local prototype
+[boshyxd/robloxstudio-mcp](https://github.com/boshyxd/robloxstudio-mcp/commit/2e4345d2c1d3f7d80c39d3745997dd3c0a901d47) | last commit: 2026-06-06 | abandoned | MIT | Independent local prototype
+[championswimmer/pi-context-prune](https://github.com/championswimmer/pi-context-prune/commit/88ab36ea77ec63dc17ebff026725eeffcf9ae15d) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[Chrrxs/robloxstudio-mcp](https://github.com/Chrrxs/robloxstudio-mcp/commit/232acbb6527d0e45d5047733a098a91f9c97cb1d) | last commit: 2026-12-13 | stable | MIT | Independent local prototype
+[cyanheads/repo-map](https://github.com/cyanheads/repo-map/commit/566de3a84076dbbc349a634f11acd326a063691c) | last commit: 2026-11-13 | stable | Apache-2.0 | Independent local prototype
+[EL4CTEO/roblox-skills](https://github.com/EL4CTEO/roblox-skills/commit/726361be30971bc58076b9fc0d3b71b089c1e54c) | last commit: 2026-12-01 | stable | MIT | Independent local prototype
+[elara-labs/code-context-engine](https://github.com/elara-labs/code-context-engine/commit/75071156e08a145fab17c8ce30bb5f418286f434) | last commit: 2026-08-23 | alpha | MIT | Independent local prototype
+[Erlin0220/context-gc](https://github.com/Erlin0220/context-gc/commit/2b02a88214df7f541e0406168adea16f1816fa16) | last commit: 2026-09-02 | alpha | MIT | Independent local prototype
+[fkiene/llmtrim-herdr](https://github.com/fkiene/llmtrim-herdr/commit/88ed6fbeab1cfc1224bece3744b207659bc1123b) | last commit: 2026-07-02 | alpha | MPL-2.0 | Independent local prototype
+[frrazer/roblox-game-boilerplate](https://github.com/frrazer/roblox-game-boilerplate/commit/d389bbd44a6f83b01cc2a58a2b0cabe1b7112cce) | last commit: 2026-10-08 | alpha | Unlicense | Independent local prototype
+[genex-games/genex-desktop](https://github.com/genex-games/genex-desktop/commit/9b4e4b2e4c8bd0364d2f9365a489b32c3047ab65) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[glincker/stacklit](https://github.com/glincker/stacklit/commit/a0e4e1aac1101cf6b36a79a71aef350328470291) | last commit: 2026-11-19 | alpha | MIT | Independent local prototype
+[GlitterKill/sdl-mcp](https://github.com/GlitterKill/sdl-mcp/commit/2a20acbd283a5edf8290fb217eee0ecff86b31f5) | last commit: 2026-10-14 | alpha | NOASSERTION | Independent local prototype
+[Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify/commit/27692ddcecec0e183315329e8f418a7c1ff62244) | last commit: 2026-12-13 | alpha | Apache-2.0 | Independent local prototype
+[gsd-build/gsd-2](https://github.com/gsd-build/gsd-2/commit/33c00aaffa56e5d394bccce1c8df59fb842e84c5) | last commit: 2026-05-22 | abandoned | MIT | Independent local prototype
+[handyutils/sctxx](https://github.com/handyutils/sctxx/commit/37d60265877e79724dd5412096659fccc0eaf31e) | last commit: 2026-09-11 | alpha | Apache-2.0 | Independent local prototype
+[hnaymyh123-henry/claude-dev-skill](https://github.com/hnaymyh123-henry/claude-dev-skill/commit/3e87db0c71ff51ad19c932a6849777e66398f556) | last commit: 2026-05-27 | stable | MIT | Independent local prototype
+[jallum/beadwork](https://github.com/jallum/beadwork/commit/5d4527e713dffbacc88f6df3c13256b88f948806) | last commit: 2026-09-14 | alpha | MIT | Independent local prototype
+[JaredStewart/coderlm](https://github.com/JaredStewart/coderlm/commit/37535f702ab0320919d4be8d84e37e9dcb9bfac1) | last commit: 2026-10-04 | alpha | MIT | Independent local prototype
+[jjuraszek/pi-condense](https://github.com/jjuraszek/pi-condense/commit/4838d01326d6222b25689a948087140c45aed770) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[juyterman1000/entroly](https://github.com/juyterman1000/entroly/commit/b398ebde39978813ee2565e863a479051aee37f2) | last commit: 2026-12-14 | alpha | Apache-2.0 | Independent local prototype
+[Kainotomic/agent-chief-of-staff](https://github.com/Kainotomic/agent-chief-of-staff/commit/a40c1e38925a9af25dc9fd8ff902acd02ff711e1) | last commit: 2026-11-25 | alpha | MIT | Independent local prototype
+[Kalpitadhao77/contextlens](https://github.com/Kalpitadhao77/contextlens/commit/fa160e12d945efe30e4ad1bfb99ca6e1dbf97ce9) | last commit: 2026-07-12 | stable | MIT | Independent local prototype
+[krumpstead/opencode-neverending-story](https://github.com/krumpstead/opencode-neverending-story/commit/b6336e8a66b1e8d12fc6360e3973439fda93d129) | last commit: 2026-09-06 | alpha | MIT | Independent local prototype
+[Meirtz/Awesome-Context-Engineering](https://github.com/Meirtz/Awesome-Context-Engineering/commit/8b6ede2b5e610774e01d74902d65a51000d671a4) | last commit: 2026-05-28 | stable | MIT | Independent local prototype
+[mengwEX/dsh-block-ptc](https://github.com/mengwEX/dsh-block-ptc/commit/91de32fe9aef7b53d1bb3121f8da48babf2b210d) | last commit: 2026-11-09 | alpha | MIT | Independent local prototype
+[MSayib/roblox-dev-skill](https://github.com/MSayib/roblox-dev-skill/commit/b0e07a352a16d66967dea62d11c6d0d1fb563be4) | last commit: 2026-12-06 | alpha | MIT | Independent local prototype
+[muratcankoylan/Agent-Skills-for-Context-Engineering](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering/commit/9f062cad10b9d2d46c0aa4206b025be6bb5a85b1) | last commit: 2026-11-27 | stable | MIT | Independent local prototype
+[NightFrost42/dsh-compaction-weave](https://github.com/NightFrost42/dsh-compaction-weave/commit/caf37c0ef22ae384c8388fc7d289b5c47225f363) | last commit: 2026-12-14 | alpha | MIT | Independent local prototype
+[open-mercato/cezar](https://github.com/open-mercato/cezar/commit/11b2ce4b53eb3bea6e587cc82a9b3112732c4145) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[ParadevAI/Paradev](https://github.com/ParadevAI/Paradev/commit/4ffd4e3f76eadf5ab2e4fcb5849c456b30197852) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[redhat-et/ripwire](https://github.com/redhat-et/ripwire/commit/3648c0b57922260457d45a0d15f77478441d4f11) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[Roblox/studio-rust-mcp-server](https://github.com/Roblox/studio-rust-mcp-server/commit/b0b6474f55eb1772254d98533e40e8f5abc2260b) | last commit: 2026-04-03 | abandoned | MIT | Independent local prototype
+[Ruya-AI/cozempic](https://github.com/Ruya-AI/cozempic/commit/fd41e95b85f283286eaca9419c19825abb6d053b) | last commit: 2026-07-03 | stable | MIT | Independent local prototype
+[S4US/Roqer](https://github.com/S4US/Roqer/commit/6981b70446df4df56a8a3d989d0c9048e2f9208e) | last commit: 2026-11-29 | alpha | AGPL-3.0 | Independent local prototype
+[salmanzafar949/claude-code-handoff](https://github.com/salmanzafar949/claude-code-handoff/commit/cffcc7a88e378a3f606191327fa669b7bd0a8fe2) | last commit: 2026-12-01 | alpha | MIT | Independent local prototype
+[sebattfg/ZeroScript-Free](https://github.com/sebattfg/ZeroScript-Free/commit/32dd8463580ac49fba5434bcc6fb2207aa14a45c) | last commit: 2026-09-10 | stable | GPL-3.0 | Independent local prototype
+[seropaski/lets-build](https://github.com/seropaski/lets-build/commit/9e7eef94f8fca62b062a9625025e1b8be870cd4d) | last commit: 2026-10-19 | alpha | MIT | Independent local prototype
+[sfc-gh-dkahn/multi-step-plan-runner](https://github.com/sfc-gh-dkahn/multi-step-plan-runner/commit/d351ee3de0e9072b3993642d2bb77a022da4b286) | last commit: 2026-07-28 | alpha | MIT | Independent local prototype
+[skyf0xx/hedgehog](https://github.com/skyf0xx/hedgehog/commit/08a354d74eacda4fab74441e93d6eff9864d5609) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[SyphoDev-yt/roblox-ai-skills](https://github.com/SyphoDev-yt/roblox-ai-skills/commit/cf6891a952c9dff7c6d102fc4fcedac8947bb90c) | last commit: 2026-12-10 | stable | NOASSERTION | Independent local prototype
+[tirth8205/code-review-graph](https://github.com/tirth8205/code-review-graph/commit/6298c4e714e767dc737e116f5915678e8e752c71) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[TobiasLogic/stratavell](https://github.com/TobiasLogic/stratavell/commit/94bb1a42608a816ccad6389b983367a809048fca) | last commit: 2026-11-30 | alpha | Apache-2.0 | Independent local prototype
+[Wanqiu12345/dsh-session-matrix](https://github.com/Wanqiu12345/dsh-session-matrix/commit/7d46ba54f3208e220446cded49e6a0c86490576e) | last commit: 2026-12-13 | alpha | MIT | Independent local prototype
+[Windy3f3f3f3f/how-claude-code-works](https://github.com/Windy3f3f3f3f/how-claude-code-works/commit/b578d1279f6461ab0deccf3b82c9dd0deaceff3b) | last commit: 2026-11-29 | alpha | MIT | Independent local prototype
+[wrg32786/aigent-os](https://github.com/wrg32786/aigent-os/commit/33139bd98fb8f5ba0781d58ee8e64cd4a22a5d30) | last commit: 2026-12-12 | stable | MIT | Independent local prototype
+[yaswanthme007/tokenscope](https://github.com/yaswanthme007/tokenscope/commit/6fe9aca7832f60769fd72de27c502fab270b11f5) | last commit: 2026-07-15 | alpha | MIT | Independent local prototype
+[ZaxbyHub/opencode-swarm](https://github.com/ZaxbyHub/opencode-swarm/commit/fcf939bddeb3281d23214fbf93238f82d4ca4b52) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[zhu1090093659/spec_driven_develop](https://github.com/zhu1090093659/spec_driven_develop/commit/14f8c0f2be4421d11b8eb7474cde3ee00fb52b14) | last commit: 2026-07-26 | stable | MIT | Independent local prototype
+[zilliztech/claude-context](https://github.com/zilliztech/claude-context/commit/c5326ccb8e2417ce0d512435cdd76ea6bad8f688) | last commit: 2026-11-24 | stable | MIT | Independent local prototype
+
 ## Build order
 
 1. **File plan + handoff** — `spec.md` / `plan.md` / `tasks.md` / `handoff.md`; one open task per session. *(R11-1, R11-2)*
@@ -285,3 +348,84 @@ These are useful, 2026-pushed tools that complement R11. All were checked throug
 ---
 
 *Every repo above came from a real GitHub API response on 2026-12-11; repo, licence, `pushed_at` and stars are in `REPO_LEDGER_2026-12.csv` with the API URL used. Papers came from the arXiv API on the same day. No secret, key, token, IP address or private case file appears in this file.*
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Preserve an early constraint through a long handoff
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+big0lives/codex-task-pointer | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Adamchanadam/agent-handoff-kit | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+salmanzafar949/claude-code-handoff | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+TobiasLogic/stratavell | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+0xhimanshu/governor | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+NightFrost42/dsh-compaction-weave | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+mengwEX/dsh-block-ptc | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Wanqiu12345/dsh-session-matrix | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+handyutils/sctxx | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+wrg32786/aigent-os | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+krumpstead/opencode-neverending-story | R11-1 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+muratcankoylan/Agent-Skills-for-Context-Engineering | BEYOND | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Meirtz/Awesome-Context-Engineering | BEYOND | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Windy3f3f3f3f/how-claude-code-works | BEYOND | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Combine worker results without losing constraints
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+jallum/beadwork | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sfc-gh-dkahn/multi-step-plan-runner | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Kainotomic/agent-chief-of-staff | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ZaxbyHub/opencode-swarm | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ParadevAI/Paradev | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+open-mercato/cezar | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+seropaski/lets-build | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+zhu1090093659/spec_driven_develop | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+skyf0xx/hedgehog | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+avksp/agent-lifecycle-kit | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+hnaymyh123-henry/claude-dev-skill | R11-2 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Retrieve only the relevant passage
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+redhat-et/ripwire | R11-3 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+tirth8205/code-review-graph | R11-3 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+aeroxy/ast-bro | R11-3 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+zilliztech/claude-context | R11-3 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+elara-labs/code-context-engine | R11-3 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+glincker/stacklit | R11-3 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+cyanheads/repo-map | R11-3 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+JaredStewart/coderlm | R11-3 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Graphify-Labs/graphify | R11-3 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+aoci-spec/aoci-code | R11-3 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Retain all required facts after compression
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+fkiene/llmtrim-herdr | R11-4 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Ruya-AI/cozempic | R11-4 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+championswimmer/pi-context-prune | R11-4 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+jjuraszek/pi-condense | R11-4 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+adigulalkari/Jev_GC | R11-4 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Erlin0220/context-gc | R11-4 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Kalpitadhao77/contextlens | R11-4 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+juyterman1000/entroly | R11-4 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+yaswanthme007/tokenscope | R11-4 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+GlitterKill/sdl-mcp | R11-4 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Retain a Roblox build constraint in a small context
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+EL4CTEO/roblox-skills | R11-6 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+MSayib/roblox-dev-skill | R11-6 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+frrazer/roblox-game-boilerplate | R11-6 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Chrrxs/robloxstudio-mcp | R11-6 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+genex-games/genex-desktop | R11-6 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+SyphoDev-yt/roblox-ai-skills | R11-6 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+S4US/Roqer | R11-6 | Chat can propose steps from pasted text but cannot control context eviction. | More correct completions | Lost instructions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

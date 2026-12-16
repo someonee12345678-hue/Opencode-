@@ -216,6 +216,191 @@ These checked tools complement the nine requirements without replacing the recom
 
 ---
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[233333hi/evalbench-oss](https://github.com/233333hi/evalbench-oss/commit/395474e25aedfb01234bc7678688ada1e4ef70bb) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[Abdulhadi446/RAG-as-a-Context-Extension-Mechanism-A-RULER-Inspired-Benchmark-Across-Three-Cloud-LLMs](https://github.com/Abdulhadi446/RAG-as-a-Context-Extension-Mechanism-A-RULER-Inspired-Benchmark-Across-Three-Cloud-LLMs/commit/c0d0dab5718f2841985a6b0dae209bd9b046522e) | last commit: 2026-11-15 | alpha | MIT | Independent local prototype
+[Abelo9996/readback-test](https://github.com/Abelo9996/readback-test/commit/4041e9bd2a0a66f381e87066f79b41ff5b0fb0ff) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[abhishek-pandey7/Lost-In-The-Middle-experiments](https://github.com/abhishek-pandey7/Lost-In-The-Middle-experiments/commit/547b51fb6e4e80832f8ecf51665881e876563c73) | last commit: 2026-05-13 | alpha | none located | Independent local prototype
+[abhishek-pandey7/Lost-In-The-Middle-experiments](https://github.com/abhishek-pandey7/Lost-In-The-Middle-experiments/commit/547b51fb6e4e80832f8ecf51665881e876563c73) | last commit: 2026-05-13 | alpha | none located | Independent local prototype
+[adamkarvonen/token-difr](https://github.com/adamkarvonen/token-difr/commit/f2a606ed876219e9e6329c22b4d4dcd10a7fcecc) | last commit: 2026-07-27 | stable | MIT | Independent local prototype
+[adeoluo/evaluation-harness](https://github.com/adeoluo/evaluation-harness/commit/1f170e79967f061be8fb2254d5e8453750dfdb88) | last commit: 2026-11-25 | alpha | MIT | Independent local prototype
+[aditiids/legal-qa-transformer-xlstm](https://github.com/aditiids/legal-qa-transformer-xlstm/commit/b238c8c0db50c9df585fe04146622c3107239f8d) | last commit: 2026-05-21 | alpha | none located | Independent local prototype
+[agent-reliability-lab/llm-long-context-eval-zh-V2](https://github.com/agent-reliability-lab/llm-long-context-eval-zh-V2/commit/22d8b2a2eb7749f09af0998c0bfcc31feef4dd03) | last commit: 2026-06-20 | stable | MIT | Independent local prototype
+[agent-reliability-lab/llm-long-context-eval-zh-V2](https://github.com/agent-reliability-lab/llm-long-context-eval-zh-V2/commit/22d8b2a2eb7749f09af0998c0bfcc31feef4dd03) | last commit: 2026-06-20 | stable | MIT | Independent local prototype
+[agentforscience/lost-in-the-middle-revisited](https://github.com/agentforscience/lost-in-the-middle-revisited/commit/dc006c33f575f184ab548bea3fca488b4ad834af) | last commit: 2026-10-12 | alpha | none located | Independent local prototype
+[agentforscience/lost-in-the-middle-revisited](https://github.com/agentforscience/lost-in-the-middle-revisited/commit/dc006c33f575f184ab548bea3fca488b4ad834af) | last commit: 2026-10-12 | alpha | none located | Independent local prototype
+[AgentMemoryWorld/MemoryCD](https://github.com/AgentMemoryWorld/MemoryCD/commit/4cee5ebbf8a1ac4c933bde147006217e04678370) | last commit: 2026-05-27 | alpha | MIT | Independent local prototype
+[aidless/judge-anchor](https://github.com/aidless/judge-anchor/commit/80907e894aca6e03a302ed8ec64d239e705284b0) | last commit: 2026-12-12 | alpha | MIT | Independent local prototype
+[ajinb/eval-compare](https://github.com/ajinb/eval-compare/commit/76548d37e1f70c05fd51951f54db7c94c81434cc) | last commit: 2026-12-01 | alpha | Apache-2.0 | Independent local prototype
+[Aleph-Alpha-Research/eval-framework](https://github.com/Aleph-Alpha-Research/eval-framework/commit/4dc7203c3fef901bc409531ee07c3eab920fb6ce) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[Anantgoel0123456/llm-drift-bench](https://github.com/Anantgoel0123456/llm-drift-bench/commit/2a62317f22b34efb44931c595c3e1276a8822560) | last commit: 2026-12-08 | alpha | MIT | Independent local prototype
+[Anantgoel0123456/llm-drift-bench](https://github.com/Anantgoel0123456/llm-drift-bench/commit/2a62317f22b34efb44931c595c3e1276a8822560) | last commit: 2026-12-08 | alpha | MIT | Independent local prototype
+[anhermon/awesome-agent-observability](https://github.com/anhermon/awesome-agent-observability/commit/be6d6a42305bb9cddfca671ecb9cfb6bf525a5cf) | last commit: 2026-12-15 | alpha | CC0-1.0 | Independent local prototype
+[AniruddhaPKawarase/long-context-vs-rag-bench](https://github.com/AniruddhaPKawarase/long-context-vs-rag-bench/commit/6e2dae1a6b823d96646ff6e3ca6f7c924f635c52) | last commit: 2026-05-20 | alpha | MIT | Independent local prototype
+[anstaendig/real-bench](https://github.com/anstaendig/real-bench/commit/2d7c6e4d07c8135836e530137904745f0399fa88) | last commit: 2026-09-29 | alpha | Apache-2.0 | Independent local prototype
+[anstaendig/real-bench](https://github.com/anstaendig/real-bench/commit/2d7c6e4d07c8135836e530137904745f0399fa88) | last commit: 2026-09-29 | alpha | Apache-2.0 | Independent local prototype
+[apimaster-ai/api-health-action](https://github.com/apimaster-ai/api-health-action/commit/d3d109ce8c4356055f9a34888d6a11883a81369c) | last commit: 2026-09-24 | stable | MIT | Independent local prototype
+[ARahim3/kaggle-tpu-lab](https://github.com/ARahim3/kaggle-tpu-lab/commit/9a31b8519a80821bcffc5424f6444a9a69bd2711) | last commit: 2026-10-06 | alpha | MIT | Independent local prototype
+[arjunprabhulal/agent-eval-noise-floor](https://github.com/arjunprabhulal/agent-eval-noise-floor/commit/79bd02a4136d10320989343feb4dc1f0ef737f8a) | last commit: 2026-11-02 | alpha | MIT | Independent local prototype
+[AsherLucas/llm-app-ci-gate](https://github.com/AsherLucas/llm-app-ci-gate/commit/0489511b16d3c66d961f95d90938b87df822d801) | last commit: 2026-10-29 | alpha | MIT | Independent local prototype
+[aw3-technology/passk](https://github.com/aw3-technology/passk/commit/a7960560273158ebf7427fe03a8f628dae076566) | last commit: 2026-11-27 | alpha | MIT | Independent local prototype
+[aw3-technology/passk](https://github.com/aw3-technology/passk/commit/a7960560273158ebf7427fe03a8f628dae076566) | last commit: 2026-11-27 | alpha | MIT | Independent local prototype
+[aws-samples/sample-observer-monitoring-agents](https://github.com/aws-samples/sample-observer-monitoring-agents/commit/46f0217254061d615beb681d24f0e3be936c63e2) | last commit: 2026-10-02 | alpha | MIT-0 | Independent local prototype
+[BairuiZhang/TokenCliff](https://github.com/BairuiZhang/TokenCliff/commit/de1600fec117c43031b9599a181052b1e9207132) | last commit: 2026-08-29 | alpha | none located | Independent local prototype
+[benchflow-ai/awesome-evals](https://github.com/benchflow-ai/awesome-evals/commit/bfd934c073b359858998bbc4965abfb01cf57078) | last commit: 2026-12-09 | alpha | NOASSERTION | Independent local prototype
+[Bptmn/quiztonic](https://github.com/Bptmn/quiztonic/commit/7cc75c8acd7fbe4e2342fb6446f427721bde6e26) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[Bright-AI-Token-Fund/samemodel](https://github.com/Bright-AI-Token-Fund/samemodel/commit/6e8aacbd53f8a686682de17a48d1d16b4dc5e34d) | last commit: 2026-11-11 | alpha | Apache-2.0 | Independent local prototype
+[CapitalOne-Research/t1-bench](https://github.com/CapitalOne-Research/t1-bench/commit/7cf39b549e66ba2496a1c46b675b4f34796cf6df) | last commit: 2026-10-23 | alpha | MIT | Independent local prototype
+[CarlosAndreFerreira/ai-quality-pack](https://github.com/CarlosAndreFerreira/ai-quality-pack/commit/3624c643e3c23090254b90a5323ac294b7baaadf) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[casareanderson/ephor](https://github.com/casareanderson/ephor/commit/dad4c2c9e1060d53e439d358c077e5714a30db5d) | last commit: 2026-12-01 | alpha | AGPL-3.0 | Independent local prototype
+[casareanderson/ephor](https://github.com/casareanderson/ephor/commit/dad4c2c9e1060d53e439d358c077e5714a30db5d) | last commit: 2026-12-01 | alpha | AGPL-3.0 | Independent local prototype
+[catidegla/driftline](https://github.com/catidegla/driftline/commit/8651ba5103a49665bdddeb548d84a5d3cf0bcc5a) | last commit: 2026-09-12 | alpha | MIT | Independent local prototype
+[catidegla/driftline](https://github.com/catidegla/driftline/commit/8651ba5103a49665bdddeb548d84a5d3cf0bcc5a) | last commit: 2026-09-12 | alpha | MIT | Independent local prototype
+[cB-Sigma/replica-canary](https://github.com/cB-Sigma/replica-canary/commit/ddf829671d35af0ff02cd9a0fed9fb1bc4709930) | last commit: 2026-11-12 | alpha | Apache-2.0 | Independent local prototype
+[Chava-Sai/ballast](https://github.com/Chava-Sai/ballast/commit/ddffeefe2e891f8bcd82a80157be7bf1d5d13eca) | last commit: 2026-12-11 | alpha | none located | Independent local prototype
+[cholmess/breakpoint-ai](https://github.com/cholmess/breakpoint-ai/commit/1956f7398c29a32f9749db2021b7ed6252167ff7) | last commit: 2026-02-25 | alpha | MIT | Independent local prototype
+cincinnatus-management/trace-integrity-detector | last commit: NOT CHECKED | NOT CHECKED (history and shallow clone unavailable) | unresolved | Recheck upstream before use
+[Code-and-Sorts/PromptDrifter](https://github.com/Code-and-Sorts/PromptDrifter/commit/8c8f03748d6b4ccb2feff5c4e29254e5d105be9a) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[confident-ai/deepeval](https://github.com/confident-ai/deepeval/commit/aefa74102d0f865919349aff45f8bc67bf97c98b) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[ContextJet-ai/awesome-llm-observability](https://github.com/ContextJet-ai/awesome-llm-observability/commit/019ce5c4b195ecf5e58b97e15fc655a0366ecd18) | last commit: 2026-12-06 | alpha | NOASSERTION | Independent local prototype
+[crisvd/evals-bakeoff](https://github.com/crisvd/evals-bakeoff/commit/1474e40d549d54ecebe82dcdadef04d28b963388) | last commit: 2026-12-04 | alpha | MIT | Independent local prototype
+[csagnik1302/lost_in_the_middle](https://github.com/csagnik1302/lost_in_the_middle/commit/b26678902863211423700f6945e2a326f4509ca7) | last commit: 2026-11-27 | alpha | none located | Independent local prototype
+[CTO92/Sentinel](https://github.com/CTO92/Sentinel/commit/13b7a276f407b4ab3a7fc06cb340fb43dee8cb53) | last commit: 2026-03-30 | alpha | Apache-2.0 | Independent local prototype
+[danielgaskins/legal-latchgate](https://github.com/danielgaskins/legal-latchgate/commit/20e20399ce2e4eaa1a4f18c490ddf21611b7c02b) | last commit: 2026-11-28 | alpha | MIT | Independent local prototype
+[danielgaskins/legal-latchgate](https://github.com/danielgaskins/legal-latchgate/commit/20e20399ce2e4eaa1a4f18c490ddf21611b7c02b) | last commit: 2026-11-28 | alpha | MIT | Independent local prototype
+[danorel/deceptron](https://github.com/danorel/deceptron/commit/703c11bfb00f4a4f4a6d210ec2f0c48d1e665396) | last commit: 2026-12-14 | alpha | NOASSERTION | Independent local prototype
+[danorel/deceptron](https://github.com/danorel/deceptron/commit/703c11bfb00f4a4f4a6d210ec2f0c48d1e665396) | last commit: 2026-12-14 | alpha | NOASSERTION | Independent local prototype
+[DaoyuanLi2816/pairjudge](https://github.com/DaoyuanLi2816/pairjudge/commit/b1eefd677b2efb0786f56d4a9e0925be372546e0) | last commit: 2026-12-13 | stable | MIT | Independent local prototype
+[datasciapps/safety-stats](https://github.com/datasciapps/safety-stats/commit/e1b44e6328e7c93ee1c6ad3a8c4648554363722a) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[datasciapps/safety-stats](https://github.com/datasciapps/safety-stats/commit/e1b44e6328e7c93ee1c6ad3a8c4648554363722a) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[davidmgreene/qwen38-legal-longctx-findings](https://github.com/davidmgreene/qwen38-legal-longctx-findings/commit/d66059946a06b86ef5c9e0be4c56def18a40f28d) | last commit: 2026-12-07 | alpha | MIT | Independent local prototype
+[davidmgreene/qwen38-legal-longctx-findings](https://github.com/davidmgreene/qwen38-legal-longctx-findings/commit/d66059946a06b86ef5c9e0be4c56def18a40f28d) | last commit: 2026-12-07 | alpha | MIT | Independent local prototype
+[DeChuks-hub/llmshift](https://github.com/DeChuks-hub/llmshift/commit/289bad37bb80dfce156c703d036142318fb05beb) | last commit: 2026-12-10 | alpha | MIT | Independent local prototype
+[digline/digline](https://github.com/digline/digline/commit/16221256ce5051f5f4ce1daaeae363aaa8ae8e86) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[digline/digline](https://github.com/digline/digline/commit/16221256ce5051f5f4ce1daaeae363aaa8ae8e86) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[EleutherAI/lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness/commit/9da15d3c8b63e9558c30623c84eded26d27d6fb2) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[f20220970-debug/agent-eval-harness](https://github.com/f20220970-debug/agent-eval-harness/commit/8f2ca2dcaaae940ce1e2d907da4d1366b764f0c1) | last commit: 2026-12-10 | alpha | none located | Independent local prototype
+[FairmeHIT/awesome-agent-evaluation](https://github.com/FairmeHIT/awesome-agent-evaluation/commit/e86d53110a8e2fb308f349ec2fe9a6913281e0ff) | last commit: 2026-12-10 | alpha | MIT | Independent local prototype
+[fluke-suphanut/n8n-llm-canary](https://github.com/fluke-suphanut/n8n-llm-canary/commit/8873abe708f06222722e90e40769277b16d605c0) | last commit: 2026-12-01 | alpha | MIT | Independent local prototype
+[gkamradt/needle-in-a-haystack](https://github.com/gkamradt/needle-in-a-haystack/commit/021385d68d3202e37893e9d3cd29011c569abe30) | last commit: 2026-06-08 | stable | NOASSERTION | Independent local prototype
+[gkamradt/needle-in-a-haystack](https://github.com/gkamradt/needle-in-a-haystack/commit/021385d68d3202e37893e9d3cd29011c569abe30) | last commit: 2026-06-08 | stable | NOASSERTION | Independent local prototype
+[GOATnote-Inc/lostbench](https://github.com/GOATnote-Inc/lostbench/commit/303fbfe3fda3d64b96a8fd50965e541e1b9a71a8) | last commit: 2026-09-03 | alpha | MIT | Independent local prototype
+[GoHo-Moon/litm-gold-copies](https://github.com/GoHo-Moon/litm-gold-copies/commit/e8b62a7b457ef7b80df5727334130d53db19a474) | last commit: 2026-12-15 | alpha | none located | Independent local prototype
+[GoogleCloudPlatform/evalbench](https://github.com/GoogleCloudPlatform/evalbench/commit/0e0fcdf37fd353b6218963fe4fe0bd8cbf5d3402) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[GravityWell8/reliable](https://github.com/GravityWell8/reliable/commit/2a47aa1d1d8f58cef7133c446d2424743cb34c8d) | last commit: 2026-11-27 | alpha | MIT | Independent local prototype
+[GravityWell8/reliable](https://github.com/GravityWell8/reliable/commit/2a47aa1d1d8f58cef7133c446d2424743cb34c8d) | last commit: 2026-11-27 | alpha | MIT | Independent local prototype
+[gvggo/prompt-position-auditor](https://github.com/gvggo/prompt-position-auditor/commit/ec8740275e5fabf56c54bd95160cc2cebde91ab0) | last commit: 2026-11-05 | alpha | MIT | Independent local prototype
+[harishlearningAIML/lost-in-the-middle-small-llms](https://github.com/harishlearningAIML/lost-in-the-middle-small-llms/commit/3901ec29e10cef491a23523baea3262d6c7fc924) | last commit: 2026-02-17 | alpha | none located | Independent local prototype
+[hermes-labs-ai/hermes-rubric](https://github.com/hermes-labs-ai/hermes-rubric/commit/bb5f0ce4c6d6d982a4c362f99ef78b169733e54c) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[hermes-labs-ai/hermes-rubric](https://github.com/hermes-labs-ai/hermes-rubric/commit/bb5f0ce4c6d6d982a4c362f99ef78b169733e54c) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[ilkerdevai/ragtriage](https://github.com/ilkerdevai/ragtriage/commit/6647e7635e02b281813925f5cde40fd51ce9a31a) | last commit: 2026-12-12 | alpha | MIT | Independent local prototype
+[intel/dokimi](https://github.com/intel/dokimi/commit/287d58ffcca677920ce21dba6f30bb3970c7a845) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[intel/dokimi](https://github.com/intel/dokimi/commit/287d58ffcca677920ce21dba6f30bb3970c7a845) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[irenasaracay/model-equality-testing](https://github.com/irenasaracay/model-equality-testing/commit/fd2ee24d75c9fef87debff8caefa0c04d4a5d374) | last commit: 2024-10-29 | alpha | none located | Independent local prototype
+[irenasaracay/model-equality-testing](https://github.com/irenasaracay/model-equality-testing/commit/fd2ee24d75c9fef87debff8caefa0c04d4a5d374) | last commit: 2024-10-29 | alpha | none located | Independent local prototype
+[JasperChawla/ContextCrash](https://github.com/JasperChawla/ContextCrash/commit/4d26600d58bc559eef59f36bef4cb39f51a24af1) | last commit: 2026-05-20 | alpha | none located | Independent local prototype
+[JasperChawla/ContextCrash](https://github.com/JasperChawla/ContextCrash/commit/4d26600d58bc559eef59f36bef4cb39f51a24af1) | last commit: 2026-05-20 | alpha | none located | Independent local prototype
+[Jaya242/superkalam-eval-harness](https://github.com/Jaya242/superkalam-eval-harness/commit/d5c27d62edf9ddfe01baeea5fd7d1df54418f472) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[jeffma8888/ai-model-routing](https://github.com/jeffma8888/ai-model-routing/commit/4d428aaaf554c5a7f649982ade1570872c09613e) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[JithunMethusahan/attention-architecture-positional-retrieval](https://github.com/JithunMethusahan/attention-architecture-positional-retrieval/commit/ab3ef350d8afb38d098f6f1a3e3c64a89f406fe6) | last commit: 2026-09-29 | alpha | MIT | Independent local prototype
+[JithunMethusahan/attention-architecture-positional-retrieval](https://github.com/JithunMethusahan/attention-architecture-positional-retrieval/commit/ab3ef350d8afb38d098f6f1a3e3c64a89f406fe6) | last commit: 2026-09-29 | alpha | MIT | Independent local prototype
+[jt-mchorse/llm-eval-harness](https://github.com/jt-mchorse/llm-eval-harness/commit/3f8bd8ff0d2529a795ae2ef8d87a54ad67851b8d) | last commit: 2026-12-11 | alpha | NOASSERTION | Independent local prototype
+[jvitorcosta/quality-engineering-python](https://github.com/jvitorcosta/quality-engineering-python/commit/df9e4bfcacd4f5bc38d67bc18106c6ad52d2e824) | last commit: 2026-11-05 | stable | MIT | Independent local prototype
+[jvitorcosta/quality-engineering-python](https://github.com/jvitorcosta/quality-engineering-python/commit/df9e4bfcacd4f5bc38d67bc18106c6ad52d2e824) | last commit: 2026-11-05 | stable | MIT | Independent local prototype
+[K11-Software-Solutions/llm-eval-drift-watcher](https://github.com/K11-Software-Solutions/llm-eval-drift-watcher/commit/12c2d914b6f61ac5f1b5aaaa63a680bb94416d0c) | last commit: 2026-12-11 | alpha | Apache-2.0 | Independent local prototype
+[kollaikal-rupesh/contextstress](https://github.com/kollaikal-rupesh/contextstress/commit/ee97e9199a6a2f6c1e353f3d7a05dfc91613f899) | last commit: 2026-04-03 | alpha | none located | Independent local prototype
+[kOs-tile/spectraflow](https://github.com/kOs-tile/spectraflow/commit/6eebac53e1152e0c69a69cdabae3501e0667735c) | last commit: 2026-11-07 | alpha | MIT | Independent local prototype
+[kOs-tile/spectraflow](https://github.com/kOs-tile/spectraflow/commit/6eebac53e1152e0c69a69cdabae3501e0667735c) | last commit: 2026-11-07 | alpha | MIT | Independent local prototype
+[kvmem/kvmem](https://github.com/kvmem/kvmem/commit/0ab182ee7f3c95cd5db494213234e4a2dc0205d7) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[kvmem/kvmem](https://github.com/kvmem/kvmem/commit/0ab182ee7f3c95cd5db494213234e4a2dc0205d7) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[lakshaychhaba0001-sys/openbench-ai](https://github.com/lakshaychhaba0001-sys/openbench-ai/commit/1e1d662d61d9fc063a3b7e02bd29a212bbd84221) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[lakshaychhaba0001-sys/openbench-ai](https://github.com/lakshaychhaba0001-sys/openbench-ai/commit/1e1d662d61d9fc063a3b7e02bd29a212bbd84221) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[lukejacobsen7/nerfwatch](https://github.com/lukejacobsen7/nerfwatch/commit/293014d2a285b26fe47cace8259d5b37c1bccefe) | last commit: 2026-09-20 | alpha | MIT | Independent local prototype
+[lukejacobsen7/nerfwatch](https://github.com/lukejacobsen7/nerfwatch/commit/293014d2a285b26fe47cace8259d5b37c1bccefe) | last commit: 2026-09-20 | alpha | MIT | Independent local prototype
+[lyncar98/agent-eval-harness](https://github.com/lyncar98/agent-eval-harness/commit/d583b662dcb1115eaaefbe23d06bebb3b3ce84c5) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[lyncar98/agent-eval-harness](https://github.com/lyncar98/agent-eval-harness/commit/d583b662dcb1115eaaefbe23d06bebb3b3ce84c5) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[m-sanchez/u-pack](https://github.com/m-sanchez/u-pack/commit/5db105cbe6a10ce001e19e43a3507f6defd8c34c) | last commit: 2026-10-05 | stable | MIT | Independent local prototype
+[m-sanchez/u-pack](https://github.com/m-sanchez/u-pack/commit/5db105cbe6a10ce001e19e43a3507f6defd8c34c) | last commit: 2026-10-05 | stable | MIT | Independent local prototype
+[M8seven/cross-provider-fact-mesh](https://github.com/M8seven/cross-provider-fact-mesh/commit/49fbb5a624a821ddcff4167f2fb236185e2e2df6) | last commit: 2026-12-08 | alpha | CC-BY-4.0 | Independent local prototype
+[Majny/lost-in-the-monitor](https://github.com/Majny/lost-in-the-monitor/commit/736272d318945980fc337b31fbdd75182fe352fc) | last commit: 2026-10-23 | alpha | MIT | Independent local prototype
+[Manitchahar/autoeval](https://github.com/Manitchahar/autoeval/commit/c5fdb8298ad47fdf5326f1914be63949fc596df9) | last commit: 2026-12-13 | alpha | none located | Independent local prototype
+[Maximo101/Local-LLM-Benchmark](https://github.com/Maximo101/Local-LLM-Benchmark/commit/f9621776c520a22dcd516d4bdbdd09a2cf6a7163) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[Moltjobs/moltjobs-evals](https://github.com/Moltjobs/moltjobs-evals/commit/7263acc4731c0264c2dab88fa836f768a9f324c6) | last commit: 2026-06-10 | alpha | MIT | Independent local prototype
+[Moltjobs/moltjobs-evals](https://github.com/Moltjobs/moltjobs-evals/commit/7263acc4731c0264c2dab88fa836f768a9f324c6) | last commit: 2026-06-10 | alpha | MIT | Independent local prototype
+[MrPredic/drift-detector](https://github.com/MrPredic/drift-detector/commit/4652baddea611200ba707f95f0555a10f6fdd88c) | last commit: 2026-04-23 | abandoned | MIT | Independent local prototype
+[NVIDIA/kvpress](https://github.com/NVIDIA/kvpress/commit/0c911702741198df6f5120efe9b4302b6969d849) | last commit: 2026-12-07 | stable | Apache-2.0 | Independent local prototype
+[NVIDIA/kvpress](https://github.com/NVIDIA/kvpress/commit/0c911702741198df6f5120efe9b4302b6969d849) | last commit: 2026-12-07 | stable | Apache-2.0 | Independent local prototype
+[NVIDIA/RULER](https://github.com/NVIDIA/RULER/commit/db43f92ff634bbce1c33d1fb15858aec4bba509a) | last commit: 2026-11-03 | stable | Apache-2.0 | Independent local prototype
+[NVIDIA/RULER](https://github.com/NVIDIA/RULER/commit/db43f92ff634bbce1c33d1fb15858aec4bba509a) | last commit: 2026-11-03 | stable | Apache-2.0 | Independent local prototype
+[open-compass/opencompass](https://github.com/open-compass/opencompass/commit/c16cdffd9aa291f1fc3fbda819faeb3f5c35bf09) | last commit: 2026-12-14 | stable | Apache-2.0 | Independent local prototype
+[openai/evals](https://github.com/openai/evals/commit/8eac7a7de5215c907fbddc30efdaf316913eccdd) | last commit: 2026-04-14 | stable | NOASSERTION | Independent local prototype
+[openai/evals](https://github.com/openai/evals/commit/8eac7a7de5215c907fbddc30efdaf316913eccdd) | last commit: 2026-04-14 | stable | NOASSERTION | Independent local prototype
+[pacocartones/free-llm-api-hub](https://github.com/pacocartones/free-llm-api-hub/commit/199b862dec6f80929b41cdd7b2bdf8db4706bb5e) | last commit: 2026-12-13 | stable | MIT | Independent local prototype
+[pacocartones/free-llm-api-hub](https://github.com/pacocartones/free-llm-api-hub/commit/199b862dec6f80929b41cdd7b2bdf8db4706bb5e) | last commit: 2026-12-13 | stable | MIT | Independent local prototype
+[padosoft/eval-harness](https://github.com/padosoft/eval-harness/commit/564a4521322f73c7b89c238eb6fb7d44930d8b57) | last commit: 2026-08-25 | stable | Apache-2.0 | Independent local prototype
+[parmida-shahani/llm-evaluation-suite](https://github.com/parmida-shahani/llm-evaluation-suite/commit/7dd917598337d3dbc01b7f003dad7302be678b72) | last commit: 2026-12-10 | alpha | MIT | Independent local prototype
+[Paulneumanndev/misquote](https://github.com/Paulneumanndev/misquote/commit/42f6568087bcbbcb190a6aa84c1b9590d8ce0b81) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[Paulneumanndev/misquote](https://github.com/Paulneumanndev/misquote/commit/42f6568087bcbbcb190a6aa84c1b9590d8ce0b81) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[pavansaipendry/coalmine](https://github.com/pavansaipendry/coalmine/commit/ae8dc715038b22ce78e0226f2b6d3c129ea41cac) | last commit: 2026-07-24 | alpha | MIT | Independent local prototype
+[pavansaipendry/coalmine](https://github.com/pavansaipendry/coalmine/commit/ae8dc715038b22ce78e0226f2b6d3c129ea41cac) | last commit: 2026-07-24 | alpha | MIT | Independent local prototype
+[PerryLink/Lost-in-Middle-Tester](https://github.com/PerryLink/Lost-in-Middle-Tester/commit/572f7ef0c09ab620f77417fd5dd9b68823e7ae4d) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[piperoll/seismograph](https://github.com/piperoll/seismograph/commit/a66096d2b2f15dd8a7a76307a116ed66a70596a6) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[piperoll/seismograph](https://github.com/piperoll/seismograph/commit/a66096d2b2f15dd8a7a76307a116ed66a70596a6) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[Plexito-de/spantruth](https://github.com/Plexito-de/spantruth/commit/81846059b81c297206f9f4a1125d87e332196dcd) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[PraveenKumarVk/llm-regression-ci](https://github.com/PraveenKumarVk/llm-regression-ci/commit/c5e1728e878c01ac544ecef9dea9809c60e756ab) | last commit: 2026-06-26 | alpha | none located | Independent local prototype
+[promptfoo/promptfoo](https://github.com/promptfoo/promptfoo/commit/fe106340735f72245690793f6125a087002f72d2) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[QWED-AI/qwed-verification](https://github.com/QWED-AI/qwed-verification/commit/d721ab29e887720ecc721f16cc1dc45675aa66ae) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[RecaEENT/context-LLM](https://github.com/RecaEENT/context-LLM/commit/a9fea3aaf0b690aa20feb501d86733e122208bd0) | last commit: 2026-11-26 | stable | Unlicense | Independent local prototype
+[RecaEENT/context-LLM](https://github.com/RecaEENT/context-LLM/commit/a9fea3aaf0b690aa20feb501d86733e122208bd0) | last commit: 2026-11-26 | stable | Unlicense | Independent local prototype
+[rightmodeler/rightmodeler](https://github.com/rightmodeler/rightmodeler/commit/69106bbc31091fa798520e0a9c7741483111dfa8) | last commit: 2026-12-14 | alpha | MIT | Independent local prototype
+[riscoss63/servseal](https://github.com/riscoss63/servseal/commit/9c8112b7a081ebb7d33628b07f869de4aa31900c) | last commit: 2026-09-15 | alpha | MIT | Independent local prototype
+[rishvaiyer/gpu-canary](https://github.com/rishvaiyer/gpu-canary/commit/3aaa8d75779b4782f6af09cc3ac5e8043f0c477d) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[ritwikareddykancharla/agent-eval-reliability](https://github.com/ritwikareddykancharla/agent-eval-reliability/commit/4b1ad62152a5c9e4d7b93966b012c6cb381ac505) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[RTE404/lost-in-the-middle-revisited](https://github.com/RTE404/lost-in-the-middle-revisited/commit/50ed901218af70109e62c77967d3492a9df20cbe) | last commit: 2026-10-06 | alpha | none located | Independent local prototype
+[sabaazdn73/expert-eval-harness](https://github.com/sabaazdn73/expert-eval-harness/commit/1a062fa0c69765a91ae90602ab56f158f41661ae) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[sabaazdn73/expert-eval-harness](https://github.com/sabaazdn73/expert-eval-harness/commit/1a062fa0c69765a91ae90602ab56f158f41661ae) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[saiprasadveluru139/llm-migration-diff](https://github.com/saiprasadveluru139/llm-migration-diff/commit/657e54694a950d84ce3ccd481c3c5abc800e5dd3) | last commit: 2026-12-11 | stable | MIT | Independent local prototype
+[SalesforceAIResearch/LoCoBench-Agent](https://github.com/SalesforceAIResearch/LoCoBench-Agent/commit/3fd5aa5c75b4ac4729072cc1c415af019abe54eb) | last commit: 2026-12-10 | abandoned | Apache-2.0 | Independent local prototype
+[SalesforceAIResearch/LoCoBench-Agent](https://github.com/SalesforceAIResearch/LoCoBench-Agent/commit/3fd5aa5c75b4ac4729072cc1c415af019abe54eb) | last commit: 2026-12-10 | abandoned | Apache-2.0 | Independent local prototype
+[sathviknookala/llm-behavior-ci](https://github.com/sathviknookala/llm-behavior-ci/commit/eb9a64cc8e949b1838ac1c3d5478368ae65f626c) | last commit: 2026-11-14 | alpha | none located | Independent local prototype
+[snap-stanford/memorilla](https://github.com/snap-stanford/memorilla/commit/df9034559101f54008b7a4dc73b6d6bc3f33150e) | last commit: 2026-12-09 | alpha | Apache-2.0 | Independent local prototype
+[snap-stanford/memorilla](https://github.com/snap-stanford/memorilla/commit/df9034559101f54008b7a4dc73b6d6bc3f33150e) | last commit: 2026-12-09 | alpha | Apache-2.0 | Independent local prototype
+[srpadmanabhuni/agentest](https://github.com/srpadmanabhuni/agentest/commit/b5d8f29e4b33db773cc553da755a70f8d33c2cbf) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[srpadmanabhuni/agentest](https://github.com/srpadmanabhuni/agentest/commit/b5d8f29e4b33db773cc553da755a70f8d33c2cbf) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[StellaStar87/llm-regression-monitor](https://github.com/StellaStar87/llm-regression-monitor/commit/8476b57432d5091bdb14db89abf17d8b8cc913cd) | last commit: 2026-04-16 | alpha | none located | Independent local prototype
+[StringNLPLAB/longharness](https://github.com/StringNLPLAB/longharness/commit/6e3da81caa79a0fa53c150aa458b7e4e0c074e87) | last commit: 2026-09-30 | alpha | none located | Independent local prototype
+[suruthiswamy/llm-behavioral-drift-detection](https://github.com/suruthiswamy/llm-behavioral-drift-detection/commit/068e6e26cd9354db29fba8bbea00670f3fdda579) | last commit: 2026-09-23 | alpha | MIT | Independent local prototype
+[syed-waleed-ahmed/LLM-as-Judge](https://github.com/syed-waleed-ahmed/LLM-as-Judge/commit/3e7d6d4349ab1c6bab05738941ff0cf531a9b9bf) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[sztlink/turboquant-cuda-bench](https://github.com/sztlink/turboquant-cuda-bench/commit/fdf71f44f1b050944400b6cfd3efa4536845427c) | last commit: 2026-06-20 | alpha | MIT | Independent local prototype
+[tanishka-research/awesome-context-degradation](https://github.com/tanishka-research/awesome-context-degradation/commit/2a6488eccbda42baf8a0228ef568c5d65e1d8495) | last commit: 2026-11-17 | alpha | NOASSERTION | Independent local prototype
+[Tanzil-Ali-Rizvi/agent-eval-harness](https://github.com/Tanzil-Ali-Rizvi/agent-eval-harness/commit/bf84122a975b613acc2c73e6b4213d7fa9a53c4c) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[Tanzil-Ali-Rizvi/agent-eval-harness](https://github.com/Tanzil-Ali-Rizvi/agent-eval-harness/commit/bf84122a975b613acc2c73e6b4213d7fa9a53c4c) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[teja840-sha/CPGA-SENTINEL](https://github.com/teja840-sha/CPGA-SENTINEL/commit/39314ccc4b9a9d8167de21e48dcf139861da2a4d) | last commit: 2026-04-25 | alpha | MIT | Independent local prototype
+[thejvks/regresslm](https://github.com/thejvks/regresslm/commit/31188bf5fdd46c2912348f8447f01e239ea6b700) | last commit: 2026-06-11 | alpha | MIT | Independent local prototype
+[timothee-chauvin/track-llm-apis](https://github.com/timothee-chauvin/track-llm-apis/commit/f2d11152a242ce3a3e08c879bb45bffdae0ff8a6) | last commit: 2025-12-17 | stable | none located | Independent local prototype
+[timothee-chauvin/track-llm-apis](https://github.com/timothee-chauvin/track-llm-apis/commit/f2d11152a242ce3a3e08c879bb45bffdae0ff8a6) | last commit: 2025-12-17 | stable | none located | Independent local prototype
+[tonydzi/awesome-verified-agents](https://github.com/tonydzi/awesome-verified-agents/commit/5faa4948f6249a1bc85cdee52a3bd4a17ad09aca) | last commit: 2026-12-12 | alpha | MIT | Independent local prototype
+[UKGovernmentBEIS/hibayes](https://github.com/UKGovernmentBEIS/hibayes/commit/0c7a9507a3b44db041424b21a5e2c28a212fa4fa) | last commit: 2026-12-13 | stable | MIT | Independent local prototype
+[UKGovernmentBEIS/inspect_ai](https://github.com/UKGovernmentBEIS/inspect_ai/commit/6cb5b639a2ab216d9cd1d9cfb99e9bcb06410ace) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[vibbs/bsb-llm-monitoring-lab](https://github.com/vibbs/bsb-llm-monitoring-lab/commit/a71dafa4255f4d3bfd5d59a5c2603f4ea2e688cd) | last commit: 2026-07-27 | alpha | MIT | Independent local prototype
+[vico6885/TrueRise](https://github.com/vico6885/TrueRise/commit/38e4e2e754f51893e7e6fdd5d24688fb17a088d6) | last commit: 2026-12-10 | alpha | Apache-2.0 | Independent local prototype
+[vico6885/TrueRise](https://github.com/vico6885/TrueRise/commit/38e4e2e754f51893e7e6fdd5d24688fb17a088d6) | last commit: 2026-12-10 | alpha | Apache-2.0 | Independent local prototype
+[vladtarrow/nerfwatch](https://github.com/vladtarrow/nerfwatch/commit/ec90bbacb085abf00a3515e8f017021f93be7649) | last commit: 2026-11-30 | alpha | MIT | Independent local prototype
+[vsahasi/memeval](https://github.com/vsahasi/memeval/commit/d7652a2e9f072bf062571797b5e258c0b7255c08) | last commit: 2026-04-20 | alpha | none located | Independent local prototype
+[vsahasi/memeval](https://github.com/vsahasi/memeval/commit/d7652a2e9f072bf062571797b5e258c0b7255c08) | last commit: 2026-04-20 | alpha | none located | Independent local prototype
+[Xnhyacinth/Awesome-LLM-Long-Context-Modeling](https://github.com/Xnhyacinth/Awesome-LLM-Long-Context-Modeling/commit/9aede2eabf076e6de69bb01cc6f36740f6346a04) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[XORwell/judge-agreement](https://github.com/XORwell/judge-agreement/commit/a075f88352d590f5f12f1693154b1535f0441a5c) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[XORwell/judge-agreement](https://github.com/XORwell/judge-agreement/commit/a075f88352d590f5f12f1693154b1535f0441a5c) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[ZipengWu365/TOMC](https://github.com/ZipengWu365/TOMC/commit/746ae8dde9bbc556eec22629c1955c0eec04af9e) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[zircote/oolong-pairs](https://github.com/zircote/oolong-pairs/commit/42311760abcb48574b7da26167f2354aa8c5a611) | last commit: 2026-04-13 | alpha | none located | Independent local prototype
+[zl1212-ship-it/samescore](https://github.com/zl1212-ship-it/samescore/commit/95c7c9df3c206032838c679caa657b53f7a3dbfe) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+[zl1212-ship-it/samescore](https://github.com/zl1212-ship-it/samescore/commit/95c7c9df3c206032838c679caa657b53f7a3dbfe) | last commit: 2026-12-11 | alpha | MIT | Independent local prototype
+
 ## Build order
 
 1. **Synthetic legal-style corpus and manifest** — versions, hashes, answer positions, and private canaries; no real case files.
@@ -229,3 +414,183 @@ These checked tools complement the nine requirements without replacing the recom
 ---
 
 *Every repository named here came from a real GitHub API response on 2026-12-11; its README was read before the fit decision. Metadata and API URLs are recorded in `REPO_LEDGER_2026-12.csv`. No secret, key, token, IP address, personal datum, real case file, or private-repository code appears in this report.*
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Find a contradiction buried midway through a long opinion
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+NVIDIA/RULER | P3,D1,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+gkamradt/needle-in-a-haystack | D1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+csagnik1302/lost_in_the_middle | D1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+RTE404/lost-in-the-middle-revisited | D1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+m-sanchez/u-pack | D1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+AniruddhaPKawarase/long-context-vs-rag-bench | P3,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Abdulhadi446/RAG-as-a-Context-Extension-Mechanism-A-RULER-Inspired-Benchmark-Across-Three-Cloud-LLMs | P3,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Xnhyacinth/Awesome-LLM-Long-Context-Modeling | P3,D1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+JithunMethusahan/attention-architecture-positional-retrieval | D1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+GoHo-Moon/litm-gold-copies | D1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+agentforscience/lost-in-the-middle-revisited | P3,D1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+davidmgreene/qwen38-legal-longctx-findings | P3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+danielgaskins/legal-latchgate | P3,D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+NVIDIA/RULER | P3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+agentforscience/lost-in-the-middle-revisited | P3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+davidmgreene/qwen38-legal-longctx-findings | P3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+gkamradt/needle-in-a-haystack | D1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+JithunMethusahan/attention-architecture-positional-retrieval | D1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+pavansaipendry/coalmine | BEYOND | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+vico6885/TrueRise | BEYOND | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+zl1212-ship-it/samescore | BEYOND | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+XORwell/judge-agreement | BEYOND | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+aw3-technology/passk | BEYOND | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+m-sanchez/u-pack | BEYOND | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+danielgaskins/legal-latchgate | BEYOND | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+intel/dokimi | BEYOND | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+pacocartones/free-llm-api-hub | BEYOND | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+piperoll/seismograph | BEYOND | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+abhishek-pandey7/Lost-In-The-Middle-experiments | REJECT | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+casareanderson/ephor | REJECT | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Score a flawed answer against a fixed rubric
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+open-compass/opencompass | P5,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+digline/digline | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lakshaychhaba0001-sys/openbench-ai | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+XORwell/judge-agreement | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Jaya242/superkalam-eval-harness | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ritwikareddykancharla/agent-eval-reliability | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ajinb/eval-compare | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+f20220970-debug/agent-eval-harness | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+jt-mchorse/llm-eval-harness | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+adeoluo/evaluation-harness | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+arjunprabhulal/agent-eval-noise-floor | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+aidless/judge-anchor | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+promptfoo/promptfoo | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+confident-ai/deepeval | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+EleutherAI/lm-evaluation-harness | P5,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+UKGovernmentBEIS/inspect_ai | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+UKGovernmentBEIS/hibayes | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+GoogleCloudPlatform/evalbench | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+srpadmanabhuni/agentest | P5,D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+parmida-shahani/llm-evaluation-suite | P5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+crisvd/evals-bakeoff | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+benchflow-ai/awesome-evals | P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+anhermon/awesome-agent-observability | P5,D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+intel/dokimi | P5,D3,D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+hermes-labs-ai/hermes-rubric | P5,D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+syed-waleed-ahmed/LLM-as-Judge | P5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Manitchahar/autoeval | P5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+zl1212-ship-it/samescore | P5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+digline/digline | P5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lakshaychhaba0001-sys/openbench-ai | P5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+hermes-labs-ai/hermes-rubric | P5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Return the keyed answer within thirty seconds
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+RecaEENT/context-LLM | P1,D2,D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+anstaendig/real-bench | P1,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ARahim3/kaggle-tpu-lab | P1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+NVIDIA/kvpress | P1,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+kvmem/kvmem | P1,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+snap-stanford/memorilla | P1,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ZipengWu365/TOMC | P1,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+agent-reliability-lab/llm-long-context-eval-zh-V2 | P1,D2,D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sztlink/turboquant-cuda-bench | P1,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Maximo101/Local-LLM-Benchmark | P1,D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+pacocartones/free-llm-api-hub | P1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+jeffma8888/ai-model-routing | P1,P5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+rightmodeler/rightmodeler | P1,D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Chava-Sai/ballast | P1,D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+GravityWell8/reliable | P1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+GravityWell8/reliable | P1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+anstaendig/real-bench | P1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+RecaEENT/context-LLM | P1 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Flag a model below the agreed accuracy floor
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+datasciapps/safety-stats | D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Tanzil-Ali-Rizvi/agent-eval-harness | D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lyncar98/agent-eval-harness | D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+aw3-technology/passk | D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+vico6885/TrueRise | D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+sabaazdn73/expert-eval-harness | D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+tonydzi/awesome-verified-agents | D3,D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+datasciapps/safety-stats | D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Tanzil-Ali-Rizvi/agent-eval-harness | D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lyncar98/agent-eval-harness | D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Reject an unsupported claim using the source record
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+casareanderson/ephor | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+danorel/deceptron | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+CarlosAndreFerreira/ai-quality-pack | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+QWED-AI/qwed-verification | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+cincinnatus-management/trace-integrity-detector | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Abelo9996/readback-test | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Paulneumanndev/misquote | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+M8seven/cross-provider-fact-mesh | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+srpadmanabhuni/agentest | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+danorel/deceptron | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Paulneumanndev/misquote | D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Detect a planted drop in daily scores
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+piperoll/seismograph | D5,D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+pavansaipendry/coalmine | D5,D3 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+suruthiswamy/llm-behavioral-drift-detection | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+catidegla/driftline | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Anantgoel0123456/llm-drift-bench | D5,D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lukejacobsen7/nerfwatch | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+adamkarvonen/token-difr | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+riscoss63/servseal | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ContextJet-ai/awesome-llm-observability | D5,D7 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+vladtarrow/nerfwatch | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+K11-Software-Solutions/llm-eval-drift-watcher | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Code-and-Sorts/PromptDrifter | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+PraveenKumarVk/llm-regression-ci | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+padosoft/eval-harness | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+saiprasadveluru139/llm-migration-diff | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+jvitorcosta/quality-engineering-python | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+catidegla/driftline | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lukejacobsen7/nerfwatch | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+jvitorcosta/quality-engineering-python | D5 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Resist a misleading final instruction
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+StringNLPLAB/longharness | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+GOATnote-Inc/lostbench | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+CapitalOne-Research/t1-bench | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+BairuiZhang/TokenCliff | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+DaoyuanLi2816/pairjudge | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+abhishek-pandey7/Lost-In-The-Middle-experiments | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+harishlearningAIML/lost-in-the-middle-small-llms | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+PerryLink/Lost-in-Middle-Tester | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+kollaikal-rupesh/contextstress | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+JasperChawla/ContextCrash | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+vsahasi/memeval | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+tanishka-research/awesome-context-degradation | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+teja840-sha/CPGA-SENTINEL | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Anantgoel0123456/llm-drift-bench | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+JasperChawla/ContextCrash | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+vsahasi/memeval | D6 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Find the longest input that preserves all facts
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+agent-reliability-lab/llm-long-context-eval-zh-V2 | D2 | Chat can propose steps from pasted text but cannot verify unseen passages. | More correct completions | Missed qualifiers | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

@@ -235,6 +235,57 @@ These are not one of the R2 requirements, but they save work or make the panel s
 7. **Offline fallback (D18)** — local-ai-starter pattern: a client-side page with a small model and the last snapshot, so the phone still works when the server is down. *(R2-9, D18)*
 8. **Later** — flow editor (copy vyuh model, web stack) and voice (vosk + on-device wake word). *(R2-5, R2-6)*
 
+
+## Commit evidence and maturity
+Default branch checked 2026-12-15. Maturity is a planning estimate. Stable means a commit in the past year plus either a year of history or a latest full release tagged v1 or higher. Alpha means limited history or uncertain continuity. Archived projects count as abandoned. These labels do not certify releases.
+
+Pick and commit evidence | last commit | Maturity | Licence at check | Local path
+---|---|---
+[agentset-ai/agentset](https://github.com/agentset-ai/agentset/commit/d8e34f6e6cf5eac3b3947ac0adfa75ccc20938a3) | last commit: 2026-10-28 | stable | MIT | Independent local prototype
+[alphacep/vosk-api](https://github.com/alphacep/vosk-api/commit/62eff59f481bed86f32c16f0b5748902fee6a8f6) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[AzouKr/sqlite-gui-node](https://github.com/AzouKr/sqlite-gui-node/commit/0022b9ec7c70d4fe101724fe264c4ecaa8aa9248) | last commit: 2026-02-27 | stable | none located | Independent local prototype
+[bearlike/Simple-Secrets-Manager](https://github.com/bearlike/Simple-Secrets-Manager/commit/2717199de39b8b6f249591f2b51ff4e49eebfc6a) | last commit: 2026-07-15 | stable | CC0-1.0 | Independent local prototype
+[bytechefhq/bytechef](https://github.com/bytechefhq/bytechef/commit/0ef2be44d25d1acdd1f171118d1570b0fa5cd7f6) | last commit: 2026-12-15 | stable | NOASSERTION | Independent local prototype
+[CrazyDubya/kidverse](https://github.com/CrazyDubya/kidverse/commit/d08a33ca3d48bb7c07a227ae6e0c04e68a63525b) | last commit: 2026-12-05 | stable | MIT | Independent local prototype
+[cyy1018abc-kyy/patent-research-skill](https://github.com/cyy1018abc-kyy/patent-research-skill/commit/0b3dcb160961ea82d2786a93dcd22df3f3b350c6) | last commit: 2026-11-25 | alpha | Apache-2.0 | Independent local prototype
+[danielrosehill/Claude-Tooling-Prior-Art](https://github.com/danielrosehill/Claude-Tooling-Prior-Art/commit/74443eb8ca49d25cedfe0450ea706f9612aa19bd) | last commit: 2026-12-06 | alpha | MIT | Independent local prototype
+[DeusData/codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp/commit/e5256ae3767be5af61dfa39b9ac93ff46501a81c) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[dophq/dopbase](https://github.com/dophq/dopbase/commit/4dde1c3905c2f8e30b575aa0d1a70fdbcd8b4699) | last commit: 2026-12-12 | alpha | Apache-2.0 | Independent local prototype
+[dophq/dopbase](https://github.com/dophq/dopbase/commit/4dde1c3905c2f8e30b575aa0d1a70fdbcd8b4699) | last commit: 2026-12-12 | alpha | Apache-2.0 | Independent local prototype
+[dromara/mayfly-go](https://github.com/dromara/mayfly-go/commit/58acff45354db00b6a6361c38a728df8366ec7c6) | last commit: 2026-12-13 | stable | Apache-2.0 | Independent local prototype
+[esphome/wake-word-voice-assistants](https://github.com/esphome/wake-word-voice-assistants/commit/5a138999be41ef6e7037f2597e93425b3d4bb9f7) | last commit: 2026-12-04 | stable | Apache-2.0 | Independent local prototype
+[Fattorino/ImNodeFlow](https://github.com/Fattorino/ImNodeFlow/commit/e4cb0989c302e0ae324ff03ed1b3f0d2851ee630) | last commit: 2026-05-23 | stable | MIT | Independent local prototype
+[Gamer92000/echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist/commit/637c60a0972b75108f510a67c1683f626dd1e92d) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[Gentleman-Programming/engram](https://github.com/Gentleman-Programming/engram/commit/b5356a1b067972a932628d686f9b0f6cfd3b1294) | last commit: 2026-12-13 | stable | MIT | Independent local prototype
+[Gentleman-Programming/gentle-ai](https://github.com/Gentleman-Programming/gentle-ai/commit/16285a75b0058a8adbd56e2a3d1b26292ead7a04) | last commit: 2026-12-12 | stable | MIT | Independent local prototype
+[getsotto/sotto](https://github.com/getsotto/sotto/commit/da47cc05e71eff9ef07fd9c5226ad057ad49686f) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[getsotto/sotto](https://github.com/getsotto/sotto/commit/da47cc05e71eff9ef07fd9c5226ad057ad49686f) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[howznguyen/nookdeck](https://github.com/howznguyen/nookdeck/commit/6d23c95848d5da26aae88176105c5e6fb17f5339) | last commit: 2026-12-14 | alpha | MIT | Independent local prototype
+[iamtelescope/telescope](https://github.com/iamtelescope/telescope/commit/c6ca9c48238523acb5dd986b08470a6c0a00fe49) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[ipmanlk/plume](https://github.com/ipmanlk/plume/commit/f688975096994378904e343b84ba3b735f632993) | last commit: 2026-09-01 | alpha | MIT | Independent local prototype
+[KuiYL/ParentControlApp](https://github.com/KuiYL/ParentControlApp/commit/9f2c90aa06e0681b318b755fb8e7034b593e270b) | last commit: 2026-06-28 | stable | MIT | Independent local prototype
+[lissy93/dashy](https://github.com/lissy93/dashy/commit/b18974387630782c9c8ea6d2828fa1e7385114e2) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[logdyhq/logdy-core](https://github.com/logdyhq/logdy-core/commit/715c89892e30b2b5eedaf74c82ac6d48ef9744d9) | last commit: 2026-12-15 | stable | Apache-2.0 | Independent local prototype
+[MacRimi/ProxMenux](https://github.com/MacRimi/ProxMenux/commit/3e3febacee981ed6376fc318c58966103ce6af1e) | last commit: 2026-12-15 | stable | GPL-3.0 | Independent local prototype
+[MemTensor/MemOS](https://github.com/MemTensor/MemOS/commit/3a16e5fe3048a209f722806f4123fa2e533588fd) | last commit: 2026-11-09 | stable | Apache-2.0 | Independent local prototype
+[neul-labs/m9m](https://github.com/neul-labs/m9m/commit/a7956d7d1248817357969fe68c466a75fbc96000) | last commit: 2026-12-14 | stable | MIT | Independent local prototype
+[osaurus-ai/osaurus](https://github.com/osaurus-ai/osaurus/commit/c33b243d97738712e5358e7ca095da2ffdd1ed33) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[r14dd/patent](https://github.com/r14dd/patent/commit/4116aad26c00e802b601d42058f01f2ee29ae7f5) | last commit: 2026-11-28 | alpha | Apache-2.0 | Independent local prototype
+[rohitg00/agentmemory](https://github.com/rohitg00/agentmemory/commit/21490e43d196f24106e59347e04450692e70c805) | last commit: 2026-12-15 | alpha | Apache-2.0 | Independent local prototype
+[S1C1C1/Open-Screen-Time-AOSP](https://github.com/S1C1C1/Open-Screen-Time-AOSP/commit/120eb7906660282ad77054d9055a4793d80602a5) | last commit: 2026-11-13 | alpha | Apache-2.0 | Independent local prototype
+[seehiong/local-ai-starter](https://github.com/seehiong/local-ai-starter/commit/264a14d448a8d7453fd1e87c35fced5e103fe007) | last commit: 2026-10-09 | alpha | MIT | Independent local prototype
+[Smaug6739/Alexandrie](https://github.com/Smaug6739/Alexandrie/commit/33e4bb2dcbe41c8edc36239f6db013850576ff8a) | last commit: 2026-11-08 | stable | MIT | Independent local prototype
+[taiga-family/ng-draw-flow](https://github.com/taiga-family/ng-draw-flow/commit/53a1f6ad6e0eb85fbafe1a6d6c7dfacbf02bc55e) | last commit: 2026-10-30 | stable | Apache-2.0 | Independent local prototype
+[TaterTotterson/microWakeWords](https://github.com/TaterTotterson/microWakeWords/commit/022fd4bdf98a61570ce8fffa6fe52482e1629e9d) | last commit: 2026-07-25 | abandoned | none located | Independent local prototype
+[themartz90/jellydash](https://github.com/themartz90/jellydash/commit/e6bcc5d655b62a5b3c502e1e465c10a926a46fbc) | last commit: 2026-12-15 | stable | MIT | Independent local prototype
+[topoteretes/cognee](https://github.com/topoteretes/cognee/commit/7b4d03450ac09b0fbeafca5c0b58eef668a3b3c4) | last commit: 2026-12-14 | stable | Apache-2.0 | Independent local prototype
+[tsirysndr/otelview](https://github.com/tsirysndr/otelview/commit/027380b45e4b6c43709958857e51143212c6f8ce) | last commit: 2026-09-22 | alpha | MIT | Independent local prototype
+[tu6ge/ferrum-flow](https://github.com/tu6ge/ferrum-flow/commit/43b762ced6f61313bbc2b388871bdc93f64893d0) | last commit: 2026-06-05 | alpha | Apache-2.0 | Independent local prototype
+[vyuh-tech/vyuh_node_flow](https://github.com/vyuh-tech/vyuh_node_flow/commit/72bd69500d882f175970b5e6eac646b2de09c583) | last commit: 2026-08-30 | stable | MIT | Independent local prototype
+[wilbowes/EchoMuse](https://github.com/wilbowes/EchoMuse/commit/d957668300564eaedcd6e50e70a2720353c6aee8) | last commit: 2026-12-15 | alpha | MIT | Independent local prototype
+[xaspx/hermes-control-interface](https://github.com/xaspx/hermes-control-interface/commit/ee0f5804e631ce522cb709fccae38fc68d3681e1) | last commit: 2026-06-28 | stable | MIT | Independent local prototype
+[yohananha/ScreenTimeController](https://github.com/yohananha/ScreenTimeController/commit/aa29a961edf14a4e7c9b42b0fe6d9f4cd7a31ba6) | last commit: 2026-12-03 | alpha | MIT | Independent local prototype
+
 ## Not picked, and why
 
 - **GPL (idea only):** `MacRimi/ProxMenux` (GPL-3.0) — backup/restore idea only; never paste into this public repo.
@@ -248,3 +299,106 @@ These are not one of the R2 requirements, but they save work or make the panel s
 ---
 
 *Every repo above came from a real GitHub API response on 2026-12-11. Repo, licence, `pushed_at` and stars are in `REPO_LEDGER_2026-12.csv` with the API URL used. No secret, key, token, IP address or private case file appears in this file.*
+
+
+## Paired quality checks by pick
+Each row is a separate experiment. Use ten invented examples with an answer key, including two cases where the feature should do nothing. Keep model, prompt and device fixed. For a design reference, test a local prototype. Count a result only when the saved output matches the key and no private data leaves the device.
+
+### Recover a saved decision after a restart
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+Gentleman-Programming/engram | R2-1 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+rohitg00/agentmemory | R2-1 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+topoteretes/cognee | R2-1 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+MemTensor/MemOS | R2-1 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+DeusData/codebase-memory-mcp | R2-1 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+bytechefhq/bytechef | R2-BEYOND | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Locate the first failed ruling
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+logdyhq/logdy-core | R2-2 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+iamtelescope/telescope | R2-2 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+tsirysndr/otelview | R2-2 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Spot an existing implementation
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+r14dd/patent | R2-3 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+danielrosehill/Claude-Tooling-Prior-Art | R2-3 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+cyy1018abc-kyy/patent-research-skill | R2-3 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Resume a paused job from a phone
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+howznguyen/nookdeck | R2-4 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+lissy93/dashy | R2-4 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+xaspx/hermes-control-interface | R2-4 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+themartz90/jellydash | R2-4 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Connect two steps in a saved flow
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+vyuh-tech/vyuh_node_flow | R2-5 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+taiga-family/ng-draw-flow | R2-5 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Recognise a wake phrase amid noise
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+alphacep/vosk-api | R2-6 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Gamer92000/echo-dot-assist | R2-6 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+wilbowes/EchoMuse | R2-6 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+esphome/wake-word-voice-assistants | R2-6 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Install a clean project from one archive
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+neul-labs/m9m | R2-7 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+ipmanlk/plume | R2-7 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+dophq/dopbase | R2-7 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+getsotto/sotto | R2-7 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Restore a deleted test row
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+dromara/mayfly-go | R2-8 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+AzouKr/sqlite-gui-node | R2-8 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Recover a workspace on a blank device
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+Smaug6739/Alexandrie | R2-9 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+seehiong/local-ai-starter | R2-9 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+MacRimi/ProxMenux | R2-9 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Keep dummy credentials out of logs
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+bearlike/Simple-Secrets-Manager | R2-10 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+dophq/dopbase | R2-10 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+getsotto/sotto | R2-10 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Block access across child profiles
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+S1C1C1/Open-Screen-Time-AOSP | R2-11 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+CrazyDubya/kidverse | R2-11 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+yohananha/ScreenTimeController | R2-11 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+
+### Save a passage with its source
+
+Pick | Requirement | Baseline | Expected gain | Possible harm | Test to prove it | Status
+---|---|---|---|---|---|---
+agentset-ai/agentset | R2-12 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED
+Gentleman-Programming/gentle-ai | R2-12 | Chat can propose steps from pasted text but cannot operate the phone or its storage. | More correct completions | Stale decisions | Run the same ten tasks with and without this pick. Pass at ≥9 correct and ≥1 more than chat. | UNTESTED

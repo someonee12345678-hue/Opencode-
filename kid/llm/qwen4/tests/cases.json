@@ -1,0 +1,35 @@
+{
+  "desktop": {
+    "build": "Windows-x64",
+    "layers": 0,
+    "threads": 4,
+    "budget": 8000000000,
+    "context": 4096,
+    "quant": "UD-IQ2_XXS"
+  },
+  "battery": {
+    "stop": "Plug in the charger and run the line again."
+  },
+  "mac": {
+    "build": "Darwin-arm64",
+    "layers": 0
+  },
+  "chrome": {
+    "stop": "This computer is managed by someone else, so ask them."
+  },
+  "school": {
+    "stop": "This computer is managed by someone else, so ask them."
+  },
+  "metered": {
+    "stop": "Use home Wi-Fi or a cable, not a phone hotspot."
+  },
+  "space": {
+    "stop": "Free 14 GB more space. Then try again."
+  },
+  "fallback": {
+    "quant": "UD-IQ1_S"
+  },
+  "unknown": {
+    "stop": "Power unknown. Connect the charger and check power settings."
+  }
+}

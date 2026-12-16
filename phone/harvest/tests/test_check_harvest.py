@@ -140,13 +140,21 @@ class IndexTest(unittest.TestCase):
         )
         self.assertTrue(any("date" in line for line in failures))
 
-    def test_a_topic_outside_the_seven_is_refused(self):
+    def test_a_topic_outside_the_library_is_refused(self):
         row = list(NEW_INDEX_ROW)
-        row[5] = "9"
+        row[5] = "10"
         failures, _new_ids = check_harvest.check_index(
             BASE_INDEX, BASE_INDEX + [row]
         )
         self.assertTrue(any("topic" in line for line in failures))
+
+    def test_topics_eight_and_nine_are_allowed(self):
+        row = list(NEW_INDEX_ROW)
+        row[5] = "8;9"
+        failures, _new_ids = check_harvest.check_index(
+            BASE_INDEX, BASE_INDEX + [row]
+        )
+        self.assertEqual(failures, [])
 
     def test_a_row_with_the_wrong_number_of_columns_is_refused(self):
         failures, _new_ids = check_harvest.check_index(
@@ -319,6 +327,15 @@ class GitEndToEndTest(unittest.TestCase):
         result = self.check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("was changed", result.stdout)
+
+    def test_a_non_harvest_branch_has_nothing_to_check(self):
+        self.git("checkout", "-qb", "opencode/issue385")
+        self.write("phone/harvest/notes.md", "hello\n")
+        self.git("add", "-A")
+        self.commit("code change")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Not a harvest branch", result.stdout)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,17 @@
+{
+  "os": "Windows",
+  "arch": "x64",
+  "ram": 16000000000,
+  "free": 11000000000,
+  "cores": 8,
+  "power": "ac",
+  "disk": 80000000000,
+  "managed": true,
+  "metered": false,
+  "gpus": [
+    {
+      "vendor": "NVIDIA",
+      "vram": 4000000000
+    }
+  ]
+}

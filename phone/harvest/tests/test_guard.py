@@ -174,6 +174,24 @@ class CheckpointTest(unittest.TestCase):
         self.assertEqual(resumed["night"], "2026-12-06")
         self.assertEqual(resumed["papers"], [])
 
+    def test_a_new_night_advances_the_phrase_index(self):
+        state = harvest.fresh_state("2026-12-05")
+        state["phrase_index"] = 2
+        resumed = harvest.resume_state(state, "2026-12-06")
+        self.assertEqual(resumed["phrase_index"], 3)
+
+    def test_the_same_night_keeps_the_phrase_index(self):
+        state = harvest.fresh_state("2026-12-06")
+        state["phrase_index"] = 4
+        resumed = harvest.resume_state(state, "2026-12-06")
+        self.assertEqual(resumed["phrase_index"], 4)
+
+    def test_the_phrase_index_survives_a_save_and_load(self):
+        state = harvest.fresh_state("2026-12-06")
+        state["phrase_index"] = 5
+        harvest.save_checkpoint(self.path, state)
+        self.assertEqual(harvest.load_checkpoint(self.path)["phrase_index"], 5)
+
     def test_the_checkpoint_file_is_valid_json(self):
         harvest.save_checkpoint(self.path, harvest.fresh_state("2026-12-06"))
         data = json.loads(self.path.read_text(encoding="utf-8"))

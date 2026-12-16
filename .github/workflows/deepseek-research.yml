@@ -1,0 +1,184 @@
+# DeepSeek research lane through Kado (apccs #445): the automatic backup in Gemini's place.
+# Moved here from runner/ (AGENTS.md rule 6) in a reviewed PR; Micah merges.
+# gemini-research.yml stays disabled, not deleted (Gemini is out of every lane).
+#
+# The lane is OFF until the live test passes: the test lists Kado's models, picks the
+# strongest DeepSeek chat model, makes one short chat call, records pass/fail, model,
+# time and tokens on the "Muse feeder ledger" issue, and writes the `deepseek-ready`
+# flag (a label on that ledger issue) only on a pass. A failed test removes the flag
+# and posts one notice for Micah. The test runs by itself when this workflow is first
+# merged (push to main touching it), again each day (schedule), and on demand
+# (workflow_dispatch with test=true). Research runs are started by the Muse feeder
+# (tools/muse_feeder.py): straight away when Muse stalls or goes idle on a research job
+# that may go to DeepSeek and lists 15 source pages or fewer, and after 3 working hours
+# for a stalled/refused job still in `for-chatgpt`; at most 2 DeepSeek jobs at once.
+# Legal work never comes here (AGENTS.md rule 8).
+name: DeepSeek research lane
+
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Live test only (list models, one short chat call, set deepseek-ready)"
+        type: boolean
+        default: false
+      issue:
+        description: "Opencode- issue number to research (for-deepseek)"
+        type: string
+        default: ""
+  schedule:
+    # Daily live test, before the day's first job (15:00 UTC = 07:00/08:00 Vancouver).
+    - cron: "0 15 * * *"
+  push:
+    branches: [main]
+    paths: [".github/workflows/deepseek-research.yml", "tools/deepseek_lane.py"]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: deepseek-${{ inputs.issue || 'test' }}
+  cancel-in-progress: false
+
+jobs:
+  live-test:
+    if: inputs.test || github.event_name == 'schedule' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Live test through Kado
+        id: test
+        env:
+          KADO_API_KEY: ${{ secrets.KADO_API_KEY }}
+          KADO_API_KEY_2: ${{ secrets.KADO_API_KEY_2 }}
+        run: |
+          set +e
+          python3 tools/deepseek_lane.py --test > test-result.json
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          cat test-result.json
+      - name: Record on the ledger and set the deepseek-ready flag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ledger=$(gh api "repos/${{ github.repository }}/issues?labels=muse-ledger&state=open" \
+            --jq '[.[] | select(.title=="Muse feeder ledger")][0].number // empty')
+          if [ -z "$ledger" ]; then echo "No Muse feeder ledger issue found."; exit 1; fi
+          pass=$(python3 -c "import json;print(json.load(open('test-result.json'))['pass'])")
+          gh label create deepseek-ready --color 0e8a16 --description "DeepSeek lane live test passed" 2>/dev/null || true
+          if [ "$pass" = "True" ]; then
+            gh api -X POST "repos/${{ github.repository }}/issues/$ledger/labels" -f "labels[]=deepseek-ready" >/dev/null
+            body=$(python3 -c "import json;r=json.load(open('test-result.json'));print(f\"DeepSeek live test PASSED at {r['at']}: model {r['model']}, {r['tokens']} tokens. The lane is ready (deepseek-ready flag set).\")")
+          else
+            gh api -X DELETE "repos/${{ github.repository }}/issues/$ledger/labels/deepseek-ready" >/dev/null 2>&1 || true
+            body=$(python3 -c "import json;r=json.load(open('test-result.json'));print(f\"@someonee12345678-hue DeepSeek live test FAILED at {r['at']}: {r['reason']}. The lane stays off.\")")
+          fi
+          gh api -X POST "repos/${{ github.repository }}/issues/$ledger/comments" -f body="$body" >/dev/null
+          echo "$body" >> "$GITHUB_STEP_SUMMARY"
+
+  research:
+    if: inputs.issue != ''
+    runs-on: ubuntu-latest
+    # A stuck run must not hold a slot for hours; the feeder starts it again after 45 minutes.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the lane is ready and fetch the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ledger=$(gh api "repos/${{ github.repository }}/issues?labels=muse-ledger&state=open" \
+            --jq '[.[] | select(.title=="Muse feeder ledger")][0].number // empty')
+          ready=$(gh api "repos/${{ github.repository }}/issues/$ledger/labels" \
+            --jq '[.[].name] | index("deepseek-ready") // empty')
+          if [ -z "$ready" ]; then
+            echo "DeepSeek lane is off (no deepseek-ready flag); job stays for-chatgpt."
+            gh api -X POST "repos/${{ github.repository }}/issues/${{ inputs.issue }}/comments" \
+              -f body="DeepSeek lane is off until its live test passes, so this stays with ChatGPT." >/dev/null
+            exit 0
+          fi
+          gh api "repos/${{ github.repository }}/issues/${{ inputs.issue }}" > issue.json
+          python3 - <<'PY'
+          import json
+          issue = json.load(open("issue.json"))
+          open("issue-body.md", "w").write(issue.get("body") or "")
+          open("issue-title.txt", "w").write(issue.get("title") or "")
+          open("issue-labels.txt", "w").write(",".join(l["name"] for l in issue.get("labels") or []))
+          PY
+      - name: Legal gate (phone/legal_matcher.py) before any model call
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          sys.path.insert(0, "phone")
+          from legal_matcher import is_legal
+          issue = json.load(open("issue.json"))
+          if is_legal(issue.get("title", ""), issue.get("body") or "", labels=issue.get("labels") or []):
+              print("Legal work: never goes to DeepSeek. Stays with ChatGPT.")
+              sys.exit(5)
+          print("Not legal work.")
+          PY
+      - name: Run the DeepSeek lane
+        id: lane
+        env:
+          KADO_API_KEY: ${{ secrets.KADO_API_KEY }}
+          KADO_API_KEY_2: ${{ secrets.KADO_API_KEY_2 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          timeout 1200 python3 tools/deepseek_lane.py --issue "${{ inputs.issue }}" \
+            --title "$(cat issue-title.txt)" --body-file issue-body.md \
+            --labels "$(cat issue-labels.txt)" \
+            --out "research/deepseek/${{ inputs.issue }}_DEEPSEEK.md" > lane-result.json
+          code=$?
+          if [ "$code" = "124" ]; then
+            echo '{"reason": "the run took longer than 20 minutes (Kado slow or at its limit)"}' > lane-result.json
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          cat lane-result.json
+      - name: Draft PR, done line, ledger tokens
+        if: steps.lane.outputs.code == '0' || steps.lane.outputs.code == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="deepseek/${{ inputs.issue }}"
+          # A re-run of the same issue gets its own branch, so the earlier report stays as it was.
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            branch="$branch-r${{ github.run_number }}"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add "research/deepseek/${{ inputs.issue }}_DEEPSEEK.md"
+          git commit -m "DeepSeek research for #${{ inputs.issue }} (third backup lane)"
+          git push origin "$branch"
+          pr=$(gh pr create --draft --head "$branch" \
+            --title "DeepSeek research: #${{ inputs.issue }}" \
+            --body "Third backup lane (Muse -> ChatGPT -> DeepSeek via Kado, apccs #445). Sources-given report for #${{ inputs.issue }}. Micah merges; never auto-merge.")
+          tokens=$(python3 -c "import json;print(json.load(open('lane-result.json'))['tokens'])")
+          model=$(python3 -c "import json;print(json.load(open('lane-result.json'))['model'])")
+          gh api -X DELETE "repos/${{ github.repository }}/issues/${{ inputs.issue }}/labels/for-deepseek" >/dev/null 2>&1 || true
+          gh api -X POST "repos/${{ github.repository }}/issues/${{ inputs.issue }}/comments" \
+            -f body="Done (DeepSeek lane, model $model): draft PR $pr. Tokens used: $tokens." >/dev/null
+          ledger=$(gh api "repos/${{ github.repository }}/issues?labels=muse-ledger&state=open" \
+            --jq '[.[] | select(.title=="Muse feeder ledger")][0].number // empty')
+          gh api -X POST "repos/${{ github.repository }}/issues/$ledger/comments" \
+            -f body="DeepSeek job #${{ inputs.issue }} done: model $model, tokens used $tokens, PR $pr." >/dev/null
+      - name: Not sent or waiting (plain reason on the issue)
+        if: steps.lane.outputs.code != '0' && steps.lane.outputs.code != '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reason=$(python3 -c "import json;print(json.load(open('lane-result.json')).get('reason',''))" 2>/dev/null) \
+            || reason="the lane stopped without a result"
+          code="${{ steps.lane.outputs.code }}"
+          if [ "$code" = "5" ] || [ "$code" = "6" ]; then
+            gh api -X DELETE "repos/${{ github.repository }}/issues/${{ inputs.issue }}/labels/for-deepseek" >/dev/null 2>&1 || true
+            gh label create for-chatgpt --color fbca04 --description "ChatGPT lane (Micah pastes it)" 2>/dev/null || true
+            gh api -X POST "repos/${{ github.repository }}/issues/${{ inputs.issue }}/labels" -f "labels[]=for-chatgpt" >/dev/null
+            gh api -X POST "repos/${{ github.repository }}/issues/${{ inputs.issue }}/comments" \
+              -f body="DeepSeek lane did not take this: $reason. It is back with ChatGPT (for-chatgpt)." >/dev/null
+          else
+            gh api -X POST "repos/${{ github.repository }}/issues/${{ inputs.issue }}/comments" \
+              -f body="DeepSeek lane is waiting: $reason. The for-deepseek label stays; the feeder starts it again after 45 minutes (twice), then moves it to ChatGPT." >/dev/null
+          fi
