@@ -1,0 +1,53 @@
+# OpenCode lane for apccs jobs (Owner, 17 Dec 2026: "Turn both back on.").
+# When Codex CI finds Codex out of usage it moves the job to the muse-lane label. Muse is no
+# longer used, so this workflow builds those jobs with OpenCode: NVIDIA first, then Groq for
+# legal work or OpenCode Zen for the rest (AGENTS.md rule 8). Logic: tools/opencode_apccs.py.
+# It lives here because Opencode- is public (free Actions minutes) and holds the model keys.
+# QUEUE_TOKEN is the Owner's token the Muse feeder already uses for apccs.
+name: OpenCode builds apccs jobs
+
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-apccs
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'someonee12345678-hue/Opencode-'
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tests
+        run: python3 -I tools/test_opencode_apccs.py
+      - name: Pick the next handed-off job
+        id: pick
+        env:
+          QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
+        run: python3 -I tools/opencode_apccs.py --pick
+      - name: Install OpenCode
+        if: steps.pick.outputs.job != '0'
+        run: |
+          curl -fsSL https://opencode.ai/install | bash
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+      - name: Build it
+        if: steps.pick.outputs.job != '0'
+        env:
+          QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.CLAUDE }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 -u -I tools/opencode_apccs.py
