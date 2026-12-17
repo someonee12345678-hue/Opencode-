@@ -3,7 +3,10 @@
 # longer used, so this workflow builds those jobs with OpenCode: NVIDIA first, then Groq for
 # legal work or OpenCode Zen for the rest (AGENTS.md rule 8). Logic: tools/opencode_apccs.py.
 # It lives here because Opencode- is public (free Actions minutes) and holds the model keys.
-# QUEUE_TOKEN is the Owner's token the Muse feeder already uses for apccs.
+# QUEUE_TOKEN is the Owner's token the Muse feeder already uses for apccs. It isn't saved
+# here, so (Owner, 17 Dec 2026: "Build that route") the build is saved in this repository's
+# apccs-builds branch with the built-in token, and apccs's "OpenCode intake" workflow opens
+# the pull request with apccs's own token. If QUEUE_TOKEN is ever saved, it is used directly.
 name: OpenCode builds apccs jobs
 
 on:
@@ -12,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # only to save builds in the apccs-builds branch
 
 concurrency:
   group: opencode-apccs
@@ -36,6 +39,7 @@ jobs:
         id: pick
         env:
           QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I tools/opencode_apccs.py --pick
       - name: Install OpenCode
         if: steps.pick.outputs.job != '0'
@@ -46,6 +50,7 @@ jobs:
         if: steps.pick.outputs.job != '0'
         env:
           QUEUE_TOKEN: ${{ secrets.QUEUE_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.CLAUDE }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE }}
