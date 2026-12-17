@@ -1,0 +1,27 @@
+name: Read Qwen terms (browser)
+# One-off: Qwen's terms page needs JavaScript, so a plain fetch gets nothing.
+# Renders the public pages with a headless browser and commits their text to this branch.
+'on':
+  push:
+    branches: [claude/qwen-terms-read]
+    paths: [tools/qwen-terms/read_terms.mjs, .github/workflows/qwen-terms-read.yml]
+permissions:
+  contents: write
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: node tools/qwen-terms/read_terms.mjs
+      - name: Save the text on this branch
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add tools/qwen-terms/out
+          git commit -m "Qwen terms text, read $(date -u +%FT%TZ)" || exit 0
+          git push
