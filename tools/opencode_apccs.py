@@ -229,8 +229,13 @@ def main(env=None, gh=None) -> int:
     Errors: a missing QUEUE_TOKEN ends the run with exit 1."""
     env = dict(os.environ if env is None else env)
     if not env.get("QUEUE_TOKEN"):
-        print("QUEUE_TOKEN is missing, so this lane can't read or build apccs jobs.")
-        return 1
+        # A missing token is a setup step for the Owner, not a failed build: end green so a
+        # red run doesn't appear every 30 minutes, and say what is missing in the log.
+        print("QUEUE_TOKEN is missing, so this lane can't read or build apccs jobs yet.")
+        if "--pick" in sys.argv:
+            with open(env.get("GITHUB_OUTPUT", os.devnull), "a", encoding="utf-8") as out:
+                out.write("job=0\n")
+        return 0
     gh = gh or GitHub(env["QUEUE_TOKEN"])
     jobs = eligible(gh.open_issues())
     if "--pick" in sys.argv:

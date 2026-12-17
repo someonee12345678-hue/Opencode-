@@ -125,7 +125,9 @@ class LaneRun(unittest.TestCase):
 
 class Main(unittest.TestCase):
     def test_missing_token_stops(self):
-        self.assertEqual(oa.main({}, FakeGitHub()), 1)
+        gh = FakeGitHub([job(1, ["muse-lane"])])
+        self.assertEqual(oa.main({}, gh), 0)
+        self.assertEqual((gh.added, gh.comments), ([], []))
 
     def test_nothing_waiting(self):
         gh = FakeGitHub([job(1, ["codex-ci"])])
