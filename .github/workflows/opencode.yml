@@ -95,7 +95,9 @@ jobs:
       # routing because the free Groq lane has rejected full OpenCode prompts with 413.
       - name: Run OpenCode (Groq, fast)
         id: groq
-        if: steps.legal.outputs.legal == 'true' && steps.nvidia.outcome != 'success'
+        # 17 Dec 2026: was legal-only, so most jobs went NVIDIA -> Zen and skipped the fast free lane
+        # entirely. Groq 413s on oversized prompts, but continue-on-error makes that cost about a minute.
+        if: steps.nvidia.outcome != 'success'
         continue-on-error: true
         timeout-minutes: 15
         run: opencode github run
@@ -143,9 +145,26 @@ jobs:
             echo "Kept earlier lanes' work as unsaved changes for the last lane:"
           fi
           git status --short | head -40
+      # Last lane, and the only one legal work has after NVIDIA and Groq: Zen is barred for legal
+      # jobs and Gemini needs /gemini-public in the comment, so before this step a legal job that
+      # lost both lanes just got the waiting-lane label and stopped. gpt-oss-20b is the smaller
+      # Groq model from the engine ladder, so it fits prompts that made 120b answer 413.
+      - name: Run OpenCode (Groq small, last lane)
+        id: groq_small
+        if: steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && steps.gemini.outputs.completed != 'true'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: opencode github run
+        env:
+          MODEL: groq/openai/gpt-oss-20b
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.CLAUDE }}
+          USE_GITHUB_TOKEN: "true"
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Run OpenCode (fallback, OpenCode Zen free)
         id: zen
-        if: steps.legal.outputs.legal == 'false' && steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && steps.gemini.outputs.completed != 'true'
+        if: steps.legal.outputs.legal == 'false' && steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && steps.gemini.outputs.completed != 'true' && steps.groq_small.outcome != 'success'
         timeout-minutes: 60
         run: opencode github run
         env:
@@ -156,7 +175,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Mark legal work waiting for a lane
-        if: steps.legal.outputs.legal == 'true' && steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && steps.gemini.outputs.completed != 'true'
+        if: steps.legal.outputs.legal == 'true' && steps.nvidia.outcome != 'success' && steps.groq.outcome != 'success' && steps.gemini.outputs.completed != 'true' && steps.groq_small.outcome != 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -170,7 +189,7 @@ jobs:
           gh api "repos/$REPO/issues/$ISSUE/comments" -f body="Waiting: legal work doesn't go to DeepSeek; will retry on NVIDIA/Groq or on Gemini for owner-cleared public work" >/dev/null
 
       - name: Clear the waiting label after success
-        if: (steps.nvidia.outcome == 'success' || steps.groq.outcome == 'success' || steps.gemini.outputs.completed == 'true') && contains(github.event.issue.labels.*.name, 'waiting-lane')
+        if: (steps.nvidia.outcome == 'success' || steps.groq.outcome == 'success' || steps.gemini.outputs.completed == 'true' || steps.groq_small.outcome == 'success') && contains(github.event.issue.labels.*.name, 'waiting-lane')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -190,12 +209,14 @@ jobs:
           NVIDIA: ${{ steps.nvidia.outcome }}
           GROQ: ${{ steps.groq.outcome }}
           GEMINI: ${{ steps.gemini.outputs.completed }}
+          GROQ_SMALL: ${{ steps.groq_small.outcome }}
           ZEN: ${{ steps.zen.outcome }}
         run: |
           lane=""
           [ "$NVIDIA" = "success" ] && lane="nvidia"
           [ -z "$lane" ] && [ "$GROQ" = "success" ] && lane="groq"
           [ -z "$lane" ] && [ "$GEMINI" = "true" ] && lane="gemini"
+          [ -z "$lane" ] && [ "$GROQ_SMALL" = "success" ] && lane="groq-small"
           [ -z "$lane" ] && [ "$ZEN" = "success" ] && lane="zen"
           if [ -z "$lane" ]; then
             echo "No lane succeeded; not recording an author lane."
