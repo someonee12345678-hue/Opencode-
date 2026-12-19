@@ -823,6 +823,8 @@ class PhoneRunner:
     ):
         self.run = run or run_cmd
         self.home = Path(home) if home else Path.home()
+        # Only the real runner (default home) keeps phone/watchdog.sh alive; tests and tools never start it.
+        self.start_watchdog = home is None and os.environ.get("PHONE_WATCHDOG") != "0"
         self.repos_dir = self.home / "repos"
         self.stop_file = self.home / "STOP-phone-runner"
         self.lock_file = self.home / ".phone-runner.lock"
@@ -4677,8 +4679,47 @@ class PhoneRunner:
             return False
         return True
 
+    def _write_heartbeat(self, state):
+        """Tell phone/watchdog.sh the loop is alive (19 Dec 2026).
+
+        Inputs: "busy" while a poll does its work, "idle" just before it sleeps. Outputs: the file
+        ~/.phone-runner-heartbeat with the Unix time and the state on two lines. Errors: ignored, so a
+        full disk never stops the runner; the watchdog then restarts it.
+        """
+        try:
+            path = self.home / ".phone-runner-heartbeat"
+            temp = path.with_name(path.name + ".tmp")
+            temp.write_text(f"{int(time.time())}\n{state}\n", encoding="utf-8")
+            os.replace(temp, path)
+        except OSError:
+            pass
+
+    def _ensure_watchdog(self):
+        """Start phone/watchdog.sh when it isn't running, so the runner and the watchdog keep each
+        other alive. Inputs: none. Outputs: True when a watchdog was started. Errors: logged, never raised.
+        """
+        script = self.runner_file.parent / "watchdog.sh"
+        if not self.start_watchdog or not script.is_file() or self.stop_file.exists():
+            return False
+        try:
+            pid = int((self.home / ".phone-watchdog.pid").read_text(encoding="utf-8").strip())
+            cmdline = (self.proc_root / str(pid) / "cmdline").read_bytes()
+            if self._pid_alive(pid) and b"watchdog.sh" in cmdline:
+                return False
+        except (OSError, ValueError):
+            pass
+        try:
+            self.spawn(["bash", str(script)], self.home / "phone-watchdog.log")
+        except OSError as error:
+            self.log(f"could not start the watchdog: {self._safe_error(error)}")
+            return False
+        self.log("started the phone runner watchdog")
+        return True
+
     def poll(self):
         self._github_ok = False
+        self._write_heartbeat("busy")
+        self._ensure_watchdog()
         try:
             if self.is_stopped():
                 self.log("STOP is set; waiting")
@@ -4704,6 +4745,7 @@ class PhoneRunner:
         except Exception as error:
             self.log(f"error: {self._safe_error(error)}; backing off")
             self._backoff(0)
+        self._write_heartbeat("idle")
         self.sleep(self.poll_seconds)
 
     def _handle_sigterm(self, signum, frame):
