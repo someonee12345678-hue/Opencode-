@@ -68,18 +68,28 @@ class LadderTests(unittest.TestCase):
             models.ladder("not-a-step", ("nvidia", "groq"))
 
 
-CANDIDATE = "deepseek-ai/deepseek-v4.1-flash"
-CANDIDATE_2 = "deepseek-ai/deepseek-v4-pro-0813"
+CANDIDATE = "fixture/alpha"
+CANDIDATE_2 = "fixture/beta"
 
 
+class CandidatePolicyTests(unittest.TestCase):
+    def test_deepseek_is_refused_for_every_step_even_if_listed(self):
+        blocked = ("deepseek-ai/deepseek-v4.1-flash",
+                   "deepseek-ai/deepseek-v4-pro-0813",
+                   "deepseek-ai/deepseek-v3.2",
+                   "fixture/mixed-DeEpSeEk-id")
+        with patch.object(models, "CANDIDATE_MODELS", blocked):
+            for step in models.steps():
+                for model in blocked:
+                    with self.subTest(step=step, model=model), patch.dict(
+                            os.environ, {models.CANDIDATE_ENV: f"{step}={model}"}):
+                        with self.assertRaises(errors.PipelineError) as caught:
+                            models.ladder(step)
+                        self.assertEqual(caught.exception.code, "UC-M1")
+
+
+@patch.object(models, "CANDIDATE_MODELS", (CANDIDATE, CANDIDATE_2))
 class CandidateModelTests(unittest.TestCase):
-    def test_the_three_nvidia_deepseek_models_are_candidates(self):
-        self.assertEqual(
-            tuple(models.CANDIDATE_MODELS),
-            ("deepseek-ai/deepseek-v4.1-flash",
-             "deepseek-ai/deepseek-v4-pro-0813",
-             "deepseek-ai/deepseek-v3.2"))
-
     def test_a_candidate_replaces_the_better_model_on_the_nvidia_rung(self):
         attempts = models.ladder("answer", ("nvidia", "groq"),
                                  {"answer": CANDIDATE})
@@ -108,8 +118,8 @@ class CandidateModelTests(unittest.TestCase):
 
     def test_an_unlisted_model_name_is_refused_with_a_clear_error(self):
         with self.assertRaises(errors.PipelineError) as caught:
-            models.parse_candidates("answer=deepseek-ai/not-a-real-model")
-        self.assertIn("deepseek-ai/not-a-real-model",
+            models.parse_candidates("answer=fixture/not-a-real-model")
+        self.assertIn("fixture/not-a-real-model",
                       caught.exception.message)
 
     def test_an_unknown_step_is_refused_with_a_clear_error(self):
