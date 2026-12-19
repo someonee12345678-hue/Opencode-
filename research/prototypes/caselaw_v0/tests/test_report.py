@@ -84,7 +84,7 @@ class ReportTests(unittest.TestCase):
         rows = [line for line in text.splitlines()
                 if line.startswith("| read |")]
         self.assertEqual(len(rows), 1)
-        self.assertIn("UC-J1", rows[0])
+        self.assertIn("UC-J1", [cell.strip() for cell in rows[0].split("|")])
 
     def test_dropped_quote_is_shown_in_verification(self):
         verification = sample_verification(ok=False, dropped=["a fake quote"])

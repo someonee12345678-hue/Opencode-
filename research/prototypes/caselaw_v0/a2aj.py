@@ -20,7 +20,7 @@ from errors import PipelineError
 SEARCH_URL = "https://api.a2aj.ca/search"
 FETCH_URL = "https://api.a2aj.ca/fetch"
 
-MAX_SEARCH_REQUESTS = 12
+MAX_REQUESTS = 12
 MAX_FETCH_REQUESTS = 5
 
 RATE_LIMIT_BACKOFF = (30, 60)
@@ -173,9 +173,9 @@ class A2ajClient:
         status = 0
         payload = None
         for attempt in range(self.max_retries + 1):
+            if self.search_count + self.fetch_count >= MAX_REQUESTS:
+                raise PipelineError("UC-S2", "the A2AJ request cap was reached")
             if kind == "search":
-                if self.search_count >= MAX_SEARCH_REQUESTS:
-                    raise PipelineError("UC-S2", "the search request cap was reached")
                 self.search_count += 1
             else:
                 if self.fetch_count >= MAX_FETCH_REQUESTS:

@@ -52,7 +52,7 @@ def model_list(*model_ids):
     return FakeResponse({"data": [{"id": model_id} for model_id in model_ids]})
 
 
-CANDIDATE = "deepseek-ai/deepseek-v4.1-flash"
+CANDIDATE = "fixture/alpha"
 
 
 class LadderTests(unittest.TestCase):
@@ -244,6 +244,7 @@ class LadderTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, errors.UC_M1)
 
 
+@patch("models.CANDIDATE_MODELS", (CANDIDATE,))
 class CandidateTransportTests(unittest.TestCase):
     def test_a_listed_candidate_is_used_for_its_step(self):
         seen = []
@@ -328,14 +329,14 @@ class CandidateTransportTests(unittest.TestCase):
 
         with patch.dict(os.environ, {
                 "CASELAW_CANDIDATE_MODELS":
-                "answer=deepseek-ai/not-a-real-model"}):
+                "answer=fixture/not-a-real-model"}):
             with self.assertRaises(errors.PipelineError) as caught:
                 client = llm.LLMClient(
                     opener=opener, sleep=lambda seconds: None,
                     key_lookup=lambda env: "test-key")
                 client.call("answer", "hello")
 
-        self.assertIn("deepseek-ai/not-a-real-model",
+        self.assertIn("fixture/not-a-real-model",
                       caught.exception.message)
         self.assertEqual(calls, [])
 

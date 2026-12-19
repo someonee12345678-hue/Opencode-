@@ -25,20 +25,8 @@ class InputGuardTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, errors.UC_U1)
 
     def test_twenty_thousand_characters_is_allowed_past_the_guard(self):
-        class GuardPassed(Exception):
-            pass
-
-        original_context = engine.Context
-
-        def stop_after_the_guard(*args, **kwargs):
-            raise GuardPassed
-
-        engine.Context = stop_after_the_guard
-        try:
-            with self.assertRaises(GuardPassed):
-                engine.run("x" * engine.MAX_INPUT_CHARS)
-        finally:
-            engine.Context = original_context
+        _, ctx = engine.run_offline("x" * 20000)
+        self.assertEqual(ctx.logs[0].step, "understand")
 
 
 class FailedRunTests(unittest.TestCase):
@@ -128,6 +116,7 @@ class SearchCapTests(unittest.TestCase):
         class FakeA2aj:
             def __init__(self):
                 self.search_count = 0
+                self.fetch_count = 0
                 self.requests = 0
 
             def search(self, params):

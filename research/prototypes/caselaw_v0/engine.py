@@ -183,7 +183,12 @@ def step_search(query_list, ctx):
     requests = 0
     error_code = ""
     for query in query_list:
-        if ctx.a2aj.search_count >= a2aj.MAX_SEARCH_REQUESTS:
+        # Reserve a fetch for each usable hit, up to the keep limit.
+        reserve = min(len(hits), MAX_KEEP, a2aj.MAX_FETCH_REQUESTS)
+        used = ctx.a2aj.search_count + ctx.a2aj.fetch_count
+        if reserve and used >= a2aj.MAX_REQUESTS - reserve:
+            break
+        if used >= a2aj.MAX_REQUESTS:
             error_code = errors.UC_S2
             break
         try:

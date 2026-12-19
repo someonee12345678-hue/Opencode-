@@ -17,7 +17,7 @@ class PipelineError(Exception):
 UC_U1 = "UC-U1"   # the scenario is longer than the engine accepts
 UC_M1 = "UC-M1"   # every rung of the escalation ladder failed
 UC_S1 = "UC-S1"   # an A2AJ search or fetch failed
-UC_S2 = "UC-S2"   # the search-request cap was reached
+UC_S2 = "UC-S2"   # the A2AJ request cap was reached
 UC_J1 = "UC-J1"   # a judgment could not be fetched or read
 UC_Q1 = "UC-Q1"   # a quote was not found word for word in the judgment
 UC_C1 = "UC-C1"   # the critic found claims the quotes do not support
