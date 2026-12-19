@@ -29,6 +29,12 @@ fi
 gh auth setup-git >/dev/null 2>&1 || true
 mkdir -p "$HOME/repos"
 
+# A runner that was just stopped (pkill right before this script) can take a few seconds to exit.
+# 19 Dec 2026: "already running" was printed for such a dying runner, and then no runner ran at all.
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    pgrep -f "phone_runner.py" >/dev/null 2>&1 || break
+    sleep 1
+done
 if pgrep -f "phone_runner.py" >/dev/null 2>&1; then
     echo "The phone runner is already running."
 else
