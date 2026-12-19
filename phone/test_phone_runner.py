@@ -5437,5 +5437,154 @@ class OmniRouteJobTests(unittest.TestCase):
         self.assertEqual(len(log.read_text().splitlines()), 2)
 
 
+class RunnerWatchdogTest(unittest.TestCase):
+    """19 Dec 2026: the runner stopped taking jobs and an app update waited until Micah restarted it.
+    The runner now writes a heartbeat each poll and keeps phone/watchdog.sh alive; the watchdog restarts
+    the runner when it is gone or its heartbeat is stale, and opens one issue if that keeps failing."""
+
+    WATCHDOG = Path(__file__).resolve().parent / "watchdog.sh"
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def make_runner(self, spawn):
+        runner = phone_runner.PhoneRunner(run=FakeRun(), home=self.home, sleep=lambda seconds: None,
+                                          clock=lambda: 0, gh_retries=1, base_backoff=0, spawn=spawn,
+                                          proc_root=self.home / "proc")
+        runner.start_watchdog = True
+        return runner
+
+    def test_a_runner_with_its_own_home_never_starts_the_watchdog(self):
+        spawn = mock.Mock()
+        runner = phone_runner.PhoneRunner(run=FakeRun(), home=self.home, spawn=spawn)
+        self.assertFalse(runner.start_watchdog)
+        self.assertFalse(runner._ensure_watchdog())
+        spawn.assert_not_called()
+
+    def test_heartbeat_has_time_and_state(self):
+        runner = self.make_runner(spawn=mock.Mock())
+        runner._write_heartbeat("busy")
+        stamp, state = (self.home / ".phone-runner-heartbeat").read_text().splitlines()
+        self.assertLessEqual(abs(int(stamp) - int(time.time())), 5)
+        self.assertEqual(state, "busy")
+
+    def test_poll_marks_busy_then_idle_before_sleeping(self):
+        states = []
+        runner = self.make_runner(spawn=mock.Mock())
+        runner._write_heartbeat = states.append
+        runner.is_stopped = mock.Mock(return_value=True)
+        runner.sleep = lambda seconds: states.append("sleep")
+        runner.poll()
+        self.assertEqual(states, ["busy", "idle", "sleep"])
+
+    def test_runner_starts_the_watchdog_when_none_runs(self):
+        spawn = mock.Mock()
+        runner = self.make_runner(spawn=spawn)
+        self.assertTrue(runner._ensure_watchdog())
+        args, log = spawn.call_args[0]
+        self.assertEqual(args[0], "bash")
+        self.assertTrue(args[1].endswith("phone/watchdog.sh"))
+        self.assertEqual(log, self.home / "phone-watchdog.log")
+
+    def test_runner_leaves_a_running_watchdog_alone(self):
+        spawn = mock.Mock()
+        runner = self.make_runner(spawn=spawn)
+        (self.home / ".phone-watchdog.pid").write_text("4242\n")
+        (self.home / "proc" / "4242").mkdir(parents=True)
+        (self.home / "proc" / "4242" / "cmdline").write_bytes(b"bash\0/x/phone/watchdog.sh\0")
+        runner._pid_alive = lambda pid: pid == 4242
+        self.assertFalse(runner._ensure_watchdog())
+        spawn.assert_not_called()
+
+    def test_runner_starts_no_watchdog_while_stopped(self):
+        spawn = mock.Mock()
+        runner = self.make_runner(spawn=spawn)
+        (self.home / "STOP-phone-runner").touch()
+        self.assertFalse(runner._ensure_watchdog())
+        spawn.assert_not_called()
+
+    # --- phone/watchdog.sh, run once with a stand-in runner and a stand-in gh ---
+
+    def watchdog_once(self, runner_body="import time\ntime.sleep(30)\n"):
+        fake_runner = self.home / "fake_phone_runner.py"
+        fake_runner.write_text(runner_body)
+        gh_log = self.home / "gh.log"
+        fake_gh = self.home / "fake-gh"
+        fake_gh.write_text(f"#!/bin/sh\necho \"$@\" >> {gh_log}\n"
+                           "case \"$2\" in create) echo https://github.com/x/workflows/issues/9;; esac\n")
+        fake_gh.chmod(0o755)
+        env = {**os.environ, "HOME": str(self.home), "PHONE_RUNNER_FILE": str(fake_runner),
+               "PHONE_RUNNER_PYTHON": sys.executable, "PHONE_WATCHDOG_GH": str(fake_gh),
+               "PHONE_WATCHDOG_STALE": "60", "PHONE_WATCHDOG_BUSY_STALE": "600",
+               "PHONE_WATCHDOG_ALERT_AFTER": "3", "PATH": os.environ.get("PATH", "")}
+        subprocess.run(["bash", str(self.WATCHDOG), "--once"], env=env, check=True, timeout=60)
+        time.sleep(0.5)
+        return gh_log
+
+    def started(self):
+        log = (self.home / "phone-watchdog.log")
+        return log.read_text().count("started the runner") if log.exists() else 0
+
+    def live_process(self):
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "phone_runner.py"])
+        self.addCleanup(proc.kill)
+        (self.home / ".phone-runner.lock").write_text(str(proc.pid))
+        return proc
+
+    def tearDownProcs(self):
+        subprocess.run(["pkill", "-f", str(self.home / "fake_phone_runner.py")], check=False)
+
+    def test_watchdog_starts_a_missing_runner(self):
+        self.addCleanup(self.tearDownProcs)
+        self.watchdog_once()
+        self.assertEqual(self.started(), 1)
+
+    def test_watchdog_leaves_a_healthy_runner_alone(self):
+        self.live_process()
+        (self.home / ".phone-runner-heartbeat").write_text(f"{int(time.time())}\nidle\n")
+        self.watchdog_once()
+        self.assertEqual(self.started(), 0)
+        self.assertFalse((self.home / ".phone-watchdog-fails").exists())
+
+    def test_watchdog_restarts_a_runner_with_a_stale_heartbeat(self):
+        self.addCleanup(self.tearDownProcs)
+        proc = self.live_process()
+        (self.home / ".phone-runner-heartbeat").write_text(f"{int(time.time()) - 120}\nidle\n")
+        self.watchdog_once()
+        self.assertEqual(self.started(), 1)
+        self.assertIsNotNone(proc.wait(timeout=15))
+
+    def test_a_busy_runner_gets_longer(self):
+        self.live_process()
+        (self.home / ".phone-runner-heartbeat").write_text(f"{int(time.time()) - 120}\nbusy\n")
+        self.watchdog_once()
+        self.assertEqual(self.started(), 0)
+
+    def test_stop_file_means_no_restart(self):
+        (self.home / "STOP-phone-runner").touch()
+        self.watchdog_once()
+        self.assertEqual(self.started(), 0)
+
+    def test_third_failed_restart_opens_one_issue_and_recovery_closes_it(self):
+        self.addCleanup(self.tearDownProcs)
+        for _ in range(4):
+            (self.home / ".phone-runner.lock").unlink(missing_ok=True)
+            gh_log = self.watchdog_once(runner_body="")
+        created = [line for line in gh_log.read_text().splitlines() if line.startswith("issue create")]
+        self.assertEqual(len(created), 1)
+        self.assertIn("Phone runner stopped and could not restart itself", created[0])
+        self.assertNotIn("STOP", created[0].split("--title", 1)[1].split("--body", 1)[0])
+        self.live_process()
+        (self.home / ".phone-runner-heartbeat").write_text(f"{int(time.time())}\nidle\n")
+        self.watchdog_once()
+        lines = gh_log.read_text().splitlines()
+        self.assertTrue(any(line.startswith("issue close https://github.com/x/workflows/issues/9") for line in lines))
+        self.assertFalse((self.home / ".phone-watchdog-alert").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
