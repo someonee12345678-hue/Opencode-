@@ -15,7 +15,8 @@ NVIDIA NIM and Groq lanes. It makes no new paid calls.
 2. **Search terms** — the query builder writes A2AJ queries, one document
    per issue, with dates and numbers removed.
 3. **Search** — at most **12** polite requests to `api.a2aj.ca` (BCCA and
-   BCSC), with a five-second gap and back-off on HTTP 429.
+   BCSC), with a five-second gap and back-off on HTTP 429. Search reserves
+   one fetch attempt per distinct hit, up to five, within the shared budget.
 4. **Keep or drop** — a model ranks the hits from titles and snippets and
    keeps the top **5**.
 5. **Read** — each kept judgment is fetched once; **one model call per
@@ -42,34 +43,27 @@ Keys are read from the environment at call time. They are never printed,
 logged, written to a file or put in an exception message. A lane whose key
 is missing is skipped silently.
 
-## Candidate models (DeepSeek on NVIDIA)
+## Model sources and candidate policy
 
-NVIDIA Build also hosts DeepSeek as free endpoints on the same
-`NVIDIA_API_KEY`: `deepseek-ai/deepseek-v4.1-flash`,
-`deepseek-ai/deepseek-v4-pro-0813` and `deepseek-ai/deepseek-v3.2`. They
-are **candidates to measure, not defaults**. A run uses one only when
-`CASELAW_CANDIDATE_MODELS` names it for a step, as comma-separated
-`step=model` pairs:
+Provider pages and current free-tier availability are NOT CHECKED for
+each ID below. Earlier NVIDIA catalogue and HTTP 410 claims are also
+NOT CHECKED.
 
-```sh
-CASELAW_CANDIDATE_MODELS='answer=deepseek-ai/deepseek-v4.1-flash,critic=deepseek-ai/deepseek-v4-pro-0813'
-```
+| Model ID | Provider page |
+|---|---|
+| `minimaxai/minimax-m3.1-flash` | NOT CHECKED |
+| `nvidia/nemotron-3-ultra-550b-a55b` | NOT CHECKED |
+| `openai/gpt-oss-20b` | NOT CHECKED |
+| `openai/gpt-oss-120b` | NOT CHECKED |
+| `deepseek-ai/deepseek-v4.1-flash` | NOT CHECKED |
+| `deepseek-ai/deepseek-v4-pro-0813` | NOT CHECKED |
+| `deepseek-ai/deepseek-v3.2` | NOT CHECKED |
+| `opencode/deepseek-v4.1-flash-free` (historical demo runner) | NOT CHECKED |
 
-A named candidate replaces the better model on the NVIDIA rung for that
-step only; the rest of the ladder and the error codes do not change. An
-unknown step or model name is refused before any call. Before the first
-call to a candidate the engine asks NVIDIA `GET /v1/models`; if the model
-is missing (or the check fails) it skips that candidate for the run, falls
-back to the normal rung and says so in the report's Steps table.
-
-The `runner/ask-engine.yml` workflow accepts the same list as the optional
-`candidate_models` manual input (the owner moves it into place in a
-reviewed pull request).
-
-A candidate becomes a default only after the certification suite's
-position test and drift baseline
-(`research/prototypes/certification/suite/tools/position.py` and
-`drift.py`) show it at least as good as the current rung.
+Rule 8 prohibits DeepSeek for all legal work, including synthetic examples.
+No candidates are approved. Leave `CASELAW_CANDIDATE_MODELS` empty.
+Every step rejects candidate IDs containing `deepseek` in any letter case
+with `UC-M1`, even if later added to the allowlist.
 
 ## Safety
 
@@ -81,7 +75,7 @@ position test and drift baseline
   are sent to a model. No files, paths, environment or keys.
 - Search terms never contain dates, ages, section numbers or other
   numbers; `/search` never receives `start_date` or `end_date`.
-- At most 12 searches and 5 judgment fetches per question.
+- At most 12 A2AJ attempts per question, including up to 5 fetch attempts and counting all retries.
 
 ## Run it
 

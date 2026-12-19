@@ -156,12 +156,12 @@ class ClientTests(unittest.TestCase):
 
         client = a2aj.A2ajClient(
             transport=transport, sleep=lambda s: None, min_interval=0)
-        for _ in range(a2aj.MAX_SEARCH_REQUESTS):
+        for _ in range(12):
             client.search({"query": "relocation"})
         with self.assertRaises(errors.PipelineError) as caught:
             client.search({"query": "relocation"})
         self.assertEqual(caught.exception.code, errors.UC_S2)
-        self.assertEqual(len(calls), a2aj.MAX_SEARCH_REQUESTS)
+        self.assertEqual(len(calls), 12)
 
     def test_the_sixth_fetched_document_is_refused(self):
         calls = []
@@ -172,11 +172,29 @@ class ClientTests(unittest.TestCase):
 
         client = a2aj.A2ajClient(
             transport=transport, sleep=lambda s: None, min_interval=0)
-        for _ in range(a2aj.MAX_FETCH_REQUESTS):
+        for _ in range(5):
             client.fetch("2020 BCCA 001")
         with self.assertRaises(errors.PipelineError):
             client.fetch("2020 BCCA 001")
-        self.assertEqual(len(calls), a2aj.MAX_FETCH_REQUESTS)
+        self.assertEqual(len(calls), 5)
+
+    def test_fetch_retry_cannot_exceed_shared_question_budget(self):
+        calls = []
+
+        def transport(url, params):
+            calls.append(url)
+            if url == a2aj.FETCH_URL:
+                return 429, {}
+            return 200, {"results": []}
+
+        client = a2aj.A2ajClient(transport=transport, sleep=lambda s: None,
+                                  min_interval=0, max_retries=3)
+        for _ in range(10):
+            client.search({"query": "example"})
+        with self.assertRaises(errors.PipelineError) as caught:
+            client.fetch("2020 BCCA 001")
+        self.assertEqual(caught.exception.code, errors.UC_S2)
+        self.assertEqual(calls, [a2aj.SEARCH_URL] * 10 + [a2aj.FETCH_URL] * 2)
 
     def test_the_search_cap_counts_retries_and_stops_at_twelve(self):
         calls = []
@@ -190,8 +208,8 @@ class ClientTests(unittest.TestCase):
             max_retries=20)
         with self.assertRaises(errors.PipelineError) as caught:
             client.search({"query": "relocation"})
-        self.assertEqual(len(calls), a2aj.MAX_SEARCH_REQUESTS)
-        self.assertEqual(client.search_count, a2aj.MAX_SEARCH_REQUESTS)
+        self.assertEqual(len(calls), 12)
+        self.assertEqual(client.search_count, 12)
         self.assertEqual(caught.exception.code, errors.UC_S2)
 
 

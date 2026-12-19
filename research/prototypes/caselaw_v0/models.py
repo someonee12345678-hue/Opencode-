@@ -35,19 +35,11 @@ PROVIDERS = (NVIDIA, GROQ)
 
 MODEL_STEPS = ("understand", "queries", "keep", "read", "answer", "critic")
 
-# DeepSeek models hosted for free on NVIDIA Build (build.nvidia.com, checked
-# 9 Dec 2026). They are candidates to measure, not defaults: a run uses one
-# only when CASELAW_CANDIDATE_MODELS names it for a step.
+# No approved candidates. See README for historical IDs and sources.
 CANDIDATE_ENV = "CASELAW_CANDIDATE_MODELS"
-CANDIDATE_MODELS = (
-    "deepseek-ai/deepseek-v4.1-flash",
-    "deepseek-ai/deepseek-v4-pro-0813",
-    "deepseek-ai/deepseek-v3.2",
-)
+CANDIDATE_MODELS = ()
 
 # step -> provider -> (cheap model, better model)
-# NVIDIA model names checked against the live catalogue on 2026-12-08;
-# `openai/gpt-oss-120b` answers 410 Gone there, so it is not used.
 STEP_MODELS = {
     "understand": {
         "nvidia": ("minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b"),
@@ -95,11 +87,10 @@ def validate_candidates(candidates):
         if step not in MODEL_STEPS:
             raise PipelineError(
                 "UC-M1", f"unknown step {step} in {CANDIDATE_ENV}")
+        if "deepseek" in model.casefold():
+            raise PipelineError("UC-M1", "DeepSeek is prohibited for legal work")
         if model not in CANDIDATE_MODELS:
-            raise PipelineError(
-                "UC-M1",
-                f"unknown candidate model {model}; expected one of "
-                + ", ".join(CANDIDATE_MODELS))
+            raise PipelineError("UC-M1", f"unknown candidate model {model}")
         clean[step] = model
     return clean
 
