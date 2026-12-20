@@ -1,0 +1,125 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from uuid import uuid4
+
+from panel.envelope import validate
+from panel.ledger import Ledger
+from panel.register import load_register
+from panel.router import Router
+
+
+def job(**changes):
+    value = {
+        "version": "adapter/1", "id": str(uuid4()), "kind": "code",
+        "target": "any", "privacy": "public", "payload": {}, "payload_ref": None,
+        "priority": 5, "idempotency_key": str(uuid4()), "deadline": None,
+        "approval": "none", "reply_to": "queue", "created": "2026-01-01T00:00:00Z",
+    }
+    value.update(changes)
+    return value
+
+
+def lane(name, *, on=True, capability="ok", backup=None, target="panel",
+         kid_safe=False, automatic=True, provider="example"):
+    return {
+        "name": name, "on": on, "capabilities": {"code": capability},
+        "backup": backup, "target": target, "kid_safe": kid_safe,
+        "automatic": automatic, "provider": provider,
+    }
+
+
+class PanelTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "decisions.jsonl"
+        self.ledger = Ledger(self.path)
+
+    def records(self):
+        return [json.loads(line) for line in self.path.read_text().splitlines()]
+
+    def test_seed_register_is_conservative(self):
+        lanes = load_register()
+        self.assertTrue(all(not item["on"] for item in lanes))
+        qwen = next(item for item in lanes if item["name"] == "qwen-web")
+        self.assertFalse(qwen["automatic"])
+        self.assertIn("paste only", qwen["limits"]["terms"])
+
+    def test_off_unknown_and_weak_are_skipped(self):
+        router = Router([lane("off", on=False), lane("unknown", capability="unknown"),
+                         lane("weak", capability="weak"), lane("ok")], self.ledger)
+        self.assertEqual(router.route(job())["lane"], "ok")
+        self.assertEqual(self.records()[-1]["next"], "selected")
+
+    def test_stalled_without_capable_lane(self):
+        router = Router([lane("unknown", capability="unknown")], self.ledger)
+        self.assertEqual(router.route(job())["status"], "stalled")
+        self.assertEqual(self.records()[-1]["error"], "no_capable_lane")
+
+    def test_failure_uses_backup_then_other_candidates_without_leaking_error(self):
+        router = Router([lane("first", backup="third"), lane("second"), lane("third")], self.ledger)
+        calls = []
+
+        def execute(item, _):
+            calls.append(item["name"])
+            if item["name"] != "second":
+                raise RuntimeError("private content")
+            return "ok"
+
+        result = router.route(job(), execute=execute)
+        self.assertEqual(result["lane"], "second")
+        self.assertEqual(calls, ["first", "third", "second"])
+        self.assertEqual([r["next"] for r in self.records() if r["event"] == "failed_run"],
+                         ["third", "second"])
+        self.assertNotIn("private content", self.path.read_text())
+
+    def test_allowance_and_reserve_use_backup(self):
+        router = Router([lane("first", backup="second"), lane("second")], self.ledger)
+
+        def allowance(item):
+            return {"daily_token_budget": 10, "daily_request_budget": 2,
+                    "used_tokens": 8 if item["name"] == "first" else 0,
+                    "used_requests": 0, "projected_tokens": 2, "reserve_tokens": 1}
+
+        self.assertEqual(router.route(job(), allowance=allowance)["lane"], "second")
+        self.assertEqual(self.records()[0]["error"], "allowance_exhausted")
+
+    def test_kid_requires_laptop_and_kid_safe(self):
+        router = Router([lane("unsafe", target="laptop"), lane("safe", target="laptop", kid_safe=True)],
+                        self.ledger)
+        self.assertEqual(router.route(job(privacy="kid", target="laptop"))["lane"], "safe")
+        with self.assertRaises(ValueError):
+            router.route(job(privacy="kid", target="any"))
+        self.assertEqual(Router([lane("unsafe", target="laptop")], self.ledger).route(
+            job(privacy="kid", target="laptop"))["status"], "stalled")
+
+    def test_manual_lane_is_never_executed(self):
+        router = Router([lane("manual", automatic=False)], self.ledger)
+        self.assertEqual(router.route(job(), execute=lambda *_: self.fail("sent"))["status"], "manual")
+
+    def test_deepseek_and_gemini_privacy_gates(self):
+        router = Router([lane("deep", provider="deepseek"), lane("gem", provider="google")], self.ledger)
+        self.assertEqual(router.route(job())["lane"], "gem")
+        self.assertEqual(router.route(job(privacy="micah"))["status"], "stalled")
+        self.assertEqual(router.route(job(), legal=False)["lane"], "deep")
+
+    def test_envelope_validation(self):
+        for changes in ({"version": "adapter/2"}, {"kind": "other"}, {"privacy": "other"},
+                        {"id": "not-a-uuid"}, {"created": "bad"},
+                        {"payload": {"text": "x" * 65536}}, {"extra": 1}):
+            with self.subTest(changes=list(changes)), self.assertRaises(ValueError):
+                validate(job(**changes))
+        self.assertEqual(validate(job(payload_ref="reference"))["payload_ref"], "reference")
+
+    def test_approval_and_control_signature(self):
+        router = Router([lane("first")], self.ledger)
+        self.assertEqual(router.route(job(approval="micah"))["status"], "needs_approval")
+        with self.assertRaises(ValueError):
+            router.route(job(kind="control"))
+        self.assertEqual(router.route(job(kind="control", sig="example"))["reason"], "signature_unverified")
+
+
+if __name__ == "__main__":
+    unittest.main()
