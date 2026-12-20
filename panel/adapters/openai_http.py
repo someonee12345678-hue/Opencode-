@@ -2,6 +2,7 @@
 
 import json
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.parse import urlsplit
 
 from panel.adapters.base import Adapter, result
 
@@ -22,6 +23,12 @@ class OpenAIHTTPAdapter(Adapter):
     def __init__(self, lane, ledger, *, base_url, model, api_key=None,
                  timeout=30, post=post_json):
         super().__init__(lane, ledger)
+        url = urlsplit(base_url)
+        if (not url.hostname or url.username is not None or url.password is not None
+                or url.query or url.fragment or not (
+                    url.scheme == "https" or (url.scheme == "http" and url.hostname == "localhost")
+                )):
+            raise ValueError("use HTTPS or localhost HTTP for the endpoint")
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self.api_key = api_key

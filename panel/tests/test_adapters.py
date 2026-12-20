@@ -59,7 +59,7 @@ class AdapterTests(unittest.TestCase):
         answer = adapter.run(task)
         self.assertEqual(answer["model"], "actual-model")
         self.assertEqual(answer["output"], {"content": "answer"})
-        self.assertEqual(answer["not_checked"], [])
+        self.assertEqual(answer["not_checked"], ["output_quality"])
         self.assertEqual(calls[0][0], "https://example.invalid/v1/chat/completions")
         self.assertEqual(calls[0][2]["Idempotency-Key"], task["idempotency_key"])
         self.assertEqual(answer["usage"], {"total_tokens": 3})
@@ -84,6 +84,13 @@ class AdapterTests(unittest.TestCase):
                                     model="model", post=lambda *_: {})
         self.assertEqual(adapter.run(job(payload={"messages": [{}]}))["status"], "failed")
         self.assertEqual(adapter.run(job(payload_ref="reference"))["status"], "failed")
+
+    def test_openai_rejects_insecure_remote_or_embedded_credentials(self):
+        for url in ("http://example.invalid/v1", "https://user@example.invalid/v1",
+                    "https://example.invalid/v1?query=value"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                OpenAIHTTPAdapter("brain", self.ledger, base_url=url, model="model")
+        OpenAIHTTPAdapter("brain", self.ledger, base_url="http://localhost:8000/v1", model="model")
 
     def test_issue_queue_replay_and_pull_request(self):
         client = IssueClient()

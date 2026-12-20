@@ -7,7 +7,7 @@ def result(job, status, *, output=None, model=None, usage=None, error=None):
     return {
         "id": job["id"], "status": status, "output": output or {},
         "output_ref": None, "model": model, "usage": usage or {},
-        "not_checked": [], "error": error,
+        "not_checked": ["output_quality"], "error": error,
     }
 
 
@@ -29,7 +29,7 @@ class Adapter:
             return {
                 "id": job.get("id") if isinstance(job, dict) else None,
                 "status": "failed", "output": {}, "output_ref": None,
-                "model": None, "usage": {}, "not_checked": [],
+                "model": None, "usage": {}, "not_checked": ["output_quality"],
                 "error": "adapter_failed",
             }
 
