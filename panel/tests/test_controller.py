@@ -159,6 +159,45 @@ class ControllerTests(unittest.TestCase):
         self.controller.finish(task["id"], succeeded=True, proof="confirmed")
         self.assertEqual(self.controller.jobs()[0]["state"], "done")
 
+    def test_execution_failure_is_not_replayed_without_retry_safe(self):
+        task = job()
+        self.controller.submit(task)
+        calls = []
+
+        def execute(item, _):
+            calls.append(item["name"])
+            raise RuntimeError("unknown outcome")
+
+        self.controller.run_queue(execute=execute, allowance=available)
+        self.assertEqual(calls, ["cloud"])
+        self.assertEqual(self.controller.jobs()[0]["state"], "uncertain")
+        self.controller.run_queue(execute=execute, allowance=available)
+        self.assertEqual(calls, ["cloud"])
+
+    def test_explicit_safe_failure_uses_backup(self):
+        self.lanes.extend([lane("backup")])
+        self.controller.close()
+        self.controller = self.make_controller()
+        task = job()
+        self.controller.submit(task)
+        calls = []
+
+        def execute(item, _):
+            calls.append(item["name"])
+            return {"status": "failed", "retry_safe": True} if item["name"] == "cloud" else "ok"
+
+        self.controller.run_queue(execute=execute, allowance=available)
+        self.assertEqual(calls, ["cloud", "backup"])
+        self.assertEqual(self.controller.jobs()[0]["state"], "done")
+
+    def test_failed_or_rejected_result_requires_reconciliation(self):
+        for result in ({"status": "failed"}, {"passed": False}):
+            task = job()
+            self.controller.submit(task)
+            self.controller.run_queue(execute=lambda *_: result, allowance=available)
+            state = next(row["state"] for row in self.controller.jobs() if row["id"] == task["id"])
+            self.assertEqual(state, "uncertain")
+
     def test_state_directory_is_single_writer(self):
         with self.assertRaises(RuntimeError):
             self.make_controller()

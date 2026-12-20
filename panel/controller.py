@@ -213,7 +213,7 @@ class Controller:
                 result = router.route(
                     job, execute=execute, allowance=allowance, legal=legal,
                     approved_by=job["approval"] if approved else None,
-                    verify_signature=verify_signature,
+                    verify_signature=verify_signature, reconcile_failures=True,
                 )
             except Exception:
                 # The executor may have run before an error: require explicit reconciliation.

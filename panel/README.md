@@ -89,7 +89,10 @@ execution is desired. Without an executor, selected jobs wait for a worker;
 manual lanes always wait. An integration can call `progress` and `finish`
 with authenticated proof via `completion_verifier`. A job interrupted while
 executing is marked `uncertain` on restart and must be reconciled, not silently
-retried. Executors still need idempotency and concurrent allowance reservation.
+retried. Executor exceptions and failed results are also uncertain unless a
+failed result explicitly sets `retry_safe: true` to confirm that retrying cannot
+duplicate a side effect. Executors still need idempotency and concurrent
+allowance reservation.
 
 `expect_node(id)` registers a node even before its first heartbeat. Nodes can
 use `send_heartbeats(collect, sign, send, stop)` to send immediately and every

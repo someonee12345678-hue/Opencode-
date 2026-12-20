@@ -48,7 +48,8 @@ class Router:
         self.ledger.append(event=event, lane=lane, kind=kind, error=error, next_action=next_action)
 
     def route(self, job, *, execute=None, allowance=None, legal=True,
-              approved_by=None, verify_signature=None, measurements=None, policy=None):
+              approved_by=None, verify_signature=None, measurements=None, policy=None,
+              reconcile_failures=False):
         """Route and optionally execute a job, retrying eligible lanes on failure.
 
         legal defaults to True: callers may pass False only after classifying the
@@ -135,13 +136,20 @@ class Router:
             self._log("decision", name, job["kind"], None, "execute")
             try:
                 result = execute(lane, job)
-                if isinstance(result, dict) and result.get("status") == "failed":
-                    raise RuntimeError("execution failed")
             except Exception:
+                if reconcile_failures:
+                    self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile")
+                    return {"status": "uncertain", "lane": name}
                 self._log("failed_run", name, job["kind"], "execution_failed", next_lane)
                 continue
-            if isinstance(result, dict) and result.get("passed") is False:
-                self._log("failed_run", name, job["kind"], "quality_check_failed", next_lane)
+            if isinstance(result, dict) and (
+                result.get("status") == "failed" or result.get("passed") is False
+            ):
+                error = "execution_failed" if result.get("status") == "failed" else "quality_check_failed"
+                if reconcile_failures and result.get("retry_safe") is not True:
+                    self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile")
+                    return {"status": "uncertain", "lane": name}
+                self._log("failed_run", name, job["kind"], error, next_lane)
                 continue
             return {"status": "done", "lane": name, "result": result}
         self._log("decision", None, job["kind"], "no_capable_lane", "stalled")
