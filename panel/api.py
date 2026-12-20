@@ -181,8 +181,8 @@ class PanelData:
         cleaned = []
         for record in logs:
             privacy = record.get("privacy", "unknown")
-            if not isinstance(privacy, str) or privacy not in _PRIVACY:
-                privacy = "unknown"
+            if not isinstance(privacy, str) or privacy not in {"kid", "micah", "public"}:
+                privacy = "kid"
             timestamp = record.get("time")
             if _parse_time(timestamp) is None:
                 continue

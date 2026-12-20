@@ -6,10 +6,13 @@ import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import uuid4
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from panel.api import PanelData, create_server
+from panel.ledger import Ledger
+from panel.router import Router
 
 
 def timestamp(delta=timedelta()):
@@ -147,12 +150,74 @@ class PanelAPITests(unittest.TestCase):
             path = Path(directory) / "ledger.jsonl"
             valid = json.dumps({
                 "time": timestamp(), "event": "decision", "lane": "sample",
-                "kind": "code", "error": None, "next": "selected",
+                "kind": "code", "privacy": "public", "error": None, "next": "selected",
             }).encode()
             path.write_bytes(valid + b"\n\xff\n" + valid + b"\n")
             logs = PanelData(ledger_path=path).logs(10)["logs"]
             self.assertEqual(len(logs), 2)
             self.assertEqual([item["event"] for item in logs], ["decision", "decision"])
+
+    def test_missing_log_privacy_is_redacted_by_default(self):
+        self.data.set_logs([{
+            "time": timestamp(),
+            "event": "decision",
+            "lane": "unknown-lane",
+            "kind": "code",
+            "next": "selected",
+        }])
+        status, response = request(self.server, "/v1/logs")
+        self.assertEqual(status, 200)
+        self.assertEqual(response["logs"][0]["privacy"], "kid")
+        self.assertEqual(response["logs"][0]["event"], "redacted")
+        self.assertIsNone(response["logs"][0]["lane"])
+
+    def test_routed_kid_job_is_redacted_by_logs_endpoint(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "decisions.jsonl"
+            lane = {
+                "name": "local-kid-lane",
+                "on": True,
+                "kid_safe": True,
+                "automatic": True,
+                "target": "laptop",
+                "provider": "local",
+                "backup": None,
+                "capabilities": {"code": "ok"},
+            }
+            task = {
+                "version": "adapter/1",
+                "id": str(uuid4()),
+                "kind": "code",
+                "target": "laptop",
+                "privacy": "kid",
+                "payload": {"text": "fictional child content"},
+                "payload_ref": None,
+                "priority": 1,
+                "idempotency_key": str(uuid4()),
+                "deadline": None,
+                "approval": "none",
+                "reply_to": "queue",
+                "created": timestamp(),
+            }
+            result = Router([lane], Ledger(path)).route(task)
+            self.assertEqual(result["status"], "selected")
+            stored = json.loads(path.read_text().splitlines()[0])
+            self.assertEqual(stored["privacy"], "kid")
+
+            server = create_server(port=0, data=PanelData(ledger_path=path))
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                status, response = request(server, "/v1/logs")
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+            self.assertEqual(status, 200)
+            self.assertEqual(response["logs"][0]["privacy"], "kid")
+            self.assertEqual(response["logs"][0]["event"], "redacted")
+            self.assertIsNone(response["logs"][0]["lane"])
+            self.assertNotIn("fictional child content", json.dumps(response))
 
     def test_stalled_identifies_nodes_and_lanes_without_daily_progress(self):
         self.data.set_nodes([{
