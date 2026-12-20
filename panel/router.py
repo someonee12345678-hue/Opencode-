@@ -34,6 +34,8 @@ class Router:
             lane["target"] != "laptop" or not lane["kid_safe"] or lane.get("owner_only", False)
         ):
             return False
+        if job["privacy"] == "micah" and lane["target"] not in {"phone", "panel"}:
+            return False
         if lane["provider"] == "deepseek" and legal:
             return False
         if lane["provider"] == "google" and job["privacy"] != "public":

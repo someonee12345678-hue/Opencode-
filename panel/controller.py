@@ -1,0 +1,299 @@
+"""Local, durable orchestration around the offline panel router."""
+
+import fcntl
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from panel.envelope import validate
+from panel.ledger import Ledger
+from panel.register import load_register
+from panel.router import Router
+
+
+HEARTBEAT_SECONDS = 30
+SILENCE_SECONDS = 90
+STALL_SECONDS = 24 * 60 * 60
+DESTRUCTIVE = frozenset({"delete_profile", "delete_model"})
+CONTROL_ACTIONS = DESTRUCTIVE | frozenset({
+    "start_model", "stop_model", "restart_model", "pause_queue", "set_quiet_hours",
+    "cap_context", "cap_threads", "switch_model_slot",
+})
+SAFE_LABEL = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _stamp(value):
+    if value.tzinfo is None:
+        raise ValueError("time must include a timezone")
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def _label(value):
+    if not isinstance(value, str) or not SAFE_LABEL.fullmatch(value):
+        raise ValueError("invalid telemetry label")
+    return value
+
+
+class Controller:
+    """A single-controller local queue. Callbacks are trusted integration boundaries."""
+
+    def __init__(self, state_dir, *, lanes=None, status_path=None,
+                 heartbeat_verifier=None, approval_verifier=None, completion_verifier=None, usage_sources=None,
+                 clock=_now):
+        self.state_dir = Path(state_dir).expanduser()
+        self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.status_path = Path(status_path) if status_path else Path(__file__).with_name("status.md")
+        self.clock = clock
+        self.heartbeat_verifier = heartbeat_verifier
+        self.approval_verifier = approval_verifier
+        self.completion_verifier = completion_verifier
+        self.usage_sources = usage_sources or {}
+        self.lanes = list(load_register() if lanes is None else lanes)
+        self.lock = (self.state_dir / "controller.lock").open("a")
+        try:
+            fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            self.lock.close()
+            raise RuntimeError("another controller owns this state directory") from None
+        self.db = sqlite3.connect(self.state_dir / "controller.sqlite3")
+        os.chmod(self.state_dir / "controller.sqlite3", 0o600)
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS jobs (
+                id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL,
+                envelope TEXT NOT NULL, state TEXT NOT NULL, lane TEXT,
+                created TEXT NOT NULL, progress TEXT NOT NULL,
+                approved INTEGER NOT NULL DEFAULT 0, result TEXT
+            );
+            CREATE TABLE IF NOT EXISTS nodes (
+                id TEXT PRIMARY KEY, heartbeat TEXT NOT NULL, seen TEXT NOT NULL,
+                progress TEXT NOT NULL, progress_version INTEGER NOT NULL,
+                sequence INTEGER NOT NULL
+            );
+        """)
+        self.db.commit()
+        self.router = Router(self.lanes, Ledger(self.state_dir / "routing.jsonl"))
+        # A crash while executing has an unknown outcome; never replay a write silently.
+        with self.db:
+            self.db.execute("UPDATE jobs SET state='uncertain' WHERE state='running'")
+
+    def close(self):
+        self.db.close()
+        self.lock.close()
+
+    def submit(self, job):
+        validate(job)
+        # Private content remains on its node; only references and control metadata travel.
+        if job["privacy"] != "public" and set(job["payload"]) - {"action"}:
+            raise ValueError("private jobs must use a payload reference")
+        action = job["payload"].get("action")
+        if action is not None and not isinstance(action, str):
+            raise ValueError("invalid action")
+        if job["kind"] == "control" and action not in CONTROL_ACTIONS:
+            raise ValueError("control jobs require a known action")
+        if action in DESTRUCTIVE and job["kind"] != "control":
+            raise ValueError("destructive actions must be signed control jobs")
+        hold = action in DESTRUCTIVE or job["approval"] != "none"
+        now = _stamp(self.clock())
+        with self.db:
+            try:
+                self.db.execute(
+                    "INSERT INTO jobs(id,idempotency_key,envelope,state,created,progress) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (job["id"], job["idempotency_key"], json.dumps(job, allow_nan=False),
+                     "approval" if hold else "queued", now, now),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("duplicate job or idempotency key") from exc
+        return "approval" if hold else "queued"
+
+    def approvals(self):
+        return [row[0] for row in self.db.execute(
+            "SELECT id FROM jobs WHERE state='approval' ORDER BY created, id"
+        )]
+
+    def decide(self, job_id, *, approve, proof):
+        if not isinstance(approve, bool):
+            raise ValueError("approval decision must be boolean")
+        if self.approval_verifier is None or self.approval_verifier(job_id, proof) is not True:
+            raise PermissionError("owner approval not verified")
+        with self.db:
+            cursor = self.db.execute(
+                "UPDATE jobs SET state=?, approved=?, progress=? WHERE id=? AND state='approval'",
+                ("queued" if approve else "denied", int(approve), _stamp(self.clock()), job_id),
+            )
+        if cursor.rowcount != 1:
+            raise ValueError("job is not awaiting approval")
+
+    def jobs(self):
+        return [dict(zip(("id", "state", "lane", "progress"), row)) for row in self.db.execute(
+            "SELECT id,state,lane,progress FROM jobs ORDER BY created,id"
+        )]
+
+    def finish(self, job_id, *, succeeded, proof):
+        if not isinstance(succeeded, bool):
+            raise ValueError("completion must be boolean")
+        if self.completion_verifier is None or self.completion_verifier(job_id, proof) is not True:
+            raise PermissionError("completion not verified")
+        with self.db:
+            cursor = self.db.execute(
+                "UPDATE jobs SET state=?,progress=? WHERE id=? AND state IN "
+                "('selected','manual','uncertain')",
+                ("done" if succeeded else "failed", _stamp(self.clock()), job_id),
+            )
+        if cursor.rowcount != 1:
+            raise ValueError("job is not awaiting completion")
+
+    def run_queue(self, *, execute=None, allowance=None, verify_signature=None, legal=True):
+        rows = self.db.execute(
+            "SELECT id,envelope,approved FROM jobs WHERE state IN ('queued','blocked') "
+            "ORDER BY json_extract(envelope,'$.priority') DESC, created, id"
+        ).fetchall()
+        for job_id, encoded, approved in rows:
+            job = json.loads(encoded)
+            with self.db:
+                cursor = self.db.execute(
+                    "UPDATE jobs SET state='running' WHERE id=? AND state IN ('queued','blocked')",
+                    (job_id,),
+                )
+            if cursor.rowcount != 1:
+                continue
+            try:
+                result = self.router.route(
+                    job, execute=execute, allowance=allowance, legal=legal,
+                    approved_by=job["approval"] if approved else None,
+                    verify_signature=verify_signature,
+                )
+            except Exception:
+                # The executor may have run before an error: require explicit reconciliation.
+                with self.db:
+                    self.db.execute("UPDATE jobs SET state='uncertain' WHERE id=?", (job_id,))
+                continue
+            status = result["status"]
+            state = {"stalled": "blocked", "needs_approval": "approval"}.get(status, status)
+            # Do not persist executor output; it may contain private content.
+            with self.db:
+                self.db.execute(
+                    "UPDATE jobs SET state=?,lane=?,progress=CASE WHEN ?='blocked' "
+                    "THEN progress ELSE ? END,result=? WHERE id=?",
+                    (state, result.get("lane"), state, _stamp(self.clock()),
+                     result.get("reason"), job_id),
+                )
+
+    def heartbeat(self, heartbeat):
+        """Accept only a verified, monotonic heartbeat; receipt time determines freshness."""
+        if self.heartbeat_verifier is None or self.heartbeat_verifier(heartbeat) is not True:
+            raise PermissionError("heartbeat not verified")
+        required = {"node_id", "model_id", "tier", "queue_depth", "current_job",
+                    "power", "disk", "ram", "last_error", "allowance_state",
+                    "sequence", "progress_version"}
+        if not isinstance(heartbeat, dict) or set(heartbeat) != required:
+            raise ValueError("invalid heartbeat fields")
+        for field in ("node_id", "model_id", "tier", "power", "disk", "ram",
+                      "last_error", "allowance_state", "current_job"):
+            if heartbeat[field] is not None:
+                _label(heartbeat[field])
+        _label(heartbeat["node_id"])
+        for field in ("sequence", "progress_version", "queue_depth"):
+            if type(heartbeat[field]) is not int or heartbeat[field] < 0:
+                raise ValueError("invalid heartbeat counter")
+        now = _stamp(self.clock())
+        with self.db:
+            previous = self.db.execute(
+                "SELECT sequence,progress_version,progress FROM nodes WHERE id=?",
+                (heartbeat["node_id"],),
+            ).fetchone()
+            if previous and (heartbeat["sequence"] <= previous[0]
+                             or heartbeat["progress_version"] < previous[1]):
+                raise ValueError("stale heartbeat")
+            progress = now if previous is None or heartbeat["progress_version"] > previous[1] else previous[2]
+            self.db.execute(
+                "INSERT OR REPLACE INTO nodes VALUES(?,?,?,?,?,?)",
+                (heartbeat["node_id"], json.dumps(heartbeat), now, progress,
+                 heartbeat["progress_version"], heartbeat["sequence"]),
+            )
+
+    def nodes(self, expected=()):
+        now = self.clock()
+        nodes = {}
+        for node_id, encoded, seen in self.db.execute("SELECT id,heartbeat,seen FROM nodes"):
+            age = (now - datetime.fromisoformat(seen)).total_seconds()
+            heartbeat = json.loads(encoded)
+            status = "grey"
+            if 0 <= age < SILENCE_SECONDS:
+                status = "amber" if heartbeat["last_error"] is not None else "green"
+            nodes[node_id] = {"heartbeat": heartbeat, "last_seen": seen, "status": status}
+        for node_id in expected:
+            nodes.setdefault(_label(node_id), {"heartbeat": None, "last_seen": None, "status": "grey"})
+        return nodes
+
+    def stalled(self):
+        cutoff = _stamp(self.clock() - timedelta(seconds=STALL_SECONDS))
+        jobs = [{"type": "lane", "id": lane or job_id, "job_id": job_id}
+                for job_id, lane in self.db.execute(
+                    "SELECT id,lane FROM jobs WHERE state IN "
+                    "('queued','blocked','selected','manual','running','uncertain') AND progress<=?",
+                    (cutoff,))]
+        nodes = [{"type": "node", "id": node_id} for (node_id,) in self.db.execute(
+            "SELECT id FROM nodes WHERE progress<=?", (cutoff,))]
+        return jobs + nodes
+
+    def write_usage(self):
+        lines = ["# Lane usage", "", "| Lane | Used | Left |", "| --- | ---: | ---: |"]
+        for lane in self.lanes:
+            name = _label(lane["name"])
+            used = left = "unknown"
+            source = self.usage_sources.get(name)
+            if source is not None:
+                try:
+                    reading = source()
+                    if (type(reading["used"]) is int and reading["used"] >= 0
+                            and type(reading["left"]) is int and reading["left"] >= 0):
+                        used, left = str(reading["used"]), str(reading["left"])
+                except Exception:
+                    pass
+            lines.append(f"| {name} | {used} | {left} |")
+        self.status_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def run_once(self, **routing):
+        self.run_queue(**routing)
+        self.write_usage()
+        return self.stalled()
+
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Run the local panel controller")
+    parser.add_argument("--state-dir", required=True, help="private persistent directory outside the repository")
+    parser.add_argument("--once", action="store_true", help="run one maintenance cycle")
+    parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if not args.once and not args.worker:
+        while True:
+            subprocess.run([sys.executable, "-m", "panel.controller", "--worker",
+                            "--state-dir", args.state_dir], check=False)
+            time.sleep(HEARTBEAT_SECONDS)
+    else:
+        controller = Controller(args.state_dir)
+        try:
+            while True:
+                controller.run_once()
+                if args.once:
+                    break
+                time.sleep(HEARTBEAT_SECONDS)
+        finally:
+            controller.close()
+
+
+if __name__ == "__main__":
+    main()
