@@ -58,7 +58,9 @@ shared router math to estimate cost and quality from these numbers; pass
 probabilities assume independent tiers. No estimates are seeded as facts.
 Optionally pass a trusted `policy` containing `allowed_tiers`,
 `escalate_kinds`, `top_tier`, and `human_ok`; each lane in such a policy
-needs a `tier`. The budget reserve, allowed tiers, escalation and top-tier
+needs a `tier`. List `allowed_tiers` from lowest to highest; when escalation
+is disallowed, same-tier and lower-tier backups remain eligible. The budget
+reserve, allowed tiers, escalation and top-tier
 approval gates then apply before execution.
 
 The caller is responsible for authenticating approvals before setting
