@@ -1,0 +1,163 @@
+{
+  "sources": [
+    "research/architecture/CAPABILITY_MAP_2026-12.md",
+    "research/architecture/LANE_LIMITS.md"
+  ],
+  "lanes": [
+    {
+      "name": "codex", "provider": "openai", "target": "panel",
+      "on": true, "kid_safe": false, "automatic": true, "backup": "folder-agent",
+      "uses": ["build", "review"],
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "unknown", "workaround": "unknown",
+      "evidence": "Owner reports active build and review use; no measured task scores."
+    },
+    {
+      "name": "folder-agent", "provider": "unknown", "target": "panel",
+      "on": true, "kid_safe": false, "automatic": false, "backup": "codex",
+      "uses": ["handoff files"],
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "manual handoff; stay under each site's character limit"},
+      "problems": "Slow; site character limits vary.",
+      "workaround": "Use handoff files and keep each handoff under the destination site's character limit.",
+      "evidence": "Owner reports active handoff use; research/architecture/DOCKER_OFFPHONE_2026-12.md."
+    },
+    {
+      "name": "chatgpt", "provider": "openai", "target": "panel",
+      "on": true, "kid_safe": false, "automatic": false, "backup": "codex",
+      "uses": ["review", "research"],
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "unknown", "workaround": "unknown",
+      "evidence": "Owner reports active review and research use; no measured task scores."
+    },
+    {
+      "name": "copilot-agent", "provider": "github", "target": "panel",
+      "on": true, "kid_safe": false, "automatic": true, "backup": "codex",
+      "uses": ["build from GitHub issues"],
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "metered"},
+      "problems": "unknown", "workaround": "unknown",
+      "evidence": "Owner reports active metered GitHub issue builds; no measured task scores."
+    },
+    {
+      "name": "qwen-paste", "provider": "qwen", "target": "panel",
+      "on": true, "kid_safe": false, "automatic": false, "backup": "folder-agent",
+      "uses": ["code"],
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paste only; owner sends by hand; no automated sends"},
+      "problems": "Terms ban bots.", "workaround": "Manual paste only; never send case text.",
+      "evidence": "Owner reports active manual use; research/architecture/LANE_LIMITS.md."
+    },
+    {
+      "name": "nvidia-minimax", "provider": "minimax", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": "zen-deepseek",
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "one run at a time", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "Slow under load; concurrent runs can receive 429.",
+      "workaround": "Run one at a time; wait and change lane on 429."
+    },
+    {
+      "name": "zen-deepseek", "provider": "deepseek", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "about 2.5–3 calls per minute measured", "daily_allowance": "free cap; reset unknown", "terms": "unknown"},
+      "problems": "Free allowance can be exhausted.",
+      "workaround": "Wait and change lane on 429; split large jobs."
+    },
+    {
+      "name": "groq", "provider": "openai", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "131072 advertised; effective unknown", "rate": "8000 tokens per minute", "daily_allowance": "200000 tokens", "terms": "unknown"},
+      "problems": "OpenCode requests exceed the per-minute limit.",
+      "workaround": "Do not use for OpenCode."
+    },
+    {
+      "name": "opencode-mimo", "provider": "mimo", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "Coding offer is not a measured pass rate.", "workaround": "Measure before certification."
+    },
+    {
+      "name": "opencode-nemotron", "provider": "nvidia", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "Coding offer is not a measured pass rate.", "workaround": "Measure before certification."
+    },
+    {
+      "name": "deepseek-web", "provider": "deepseek", "target": "phone",
+      "on": false, "kid_safe": false, "automatic": false, "backup": "claude-web",
+      "capabilities": {"chat": "ok", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "no per-minute cap reported", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "Cannot run tests; app must be open; checkout can block jobs.",
+      "workaround": "Run tests independently; resolve checkout state."
+    },
+    {
+      "name": "claude-web", "provider": "anthropic", "target": "phone",
+      "on": false, "kid_safe": false, "automatic": false, "backup": "deepseek-web",
+      "capabilities": {"chat": "ok", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "manual only"},
+      "problems": "App must be open; cannot run tests.", "workaround": "Use manual review and independent tests."
+    },
+    {
+      "name": "qwen-web", "provider": "qwen", "target": "phone",
+      "on": false, "kid_safe": false, "automatic": false, "backup": "deepseek-web",
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paste only; no automated sends"},
+      "problems": "Selectors unproven; terms ban bots.", "workaround": "Manual paste only; never send case text."
+    },
+    {
+      "name": "phone-qwen3", "provider": "qwen", "target": "phone",
+      "on": false, "kid_safe": false, "automatic": true, "backup": null,
+      "capabilities": {"chat": "unknown", "code": "weak", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "2.6 output tokens per second measured", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "Slow and unsuitable for writing code.", "workaround": "Use for sorting, tagging and short summaries when a matching task is defined."
+    },
+    {
+      "name": "local-olmo", "provider": "ai2", "target": "laptop",
+      "on": false, "kid_safe": false, "automatic": true, "backup": null,
+      "capabilities": {"chat": "weak", "code": "weak", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "32768 measured", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "Base model has instruction-following limitations.", "workaround": "Measure task capability before enabling."
+    },
+    {
+      "name": "claude-opus-reference", "provider": "anthropic", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": null,
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
+      "problems": "Legal reasoning score is a proxy, not a certification.", "workaround": "Measure task capability before enabling."
+    },
+    {
+      "name": "claude-haiku-reference", "provider": "anthropic", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": null,
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
+      "problems": "Legal reasoning proxy is below the value band.", "workaround": "Measure task capability before enabling."
+    },
+    {
+      "name": "gpt-reference", "provider": "openai", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": null,
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "1050000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
+      "problems": "Legal reasoning score is a proxy, not a certification.", "workaround": "Measure task capability before enabling."
+    },
+    {
+      "name": "gemini", "provider": "google", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": null,
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "about 20 requests per day reported", "terms": "public data only"},
+      "problems": "Low reported daily allowance for agent jobs.", "workaround": "Use for one-shot reads after capability is measured."
+    },
+    {
+      "name": "muse", "provider": "unknown", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": false, "backup": null,
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "unknown", "workaround": "unknown"
+    }
+  ]
+}
