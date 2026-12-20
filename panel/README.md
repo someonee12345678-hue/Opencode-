@@ -1,9 +1,12 @@
 # Panel router
 
-This is an offline routing core, not a transport or a model client. All seeded
-lanes are off because their current availability has not been established.
+This is an offline routing core, not a transport or a model client. The owner
+has identified Codex, ChatGPT, Copilot Agent, Folder Agent and Qwen Paste as on.
+OpenCode, Gemini, Muse and DeepSeek lanes remain off.
 An unknown or weak task cell is never eligible. The map's `ok` coding cells
 are operational evidence, not certification or a measured quality score.
+The `uses` list records known uses but is not a routing filter: callers must
+distinguish builds from reviews and research within the broad envelope kinds.
 
 ## Add a lane
 
@@ -15,7 +18,10 @@ Record context, rate, daily allowance, terms, problems and workarounds, with
 sources. Do not invent limits or scores. Keep a lane off until its availability,
 terms and safety are verified. Mark manual/paste-only lanes `automatic: false`:
 the router returns `manual`, and never calls the executor for them. The
-Qwen web lane is paste-only and cannot receive case text.
+Qwen paste lane is paste-only and cannot receive case text. Folder Agent is a
+manual handoff surface: the owner must check the destination site's terms,
+character limit and privacy rules, including the ban on legal content going
+to DeepSeek, before sending.
 
 Kid jobs must target the laptop and a lane explicitly marked kid-safe. Owner-only
 lanes (`owner_only: true`) are not routed by this panel. Google lanes are public
@@ -39,6 +45,8 @@ idempotency for writes using the envelope's `idempotency_key`.
 An exception, a result with `status: "failed"`, or a result with
 `passed: false` moves to the eligible backup and then other eligible lanes.
 The executor should set `passed` using an independent check where available.
+Manual handoffs do not invoke the allowance callback or execute a send; the
+owner must check the destination's allowance before proceeding.
 The JSON-lines ledger records fixed reason codes, not payloads, outputs or
 exception text. Choose a private, persistent ledger location outside the repo.
 
@@ -50,7 +58,9 @@ shared router math to estimate cost and quality from these numbers; pass
 probabilities assume independent tiers. No estimates are seeded as facts.
 Optionally pass a trusted `policy` containing `allowed_tiers`,
 `escalate_kinds`, `top_tier`, and `human_ok`; each lane in such a policy
-needs a `tier`. The budget reserve, allowed tiers, escalation and top-tier
+needs a `tier`. List `allowed_tiers` from lowest to highest; when escalation
+is disallowed, same-tier and lower-tier backups remain eligible. The budget
+reserve, allowed tiers, escalation and top-tier
 approval gates then apply before execution.
 
 The caller is responsible for authenticating approvals before setting

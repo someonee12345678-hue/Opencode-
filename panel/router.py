@@ -38,7 +38,7 @@ class Router:
             return False
         if lane["provider"] == "google" and job["privacy"] != "public":
             return False
-        if lane["name"] == "qwen-web" and (job["privacy"] != "public" or legal):
+        if lane["name"] in {"qwen-web", "qwen-paste"} and (job["privacy"] != "public" or legal):
             return False
         return True
 
@@ -75,9 +75,14 @@ class Router:
 
         candidates = [lane for lane in self.lanes if self._eligible(lane, job, legal)]
         if policy is not None:
+            tiers = policy["allowed_tiers"]
+            if not isinstance(tiers, (list, tuple)) or any(
+                not isinstance(tier, str) or not tier for tier in tiers
+            ) or len(set(tiers)) != len(tiers):
+                raise ValueError("allowed_tiers must be an ordered list of unique tier names")
             candidates = [
                 lane for lane in candidates
-                if lane.get("tier") in policy["allowed_tiers"]
+                if lane.get("tier") in tiers
                 and (lane.get("tier") != policy["top_tier"] or policy["human_ok"] is True)
             ]
         if measurements is not None and candidates and all(
@@ -97,21 +102,19 @@ class Router:
             lane = next((item for item in candidates if item["name"] == preferred), candidates[0])
             candidates.remove(lane)
             name = lane["name"]
-            if attempted and policy is not None and job["kind"] not in policy["escalate_kinds"]:
-                self._log("decision", name, job["kind"], "escalation_not_allowed", "stalled",
-                          privacy=job["privacy"])
-                break
+            if not attempted and policy is not None and job["kind"] not in policy["escalate_kinds"]:
+                starting_tier = tiers.index(lane["tier"])
+                candidates = [item for item in candidates
+                              if tiers.index(item["tier"]) <= starting_tier]
             attempted = True
             preferred = lane.get("backup")
             next_lane = next((item["name"] for item in candidates if item["name"] == preferred),
                              candidates[0]["name"] if candidates else "stalled")
-            if policy is not None and job["kind"] not in policy["escalate_kinds"]:
-                next_lane = "stalled"
             if allowance is None and execute is not None and lane["automatic"]:
                 self._log("decision", name, job["kind"], "allowance_unknown", next_lane,
                           privacy=job["privacy"])
                 continue
-            if allowance is not None:
+            if allowance is not None and lane["automatic"]:
                 try:
                     budget = allowance(lane)
                     if budget is None:
