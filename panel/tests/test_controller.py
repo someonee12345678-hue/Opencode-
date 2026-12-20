@@ -31,6 +31,10 @@ class ControllerTests(unittest.TestCase):
         return value
 
     def test_queue_routes_privacy_and_persists_without_output(self):
+        self.controller.close()
+        self.controller = self.make_controller(heartbeat_verifier=lambda _: True)
+        self.controller.heartbeat(self.heartbeat(node_id="laptop"))
+        self.controller.heartbeat(self.heartbeat())
         kid = job(target="laptop", privacy="kid", payload_ref="local-reference")
         owner = job(privacy="micah", payload_ref="local-reference")
         self.controller.submit(kid)
@@ -45,6 +49,22 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(len(self.controller.jobs()), 2)
         with self.assertRaises(ValueError):
             self.controller.submit(kid)
+
+    def test_silent_local_node_is_not_selected(self):
+        task = job(target="laptop", privacy="kid", payload_ref="local-reference")
+        self.controller.submit(task)
+        self.controller.run_queue(execute=lambda *_: self.fail("silent node"), allowance=available)
+        self.assertEqual(self.controller.jobs()[0]["state"], "blocked")
+        self.controller.close()
+        self.controller = self.make_controller(heartbeat_verifier=lambda _: True)
+        self.controller.heartbeat(self.heartbeat(node_id="laptop"))
+        self.controller.run_queue()
+        self.assertEqual(self.controller.jobs()[0]["state"], "selected")
+        self.now += timedelta(seconds=90)
+        second = job(target="laptop", privacy="kid", payload_ref="local-reference")
+        self.controller.submit(second)
+        self.controller.run_queue()
+        self.assertEqual(self.controller.jobs()[1]["state"], "blocked")
 
     def test_private_inline_content_is_rejected(self):
         with self.assertRaises(ValueError):

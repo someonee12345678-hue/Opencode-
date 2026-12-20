@@ -102,6 +102,10 @@ redacted labels, never logs. Unseen nodes and nodes silent for 90 seconds are
 grey; a fresh error is amber. Jobs and nodes without progress for 24 hours
 appear in `stalled()`. An optional `notifier` callback receives that list on
 each maintenance cycle until progress resumes.
+Laptop and phone lanes are eligible only while their corresponding node is
+fresh. A lane can specify `node_id`; otherwise its target (`laptop` or `phone`)
+is the node ID. Silent local jobs remain queued or use another eligible lane
+when the router's privacy rules permit it.
 
 Pass `usage_sources` as lane-name-to-callable mappings. Each callable reads
 that lane's own usage source and returns nonnegative integer `used` and `left`

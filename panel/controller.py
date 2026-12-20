@@ -193,6 +193,13 @@ class Controller:
             "ORDER BY json_extract(envelope,'$.priority') DESC, created, id"
         ).fetchall()
         for job_id, encoded, approved in rows:
+            nodes = self.nodes()
+            available_lanes = [
+                lane for lane in self.lanes
+                if lane["target"] not in {"laptop", "phone"}
+                or nodes.get(lane.get("node_id", lane["target"]), {}).get("status") in {"green", "amber"}
+            ]
+            router = Router(available_lanes, self.router.ledger)
             job = json.loads(encoded)
             with self.db:
                 cursor = self.db.execute(
@@ -202,7 +209,7 @@ class Controller:
             if cursor.rowcount != 1:
                 continue
             try:
-                result = self.router.route(
+                result = router.route(
                     job, execute=execute, allowance=allowance, legal=legal,
                     approved_by=job["approval"] if approved else None,
                     verify_signature=verify_signature,
