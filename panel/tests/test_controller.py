@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from panel.controller import Controller
+from panel.controller import Controller, send_heartbeats
 from panel.tests.test_panel import available, job, lane
 
 
@@ -26,7 +26,7 @@ class ControllerTests(unittest.TestCase):
         value = {"node_id": "phone", "model_id": "example", "tier": "local",
                  "queue_depth": 0, "current_job": None, "power": "ac", "disk": "ok",
                  "ram": "ok", "last_error": None, "allowance_state": "unknown",
-                 "sequence": 1, "progress_version": 1}
+                 "sequence": 1, "progress_version": 1, "signature": "example-signature"}
         value.update(changes)
         return value
 
@@ -79,6 +79,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = self.make_controller(heartbeat_verifier=lambda _: True)
         self.controller.heartbeat(self.heartbeat())
         self.assertEqual(self.controller.nodes()["phone"]["status"], "green")
+        self.assertNotIn("signature", self.controller.nodes()["phone"]["heartbeat"])
         with self.assertRaises(ValueError):
             self.controller.heartbeat(self.heartbeat())
         self.controller.heartbeat(self.heartbeat(sequence=2, last_error="offline"))
@@ -91,6 +92,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = self.make_controller(heartbeat_verifier=lambda _: True)
         task = job()
         self.controller.submit(task)
+        self.controller.expect_node("laptop")
         self.controller.heartbeat(self.heartbeat())
         self.now += timedelta(hours=24) - timedelta(seconds=1)
         self.controller.heartbeat(self.heartbeat(sequence=2))
@@ -98,6 +100,7 @@ class ControllerTests(unittest.TestCase):
         self.now += timedelta(seconds=1)
         stalled = self.controller.stalled()
         self.assertIn({"type": "node", "id": "phone"}, stalled)
+        self.assertIn({"type": "node", "id": "laptop"}, stalled)
         self.assertIn({"type": "lane", "id": task["id"], "job_id": task["id"]}, stalled)
         self.controller.heartbeat(self.heartbeat(sequence=3, progress_version=2))
         self.assertNotIn({"type": "node", "id": "phone"}, self.controller.stalled())
@@ -109,7 +112,18 @@ class ControllerTests(unittest.TestCase):
         page = (self.path / "status.md").read_text()
         self.assertIn("| phone | 4 | 6 |", page)
         self.assertIn("| laptop | unknown | unknown |", page)
-        self.assertIn("| cloud | unknown | unknown |", page)
+        self.assertIn("| cloud | unknown | 0 |", page)
+
+    def test_notifier_receives_stalled_work(self):
+        alerts = []
+        self.controller.close()
+        for item in self.lanes:
+            item["on"] = False
+        self.controller = self.make_controller(notifier=alerts.append)
+        self.controller.submit(job())
+        self.now += timedelta(hours=24)
+        self.controller.run_once()
+        self.assertEqual(alerts, [self.controller.stalled()])
 
     def test_crash_recovery_does_not_replay_and_requires_verified_completion(self):
         task = job()
@@ -128,6 +142,45 @@ class ControllerTests(unittest.TestCase):
     def test_state_directory_is_single_writer(self):
         with self.assertRaises(RuntimeError):
             self.make_controller()
+
+    def test_sender_signs_and_sends_every_30_seconds(self):
+        sent = []
+
+        class Stop:
+            def is_set(self):
+                return False
+
+            def wait(self, seconds):
+                self.seconds = seconds
+                return True
+
+        stop = Stop()
+        send_heartbeats(lambda: {"node_id": "phone"}, lambda _: "signed", sent.append, stop)
+        self.assertEqual(sent, [{"node_id": "phone", "signature": "signed"}])
+        self.assertEqual(stop.seconds, 30)
+
+    def test_verified_job_progress_resets_stall_clock(self):
+        self.controller.close()
+        self.controller = self.make_controller(completion_verifier=lambda _, proof: proof == "confirmed")
+        task = job()
+        self.controller.submit(task)
+        self.controller.run_queue()
+        self.now += timedelta(hours=24)
+        self.assertTrue(self.controller.stalled())
+        with self.assertRaises(PermissionError):
+            self.controller.progress(task["id"], proof="no")
+        self.controller.progress(task["id"], proof="confirmed")
+        self.assertEqual(self.controller.stalled(), [])
+
+    def test_pruning_removes_terminal_envelope_but_retains_deduplication(self):
+        task = job(payload={"text": "example"})
+        self.controller.submit(task)
+        self.controller.run_queue(execute=lambda *_: "ok", allowance=available)
+        self.now += timedelta(days=30)
+        self.controller.prune()
+        self.assertEqual(self.controller.db.execute("SELECT envelope FROM jobs").fetchone()[0], "{}")
+        with self.assertRaises(ValueError):
+            self.controller.submit(task)
 
 
 if __name__ == "__main__":

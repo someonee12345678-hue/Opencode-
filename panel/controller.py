@@ -20,6 +20,7 @@ from panel.router import Router
 HEARTBEAT_SECONDS = 30
 SILENCE_SECONDS = 90
 STALL_SECONDS = 24 * 60 * 60
+RETENTION_DAYS = 30
 DESTRUCTIVE = frozenset({"delete_profile", "delete_model"})
 CONTROL_ACTIONS = DESTRUCTIVE | frozenset({
     "start_model", "stop_model", "restart_model", "pause_queue", "set_quiet_hours",
@@ -44,20 +45,36 @@ def _label(value):
     return value
 
 
+def send_heartbeats(collect, sign, send, stop):
+    """Send immediately and every 30 seconds until the supplied event is set."""
+    while not stop.is_set():
+        heartbeat = dict(collect())
+        if "signature" in heartbeat:
+            raise ValueError("collector must not supply a signature")
+        heartbeat["signature"] = sign(heartbeat)
+        send(heartbeat)
+        if stop.wait(HEARTBEAT_SECONDS):
+            break
+
+
 class Controller:
     """A single-controller local queue. Callbacks are trusted integration boundaries."""
 
     def __init__(self, state_dir, *, lanes=None, status_path=None,
-                 heartbeat_verifier=None, approval_verifier=None, completion_verifier=None, usage_sources=None,
-                 clock=_now):
-        self.state_dir = Path(state_dir).expanduser()
+                 heartbeat_verifier=None, approval_verifier=None, completion_verifier=None,
+                 usage_sources=None, notifier=None, clock=_now):
+        self.state_dir = Path(state_dir).expanduser().resolve()
+        if self.state_dir.is_relative_to(Path(__file__).resolve().parent.parent):
+            raise ValueError("state directory must be outside the repository")
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(self.state_dir, 0o700)
         self.status_path = Path(status_path) if status_path else Path(__file__).with_name("status.md")
         self.clock = clock
         self.heartbeat_verifier = heartbeat_verifier
         self.approval_verifier = approval_verifier
         self.completion_verifier = completion_verifier
         self.usage_sources = usage_sources or {}
+        self.notifier = notifier
         self.lanes = list(load_register() if lanes is None else lanes)
         self.lock = (self.state_dir / "controller.lock").open("a")
         try:
@@ -67,6 +84,7 @@ class Controller:
             raise RuntimeError("another controller owns this state directory") from None
         self.db = sqlite3.connect(self.state_dir / "controller.sqlite3")
         os.chmod(self.state_dir / "controller.sqlite3", 0o600)
+        self.db.execute("PRAGMA secure_delete=ON")
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS jobs (
                 id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL,
@@ -78,6 +96,9 @@ class Controller:
                 id TEXT PRIMARY KEY, heartbeat TEXT NOT NULL, seen TEXT NOT NULL,
                 progress TEXT NOT NULL, progress_version INTEGER NOT NULL,
                 sequence INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS expected_nodes (
+                id TEXT PRIMARY KEY, registered TEXT NOT NULL
             );
         """)
         self.db.commit()
@@ -153,6 +174,17 @@ class Controller:
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting completion")
 
+    def progress(self, job_id, *, proof):
+        if self.completion_verifier is None or self.completion_verifier(job_id, proof) is not True:
+            raise PermissionError("progress not verified")
+        with self.db:
+            cursor = self.db.execute(
+                "UPDATE jobs SET progress=? WHERE id=? AND state IN ('selected','manual')",
+                (_stamp(self.clock()), job_id),
+            )
+        if cursor.rowcount != 1:
+            raise ValueError("job is not awaiting completion")
+
     def run_queue(self, *, execute=None, allowance=None, verify_signature=None, legal=True):
         rows = self.db.execute(
             "SELECT id,envelope,approved FROM jobs WHERE state IN ('queued','blocked') "
@@ -195,9 +227,12 @@ class Controller:
             raise PermissionError("heartbeat not verified")
         required = {"node_id", "model_id", "tier", "queue_depth", "current_job",
                     "power", "disk", "ram", "last_error", "allowance_state",
-                    "sequence", "progress_version"}
+                    "sequence", "progress_version", "signature"}
         if not isinstance(heartbeat, dict) or set(heartbeat) != required:
             raise ValueError("invalid heartbeat fields")
+        if (not isinstance(heartbeat["signature"], str)
+                or not 1 <= len(heartbeat["signature"]) <= 4096):
+            raise ValueError("invalid heartbeat signature")
         for field in ("node_id", "model_id", "tier", "power", "disk", "ram",
                       "last_error", "allowance_state", "current_job"):
             if heartbeat[field] is not None:
@@ -218,9 +253,15 @@ class Controller:
             progress = now if previous is None or heartbeat["progress_version"] > previous[1] else previous[2]
             self.db.execute(
                 "INSERT OR REPLACE INTO nodes VALUES(?,?,?,?,?,?)",
-                (heartbeat["node_id"], json.dumps(heartbeat), now, progress,
+                (heartbeat["node_id"], json.dumps({key: value for key, value in heartbeat.items()
+                                                   if key != "signature"}), now, progress,
                  heartbeat["progress_version"], heartbeat["sequence"]),
             )
+
+    def expect_node(self, node_id):
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO expected_nodes VALUES(?,?)",
+                            (_label(node_id), _stamp(self.clock())))
 
     def nodes(self, expected=()):
         now = self.clock()
@@ -234,6 +275,8 @@ class Controller:
             nodes[node_id] = {"heartbeat": heartbeat, "last_seen": seen, "status": status}
         for node_id in expected:
             nodes.setdefault(_label(node_id), {"heartbeat": None, "last_seen": None, "status": "grey"})
+        for (node_id,) in self.db.execute("SELECT id FROM expected_nodes"):
+            nodes.setdefault(node_id, {"heartbeat": None, "last_seen": None, "status": "grey"})
         return nodes
 
     def stalled(self):
@@ -245,6 +288,9 @@ class Controller:
                     (cutoff,))]
         nodes = [{"type": "node", "id": node_id} for (node_id,) in self.db.execute(
             "SELECT id FROM nodes WHERE progress<=?", (cutoff,))]
+        nodes.extend({"type": "node", "id": node_id} for (node_id,) in self.db.execute(
+            "SELECT expected_nodes.id FROM expected_nodes LEFT JOIN nodes "
+            "ON nodes.id=expected_nodes.id WHERE nodes.id IS NULL AND registered<=?", (cutoff,)))
         return jobs + nodes
 
     def write_usage(self):
@@ -256,18 +302,31 @@ class Controller:
             if source is not None:
                 try:
                     reading = source()
-                    if (type(reading["used"]) is int and reading["used"] >= 0
-                            and type(reading["left"]) is int and reading["left"] >= 0):
-                        used, left = str(reading["used"]), str(reading["left"])
+                    if type(reading.get("used")) is int and reading["used"] >= 0:
+                        used = str(reading["used"])
+                    if type(reading.get("left")) is int and reading["left"] >= 0:
+                        left = str(reading["left"])
                 except Exception:
                     pass
             lines.append(f"| {name} | {used} | {left} |")
         self.status_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
+    def prune(self):
+        cutoff = _stamp(self.clock() - timedelta(days=RETENTION_DAYS))
+        with self.db:
+            self.db.execute(
+                "UPDATE jobs SET envelope='{}',result=NULL WHERE state IN ('done','denied','failed') "
+                "AND progress<=? AND envelope!='{}'", (cutoff,),
+            )
+
     def run_once(self, **routing):
         self.run_queue(**routing)
+        self.prune()
         self.write_usage()
-        return self.stalled()
+        stalled = self.stalled()
+        if stalled and self.notifier is not None:
+            self.notifier(stalled)
+        return stalled
 
 
 def main():
