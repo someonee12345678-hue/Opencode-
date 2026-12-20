@@ -4,9 +4,11 @@ import fcntl
 import json
 import os
 import re
+import signal
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -338,10 +340,30 @@ def main():
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not args.once and not args.worker:
-        while True:
-            subprocess.run([sys.executable, "-m", "panel.controller", "--worker",
-                            "--state-dir", args.state_dir], check=False)
-            time.sleep(HEARTBEAT_SECONDS)
+        stop = threading.Event()
+        child = None
+
+        def terminate_worker():
+            if child is not None and child.poll() is None:
+                try:
+                    child.terminate()
+                except ProcessLookupError:
+                    pass
+
+        def shutdown(_signum, _frame):
+            stop.set()
+            terminate_worker()
+
+        signal.signal(signal.SIGTERM, shutdown)
+        signal.signal(signal.SIGINT, shutdown)
+        while not stop.is_set():
+            child = subprocess.Popen([sys.executable, "-m", "panel.controller", "--worker",
+                                      "--state-dir", args.state_dir])
+            if stop.is_set():
+                terminate_worker()
+            child.wait()
+            if stop.wait(HEARTBEAT_SECONDS):
+                break
     else:
         controller = Controller(args.state_dir)
         try:
