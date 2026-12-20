@@ -109,6 +109,7 @@ class Controller:
         # A crash while executing has an unknown outcome; never replay a write silently.
         with self.db:
             self.db.execute("UPDATE jobs SET state='uncertain' WHERE state='running'")
+            self.db.execute("UPDATE jobs SET state='queued' WHERE state='selected'")
 
     def close(self):
         self.db.close()
@@ -222,10 +223,12 @@ class Controller:
                 continue
             status = result["status"]
             state = {"stalled": "blocked", "needs_approval": "approval"}.get(status, status)
+            if status == "selected" and execute is None:
+                state = "queued"
             # Do not persist executor output; it may contain private content.
             with self.db:
                 self.db.execute(
-                    "UPDATE jobs SET state=?,lane=?,progress=CASE WHEN ?='blocked' "
+                    "UPDATE jobs SET state=?,lane=?,progress=CASE WHEN ? IN ('blocked','queued') "
                     "THEN progress ELSE ? END,result=? WHERE id=?",
                     (state, result.get("lane"), state, _stamp(self.clock()),
                      result.get("reason"), job_id),

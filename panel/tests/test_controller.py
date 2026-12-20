@@ -59,7 +59,8 @@ class ControllerTests(unittest.TestCase):
         self.controller = self.make_controller(heartbeat_verifier=lambda _: True)
         self.controller.heartbeat(self.heartbeat(node_id="laptop"))
         self.controller.run_queue()
-        self.assertEqual(self.controller.jobs()[0]["state"], "selected")
+        self.assertEqual(self.controller.jobs()[0]["state"], "queued")
+        self.assertEqual(self.controller.jobs()[0]["lane"], "laptop")
         self.now += timedelta(seconds=90)
         second = job(target="laptop", privacy="kid", payload_ref="local-reference")
         self.controller.submit(second)
@@ -83,13 +84,42 @@ class ControllerTests(unittest.TestCase):
             self.controller.decide(delete["id"], approve=True, proof="no")
         self.controller.decide(delete["id"], approve=True, proof="approved")
         self.controller.run_queue(verify_signature=lambda _: True)
-        self.assertEqual(self.controller.jobs()[0]["state"], "selected")
+        self.assertEqual(self.controller.jobs()[0]["state"], "queued")
         with self.assertRaises(ValueError):
             self.controller.submit(job(kind="control", payload={"action": "unclassified"}, sig="signature"))
 
     def test_ordinary_work_does_not_wait_for_approval(self):
         self.assertEqual(self.controller.submit(job()), "queued")
         self.assertEqual(self.controller.approvals(), [])
+
+    def test_job_stays_queued_without_executor_then_runs_later(self):
+        task = job()
+        self.controller.submit(task)
+        self.controller.run_once()
+        self.assertEqual(self.controller.jobs()[0]["state"], "queued")
+        self.controller.close()
+        self.controller = self.make_controller()
+        calls = []
+        self.controller.run_once(execute=lambda lane, _: calls.append(lane["name"]) or "ok",
+                                 allowance=available)
+        self.assertEqual(calls, ["cloud"])
+        self.assertEqual(self.controller.jobs()[0]["state"], "done")
+
+    def test_unrun_job_stays_in_stalled_list_after_a_day(self):
+        self.controller.submit(job())
+        self.now += timedelta(days=1)
+        self.controller.run_once()
+        self.assertEqual(self.controller.jobs()[0]["state"], "queued")
+        self.assertEqual(len(self.controller.stalled()), 1)
+
+    def test_restart_requeues_legacy_selected_job(self):
+        task = job()
+        self.controller.submit(task)
+        with self.controller.db:
+            self.controller.db.execute("UPDATE jobs SET state='selected' WHERE id=?", (task["id"],))
+        self.controller.close()
+        self.controller = self.make_controller()
+        self.assertEqual(self.controller.jobs()[0]["state"], "queued")
 
     def test_heartbeat_verification_replay_and_silence(self):
         with self.assertRaises(PermissionError):
@@ -228,6 +258,7 @@ class ControllerTests(unittest.TestCase):
 
     def test_verified_job_progress_resets_stall_clock(self):
         self.controller.close()
+        self.lanes[2]["automatic"] = False
         self.controller = self.make_controller(completion_verifier=lambda _, proof: proof == "confirmed")
         task = job()
         self.controller.submit(task)
