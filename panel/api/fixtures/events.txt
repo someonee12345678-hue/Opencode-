@@ -1,0 +1,3 @@
+event: queue_changed
+data: {"type":"queue_changed","revision":2}
+

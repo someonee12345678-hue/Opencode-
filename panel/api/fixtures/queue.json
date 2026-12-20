@@ -1,0 +1,15 @@
+{
+  "lanes": [
+    {
+      "lane": "sample-lane",
+      "jobs": [
+        {
+          "job_id": "job-example",
+          "privacy": "public",
+          "status": "running",
+          "queued_at": "2026-12-20T05:59:00Z"
+        }
+      ]
+    }
+  ]
+}

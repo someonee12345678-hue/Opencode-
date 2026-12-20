@@ -1,0 +1,22 @@
+{
+  "logs": [
+    {
+      "time": "2026-12-20T06:00:00Z",
+      "privacy": "public",
+      "event": "decision",
+      "lane": "sample-lane",
+      "kind": "code",
+      "error": null,
+      "next": "selected"
+    },
+    {
+      "time": "2026-12-20T06:00:01Z",
+      "privacy": "kid",
+      "event": "redacted",
+      "lane": null,
+      "kind": null,
+      "error": null,
+      "next": null
+    }
+  ]
+}

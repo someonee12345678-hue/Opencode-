@@ -1,0 +1,25 @@
+{
+  "lanes": [
+    {
+      "name": "sample-lane",
+      "provider": "sample-provider",
+      "target": "panel",
+      "on": false,
+      "abilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "backup": null
+    }
+  ]
+}

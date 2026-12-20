@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "type": "node",
+      "id": "node-example",
+      "last_progress": "2026-12-18T06:00:00Z"
+    },
+    {
+      "type": "lane",
+      "id": "sample-lane",
+      "last_progress": "2026-12-18T06:00:00Z"
+    }
+  ]
+}

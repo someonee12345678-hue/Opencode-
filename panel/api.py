@@ -1,0 +1,480 @@
+"""Local, metadata-only HTTP API for panel interfaces."""
+
+import hmac
+import json
+import math
+import os
+import queue
+import re
+import threading
+from collections import deque
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote_to_bytes, urlsplit
+
+from panel.register import load_register
+
+
+_PRIVACY = {"kid", "micah", "public", "unknown"}
+_STATUSES = {"queued", "running", "waiting", "done", "failed", "stalled"}
+_MAX_BODY = 1024
+_DAY = timedelta(days=1)
+
+
+def _parse_time(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if result.tzinfo is None:
+        return None
+    return result.astimezone(timezone.utc)
+
+
+def _utc_now():
+    return datetime.now(timezone.utc)
+
+
+def _text(value, field, *, nullable=False):
+    if nullable and value is None:
+        return None
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{field} must be a non-empty string")
+    return value
+
+
+class PanelData:
+    """Thread-safe, sanitized snapshots supplied by local panel components."""
+
+    def __init__(self, *, lanes=None, nodes=(), jobs=(), approvals=(), usage=None, logs=(),
+                 ledger_path=None):
+        self._lanes = lanes if lanes is not None else load_register()
+        configured_path = ledger_path or os.environ.get("PANEL_LEDGER_PATH")
+        self._ledger_path = Path(configured_path) if configured_path else None
+        self._lock = threading.RLock()
+        self._nodes = []
+        self._jobs = []
+        self._approvals = []
+        self._usage = {}
+        self._logs = []
+        self._lane_progress = {}
+        self._revision = 0
+        self._listeners = set()
+        self.set_nodes(nodes)
+        self._jobs = [self._clean_job(item) for item in jobs]
+        self._approvals = [self._clean_approval(item) for item in approvals]
+        if usage:
+            for item in usage:
+                self.set_usage(item["lane"], item.get("used", "unknown"),
+                               item.get("left", "unknown"))
+        self.set_logs(logs)
+
+    @staticmethod
+    def _clean_node(node):
+        node_id = _text(node.get("node_id"), "node_id")
+        model_id = _text(node.get("model_id"), "model_id", nullable=True)
+        last_seen = node.get("last_seen")
+        if last_seen is not None and _parse_time(last_seen) is None:
+            raise ValueError("last_seen must be an ISO-8601 timestamp or null")
+        depth = node.get("queue_depth", 0)
+        if not isinstance(depth, int) or isinstance(depth, bool) or depth < 0:
+            raise ValueError("queue_depth must be a nonnegative integer")
+        current_job = _text(node.get("current_job"), "current_job", nullable=True)
+        return {
+            "node_id": node_id,
+            "model_id": model_id,
+            "last_seen": last_seen,
+            "queue_depth": depth,
+            "current_job": current_job,
+        }
+
+    @staticmethod
+    def _clean_job(job):
+        privacy = job.get("privacy", "unknown")
+        status = job.get("status", "queued")
+        if (not isinstance(privacy, str) or privacy not in _PRIVACY
+                or not isinstance(status, str) or status not in _STATUSES):
+            raise ValueError("invalid job privacy or status")
+        queued_at = job.get("queued_at")
+        if queued_at is not None and _parse_time(queued_at) is None:
+            raise ValueError("queued_at must be an ISO-8601 timestamp or null")
+        return {
+            "job_id": _text(job.get("job_id"), "job_id"),
+            "lane": _text(job.get("lane"), "lane"),
+            "privacy": privacy,
+            "status": status,
+            "queued_at": queued_at,
+        }
+
+    @staticmethod
+    def _clean_approval(approval):
+        privacy = approval.get("privacy", "unknown")
+        status = approval.get("status", "pending")
+        if (not isinstance(privacy, str) or privacy not in _PRIVACY
+                or not isinstance(status, str)
+                or status not in {"pending", "approved", "declined"}):
+            raise ValueError("invalid approval privacy or status")
+        requested_at = approval.get("requested_at")
+        if _parse_time(requested_at) is None:
+            raise ValueError("requested_at must be an ISO-8601 timestamp")
+        return {
+            "id": _text(approval.get("id"), "id"),
+            "kind": _text(approval.get("kind"), "kind"),
+            "privacy": privacy,
+            "status": status,
+            "requested_at": requested_at,
+        }
+
+    def set_nodes(self, nodes):
+        cleaned = [self._clean_node(item) for item in nodes]
+        with self._lock:
+            self._nodes = cleaned
+
+    def set_queue(self, jobs):
+        cleaned = [self._clean_job(item) for item in jobs]
+        with self._lock:
+            self._jobs = cleaned
+            self._revision += 1
+            event = {"type": "queue_changed", "revision": self._revision}
+            for listener in tuple(self._listeners):
+                try:
+                    listener.put_nowait(event)
+                except queue.Full:
+                    try:
+                        listener.get_nowait()
+                    except queue.Empty:
+                        pass
+                    listener.put_nowait(event)
+
+    def set_approvals(self, approvals):
+        cleaned = [self._clean_approval(item) for item in approvals]
+        with self._lock:
+            self._approvals = cleaned
+
+    def decide_approval(self, approval_id, action):
+        with self._lock:
+            for item in self._approvals:
+                if item["id"] == approval_id:
+                    if item["status"] != "pending":
+                        return None, "conflict"
+                    item["status"] = "approved" if action == "approve" else "declined"
+                    return {"id": approval_id, "status": item["status"]}, None
+        return None, "not_found"
+
+    def set_usage(self, lane, used="unknown", left="unknown"):
+        if not isinstance(lane, str) or not lane:
+            raise ValueError("lane must be a non-empty string")
+        for value in (used, left):
+            if value != "unknown" and (
+                not isinstance(value, (int, float)) or isinstance(value, bool)
+                or not math.isfinite(value) or value < 0
+            ):
+                raise ValueError("usage values must be nonnegative numbers or unknown")
+        with self._lock:
+            self._usage[lane] = {"used": used, "left": left}
+
+    @staticmethod
+    def _clean_logs(logs):
+        cleaned = []
+        for record in logs:
+            privacy = record.get("privacy", "unknown")
+            if not isinstance(privacy, str) or privacy not in _PRIVACY:
+                privacy = "unknown"
+            timestamp = record.get("time")
+            if _parse_time(timestamp) is None:
+                continue
+            cleaned.append({
+                "time": timestamp,
+                "privacy": privacy,
+                "event": record.get("event") if isinstance(record.get("event"), str) else None,
+                "lane": record.get("lane") if isinstance(record.get("lane"), str) else None,
+                "kind": record.get("kind") if isinstance(record.get("kind"), str) else None,
+                "error": record.get("error") if isinstance(record.get("error"), str) else None,
+                "next": record.get("next") if isinstance(record.get("next"), str) else None,
+            })
+        return cleaned
+
+    def set_logs(self, logs):
+        cleaned = self._clean_logs(logs)
+        with self._lock:
+            self._logs = cleaned
+
+    def set_lane_progress(self, lane, last_progress):
+        if not isinstance(lane, str) or not lane or _parse_time(last_progress) is None:
+            raise ValueError("last_progress must be an ISO-8601 timestamp")
+        with self._lock:
+            self._lane_progress[lane] = last_progress
+
+    def nodes(self):
+        with self._lock:
+            result = []
+            now = _utc_now()
+            for node in self._nodes:
+                seen = _parse_time(node["last_seen"])
+                age = now - seen if seen else None
+                health = "grey" if age is None or age >= _DAY else (
+                    "green" if age <= timedelta(seconds=90) else "amber"
+                )
+                result.append({**node, "health": health})
+            return {"nodes": result}
+
+    def queue(self):
+        with self._lock:
+            grouped = {lane["name"]: [] for lane in self._lanes}
+            for job in self._jobs:
+                lane = grouped.setdefault(job["lane"], [])
+                lane.append({key: value for key, value in job.items() if key != "lane"})
+            return {"lanes": [{"lane": name, "jobs": jobs} for name, jobs in grouped.items()]}
+
+    def lanes(self):
+        with self._lock:
+            return {"lanes": [{
+                "name": item["name"],
+                "provider": item["provider"],
+                "target": item["target"],
+                "on": item["on"],
+                "abilities": dict(item["capabilities"]),
+                "limits": dict(item["limits"]),
+                "backup": item.get("backup"),
+            } for item in self._lanes]}
+
+    def approvals(self):
+        with self._lock:
+            return {"approvals": [dict(item) for item in self._approvals]}
+
+    def usage(self):
+        with self._lock:
+            result = []
+            for lane in self._lanes:
+                allowance = lane.get("limits", {}).get("daily_allowance", "unknown")
+                if allowance == "unknown":
+                    continue
+                values = self._usage.get(lane["name"], {"used": "unknown", "left": "unknown"})
+                result.append({
+                    "lane": lane["name"],
+                    "allowance": allowance,
+                    **values,
+                })
+            return {"lanes": result}
+
+    def stalled(self):
+        cutoff = _utc_now() - _DAY
+        with self._lock:
+            items = []
+            for node in self._nodes:
+                last_progress = node["last_seen"]
+                parsed = _parse_time(last_progress)
+                if parsed is not None and parsed <= cutoff:
+                    items.append({
+                        "type": "node",
+                        "id": node["node_id"],
+                        "last_progress": last_progress,
+                    })
+            for lane, last_progress in self._lane_progress.items():
+                if _parse_time(last_progress) <= cutoff:
+                    items.append({
+                        "type": "lane",
+                        "id": lane,
+                        "last_progress": last_progress,
+                    })
+            return {"items": items}
+
+    def logs(self, tail):
+        with self._lock:
+            records = self._logs[-tail:]
+            if self._ledger_path is not None:
+                try:
+                    with self._ledger_path.open("rb") as source:
+                        raw = []
+                        for line in deque(source, maxlen=tail):
+                            try:
+                                record = json.loads(line.decode("utf-8"))
+                            except (json.JSONDecodeError, UnicodeDecodeError):
+                                continue
+                            if isinstance(record, dict):
+                                raw.append(record)
+                    records = self._clean_logs(raw)
+                except OSError:
+                    records = []
+            result = []
+            for record in records:
+                if record["privacy"] == "kid":
+                    result.append({
+                        "time": record["time"],
+                        "privacy": "kid",
+                        "event": "redacted",
+                        "lane": None,
+                        "kind": None,
+                        "error": None,
+                        "next": None,
+                    })
+                else:
+                    result.append(dict(record))
+            return {"logs": result}
+
+    def subscribe(self):
+        listener = queue.Queue(maxsize=1)
+        with self._lock:
+            self._listeners.add(listener)
+        return listener
+
+    def unsubscribe(self, listener):
+        with self._lock:
+            self._listeners.discard(listener)
+
+
+class PanelHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, address, data, write_token):
+        self.data = data
+        self.write_token = write_token
+        super().__init__(address, PanelRequestHandler)
+
+    def handle_error(self, _request, _client_address):
+        return
+
+
+class PanelRequestHandler(BaseHTTPRequestHandler):
+    server_version = "PanelAPI"
+    sys_version = ""
+
+    def log_message(self, _format, *args):
+        return
+
+    def _json(self, status, body):
+        encoded = json.dumps(body, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(encoded)
+
+    def do_GET(self):
+        parsed = urlsplit(self.path)
+        if parsed.path == "/v1/events":
+            self._events()
+            return
+        endpoints = {
+            "/v1/nodes": self.server.data.nodes,
+            "/v1/queue": self.server.data.queue,
+            "/v1/lanes": self.server.data.lanes,
+            "/v1/approvals": self.server.data.approvals,
+            "/v1/usage": self.server.data.usage,
+            "/v1/stalled": self.server.data.stalled,
+        }
+        if parsed.path == "/v1/logs":
+            query = parse_qs(parsed.query, keep_blank_values=True)
+            try:
+                if set(query) - {"tail"} or len(query.get("tail", ["100"])) != 1:
+                    raise ValueError
+                tail = int(query.get("tail", ["100"])[0])
+                if not 1 <= tail <= 1000:
+                    raise ValueError
+            except ValueError:
+                self._json(400, {"error": "invalid_tail"})
+                return
+            self._json(200, self.server.data.logs(tail))
+            return
+        getter = endpoints.get(parsed.path)
+        if getter is None:
+            self._json(404, {"error": "not_found"})
+            return
+        self._json(200, getter())
+
+    def do_POST(self):
+        parsed = urlsplit(self.path)
+        prefix = "/v1/approvals/"
+        if not parsed.path.startswith(prefix) or not parsed.path[len(prefix):]:
+            self._json(404, {"error": "not_found"})
+            return
+        raw_id = parsed.path[len(prefix):]
+        if parsed.query or "/" in raw_id:
+            self._json(404, {"error": "not_found"})
+            return
+        if re.search(r"%(?![0-9a-fA-F]{2})", raw_id):
+            self._json(400, {"error": "invalid_request"})
+            return
+        try:
+            approval_id = unquote_to_bytes(raw_id).decode("utf-8")
+        except UnicodeDecodeError:
+            self._json(400, {"error": "invalid_request"})
+            return
+        expected = self.server.write_token
+        supplied = self.headers.get("X-Panel-Token", "")
+        if (not expected
+                or not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))):
+            self._json(401, {"error": "unauthorized"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > _MAX_BODY:
+                raise ValueError
+            body = json.loads(self.rfile.read(length))
+            if not isinstance(body, dict) or set(body) != {"action"}:
+                raise ValueError
+            action = body["action"]
+            if not isinstance(action, str) or action not in {"approve", "decline"}:
+                raise ValueError
+        except (ValueError, json.JSONDecodeError, UnicodeDecodeError):
+            self._json(400, {"error": "invalid_request"})
+            return
+        result, error = self.server.data.decide_approval(approval_id, action)
+        if error == "not_found":
+            self._json(404, {"error": "not_found"})
+        elif error == "conflict":
+            self._json(409, {"error": "approval_not_pending"})
+        else:
+            self._json(200, result)
+
+    def _events(self):
+        listener = self.server.data.subscribe()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.flush()
+        try:
+            while True:
+                try:
+                    event = listener.get(timeout=15)
+                except queue.Empty:
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+                    continue
+                payload = json.dumps(event, separators=(",", ":"))
+                self.wfile.write(f"event: {event['type']}\ndata: {payload}\n\n".encode("utf-8"))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            self.server.data.unsubscribe(listener)
+
+
+def create_server(*, port=8765, data=None, write_token=None):
+    """Create the local API server; writes require the configured paired token."""
+    token = write_token if write_token is not None else os.environ.get("PANEL_WRITE_TOKEN")
+    return PanelHTTPServer(("localhost", port), data or PanelData(), token)
+
+
+def main():
+    port = int(os.environ.get("PANEL_API_PORT", "8765"))
+    server = create_server(port=port)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
