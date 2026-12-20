@@ -39,9 +39,12 @@ add `passed: false` to cause fallback.
   `payload.request` verbatim as a plain copy-paste request. The caller must
   supply the actual per-lane limit and a private, existing folder appropriate
   to the task's privacy class. Over-limit requests fail rather than being
-  truncated. A UUID-named file is created with owner-only permissions; replay
-  with identical content reuses it and conflicting content fails. This
-  handoff is queued; reading a completed response is the caller's job.
+  truncated. A completed owner-only file is atomically linked to its UUID
+  name; replay compares exact UTF-8 bytes and conflicting content fails.
+  A crash may leave a hidden `.handoff-*` temporary file in the private folder;
+  remove such files only when no handoff is being written. The folder's
+  filesystem must support hard links. This handoff is queued; reading a
+  completed response is the caller's job.
 * `MCPClientAdapter(..., client=..., tools={kind: tool_name})` calls the
   synchronous client method `call_tool(name, {"envelope": task})`. The
   configured MCP tool must accept that argument schema and enforce write

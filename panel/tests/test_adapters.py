@@ -1,7 +1,11 @@
 import json
+import os
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 from panel.adapters.folder_drop import FolderDropAdapter
 from panel.adapters.github_issue import GitHubIssueAdapter
@@ -116,6 +120,63 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(adapter.run(changed)["status"], "failed")
         self.assertEqual(path.read_text(), "Please!")
         self.assertEqual(adapter.run(job(payload={"request": "x" * 9}))["status"], "failed")
+
+    def test_folder_crlf_replay_compares_exact_utf8_bytes(self):
+        adapter = FolderDropAdapter("folder", self.ledger, folder=self.path, character_limit=40)
+        task = job(payload={"request": "Please\r\nchange café.\r\n"})
+        answer = adapter.run(task)
+        path = Path(answer["output"]["file"])
+        self.assertEqual(path.read_bytes(), task["payload"]["request"].encode("utf-8"))
+        self.assertEqual(adapter.run(task)["status"], "queued")
+        changed = dict(task, payload={"request": "Please\nchange café.\n"})
+        self.assertEqual(adapter.run(changed)["status"], "failed")
+        self.assertEqual(path.read_bytes(), task["payload"]["request"].encode("utf-8"))
+
+    def test_folder_concurrent_publication_is_complete_and_idempotent(self):
+        adapter = FolderDropAdapter("folder", self.ledger, folder=self.path, character_limit=100)
+        task = job(payload={"request": "Please make a change."})
+        destination = self.path / (task["idempotency_key"] + ".txt")
+        barrier = threading.Barrier(2)
+        link = os.link
+
+        def simultaneous_link(source, target):
+            self.assertEqual(Path(source).read_bytes(), task["payload"]["request"].encode("utf-8"))
+            self.assertEqual(Path(source).stat().st_mode & 0o777, 0o600)
+            self.assertFalse(destination.exists())
+            barrier.wait(timeout=5)
+            link(source, target)
+
+        with patch("panel.adapters.folder_drop.os.link", side_effect=simultaneous_link):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                answers = list(pool.map(adapter.run, [task, task]))
+        self.assertEqual([answer["status"] for answer in answers], ["queued", "queued"])
+        self.assertEqual(destination.read_bytes(), task["payload"]["request"].encode("utf-8"))
+        self.assertEqual(list(self.path.glob(".handoff-*")), [])
+
+    def test_folder_failed_write_never_publishes_partial_handoff(self):
+        adapter = FolderDropAdapter("folder", self.ledger, folder=self.path, character_limit=100)
+        task = job(payload={"request": "Please make a change."})
+        fdopen = os.fdopen
+
+        class InterruptedWrite:
+            def __init__(self, fd, mode):
+                self.file = fdopen(fd, mode)
+
+            def __enter__(self):
+                return self
+
+            def write(self, content):
+                self.file.write(content[:3])
+                raise OSError("interrupted write")
+
+            def __exit__(self, *args):
+                self.file.close()
+
+        with patch("panel.adapters.folder_drop.os.fdopen", side_effect=InterruptedWrite):
+            self.assertEqual(adapter.run(task)["status"], "failed")
+        self.assertFalse((self.path / (task["idempotency_key"] + ".txt")).exists())
+        self.assertEqual(list(self.path.glob(".handoff-*")), [])
+        self.assertEqual(adapter.run(task)["status"], "queued")
 
     def test_mcp_mapping_and_failure(self):
         client = MCPClient({"content": [{"type": "text", "text": "done"}]})

@@ -2,6 +2,7 @@
 
 import os
 import stat
+import tempfile
 from pathlib import Path
 
 from panel.adapters.base import Adapter, result
@@ -21,17 +22,19 @@ class FolderDropAdapter(Adapter):
         text = job["payload"]["request"]
         if not isinstance(text, str) or not text.strip() or len(text) > self.character_limit:
             raise ValueError("invalid handoff request")
+        content = text.encode("utf-8")
         path = self.folder / (job["idempotency_key"] + ".txt")
+        fd, temporary = tempfile.mkstemp(prefix=".handoff-", dir=self.folder)
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            if not stat.S_ISREG(path.lstat().st_mode) or path.read_text(encoding="utf-8") != text:
-                raise ValueError("idempotency key reused")
-        else:
+            with os.fdopen(fd, "wb") as output:
+                output.write(content)
+                output.flush()
+                os.fsync(output.fileno())
             try:
-                with os.fdopen(fd, "w", encoding="utf-8") as output:
-                    output.write(text)
-            except Exception:
-                path.unlink(missing_ok=True)
-                raise
+                os.link(temporary, path)
+            except FileExistsError:
+                if not stat.S_ISREG(path.lstat().st_mode) or path.read_bytes() != content:
+                    raise ValueError("idempotency key reused")
+        finally:
+            os.unlink(temporary)
         return result(job, "queued", output={"file": str(path)})
