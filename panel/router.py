@@ -1,10 +1,21 @@
 """Offline routing and fallback. Executors and allowance readings are supplied by callers."""
 
 from datetime import datetime, timezone
+from math import isfinite
 
 from research.architecture import router_math
 
 from panel.envelope import validate
+
+
+def cascade_estimate(measurements):
+    """Estimate a measured cascade, using certified quality bounds supplied by the caller."""
+    reach = router_math.reach_from_pass([item["pass_probability"] for item in measurements])
+    return router_math.expected_cascade(
+        [item["cost"] for item in measurements],
+        [item["quality"] for item in measurements],
+        reach,
+    )
 
 
 class Router:
@@ -14,7 +25,8 @@ class Router:
         self.ledger = ledger
 
     def _eligible(self, lane, job, legal):
-        if not lane["on"] or lane["capabilities"].get(job["kind"]) not in {"ok", "strong"}:
+        if (not lane["on"] or lane.get("owner_only", False)
+                or lane["capabilities"].get(job["kind"]) not in {"ok", "strong"}):
             return False
         if job["target"] != "any" and lane["target"] != job["target"]:
             return False
@@ -34,7 +46,7 @@ class Router:
         self.ledger.append(event=event, lane=lane, kind=kind, error=error, next_action=next_action)
 
     def route(self, job, *, execute=None, allowance=None, legal=True,
-              approved_by=None, verify_signature=None):
+              approved_by=None, verify_signature=None, measurements=None, policy=None):
         """Route and optionally execute a job, retrying eligible lanes on failure.
 
         legal defaults to True: callers may pass False only after classifying the
@@ -56,29 +68,60 @@ class Router:
             return {"status": "needs_approval", "approval": job["approval"]}
 
         candidates = [lane for lane in self.lanes if self._eligible(lane, job, legal)]
+        if policy is not None:
+            candidates = [
+                lane for lane in candidates
+                if lane.get("tier") in policy["allowed_tiers"]
+                and (lane.get("tier") != policy["top_tier"] or policy["human_ok"] is True)
+            ]
+        if measurements is not None and candidates and all(
+            item["name"] in measurements for item in candidates
+        ):
+            estimates = [measurements[item["name"]] for item in candidates]
+            for estimate in estimates:
+                if any(not isinstance(estimate[key], (int, float))
+                       or isinstance(estimate[key], bool) or not isfinite(estimate[key])
+                       for key in ("cost", "quality", "pass_probability")):
+                    raise ValueError("cascade measurements must be finite numbers")
+            cascade_estimate(estimates)
+            candidates.sort(key=lambda item: measurements[item["name"]]["cost"])
         preferred = None
+        attempted = False
         while candidates:
             lane = next((item for item in candidates if item["name"] == preferred), candidates[0])
             candidates.remove(lane)
             name = lane["name"]
+            if attempted and policy is not None and job["kind"] not in policy["escalate_kinds"]:
+                self._log("decision", name, job["kind"], "escalation_not_allowed", "stalled")
+                break
+            attempted = True
             preferred = lane.get("backup")
             next_lane = next((item["name"] for item in candidates if item["name"] == preferred),
                              candidates[0]["name"] if candidates else "stalled")
+            if policy is not None and job["kind"] not in policy["escalate_kinds"]:
+                next_lane = "stalled"
+            if allowance is None and execute is not None and lane["automatic"]:
+                self._log("decision", name, job["kind"], "allowance_unknown", next_lane)
+                continue
             if allowance is not None:
                 try:
                     budget = allowance(lane)
-                    if budget is not None:
-                        remaining = router_math.budget_left(
-                            budget, budget["used_tokens"], budget["used_requests"]
-                        )
-                        projected = budget.get("projected_tokens", 0)
-                        reserve = budget.get("reserve_tokens", 0)
-                        if projected < 0 or reserve < 0:
+                    if budget is None:
+                        self._log("decision", name, job["kind"], "allowance_unknown", next_lane)
+                        continue
+                    for key in ("daily_token_budget", "daily_request_budget",
+                                "used_tokens", "used_requests", "projected_tokens", "reserve_tokens"):
+                        value = budget[key]
+                        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                             raise ValueError("invalid budget")
-                        if remaining["exhausted"] or remaining["tokens_left"] < projected + reserve:
-                            self._log("decision", name, job["kind"], "allowance_exhausted", next_lane)
-                            continue
-                except (KeyError, TypeError, ValueError):
+                    remaining = router_math.budget_left(
+                        budget, budget["used_tokens"], budget["used_requests"]
+                    )
+                    if (remaining["exhausted"] or remaining["tokens_left"]
+                            < budget["projected_tokens"] + budget["reserve_tokens"]):
+                        self._log("decision", name, job["kind"], "allowance_exhausted", next_lane)
+                        continue
+                except Exception:
                     self._log("decision", name, job["kind"], "allowance_invalid", next_lane)
                     continue
             if not lane["automatic"]:
@@ -94,6 +137,9 @@ class Router:
                     raise RuntimeError("execution failed")
             except Exception:
                 self._log("failed_run", name, job["kind"], "execution_failed", next_lane)
+                continue
+            if isinstance(result, dict) and result.get("passed") is False:
+                self._log("failed_run", name, job["kind"], "quality_check_failed", next_lane)
                 continue
             return {"status": "done", "lane": name, "result": result}
         self._log("decision", None, job["kind"], "no_capable_lane", "stalled")

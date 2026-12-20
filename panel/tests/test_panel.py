@@ -7,7 +7,7 @@ from uuid import uuid4
 from panel.envelope import validate
 from panel.ledger import Ledger
 from panel.register import load_register
-from panel.router import Router
+from panel.router import Router, cascade_estimate
 
 
 def job(**changes):
@@ -28,6 +28,11 @@ def lane(name, *, on=True, capability="ok", backup=None, target="panel",
         "backup": backup, "target": target, "kid_safe": kid_safe,
         "automatic": automatic, "provider": provider,
     }
+
+
+def available(_):
+    return {"daily_token_budget": 100, "daily_request_budget": 10,
+            "used_tokens": 0, "used_requests": 0, "projected_tokens": 1, "reserve_tokens": 1}
 
 
 class PanelTests(unittest.TestCase):
@@ -68,7 +73,7 @@ class PanelTests(unittest.TestCase):
                 raise RuntimeError("private content")
             return "ok"
 
-        result = router.route(job(), execute=execute)
+        result = router.route(job(), execute=execute, allowance=available)
         self.assertEqual(result["lane"], "second")
         self.assertEqual(calls, ["first", "third", "second"])
         self.assertEqual([r["next"] for r in self.records() if r["event"] == "failed_run"],
@@ -85,6 +90,58 @@ class PanelTests(unittest.TestCase):
 
         self.assertEqual(router.route(job(), allowance=allowance)["lane"], "second")
         self.assertEqual(self.records()[0]["error"], "allowance_exhausted")
+
+    def test_invalid_budget_fails_closed(self):
+        router = Router([lane("first"), lane("second")], self.ledger)
+        def allowance(item):
+            return {"daily_token_budget": float("nan"), "daily_request_budget": 2,
+                    "used_tokens": 0, "used_requests": 0} if item["name"] == "first" else available(item)
+        self.assertEqual(router.route(job(), allowance=allowance)["lane"], "second")
+        self.assertEqual(self.records()[0]["error"], "allowance_invalid")
+
+    def test_measured_cost_order_and_failed_quality_check(self):
+        router = Router([lane("expensive"), lane("cheap")], self.ledger)
+        measurements = {
+            "expensive": {"cost": 10, "quality": 0.9, "pass_probability": 0.9},
+            "cheap": {"cost": 1, "quality": 0.6, "pass_probability": 0.6},
+        }
+        estimate = cascade_estimate([measurements["cheap"], measurements["expensive"]])
+        self.assertAlmostEqual(estimate["expected_cost"], 5)
+        calls = []
+        def execute(item, _):
+            calls.append(item["name"])
+            return {"passed": item["name"] == "expensive"}
+        self.assertEqual(router.route(job(), execute=execute, allowance=available,
+                                      measurements=measurements)["lane"],
+                         "expensive")
+        self.assertEqual(calls, ["cheap", "expensive"])
+        self.assertEqual(self.records()[1]["error"], "quality_check_failed")
+
+    def test_unknown_allowance_and_owner_only_fail_closed(self):
+        owner = lane("owner")
+        owner["owner_only"] = True
+        router = Router([owner, lane("first"), lane("second")], self.ledger)
+        self.assertEqual(router.route(job(), execute=lambda *_: "ok")["status"], "stalled")
+        result = router.route(job(), execute=lambda *_: "ok",
+                              allowance=lambda item: None if item["name"] == "first" else available(item))
+        self.assertEqual(result["lane"], "second")
+        self.assertTrue(any(r["error"] == "allowance_unknown" for r in self.records()))
+
+    def test_profile_limits_escalation_and_top_tier(self):
+        cheap, top = lane("cheap"), lane("top")
+        cheap["tier"], top["tier"] = "cheap", "top"
+        router = Router([cheap, top], self.ledger)
+        policy = {"allowed_tiers": ["cheap", "top"], "top_tier": "top",
+                  "human_ok": False, "escalate_kinds": ["code"]}
+        self.assertEqual(router.route(job(), execute=lambda *_: {"status": "failed"},
+                                      allowance=available, policy=policy)["status"], "stalled")
+        policy["human_ok"] = True
+        self.assertEqual(router.route(job(), execute=lambda item, _: {
+            "status": "failed" if item["name"] == "cheap" else "done"
+        }, allowance=available, policy=policy)["lane"], "top")
+        policy["escalate_kinds"] = []
+        self.assertEqual(router.route(job(), execute=lambda *_: {"status": "failed"},
+                                      allowance=available, policy=policy)["status"], "stalled")
 
     def test_kid_requires_laptop_and_kid_safe(self):
         router = Router([lane("unsafe", target="laptop"), lane("safe", target="laptop", kid_safe=True)],

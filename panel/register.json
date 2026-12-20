@@ -79,6 +79,27 @@
       "problems": "Base model has instruction-following limitations.", "workaround": "Measure task capability before enabling."
     },
     {
+      "name": "claude-opus-reference", "provider": "anthropic", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": null,
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
+      "problems": "Legal reasoning score is a proxy, not a certification.", "workaround": "Measure task capability before enabling."
+    },
+    {
+      "name": "claude-haiku-reference", "provider": "anthropic", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": null,
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
+      "problems": "Legal reasoning proxy is below the value band.", "workaround": "Measure task capability before enabling."
+    },
+    {
+      "name": "gpt-reference", "provider": "openai", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": null,
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "1050000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
+      "problems": "Legal reasoning score is a proxy, not a certification.", "workaround": "Measure task capability before enabling."
+    },
+    {
       "name": "gemini", "provider": "google", "target": "panel",
       "on": false, "kid_safe": false, "automatic": true, "backup": null,
       "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},

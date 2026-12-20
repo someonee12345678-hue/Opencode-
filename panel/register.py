@@ -20,6 +20,8 @@ def load_register(path=None):
             raise ValueError("lane switches must be boolean")
         if not isinstance(lane["automatic"], bool):
             raise ValueError("automatic must be boolean")
+        if not isinstance(lane.get("owner_only", False), bool):
+            raise ValueError("owner_only must be boolean")
         if set(lane["capabilities"]) != KINDS or any(
             value not in {"strong", "ok", "weak", "unknown"}
             for value in lane["capabilities"].values()
