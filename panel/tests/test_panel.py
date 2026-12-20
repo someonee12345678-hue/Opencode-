@@ -47,10 +47,44 @@ class PanelTests(unittest.TestCase):
 
     def test_seed_register_is_conservative(self):
         lanes = load_register()
-        self.assertTrue(all(not item["on"] for item in lanes))
-        qwen = next(item for item in lanes if item["name"] == "qwen-web")
+        by_name = {item["name"]: item for item in lanes}
+        self.assertEqual({name for name, item in by_name.items() if item["on"]},
+                         {"codex", "chatgpt", "copilot-agent", "folder-agent", "qwen-paste"})
+        for item in lanes:
+            if item["on"]:
+                self.assertIn(item["backup"], by_name)
+                self.assertTrue(by_name[item["backup"]]["on"])
+                self.assertNotEqual(item["name"], item["backup"])
+        qwen = by_name["qwen-paste"]
         self.assertFalse(qwen["automatic"])
         self.assertIn("paste only", qwen["limits"]["terms"])
+
+    def test_codex_exhaustion_hands_off_to_folder_agent(self):
+        router = Router(load_register(), self.ledger)
+        allowance_calls = []
+        executions = []
+
+        def allowance(item):
+            allowance_calls.append(item["name"])
+            budget = available(item)
+            budget["used_requests"] = budget["daily_request_budget"]
+            return budget
+
+        result = router.route(job(), allowance=allowance,
+                              execute=lambda item, _: executions.append(item["name"]))
+        self.assertEqual(result, {"status": "manual", "lane": "folder-agent"})
+        self.assertEqual(allowance_calls, ["codex"])
+        self.assertEqual(executions, [])
+        self.assertEqual(self.records()[0]["error"], "allowance_exhausted")
+        self.assertEqual(self.records()[0]["next"], "folder-agent")
+
+    def test_qwen_paste_privacy_and_manual_only(self):
+        qwen = next(item for item in load_register() if item["name"] == "qwen-paste")
+        router = Router([qwen], self.ledger)
+        self.assertEqual(router.route(job(), execute=lambda *_: self.fail("automated"),
+                                      legal=False)["status"], "manual")
+        self.assertEqual(router.route(job())["status"], "stalled")
+        self.assertEqual(router.route(job(privacy="micah"), legal=False)["status"], "stalled")
 
     def test_off_unknown_and_weak_are_skipped(self):
         router = Router([lane("off", on=False), lane("unknown", capability="unknown"),

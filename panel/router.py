@@ -38,7 +38,7 @@ class Router:
             return False
         if lane["provider"] == "google" and job["privacy"] != "public":
             return False
-        if lane["name"] == "qwen-web" and (job["privacy"] != "public" or legal):
+        if lane["name"] in {"qwen-web", "qwen-paste"} and (job["privacy"] != "public" or legal):
             return False
         return True
 
@@ -103,7 +103,7 @@ class Router:
             if allowance is None and execute is not None and lane["automatic"]:
                 self._log("decision", name, job["kind"], "allowance_unknown", next_lane)
                 continue
-            if allowance is not None:
+            if allowance is not None and lane["automatic"]:
                 try:
                     budget = allowance(lane)
                     if budget is None:
