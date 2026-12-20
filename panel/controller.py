@@ -69,7 +69,8 @@ class Controller:
         if self.state_dir.is_relative_to(Path(__file__).resolve().parent.parent):
             raise ValueError("state directory must be outside the repository")
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.chmod(self.state_dir, 0o700)
+        if self.state_dir.stat().st_mode & 0o077:
+            raise ValueError("state directory must be private")
         self.status_path = Path(status_path) if status_path else Path(__file__).with_name("status.md")
         self.clock = clock
         self.heartbeat_verifier = heartbeat_verifier

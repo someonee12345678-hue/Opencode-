@@ -163,6 +163,14 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.make_controller()
 
+    def test_existing_nonprivate_directory_is_not_modified(self):
+        state = self.path / "shared"
+        state.mkdir(mode=0o755)
+        state.chmod(0o755)
+        with self.assertRaises(ValueError):
+            Controller(state, lanes=self.lanes)
+        self.assertEqual(state.stat().st_mode & 0o777, 0o755)
+
     def test_sender_signs_and_sends_every_30_seconds(self):
         sent = []
 
