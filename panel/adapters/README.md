@@ -12,9 +12,8 @@ and configure each endpoint and its privacy restrictions correctly.
 `not_checked` explicitly recording that output quality has not been checked.
 Failures are logged as fixed metadata only and return `status: failed`, so the
 router selects its backup. Do not log task content, credentials, responses or
-exception messages. The router's outer `done` status means the executor ran;
-inspect `result.status`: `queued` is not a completed job. A quality check can
-add `passed: false` to cause fallback.
+exception messages. The router returns `queued` while an adapter is waiting,
+not `done`. A quality check can add `passed: false` to cause fallback.
 
 ## Surfaces
 
@@ -32,9 +31,11 @@ add `passed: false` to cause fallback.
   must durably serialize creation, reject reuse with different content, and
   reconcile uncertain creation outcomes before retrying. GitHub issue
   creation alone does not provide that guarantee. The second returns a
-  JSON-compatible linked pull request, or `None` while waiting. Re-run the
-  same task to read the PR. Supply and secure a real GitHub client separately;
-  no network access or GitHub credentials are built into this adapter.
+  JSON-compatible linked pull request with a numeric `number` and ISO-8601
+  `created_at`, or `None` while waiting. Re-run the same task to read the PR.
+  The adapter records only that public PR metadata in the morning-report
+  ledger. Supply and secure a real GitHub client separately; no network access
+  or GitHub credentials are built into this adapter.
 * `FolderDropAdapter(..., folder=..., character_limit=...)` writes
   `payload.request` verbatim as a plain copy-paste request. The caller must
   supply the actual per-lane limit and a private, existing folder appropriate
@@ -72,7 +73,6 @@ add `passed: false` to cause fallback.
   callbacks are rejected. The server binds to localhost; a trusted HTTPS
   reverse proxy is needed for remote engines. Set the engine's callback URL
   separately; it is not added to or read from the task envelope.
-
   Example engine entries (supply endpoint and secret via the environment):
 
   ```python
@@ -116,6 +116,20 @@ add `passed: false` to cause fallback.
   CLI programs must implement equivalent durable idempotency when writes are
   possible. A framework with a different protocol needs only a small driver
   implementing the five methods above.
+* `FactoryAdapter(..., client=...)` submits public inline jobs to the one
+  factory queue. The injected synchronous client implements
+  `submit(envelope)`, `depth()`, and
+  `result(idempotency_key)`. Submission and result lookup use the envelope
+  idempotency key; `submit` must reconcile the same key and reject a replay
+  with different payloads rather than duplicate or guess a payload.
+  `depth()` reports queue depth and `result()` returns `None`/queued while waiting or a
+  JSON-compatible result when done. The client must bind the existing factory
+  queue; it must not create a second server or queue. An in-process
+  `FactoryApp` implements this client interface in memory; its tickets and
+  results do not survive restart. The adapter makes no network calls itself.
+  Waiting responses, including status and phase metadata, remain under the
+  queued result's `output.result` alongside `output.depth` and `output.ticket`;
+  internal factory errors are not copied into the result envelope.
 
 The HTTP, webhook, agent and folder adapters reject unresolved `payload_ref`; resolve
 references in a trusted layer before routing. The GitHub adapter rejects them

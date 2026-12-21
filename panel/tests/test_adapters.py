@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from panel.adapters.folder_drop import FolderDropAdapter
+from panel.adapters.factory import FactoryAdapter
 from panel.adapters.github_issue import GitHubIssueAdapter
 from panel.adapters.mcp_client import MCPClientAdapter
 from panel.adapters.openai_http import OpenAIHTTPAdapter
@@ -37,6 +38,31 @@ class MCPClient:
     def call_tool(self, name, arguments):
         self.calls.append((name, arguments))
         return self.response
+
+
+class FactoryClient:
+    def __init__(self):
+        self.submissions = {}
+        self.results = {}
+
+    def submit(self, envelope):
+        idempotency_key = envelope["idempotency_key"]
+        payload = envelope["payload"]
+        existing = self.submissions.get(idempotency_key)
+        if existing is not None and existing != payload:
+            raise ValueError("idempotency conflict")
+        self.submissions.setdefault(idempotency_key, payload)
+        return {"id": idempotency_key, "position": len(self.submissions)}
+
+    def depth(self):
+        return sum(
+            key not in self.results
+            or self.results[key].get("status") in {"queued", "waiting"}
+            for key in self.submissions
+        )
+
+    def result(self, idempotency_key):
+        return self.results.get(idempotency_key)
 
 
 class AdapterTests(unittest.TestCase):
@@ -101,12 +127,80 @@ class AdapterTests(unittest.TestCase):
         adapter = GitHubIssueAdapter("issue", self.ledger, client=client)
         task = job(payload={"title": "Task", "body": "Please make a change."})
         self.assertEqual(adapter.run(task)["status"], "queued")
-        client.pull = {"number": 2}
+        client.pull = {"number": 2, "created_at": "2026-01-01T00:00:00Z"}
         answer = adapter.run(task)
-        self.assertEqual(answer["output"]["pull_request"], {"number": 2})
+        self.assertEqual(answer["output"]["pull_request"], client.pull)
         self.assertEqual(len(client.issues), 1)
+        self.assertEqual(self.records()[-1]["event"], "pull_request_opened")
+        self.assertEqual(self.records()[-1]["reference"], "2")
+        self.assertEqual(self.records()[-1]["time"], "2026-01-01T00:00:00+00:00")
         self.assertEqual(adapter.run(job(privacy="micah", payload=task["payload"]))["status"], "failed")
         self.assertEqual(len(client.issues), 1)
+
+    def test_factory_queue_replay_result_and_public_only(self):
+        client = FactoryClient()
+        adapter = FactoryAdapter("factory", self.ledger, client=client)
+        task = job(payload={"request": "Build the public change."})
+
+        queued = adapter.run(task)
+        self.assertEqual(queued["status"], "queued")
+        self.assertEqual(queued["output"]["depth"], 1)
+        self.assertEqual(list(client.submissions), [task["idempotency_key"]])
+        replay = adapter.run(task)
+        self.assertEqual(replay["status"], "queued")
+        self.assertEqual(len(client.submissions), 1)
+
+        client.results[task["idempotency_key"]] = {
+            "status": "waiting",
+            "phase": "handoff",
+            "pull_request": None,
+        }
+        waiting = adapter.run(task)
+        self.assertEqual(waiting["status"], "queued")
+        self.assertEqual(waiting["output"]["depth"], 1)
+        self.assertEqual(waiting["output"]["result"]["status"], "waiting")
+        self.assertEqual(waiting["output"]["result"]["phase"], "handoff")
+        self.assertNotIn("error", waiting["output"]["result"])
+
+        client.results[task["idempotency_key"]] = {"status": "done", "pull_request": 42}
+        done = adapter.run(task)
+        self.assertEqual(done["status"], "done")
+        self.assertEqual(done["output"]["result"]["pull_request"], 42)
+
+        self.assertEqual(adapter.run(job(privacy="micah", payload={"request": "private"}))["status"], "failed")
+        self.assertEqual(adapter.run(job(payload_ref="reference"))["status"], "failed")
+
+    def test_factory_conflict_and_failed_result_are_not_replayed(self):
+        client = FactoryClient()
+        adapter = FactoryAdapter("factory", self.ledger, client=client)
+        task = job(payload={"request": "one"})
+        self.assertEqual(adapter.run(task)["status"], "queued")
+        changed = dict(task, payload={"request": "two"})
+        self.assertEqual(adapter.run(changed)["status"], "failed")
+
+        client.results[task["idempotency_key"]] = {"status": "failed", "detail": "private"}
+        self.assertEqual(adapter.run(task)["status"], "failed")
+
+    def test_factory_routes_through_one_queue_and_reconciles_backup(self):
+        client = FactoryClient()
+        adapter = FactoryAdapter("factory", self.ledger, client=client)
+        lanes = [
+            lane("factory", backup="backup"),
+            lane("backup"),
+        ]
+        task = job(payload={"request": "Use the existing factory queue."})
+        router = Router(lanes, self.ledger)
+
+        answer = router.route(
+            task,
+            allowance=available,
+            execute=lambda item, value: adapter.run(value)
+            if item["name"] == "factory" else {"status": "done"},
+        )
+        self.assertEqual(answer["status"], "done")
+        self.assertEqual(answer["lane"], "factory")
+        self.assertEqual(answer["result"]["status"], "queued")
+        self.assertEqual(client.depth(), 1)
 
     def test_folder_limit_replay_and_conflict(self):
         adapter = FolderDropAdapter("folder", self.ledger, folder=self.path, character_limit=8)

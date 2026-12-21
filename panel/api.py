@@ -65,6 +65,7 @@ class PanelData:
         self._approvals = []
         self._usage = {}
         self._logs = []
+        self._critic_logs = deque(maxlen=1000)
         self._lane_progress = {}
         self._revision = 0
         self._listeners = set()
@@ -215,6 +216,25 @@ class PanelData:
             self._logs = cleaned
             self._changed()
 
+    def critic_sink(self, sanitize):
+        """Create an opt-in sink; the trusted sanitizer must approve public output."""
+        def publish(job, lane, result):
+            if job["privacy"] != "public":
+                return
+            safe = sanitize(result)
+            if safe is None:
+                return
+            # Copy the approved JSON so later callers cannot mutate the published snapshot.
+            safe = json.loads(json.dumps(safe, allow_nan=False))
+            with self._lock:
+                self._critic_logs.append({
+                    "time": _utc_now().isoformat(), "privacy": "public",
+                    "event": "critic_result", "lane": lane["name"], "kind": job["kind"],
+                    "error": None, "next": None, "job_id": job["id"], "result": safe,
+                })
+                self._changed()
+        return publish
+
     def set_lane_progress(self, lane, last_progress):
         if not isinstance(lane, str) or not lane or _parse_time(last_progress) is None:
             raise ValueError("last_progress must be an ISO-8601 timestamp")
@@ -313,6 +333,8 @@ class PanelData:
                     records = self._clean_logs(raw)
                 except OSError:
                     records = []
+            records = sorted([*records, *self._critic_logs],
+                             key=lambda record: _parse_time(record["time"]))[-tail:]
             result = []
             for record in records:
                 if record["privacy"] == "kid":
@@ -328,6 +350,38 @@ class PanelData:
                 else:
                     result.append(dict(record))
             return {"logs": result}
+
+    def _report_activity(self, event, since, now):
+        if self._ledger_path is None:
+            return None
+        try:
+            with self._ledger_path.open(encoding="utf-8") as source:
+                records = []
+                for line in source:
+                    try:
+                        records.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        continue
+        except (OSError, UnicodeError):
+            return None
+        items = {}
+        for record in records:
+            if (not isinstance(record, dict) or record.get("event") != event
+                    or record.get("privacy") not in {"public", "micah"}):
+                continue
+            reference = record.get("reference")
+            if not isinstance(reference, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", reference):
+                continue
+            at = _parse_time(record.get("time"))
+            if at is None or not since <= at <= now:
+                continue
+            items.setdefault(reference, {
+                "id": reference,
+                "privacy": record["privacy"],
+                "state": "opened" if event == "pull_request_opened" else "recorded",
+                "last_progress": record["time"],
+            })
+        return list(items.values())
 
     def morning_report(self, since):
         now = _utc_now()
@@ -365,7 +419,9 @@ class PanelData:
                    if since <= _parse_time(record["time"]) <= now]
         return {
             "since": since.isoformat(), "generated_at": now.isoformat(),
-            "jobs_run": jobs, "pull_requests_opened": None, "scrape_results": None,
+            "jobs_run": jobs,
+            "pull_requests_opened": self._report_activity("pull_request_opened", since, now),
+            "scrape_results": self._report_activity("scrape_result", since, now),
             "failures": failures, "stalls": stalls, "logs": records,
         }
 

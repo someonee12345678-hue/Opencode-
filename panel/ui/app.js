@@ -21,6 +21,21 @@ function element(tag, text, className) {
   return node;
 }
 
+function status(value) {
+  const word = String(value ?? "unknown").toLowerCase();
+  if (["failed", "error", "stalled", "blocked", "declined"].includes(word)) return "problem";
+  if (["amber", "pending", "uncertain", "manual"].includes(word)) return "attention";
+  if (["grey", "unknown"].includes(word)) return "unknown";
+  if (["green", "done", "approved", "running", "selected"].includes(word)) return "ok";
+  return "";
+}
+
+function priority(item) {
+  if (item.error) return 0;
+  const state = status(item.health ?? item.status ?? item.state);
+  return {problem: 0, attention: 1, unknown: 2, ok: 3}[state] ?? 2;
+}
+
 function card(title, values) {
   const container = element("article", undefined, "card");
   container.append(element("h3", title));
@@ -29,7 +44,10 @@ function card(title, values) {
     list.append(element("dt", key.replaceAll("_", " ")));
     const text = value === null ? "unknown" :
       typeof value === "object" ? JSON.stringify(value) : String(value);
-    list.append(element("dd", text, key === "health" && value === "grey" ? "health-grey" : ""));
+    const state = key === "error" && value ? "problem" :
+      ["health", "status", "state"].includes(key) ? status(value) : "";
+    list.append(element("dd", key === "health" && value === "grey" ? "grey — unseen" : text,
+      state ? `status-${state}` : ""));
   }
   container.append(list);
   return container;
@@ -37,7 +55,9 @@ function card(title, values) {
 
 function showItems(content, items, title) {
   if (!items.length) content.append(element("p", "No items."));
-  for (const item of items) content.append(card(title, item));
+  for (const item of [...items].sort((a, b) => priority(a) - priority(b))) {
+    content.append(card(title, item));
+  }
 }
 
 async function decide(id, action) {
@@ -65,15 +85,21 @@ function render(name, data) {
   if (name === "nodes") showItems(content, data.nodes, "Node");
   if (name === "queue") {
     if (!data.lanes.length) content.append(element("p", "No lanes."));
-    for (const lane of data.lanes) {
+    for (const lane of [...data.lanes].sort((a, b) =>
+      Math.min(3, ...a.jobs.map(priority)) - Math.min(3, ...b.jobs.map(priority)))) {
       content.append(element("h3", lane.lane));
       showItems(content, lane.jobs, "Job");
     }
   }
   if (name === "approvals") {
     if (!data.approvals.length) content.append(element("p", "No approvals."));
-    for (const item of data.approvals) {
-      const container = card("Approval", item);
+    for (const item of [...data.approvals].sort((a, b) => priority(a) - priority(b))) {
+      const container = card("Approval", {
+        what: item.kind ?? "unknown",
+        "who asked": item.requested_by ?? "unknown — not provided",
+        "approving does": item.approval_effect ?? "unknown — not provided",
+        ...item
+      });
       if (item.status === "pending") {
         const actions = element("div", undefined, "actions");
         for (const action of ["approve", "decline"]) {
@@ -88,10 +114,51 @@ function render(name, data) {
       content.append(container);
     }
   }
-  if (name === "usage") showItems(content, data.lanes, "Lane");
+  if (name === "usage") {
+    if (!data.lanes.length) content.append(element("p", "No metered lanes available."));
+    const ratio = lane => {
+      const used = lane.used;
+      const left = lane.left;
+      return typeof used === "number" && Number.isFinite(used) && used >= 0 &&
+        typeof left === "number" && Number.isFinite(left) && left >= 0 && used + left > 0
+        ? used / (used + left) : null;
+    };
+    for (const lane of [...data.lanes].sort((a, b) => (ratio(b) ?? -1) - (ratio(a) ?? -1))) {
+      const container = card(lane.lane, {allowance: lane.allowance, used: lane.used, left: lane.left});
+      const amount = ratio(lane);
+      if (amount === null) {
+        const bar = element("div", undefined, "unknown-bar");
+        bar.setAttribute("role", "img");
+        bar.setAttribute("aria-label", `${lane.lane} usage unknown`);
+        container.append(bar);
+        container.append(element("p", "Usage unknown — no usable source.", "status-unknown"));
+      } else {
+        const bar = element("progress", undefined, amount >= .8 ? "low" : "");
+        bar.max = 1;
+        bar.value = amount;
+        bar.setAttribute("aria-label", `${lane.lane} allowance used`);
+        container.append(bar);
+        if (amount >= .8) container.append(element("p", "Attention: allowance is low.", "status-attention"));
+      }
+      content.append(container);
+    }
+  }
   if (name === "logs") showItems(content, data.logs, "Log");
   if (name === "morning-report") {
     reportTime = data.generated_at;
+    const summary = element("div", undefined, "summary");
+    for (const [key, title] of [
+      ["jobs_run", "Jobs run"], ["pull_requests_opened", "PRs opened"],
+      ["failures", "Failures"], ["stalls", "Stalls"]
+    ]) {
+      const tile = element("div", undefined, "card");
+      const value = data[key] === null ? "unknown" : String(data[key].length);
+      const state = data[key] === null ? "unknown" :
+        (key === "failures" || key === "stalls") && data[key].length ? "problem" : "";
+      tile.append(element("span", title), element("strong", value, state ? `status-${state}` : ""));
+      summary.append(tile);
+    }
+    content.append(summary);
     content.append(card("Report window", {since: data.since, generated_at: data.generated_at}));
     for (const [key, title] of [
       ["jobs_run", "Jobs run"], ["pull_requests_opened", "Pull requests opened"],

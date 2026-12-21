@@ -1,0 +1,131 @@
+import json
+import shutil
+import subprocess
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+
+
+UI = Path(__file__).resolve().parents[1] / "ui"
+SCREENS = ["nodes", "queue", "approvals", "usage", "logs", "morning-report"]
+
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tabs = []
+        self.sections = []
+        self.resources = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "button" and "data-tab" in attrs:
+            self.tabs.append(attrs["data-tab"])
+        if tag == "section":
+            self.sections.append(attrs.get("id"))
+        for attribute in ("src", "href", "action", "poster", "srcset"):
+            if attribute in attrs:
+                self.resources.append(attrs[attribute])
+
+
+class PanelUITests(unittest.TestCase):
+    def test_assets_are_local_and_tabs_have_sections(self):
+        page = Page()
+        page.feed((UI / "index.html").read_text())
+        self.assertEqual(page.tabs, SCREENS)
+        self.assertEqual(page.sections, SCREENS)
+        self.assertTrue(page.resources)
+        for resource in page.resources:
+            self.assertTrue(resource.startswith("/") and not resource.startswith("//"), resource)
+        css = (UI / "theme.css").read_text()
+        self.assertNotRegex(css, r"(?i)@import|url\s*\(")
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed for the UI interaction test")
+    def test_tabs_and_runtime_requests(self):
+        script = r"""
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const screens = JSON.parse(process.argv[2]);
+const requests = [];
+class Node {
+  constructor(tag = "") {
+    this.tag = tag; this.children = []; this.attributes = {}; this.listeners = {};
+    this.dataset = {}; this.hidden = false; this.checked = false; this.value = "";
+  }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = nodes; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  removeAttribute(name) { delete this.attributes[name]; }
+  addEventListener(name, callback) { this.listeners[name] = callback; }
+  click() { this.listeners.click(); }
+}
+const tabs = screens.map(name => { const n = new Node("button"); n.dataset.tab = name; return n; });
+const sections = Object.fromEntries(screens.map(name => [name, new Node("section")]));
+const contents = Object.fromEntries(screens.map(name => [name, new Node("div")]));
+const controls = Object.fromEntries(["sample", "connection", "paired", "mark-read"].map(name => [name, new Node()]));
+const document = {
+  createElement: tag => new Node(tag),
+  querySelector: selector => {
+    const match = selector.match(/^#([\w-]+) \.content$/);
+    return match ? contents[match[1]] : controls[selector.slice(1)];
+  },
+  querySelectorAll: () => tabs,
+  getElementById: name => sections[name]
+};
+const fixture = {
+  nodes: {nodes: [{node_id: "ok", health: "green"}, {node_id: "unseen", health: "grey"}]},
+  queue: {lanes: []},
+  approvals: {approvals: [{id: "example", kind: "example", status: "pending"}]},
+  usage: {lanes: [{lane: "unknown", used: "unknown", left: "unknown"},
+                  {lane: "low", used: 9, left: 1}]},
+  logs: {logs: []},
+  "morning-report": {since: "example", generated_at: "example", jobs_run: [],
+    pull_requests_opened: null, scrape_results: null, failures: [], stalls: [], logs: []}
+};
+function local(path) {
+  assert.equal(typeof path, "string");
+  assert(path.startsWith("/") && !path.startsWith("//"), `outside request: ${path}`);
+  requests.push(path);
+}
+const context = {
+  document, localStorage: {getItem: () => null, setItem: () => {}},
+  fetch: async path => {
+    local(path);
+    const name = path.split("/").pop().replace(".json", "").split("?")[0];
+    return {ok: true, json: async () => fixture[name]};
+  },
+  EventSource: class { constructor(path) { local(path); } addEventListener() {} },
+  setInterval: () => {}
+};
+vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), context);
+setImmediate(async () => {
+  for (const [index, tab] of tabs.entries()) {
+    tab.click();
+    assert.equal(tab.attributes["aria-current"], "page");
+    for (const [other, name] of screens.entries()) {
+      assert.equal(sections[name].hidden, other !== index);
+    }
+  }
+  assert.equal(contents.nodes.children[0].children[1].children[1].textContent, "unseen");
+  assert.equal(contents.usage.children[0].children[0].textContent, "low");
+  assert.equal(contents.usage.children[0].children[2].tag, "progress");
+  assert.equal(contents.usage.children[1].children[2].attributes["aria-label"], "unknown usage unknown");
+  assert.equal(contents["morning-report"].children[0].children.length, 4);
+  controls.sample.checked = true;
+  await controls.sample.listeners.change();
+  assert(requests.includes("/v1/events"));
+  for (const name of screens) {
+    assert(requests.includes(`/v1/${name}`));
+    assert(requests.includes(`/fixtures/${name}.json`));
+  }
+});
+"""
+        subprocess.run(
+            ["node", "-e", script, str(UI / "app.js"), json.dumps(SCREENS)],
+            check=True, capture_output=True, text=True,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -250,9 +250,9 @@ components:
         jobs_run:
           $ref: "#/components/schemas/ReportJobs"
         pull_requests_opened:
-          type: "null"
+          $ref: "#/components/schemas/ReportJobs"
         scrape_results:
-          type: "null"
+          $ref: "#/components/schemas/ReportJobs"
         failures:
           $ref: "#/components/schemas/ReportJobs"
         stalls:

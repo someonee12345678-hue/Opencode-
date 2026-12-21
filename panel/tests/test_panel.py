@@ -49,7 +49,7 @@ class PanelTests(unittest.TestCase):
         lanes = load_register()
         by_name = {item["name"]: item for item in lanes}
         self.assertEqual({name for name, item in by_name.items() if item["on"]},
-                         {"codex", "chatgpt", "copilot-agent", "folder-agent", "qwen-paste", "muse"})
+                         {"codex", "chatgpt", "copilot-agent", "factory", "folder-agent", "qwen-paste", "muse"})
         for item in lanes:
             if item["on"] and item["backup"] is not None:
                 self.assertIn(item["backup"], by_name)
@@ -57,6 +57,8 @@ class PanelTests(unittest.TestCase):
                 self.assertNotEqual(item["name"], item["backup"])
         self.assertEqual(by_name["codex"]["backup"], "chatgpt")
         self.assertEqual(by_name["chatgpt"]["backup"], "muse")
+        for name in ("folder-agent", "deepseek-web", "qwen-web", "phone-qwen3"):
+            self.assertEqual(by_name[name]["capabilities"]["code"], "unknown")
         muse = by_name["muse"]
         self.assertIsNone(muse["backup"])
         self.assertFalse(muse["automatic"])
@@ -257,6 +259,12 @@ class PanelTests(unittest.TestCase):
     def test_manual_lane_is_never_executed(self):
         router = Router([lane("manual", automatic=False)], self.ledger)
         self.assertEqual(router.route(job(), execute=lambda *_: self.fail("sent"))["status"], "manual")
+
+    def test_queued_execution_remains_queued(self):
+        router = Router([lane("async")], self.ledger)
+        result = router.route(job(), execute=lambda *_: {"status": "queued"}, allowance=available)
+        self.assertEqual(result["status"], "queued")
+        self.assertEqual(result["lane"], "async")
 
     def test_deepseek_and_gemini_privacy_gates(self):
         router = Router([lane("deep", provider="deepseek"), lane("gem", provider="google")], self.ledger)
