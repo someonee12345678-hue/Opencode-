@@ -1,8 +1,8 @@
 # Panel router
 
 This is an offline routing core, not a transport or a model client. The owner
-has identified Codex, ChatGPT, Copilot Agent, Folder Agent and Qwen Paste as on.
-OpenCode, Gemini, Muse and DeepSeek lanes remain off.
+has identified Codex, ChatGPT, Copilot Agent, Folder Agent, Qwen Paste and
+the manual, review-only Muse lane as on. OpenCode, Gemini and DeepSeek lanes remain off.
 An unknown or weak task cell is never eligible. The map's `ok` coding cells
 are operational evidence, not certification or a measured quality score.
 The `uses` list records known uses but is not a routing filter: callers must

@@ -2488,6 +2488,9 @@ class PhoneRunner:
                 if lane == "chatgpt":
                     self._label_pr(repo, number, FOR_CHATGPT)
                 elif lane == "muse":
+                    if any(label.get("name") == FOR_CHATGPT for label in pr.get("labels") or []):
+                        self._gh(["pr", "edit", str(number), "--repo", f"{OWNER}/{repo}",
+                                  "--remove-label", FOR_CHATGPT])
                     self._label_pr(repo, number, LEGACY_MUSE_LABEL)
                 self._comment_pull_request(
                     repo, number, self._review_prompt(author, lane, pr["headRefOid"])
@@ -2524,6 +2527,11 @@ class PhoneRunner:
         )
         try:
             # Both task types use the manual inbox. Only reviews use @codex.
+            if reviewer == "muse" and any(
+                label.get("name") == LEGACY_MUSE_LABEL for label in pr.get("labels") or []
+            ):
+                self._gh(["pr", "edit", str(number), "--repo", f"{OWNER}/{repo}",
+                          "--remove-label", LEGACY_MUSE_LABEL])
             self._label_pr(repo, number, FOR_CHATGPT)
             self._comment_pull_request(repo, number, prompt)
         except GitHubError:

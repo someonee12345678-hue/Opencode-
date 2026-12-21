@@ -4685,6 +4685,19 @@ class AutoMergeTest(unittest.TestCase):
                 pr = self.auto_pr(comments=[self.lane_record_comment(), request, reply])
                 self.assertIsNone(self.runner._auto_merge_review("Opencode-", pr, request, "muse"))
 
+    def test_muse_cannot_review_its_own_work_or_its_own_old_fix(self):
+        fix = {"author": {"login": OWNER}, "createdAt": AUTO_RECORD_TIME,
+               "body": f"{phone_runner.AUTO_MERGE_FIX_MARKER}\nFix lane: muse\nFix head: old"}
+        for author, fixes in [("muse", []), ("nvidia", [fix])]:
+            with self.subTest(author=author):
+                pr = self.auto_pr(comments=[
+                    self.lane_record_comment(author), *fixes,
+                    self.request_comment(author=author, review="muse"),
+                    self.review_comment(review="muse"),
+                ])
+                self.assertFalse(self.runner.process_auto_merge_pull_request("Opencode-", 500, pr)[0])
+        self.assertFalse(self.merge_calls())
+
     def test_muse_timeout_hands_off_once(self):
         request = self.request_comment(review="muse")
         pr = self.auto_pr(comments=[self.lane_record_comment(), request])
@@ -4696,13 +4709,33 @@ class AutoMergeTest(unittest.TestCase):
         self.assertEqual(len(self.comment_bodies()), 1)
 
     def test_muse_fail_requests_codex_fix_not_muse(self):
-        self.route_auto(self.auto_pr(comments=[
+        self.route_auto(self.auto_pr(labels=[{"name": "for-muse"}], comments=[
             self.lane_record_comment(), self.request_comment(review="muse"),
             self.review_comment(review="muse", verdict="FAIL"),
         ]))
         self.runner.sweep()
         self.assertIn("Fix lane: codex", self.comment_bodies()[0])
         self.assertNotIn("Fix lane: muse", self.comment_bodies()[0])
+        self.assertTrue(self.fake.matching("gh", "pr", "edit", "500", "--remove-label", "for-muse"))
+
+    def test_muse_fallback_replaces_chatgpt_assignment(self):
+        self.route_auto(self.auto_pr(labels=[{"name": "for-chatgpt"}], comments=[
+            self.lane_record_comment(), self.request_comment(),
+        ]))
+        self.runner.sweep()
+        edits = self.fake.matching("gh", "pr", "edit", "500")
+        self.assertEqual([args[-2:] for args in edits],
+                         [["--remove-label", "for-chatgpt"], ["--add-label", "for-muse"]])
+        self.assertIn("Review lane: muse", self.request_bodies()[0])
+
+    def test_failed_chatgpt_request_immediately_tries_muse(self):
+        self.route_auto(self.auto_pr(comments=[self.lane_record_comment(),
+                                               self.request_comment(review="codex")]))
+        self.fake.route(lambda args: "--add-label" in args and "for-chatgpt" in args,
+                        Result(1, stderr="label unavailable"))
+        self.runner.sweep()
+        self.assertIn("Review lane: muse", self.request_bodies()[0])
+        self.assertTrue(self.fake.matching("gh", "pr", "edit", "500", "--add-label", "for-muse"))
 
     def test_retired_fix_does_not_wait_or_dispatch(self):
         fix = {"author": {"login": OWNER}, "createdAt": AUTO_REVIEW_TIME,
