@@ -47,10 +47,44 @@ class PanelTests(unittest.TestCase):
 
     def test_seed_register_is_conservative(self):
         lanes = load_register()
-        self.assertTrue(all(not item["on"] for item in lanes))
-        qwen = next(item for item in lanes if item["name"] == "qwen-web")
+        by_name = {item["name"]: item for item in lanes}
+        self.assertEqual({name for name, item in by_name.items() if item["on"]},
+                         {"codex", "chatgpt", "copilot-agent", "folder-agent", "qwen-paste"})
+        for item in lanes:
+            if item["on"]:
+                self.assertIn(item["backup"], by_name)
+                self.assertTrue(by_name[item["backup"]]["on"])
+                self.assertNotEqual(item["name"], item["backup"])
+        qwen = by_name["qwen-paste"]
         self.assertFalse(qwen["automatic"])
         self.assertIn("paste only", qwen["limits"]["terms"])
+
+    def test_codex_exhaustion_hands_off_to_folder_agent(self):
+        router = Router(load_register(), self.ledger)
+        allowance_calls = []
+        executions = []
+
+        def allowance(item):
+            allowance_calls.append(item["name"])
+            budget = available(item)
+            budget["used_requests"] = budget["daily_request_budget"]
+            return budget
+
+        result = router.route(job(), allowance=allowance,
+                              execute=lambda item, _: executions.append(item["name"]))
+        self.assertEqual(result, {"status": "manual", "lane": "folder-agent"})
+        self.assertEqual(allowance_calls, ["codex"])
+        self.assertEqual(executions, [])
+        self.assertEqual(self.records()[0]["error"], "allowance_exhausted")
+        self.assertEqual(self.records()[0]["next"], "folder-agent")
+
+    def test_qwen_paste_privacy_and_manual_only(self):
+        qwen = next(item for item in load_register() if item["name"] == "qwen-paste")
+        router = Router([qwen], self.ledger)
+        self.assertEqual(router.route(job(), execute=lambda *_: self.fail("automated"),
+                                      legal=False)["status"], "manual")
+        self.assertEqual(router.route(job())["status"], "stalled")
+        self.assertEqual(router.route(job(privacy="micah"), legal=False)["status"], "stalled")
 
     def test_off_unknown_and_weak_are_skipped(self):
         router = Router([lane("off", on=False), lane("unknown", capability="unknown"),
@@ -142,6 +176,66 @@ class PanelTests(unittest.TestCase):
         policy["escalate_kinds"] = []
         self.assertEqual(router.route(job(), execute=lambda *_: {"status": "failed"},
                                       allowance=available, policy=policy)["status"], "stalled")
+
+    def test_same_tier_backup_runs_when_escalation_disallowed(self):
+        first = lane("first", backup="second")
+        second = lane("second")
+        first["tier"] = second["tier"] = "cheap"
+        router = Router([first, second], self.ledger)
+        policy = {"allowed_tiers": ["cheap", "top"], "top_tier": "top",
+                  "human_ok": True, "escalate_kinds": []}
+        calls = []
+
+        def allowance(item):
+            budget = available(item)
+            if item["name"] == "first":
+                budget["used_requests"] = budget["daily_request_budget"]
+            return budget
+
+        result = router.route(job(), policy=policy, allowance=allowance,
+                              execute=lambda item, _: calls.append(item["name"]))
+        self.assertEqual(result["lane"], "second")
+        self.assertEqual(calls, ["second"])
+        self.assertEqual(self.records()[0]["error"], "allowance_exhausted")
+        self.assertEqual(self.records()[0]["next"], "second")
+
+    def test_blocked_higher_backup_skips_to_available_lower_tier(self):
+        middle = lane("middle", backup="high")
+        high, low = lane("high"), lane("low")
+        middle["tier"], high["tier"], low["tier"] = "middle", "high", "low"
+        router = Router([middle, high, low], self.ledger)
+        policy = {"allowed_tiers": ["low", "middle", "high"], "top_tier": "high",
+                  "human_ok": True, "escalate_kinds": []}
+        calls = []
+
+        def execute(item, _):
+            calls.append(item["name"])
+            return {"status": "failed" if item["name"] == "middle" else "done"}
+
+        result = router.route(job(), policy=policy, allowance=available, execute=execute)
+        self.assertEqual(result["lane"], "low")
+        self.assertEqual(calls, ["middle", "low"])
+        self.assertEqual(self.records()[1]["next"], "low")
+
+    def test_disallowed_escalation_logs_stalled(self):
+        first, high = lane("first", backup="high"), lane("high")
+        first["tier"], high["tier"] = "low", "high"
+        router = Router([first, high], self.ledger)
+        policy = {"allowed_tiers": ["low", "high"], "top_tier": "high",
+                  "human_ok": True, "escalate_kinds": []}
+        result = router.route(job(), policy=policy, allowance=available,
+                              execute=lambda *_: {"status": "failed"})
+        self.assertEqual(result["status"], "stalled")
+        self.assertEqual(self.records()[1]["next"], "stalled")
+
+    def test_tier_order_must_be_explicit(self):
+        first = lane("first")
+        first["tier"] = "low"
+        router = Router([first], self.ledger)
+        policy = {"allowed_tiers": {"low", "high"}, "top_tier": "high",
+                  "human_ok": True, "escalate_kinds": []}
+        with self.assertRaises(ValueError):
+            router.route(job(), policy=policy)
 
     def test_kid_requires_laptop_and_kid_safe(self):
         router = Router([lane("unsafe", target="laptop"), lane("safe", target="laptop", kid_safe=True)],

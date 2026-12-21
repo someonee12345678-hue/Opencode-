@@ -1,0 +1,10 @@
+{
+  "lanes": [
+    {
+      "lane": "sample-metered-lane",
+      "allowance": "10 requests per day",
+      "used": "unknown",
+      "left": "unknown"
+    }
+  ]
+}

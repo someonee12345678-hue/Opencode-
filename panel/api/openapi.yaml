@@ -1,0 +1,453 @@
+openapi: 3.1.0
+info:
+  title: Local Panel API
+  version: 1.0.0
+  description: >-
+    Read-mostly, local panel data contract. Responses contain metadata only;
+    job payloads and child content are never served.
+servers:
+  - url: http://localhost:{port}
+    description: Local-only default
+    variables:
+      port:
+        default: "8765"
+        description: Port configured with PANEL_API_PORT.
+paths:
+  /v1/nodes:
+    get:
+      operationId: getNodes
+      summary: Get node status cards
+      responses:
+        "200":
+          description: Node cards with derived health state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodesResponse"
+              examples:
+                sample:
+                  externalValue: ./fixtures/nodes.json
+  /v1/queue:
+    get:
+      operationId: getQueue
+      summary: Get jobs grouped by lane
+      responses:
+        "200":
+          description: Queue metadata; no job payloads or titles.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueResponse"
+              examples:
+                sample:
+                  externalValue: ./fixtures/queue.json
+  /v1/lanes:
+    get:
+      operationId: getLanes
+      summary: Get the capability and limitation register
+      responses:
+        "200":
+          description: Lane switches, abilities, limits, and backup lanes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LanesResponse"
+              examples:
+                sample:
+                  externalValue: ./fixtures/lanes.json
+  /v1/approvals:
+    get:
+      operationId: getApprovals
+      summary: Get the approvals inbox
+      responses:
+        "200":
+          description: Approval metadata only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalsResponse"
+              examples:
+                sample:
+                  externalValue: ./fixtures/approvals.json
+  /v1/approvals/{approval_id}:
+    post:
+      operationId: decideApproval
+      summary: Approve or decline a pending item
+      security:
+        - PanelWriteToken: []
+      parameters:
+        - name: approval_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalAction"
+      responses:
+        "200":
+          description: Updated approval status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalResult"
+              examples:
+                approved:
+                  externalValue: ./fixtures/approval-approved.json
+                declined:
+                  externalValue: ./fixtures/approval-declined.json
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/usage:
+    get:
+      operationId: getUsage
+      summary: Get allowance usage for lanes with known allowances
+      responses:
+        "200":
+          description: Used and remaining allowance, or unknown when unreported.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageResponse"
+              examples:
+                sample:
+                  externalValue: ./fixtures/usage.json
+  /v1/stalled:
+    get:
+      operationId: getStalled
+      summary: Get nodes or lanes with no progress for a day
+      responses:
+        "200":
+          description: Items whose last progress timestamp is at least one day old.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StalledResponse"
+              examples:
+                sample:
+                  externalValue: ./fixtures/stalled.json
+  /v1/logs:
+    get:
+      operationId: getLogs
+      summary: Get a bounded, privacy-redacted routing-ledger tail
+      parameters:
+        - name: tail
+          in: query
+          required: false
+          description: Number of recent records, from 1 through 1000.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        "200":
+          description: Routing metadata only; child-class records are redacted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogsResponse"
+              examples:
+                sample:
+                  externalValue: ./fixtures/logs.json
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /v1/events:
+    get:
+      operationId: streamEvents
+      summary: Stream panel changes using server-sent events
+      responses:
+        "200":
+          description: >-
+            Event-stream frames. A queue update emits event
+            `queue_changed` with a JSON `QueueChangedEvent` in its data field.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              examples:
+                queueChanged:
+                  externalValue: ./fixtures/events.txt
+components:
+  securitySchemes:
+    PanelWriteToken:
+      type: apiKey
+      in: header
+      name: X-Panel-Token
+      description: Paired token required for approval writes; never sent on reads.
+  responses:
+    BadRequest:
+      description: Request is malformed or has invalid parameters.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Missing or incorrect paired write token.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Approval does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: Approval is no longer pending.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    NodesResponse:
+      type: object
+      additionalProperties: false
+      required: [nodes]
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/NodeCard"
+    NodeCard:
+      type: object
+      additionalProperties: false
+      required: [node_id, health, last_seen, model_id, queue_depth, current_job]
+      properties:
+        node_id:
+          type: string
+        health:
+          type: string
+          enum: [green, amber, grey]
+        last_seen:
+          type: [string, "null"]
+          format: date-time
+        model_id:
+          type: [string, "null"]
+        queue_depth:
+          type: integer
+          minimum: 0
+        current_job:
+          type: [string, "null"]
+    QueueResponse:
+      type: object
+      additionalProperties: false
+      required: [lanes]
+      properties:
+        lanes:
+          type: array
+          items:
+            $ref: "#/components/schemas/QueueLane"
+    QueueLane:
+      type: object
+      additionalProperties: false
+      required: [lane, jobs]
+      properties:
+        lane:
+          type: string
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/QueueJob"
+    QueueJob:
+      type: object
+      additionalProperties: false
+      required: [job_id, privacy, status, queued_at]
+      properties:
+        job_id:
+          type: string
+        privacy:
+          $ref: "#/components/schemas/PrivacyClass"
+        status:
+          type: string
+          enum: [queued, running, waiting, done, failed, stalled]
+        queued_at:
+          type: [string, "null"]
+          format: date-time
+    LanesResponse:
+      type: object
+      additionalProperties: false
+      required: [lanes]
+      properties:
+        lanes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lane"
+    Lane:
+      type: object
+      additionalProperties: false
+      required: [name, provider, target, "on", abilities, limits, backup]
+      properties:
+        name:
+          type: string
+        provider:
+          type: string
+        target:
+          type: string
+        "on":
+          type: boolean
+        abilities:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [strong, ok, weak, unknown]
+        limits:
+          type: object
+          additionalProperties:
+            type: string
+        backup:
+          type: [string, "null"]
+    ApprovalsResponse:
+      type: object
+      additionalProperties: false
+      required: [approvals]
+      properties:
+        approvals:
+          type: array
+          items:
+            $ref: "#/components/schemas/Approval"
+    Approval:
+      type: object
+      additionalProperties: false
+      required: [id, kind, privacy, status, requested_at]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        privacy:
+          $ref: "#/components/schemas/PrivacyClass"
+        status:
+          type: string
+          enum: [pending, approved, declined]
+        requested_at:
+          type: string
+          format: date-time
+    ApprovalAction:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [approve, decline]
+    ApprovalResult:
+      type: object
+      additionalProperties: false
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [approved, declined]
+    UsageResponse:
+      type: object
+      additionalProperties: false
+      required: [lanes]
+      properties:
+        lanes:
+          type: array
+          items:
+            $ref: "#/components/schemas/UsageLane"
+    UsageLane:
+      type: object
+      additionalProperties: false
+      required: [lane, allowance, used, left]
+      properties:
+        lane:
+          type: string
+        allowance:
+          type: string
+        used:
+          $ref: "#/components/schemas/UsageValue"
+        left:
+          $ref: "#/components/schemas/UsageValue"
+    UsageValue:
+      oneOf:
+        - type: number
+          minimum: 0
+        - type: string
+          const: unknown
+    StalledResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StalledItem"
+    StalledItem:
+      type: object
+      additionalProperties: false
+      required: [type, id, last_progress]
+      properties:
+        type:
+          type: string
+          enum: [node, lane]
+        id:
+          type: string
+        last_progress:
+          type: string
+          format: date-time
+    LogsResponse:
+      type: object
+      additionalProperties: false
+      required: [logs]
+      properties:
+        logs:
+          type: array
+          items:
+            $ref: "#/components/schemas/LogRecord"
+    LogRecord:
+      type: object
+      additionalProperties: false
+      required: [time, privacy, event, lane, kind, error, next]
+      properties:
+        time:
+          type: string
+          format: date-time
+        privacy:
+          $ref: "#/components/schemas/PrivacyClass"
+        event:
+          type: [string, "null"]
+        lane:
+          type: [string, "null"]
+        kind:
+          type: [string, "null"]
+        error:
+          type: [string, "null"]
+        next:
+          type: [string, "null"]
+    PrivacyClass:
+      type: string
+      enum: [kid, micah, public, unknown]
+    QueueChangedEvent:
+      type: object
+      additionalProperties: false
+      required: [type, revision]
+      properties:
+        type:
+          type: string
+          const: queue_changed
+        revision:
+          type: integer
+          minimum: 1
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string

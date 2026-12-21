@@ -1,4 +1,4 @@
-"""Append-only routing metadata; never write task content or exception messages."""
+"""Append-only routing metadata and privacy classes; never write task content or exception messages."""
 
 import json
 from datetime import datetime, timezone
@@ -9,12 +9,13 @@ class Ledger:
     def __init__(self, path):
         self.path = Path(path)
 
-    def append(self, *, event, lane, kind, error, next_action):
+    def append(self, *, event, lane, kind, privacy="unknown", error, next_action):
         record = {
             "time": datetime.now(timezone.utc).isoformat(),
             "event": event,
             "lane": lane,
             "kind": kind,
+            "privacy": privacy,
             "error": error,
             "next": next_action,
         }

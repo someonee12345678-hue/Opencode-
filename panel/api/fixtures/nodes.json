@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {
+      "node_id": "node-example",
+      "health": "green",
+      "last_seen": "2026-12-20T06:00:00Z",
+      "model_id": "model-example",
+      "queue_depth": 1,
+      "current_job": "job-example"
+    }
+  ]
+}

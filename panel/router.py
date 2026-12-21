@@ -40,12 +40,15 @@ class Router:
             return False
         if lane["provider"] == "google" and job["privacy"] != "public":
             return False
-        if lane["name"] == "qwen-web" and (job["privacy"] != "public" or legal):
+        if lane["name"] in {"qwen-web", "qwen-paste"} and (job["privacy"] != "public" or legal):
             return False
         return True
 
-    def _log(self, event, lane, kind, error=None, next_action=None):
-        self.ledger.append(event=event, lane=lane, kind=kind, error=error, next_action=next_action)
+    def _log(self, event, lane, kind, error=None, next_action=None, *, privacy):
+        self.ledger.append(
+            event=event, lane=lane, kind=kind, privacy=privacy,
+            error=error, next_action=next_action,
+        )
 
     def route(self, job, *, execute=None, allowance=None, legal=True,
               approved_by=None, verify_signature=None, measurements=None, policy=None,
@@ -59,22 +62,30 @@ class Router:
         if job["deadline"] is not None and datetime.fromisoformat(
             job["deadline"].replace("Z", "+00:00")
         ) <= datetime.now(timezone.utc):
-            self._log("decision", None, job["kind"], "deadline_expired", "stalled")
+            self._log("decision", None, job["kind"], "deadline_expired", "stalled",
+                      privacy=job["privacy"])
             return {"status": "stalled", "reason": "deadline_expired"}
         if job["kind"] == "control" and (
             verify_signature is None or not verify_signature(job)
         ):
-            self._log("decision", None, job["kind"], "signature_unverified", "stalled")
+            self._log("decision", None, job["kind"], "signature_unverified", "stalled",
+                      privacy=job["privacy"])
             return {"status": "stalled", "reason": "signature_unverified"}
         if job["approval"] != "none" and approved_by != job["approval"]:
-            self._log("decision", None, job["kind"], "approval_required", "needs_approval")
+            self._log("decision", None, job["kind"], "approval_required", "needs_approval",
+                      privacy=job["privacy"])
             return {"status": "needs_approval", "approval": job["approval"]}
 
         candidates = [lane for lane in self.lanes if self._eligible(lane, job, legal)]
         if policy is not None:
+            tiers = policy["allowed_tiers"]
+            if not isinstance(tiers, (list, tuple)) or any(
+                not isinstance(tier, str) or not tier for tier in tiers
+            ) or len(set(tiers)) != len(tiers):
+                raise ValueError("allowed_tiers must be an ordered list of unique tier names")
             candidates = [
                 lane for lane in candidates
-                if lane.get("tier") in policy["allowed_tiers"]
+                if lane.get("tier") in tiers
                 and (lane.get("tier") != policy["top_tier"] or policy["human_ok"] is True)
             ]
         if measurements is not None and candidates and all(
@@ -94,23 +105,24 @@ class Router:
             lane = next((item for item in candidates if item["name"] == preferred), candidates[0])
             candidates.remove(lane)
             name = lane["name"]
-            if attempted and policy is not None and job["kind"] not in policy["escalate_kinds"]:
-                self._log("decision", name, job["kind"], "escalation_not_allowed", "stalled")
-                break
+            if not attempted and policy is not None and job["kind"] not in policy["escalate_kinds"]:
+                starting_tier = tiers.index(lane["tier"])
+                candidates = [item for item in candidates
+                              if tiers.index(item["tier"]) <= starting_tier]
             attempted = True
             preferred = lane.get("backup")
             next_lane = next((item["name"] for item in candidates if item["name"] == preferred),
                              candidates[0]["name"] if candidates else "stalled")
-            if policy is not None and job["kind"] not in policy["escalate_kinds"]:
-                next_lane = "stalled"
             if allowance is None and execute is not None and lane["automatic"]:
-                self._log("decision", name, job["kind"], "allowance_unknown", next_lane)
+                self._log("decision", name, job["kind"], "allowance_unknown", next_lane,
+                          privacy=job["privacy"])
                 continue
-            if allowance is not None:
+            if allowance is not None and lane["automatic"]:
                 try:
                     budget = allowance(lane)
                     if budget is None:
-                        self._log("decision", name, job["kind"], "allowance_unknown", next_lane)
+                        self._log("decision", name, job["kind"], "allowance_unknown", next_lane,
+                                  privacy=job["privacy"])
                         continue
                     for key in ("daily_token_budget", "daily_request_budget",
                                 "used_tokens", "used_requests", "projected_tokens", "reserve_tokens"):
@@ -122,35 +134,51 @@ class Router:
                     )
                     if (remaining["exhausted"] or remaining["tokens_left"]
                             < budget["projected_tokens"] + budget["reserve_tokens"]):
-                        self._log("decision", name, job["kind"], "allowance_exhausted", next_lane)
+                        self._log("decision", name, job["kind"], "allowance_exhausted", next_lane,
+                                  privacy=job["privacy"])
                         continue
                 except Exception:
-                    self._log("decision", name, job["kind"], "allowance_invalid", next_lane)
+                    self._log("decision", name, job["kind"], "allowance_invalid", next_lane,
+                              privacy=job["privacy"])
                     continue
             if not lane["automatic"]:
-                self._log("decision", name, job["kind"], None, "manual")
+                self._log("decision", name, job["kind"], None, "manual",
+                          privacy=job["privacy"])
                 return {"status": "manual", "lane": name}
             if execute is None:
-                self._log("decision", name, job["kind"], None, "selected")
+                self._log("decision", name, job["kind"], None, "selected",
+                          privacy=job["privacy"])
                 return {"status": "selected", "lane": name}
-            self._log("decision", name, job["kind"], None, "execute")
+            self._log("decision", name, job["kind"], None, "execute",
+                      privacy=job["privacy"])
             try:
                 result = execute(lane, job)
             except Exception:
                 if reconcile_failures:
-                    self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile")
+                    self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
+                              privacy=job["privacy"])
                     return {"status": "uncertain", "lane": name}
-                self._log("failed_run", name, job["kind"], "execution_failed", next_lane)
+                self._log("failed_run", name, job["kind"], "execution_failed", next_lane,
+                          privacy=job["privacy"])
                 continue
-            if isinstance(result, dict) and (
-                result.get("status") == "failed" or result.get("passed") is False
-            ):
-                error = "execution_failed" if result.get("status") == "failed" else "quality_check_failed"
-                if reconcile_failures and result.get("retry_safe") is not True:
-                    self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile")
-                    return {"status": "uncertain", "lane": name}
-                self._log("failed_run", name, job["kind"], error, next_lane)
-                continue
+            if isinstance(result, dict):
+                if result.get("status") == "failed":
+                    if reconcile_failures and result.get("retry_safe") is not True:
+                        self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
+                                  privacy=job["privacy"])
+                        return {"status": "uncertain", "lane": name}
+                    self._log("failed_run", name, job["kind"], "execution_failed", next_lane,
+                              privacy=job["privacy"])
+                    continue
+                if result.get("passed") is False:
+                    if reconcile_failures and result.get("retry_safe") is not True:
+                        self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
+                                  privacy=job["privacy"])
+                        return {"status": "uncertain", "lane": name}
+                    self._log("failed_run", name, job["kind"], "quality_check_failed", next_lane,
+                              privacy=job["privacy"])
+                    continue
             return {"status": "done", "lane": name, "result": result}
-        self._log("decision", None, job["kind"], "no_capable_lane", "stalled")
+        self._log("decision", None, job["kind"], "no_capable_lane", "stalled",
+                  privacy=job["privacy"])
         return {"status": "stalled", "reason": "no_capable_lane"}

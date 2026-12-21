@@ -1,0 +1,11 @@
+{
+  "approvals": [
+    {
+      "id": "approval-example",
+      "kind": "outbound_send",
+      "privacy": "public",
+      "status": "pending",
+      "requested_at": "2026-12-20T06:00:00Z"
+    }
+  ]
+}
