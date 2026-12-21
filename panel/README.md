@@ -71,3 +71,19 @@ verified merely because it is present. The core itself makes no network calls.
 
 Run the offline tests with `python -m pytest panel/tests -q` or
 `python -m unittest discover -s panel/tests`.
+
+## Local API
+
+Run `python -m panel.api` to serve the read-mostly interface contract on
+`localhost` at port 8765. Set `PANEL_API_PORT` to choose another port,
+`PANEL_LEDGER_PATH` to the local routing-ledger file, and provide
+`PANEL_WRITE_TOKEN` through the local environment to enable approval writes.
+Reads require no token. The server does not log requests or token values.
+
+The API reads the lane register and exposes sanitized snapshots from
+`panel.api.PanelData`; local producers can update nodes, queue jobs, approvals,
+usage, logs, and progress through its methods. Snapshots default to empty or
+unknown rather than inventing live state. Queue updates emit SSE notifications.
+Responses contain metadata only and never include job payloads. The OpenAPI
+contract and fictional fixtures are in `panel/api/openapi.yaml` and
+`panel/api/fixtures/`.
