@@ -32,6 +32,10 @@
     "debounce_seconds": 0.2
   },
   "sandbox": {"allow_host_exec": false, "max_seconds": 59, "max_memory_mb": 256},
+  "workers": {
+    "max_workers": null,
+    "lane_caps": {"local": 1, "github": 1, "phone": 1}
+  },
   "pipeline": {
     "max_retries": 3,
     "max_seconds": 300,

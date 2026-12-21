@@ -5,6 +5,7 @@ import json
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from .adapters.chatbot import chatbot_from_config
@@ -94,6 +95,13 @@ class FactoryApp:
             self.phone_bridge = None
         self._events = set()
         self._lock = threading.Lock()
+        workers = config.get("workers", {})
+        self._worker_count = max(2, int(workers.get("max_workers") or
+                                        max(1, (os.cpu_count() or 1) // 2)))
+        self._lane_caps = workers.get("lane_caps", {})
+        self._active = {}
+        self._active_lock = threading.Lock()
+        self._stop = threading.Event()
 
     @staticmethod
     def _header(headers, name):
@@ -148,8 +156,12 @@ class FactoryApp:
         job = self.queue.pop()
         if job is None:
             return None
+        return self._run_job(job)
+
+    def _run_job(self, job):
         if job.get("origin") == "github" or job.get("target", "generic") != "generic":
             reason = "waiting for a configured job handoff"
+            job["_retry_after"] = time.monotonic() + 1
             self.queue.enqueue(job)
             if not job.get("_handoff_waiting"):
                 self.ledger.record(job["id"], "waiting", reason)
@@ -166,35 +178,79 @@ class FactoryApp:
             )
         proposal = self.self_audit.run()
         if proposal is not None:
-            existing = {
-                item["id"]
-                for item in getattr(self.queue, "_items", ())
-            }
-            if proposal["id"] not in existing:
+            if not self.queue.contains(proposal["id"]):
                 self.queue.enqueue(proposal)
         return result
 
-    def start_worker(self, interval=0.5):
-        def loop():
-            while True:
+    @staticmethod
+    def _lane(job):
+        if job.get("origin") == "github":
+            return "github"
+        target = str(job.get("target", "generic")).lower()
+        return "phone" if target != "generic" else "local"
+
+    def _claim(self):
+        with self._active_lock:
+            if sum(self._active.values()) >= self._worker_count:
+                return None
+
+            def available(job):
+                lane = self._lane(job)
                 try:
-                    self.poll_watcher_once()
-                    now = time.time()
-                    if (
-                        self._github_enabled
-                        and now - self._last_github_poll
-                        >= self._github_interval
-                    ):
-                        self.poll_github_once()
-                        self._last_github_poll = now
-                    self.drain_once()
-                except Exception as exc:
-                    self.ledger.record(
-                        "worker",
-                        "error",
-                        str(exc)[:120],
-                    )
-                time.sleep(interval)
+                    cap = max(1, int(self._lane_caps.get(lane, 1)))
+                except (TypeError, ValueError):
+                    cap = 1
+                cap = min(cap, self._worker_count - 1)
+                return (
+                    self._active.get(lane, 0) < cap
+                    and job.get("_retry_after", 0) <= time.monotonic()
+                )
+
+            job = self.queue.pop(available)
+            if job is not None:
+                lane = self._lane(job)
+                self._active[lane] = self._active.get(lane, 0) + 1
+            return job
+
+    def _execute_claimed(self, job, interval):
+        lane = self._lane(job)
+        try:
+            self._run_job(job)
+        except Exception:
+            job["_retry_after"] = time.monotonic() + max(interval, 1)
+            self.queue.enqueue(job)
+            self.ledger.record(job.get("id", "worker"), "error", "job processing failed")
+        finally:
+            with self._active_lock:
+                self._active[lane] -= 1
+
+    def start_worker(self, interval=0.5):
+        def poll(callback, delay):
+            while not self._stop.is_set():
+                try:
+                    callback()
+                except Exception:
+                    self.ledger.record("worker", "error", "intake polling failed")
+                self._stop.wait(delay)
+
+        def loop():
+            with ThreadPoolExecutor(max_workers=self._worker_count) as pool:
+                while not self._stop.is_set():
+                    job = self._claim()
+                    if job is None:
+                        self._stop.wait(interval)
+                    else:
+                        pool.submit(self._execute_claimed, job, interval)
+
+        threading.Thread(
+            target=poll, args=(self.poll_watcher_once, interval), daemon=True,
+        ).start()
+        if self._github_enabled:
+            threading.Thread(
+                target=poll,
+                args=(self.poll_github_once, max(self._github_interval, interval)),
+                daemon=True,
+            ).start()
 
         thread = threading.Thread(
             target=loop,
