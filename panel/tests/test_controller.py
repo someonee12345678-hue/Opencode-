@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -170,10 +171,37 @@ class ControllerTests(unittest.TestCase):
         for item in self.lanes:
             item["on"] = False
         self.controller = self.make_controller(notifier=alerts.append)
-        self.controller.submit(job())
+        task = job()
+        self.controller.submit(task)
+        self.controller.run_once()
+        self.assertEqual(alerts, [[{
+            "type": "lane", "id": task["id"], "job_id": task["id"],
+        }]])
         self.now += timedelta(hours=24)
         self.controller.run_once()
         self.assertEqual(alerts, [self.controller.stalled()])
+
+    def test_queued_executor_result_remains_pending(self):
+        task = job()
+        self.controller.submit(task)
+        self.controller.run_queue(execute=lambda *_: {"status": "queued"}, allowance=available)
+        queued = self.controller.jobs()[0]
+        self.assertEqual(queued["state"], "queued")
+        self.assertEqual(queued["lane"], "cloud")
+
+    def test_scrape_completion_is_recorded_without_result_content(self):
+        self.lanes[2]["capabilities"]["scrape"] = "ok"
+        task = job(kind="scrape")
+        self.controller.submit(task)
+        self.controller.run_queue(
+            execute=lambda *_: {"status": "done", "result": "fictional scrape content"},
+            allowance=available,
+        )
+        ledger = (self.path / "state" / "routing.jsonl").read_text()
+        record = json.loads(ledger.splitlines()[-1])
+        self.assertEqual(record["event"], "scrape_result")
+        self.assertEqual(record["reference"], task["id"])
+        self.assertNotIn("fictional scrape content", ledger)
 
     def test_crash_recovery_does_not_replay_and_requires_verified_completion(self):
         task = job()

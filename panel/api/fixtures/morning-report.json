@@ -9,8 +9,22 @@
       "last_progress": "2026-12-20T05:30:00Z"
     }
   ],
-  "pull_requests_opened": null,
-  "scrape_results": null,
+  "pull_requests_opened": [
+    {
+      "id": "42",
+      "privacy": "public",
+      "state": "opened",
+      "last_progress": "2026-12-20T05:30:00Z"
+    }
+  ],
+  "scrape_results": [
+    {
+      "id": "job-scrape-example",
+      "privacy": "public",
+      "state": "recorded",
+      "last_progress": "2026-12-20T05:30:00Z"
+    }
+  ],
   "failures": [],
   "stalls": [],
   "logs": [

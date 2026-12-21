@@ -17,7 +17,7 @@
       "name": "folder-agent", "provider": "unknown", "target": "panel",
       "on": true, "kid_safe": false, "automatic": false, "backup": "codex",
       "uses": ["handoff files"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "manual handoff; stay under each site's character limit"},
       "problems": "Slow; site character limits vary.",
       "workaround": "Use handoff files and keep each handoff under the destination site's character limit.",
@@ -91,7 +91,7 @@
     {
       "name": "deepseek-web", "provider": "deepseek", "target": "phone",
       "on": false, "kid_safe": false, "automatic": false, "backup": "claude-web",
-      "capabilities": {"chat": "ok", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "capabilities": {"chat": "ok", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "no per-minute cap reported", "daily_allowance": "unknown", "terms": "unknown"},
       "problems": "Cannot run tests; app must be open; checkout can block jobs.",
       "workaround": "Run tests independently; resolve checkout state."
@@ -106,14 +106,14 @@
     {
       "name": "qwen-web", "provider": "qwen", "target": "phone",
       "on": false, "kid_safe": false, "automatic": false, "backup": "deepseek-web",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paste only; no automated sends"},
       "problems": "Selectors unproven; terms ban bots.", "workaround": "Manual paste only; never send case text."
     },
     {
       "name": "phone-qwen3", "provider": "qwen", "target": "phone",
       "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "weak", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "2.6 output tokens per second measured", "daily_allowance": "unknown", "terms": "unknown"},
       "problems": "Slow and unsuitable for writing code.", "workaround": "Use for sorting, tagging and short summaries when a matching task is defined."
     },
