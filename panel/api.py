@@ -13,8 +13,10 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote_to_bytes, urlsplit
+from uuid import uuid4
 
 from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
+from panel.ledger import Ledger
 from panel.register import load_register
 from panel.usage import GitHubUsage
 
@@ -115,13 +117,18 @@ class PanelData:
         queued_at = job.get("queued_at")
         if queued_at is not None and _parse_time(queued_at) is None:
             raise ValueError("queued_at must be an ISO-8601 timestamp or null")
-        return {
+        result = {
             "job_id": _text(job.get("job_id"), "job_id"),
             "lane": _text(job.get("lane"), "lane"),
             "privacy": privacy,
             "status": status,
             "queued_at": queued_at,
         }
+        repo = job.get("target_repo")
+        if privacy in {"public", "micah"} and isinstance(repo, str) and re.fullmatch(
+                r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) and len(repo) <= 201:
+            result["target_repo"] = repo
+        return result
 
     @staticmethod
     def _clean_approval(approval):
@@ -173,15 +180,75 @@ class PanelData:
             self._approvals = cleaned
             self._changed()
 
-    def decide_approval(self, approval_id, action):
+    def _audit_action(self, item, event, outcome):
+        record = {"event": event, "lane": item["target"].get("lane"),
+                  "kind": item["kind"], "privacy": item["privacy"], "error": None,
+                  "next_action": outcome, "reference": item["id"]}
+        if self._ledger_path is not None:
+            Ledger(self._ledger_path).append(**record)
+        else:
+            self._logs.extend(self._clean_logs([{
+                "time": _utc_now().isoformat(), "event": event, "lane": record["lane"],
+                "kind": item["kind"], "privacy": item["privacy"], "next": outcome,
+                "reference": item["id"],
+            }]))
+
+    def request_action(self, kind, target):
+        with self._lock:
+            if kind == "lane_switch" and isinstance(target, dict) and set(target) == {"lane", "on"}:
+                if not isinstance(target["on"], bool) or not any(
+                        lane["name"] == target["lane"] for lane in self._lanes):
+                    raise ValueError("invalid lane")
+                privacy = "public"
+            elif kind == "requeue" and isinstance(target, dict) and set(target) == {"job_id"}:
+                job_id = target["job_id"]
+                jobs = [job for job in self._jobs if job["job_id"] == job_id and job["status"] == "failed"]
+                matching_jobs = [job for job in self._jobs if job["job_id"] == job_id]
+                failures = [log for log in self.logs(1000)["logs"]
+                            if log["event"] == "failed_run" and log.get("reference") == job_id
+                            and log["error"] in {"execution_failed", "quality_check_failed"}]
+                if matching_jobs and not jobs:
+                    raise ValueError("job is not failed")
+                if not jobs and not failures:
+                    raise ValueError("unknown failed job")
+                privacy = jobs[0]["privacy"] if jobs else failures[0]["privacy"]
+            else:
+                raise ValueError("invalid action")
+            item = {"id": str(uuid4()), "kind": kind, "target": dict(target),
+                    "privacy": privacy, "status": "pending", "requested_at": _utc_now().isoformat()}
+            self._audit_action(item, "action_requested", "pending")
+            self._approvals.append(item)
+            self._changed()
+            return dict(item)
+
+    def decide_approval(self, approval_id, action, actions=None):
         with self._lock:
             for item in self._approvals:
                 if item["id"] == approval_id:
                     if item["status"] != "pending":
                         return None, "conflict"
                     item["status"] = "approved" if action == "approve" else "declined"
+                    if "target" in item and item["kind"] in {"lane_switch", "requeue"}:
+                        outcome = "declined"
+                        if action == "approve":
+                            if actions is None:
+                                outcome = "not_connected"
+                            else:
+                                try:
+                                    actions(item["kind"], dict(item["target"]))
+                                    outcome = "completed"
+                                except Exception:
+                                    outcome = "failed"
+                        item["action_status"] = outcome
+                        try:
+                            self._audit_action(item, "action_decided", outcome)
+                        except OSError:
+                            item["audit_status"] = "failed"
                     self._changed()
-                    return {"id": approval_id, "status": item["status"]}, None
+                    result = {"id": approval_id, "status": item["status"]}
+                    if "action_status" in item:
+                        result["action_status"] = item["action_status"]
+                    return result, None
         return None, "not_found"
 
     def set_usage(self, lane, used="unknown", left="unknown"):
@@ -207,7 +274,7 @@ class PanelData:
             timestamp = record.get("time")
             if _parse_time(timestamp) is None:
                 continue
-            cleaned.append({
+            item = {
                 "time": timestamp,
                 "privacy": privacy,
                 "event": record.get("event") if isinstance(record.get("event"), str) else None,
@@ -215,7 +282,11 @@ class PanelData:
                 "kind": record.get("kind") if isinstance(record.get("kind"), str) else None,
                 "error": record.get("error") if isinstance(record.get("error"), str) else None,
                 "next": record.get("next") if isinstance(record.get("next"), str) else None,
-            })
+            }
+            reference = record.get("reference")
+            if isinstance(reference, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", reference):
+                item["reference"] = reference
+            cleaned.append(item)
         return cleaned
 
     def set_logs(self, logs):
@@ -457,10 +528,11 @@ class PanelHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, data, write_token, webhook_adapter=None):
+    def __init__(self, address, data, write_token, webhook_adapter=None, actions=None):
         self.data = data
         self.write_token = write_token
         self.webhook_adapter = webhook_adapter
+        self.actions = actions
         super().__init__(address, PanelRequestHandler)
 
     def handle_error(self, _request, _client_address):
@@ -491,7 +563,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             "/theme.css": ("ui/theme.css", "text/css; charset=utf-8"),
             "/app.js": ("ui/app.js", "text/javascript; charset=utf-8"),
         }
-        fixtures = {"nodes", "queue", "approvals", "usage", "logs", "morning-report"}
+        fixtures = {"nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"}
         if parsed.path.startswith("/fixtures/") and parsed.path.endswith(".json"):
             name = parsed.path[len("/fixtures/"):-len(".json")]
             if name in fixtures:
@@ -570,10 +642,11 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self._json(200, {"status": "accepted"})
             return
         prefix = "/v1/approvals/"
-        if not parsed.path.startswith(prefix) or not parsed.path[len(prefix):]:
+        creating = parsed.path == "/v1/approvals" and not parsed.query
+        if not creating and (not parsed.path.startswith(prefix) or not parsed.path[len(prefix):]):
             self._json(404, {"error": "not_found"})
             return
-        raw_id = parsed.path[len(prefix):]
+        raw_id = parsed.path[len(prefix):] if not creating else ""
         if parsed.query or "/" in raw_id:
             self._json(404, {"error": "not_found"})
             return
@@ -596,15 +669,23 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             if length <= 0 or length > _MAX_BODY:
                 raise ValueError
             body = json.loads(self.rfile.read(length))
-            if not isinstance(body, dict) or set(body) != {"action"}:
+            if not isinstance(body, dict):
                 raise ValueError
-            action = body["action"]
-            if not isinstance(action, str) or action not in {"approve", "decline"}:
-                raise ValueError
+            if creating:
+                if set(body) != {"kind", "target"}:
+                    raise ValueError
+                result = self.server.data.request_action(body["kind"], body["target"])
+            else:
+                if set(body) != {"action"} or body["action"] not in ("approve", "decline"):
+                    raise ValueError
+                action = body["action"]
         except (ValueError, json.JSONDecodeError, UnicodeDecodeError):
             self._json(400, {"error": "invalid_request"})
             return
-        result, error = self.server.data.decide_approval(approval_id, action)
+        if creating:
+            self._json(201, result)
+            return
+        result, error = self.server.data.decide_approval(approval_id, action, self.server.actions)
         if error == "not_found":
             self._json(404, {"error": "not_found"})
         elif error == "conflict":
@@ -638,10 +719,10 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self.server.data.unsubscribe(listener)
 
 
-def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=None):
+def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=None, actions=None):
     """Create the local API server; writes require the configured paired token."""
     token = write_token if write_token is not None else os.environ.get("PANEL_WRITE_TOKEN")
-    return PanelHTTPServer(("localhost", port), data or PanelData(), token, webhook_adapter)
+    return PanelHTTPServer(("localhost", port), data or PanelData(), token, webhook_adapter, actions)
 
 
 def main():

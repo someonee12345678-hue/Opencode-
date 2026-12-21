@@ -179,6 +179,51 @@ class PanelAPITests(unittest.TestCase):
         )
         self.assertEqual((status, result["status"]), (200, "declined"))
 
+    def test_action_requests_require_approval_and_record_outcomes(self):
+        calls = []
+        self.server.actions = lambda kind, target: calls.append((kind, target))
+        lane = self.data.lanes()["lanes"][0]
+        payload = {"kind": "lane_switch", "target": {"lane": lane["name"], "on": not lane["on"]}}
+        self.assertEqual(request(self.server, "/v1/approvals", method="POST", body=payload)[0], 401)
+        status, pending = request(self.server, "/v1/approvals", method="POST",
+                                  body=payload, token="paired-example")
+        self.assertEqual((status, pending["status"], calls), (201, "pending", []))
+        path = "/v1/approvals/" + pending["id"]
+        status, decision = request(self.server, path, method="POST",
+                                   body={"action": "approve"}, token="paired-example")
+        self.assertEqual((status, decision["action_status"]), (200, "completed"))
+        self.assertEqual(calls, [(payload["kind"], payload["target"])])
+        self.assertEqual(request(self.server, path, method="POST",
+                                 body={"action": "approve"}, token="paired-example")[0], 409)
+        _, pending = request(self.server, "/v1/approvals", method="POST",
+                             body=payload, token="paired-example")
+        request(self.server, "/v1/approvals/" + pending["id"], method="POST",
+                body={"action": "decline"}, token="paired-example")
+        self.assertEqual(len(calls), 1)
+        self.server.actions = None
+        _, pending = request(self.server, "/v1/approvals", method="POST",
+                             body=payload, token="paired-example")
+        _, decision = request(self.server, "/v1/approvals/" + pending["id"], method="POST",
+                              body={"action": "approve"}, token="paired-example")
+        self.assertEqual(decision["action_status"], "not_connected")
+        self.assertEqual(self.data.approvals()["approvals"][-1]["action_status"], "not_connected")
+        self.assertEqual(self.data.logs(100)["logs"][-1]["next"], "not_connected")
+
+    def test_requeue_only_accepts_failed_jobs_and_records_ledger(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "routing.jsonl"
+            self.data._ledger_path = path
+            self.data.set_queue([{"job_id": "failed-example", "lane": "sample",
+                                  "privacy": "public", "status": "failed"}])
+            payload = {"kind": "requeue", "target": {"job_id": "failed-example"}}
+            status, approval = request(self.server, "/v1/approvals", method="POST",
+                                       body=payload, token="paired-example")
+            self.assertEqual(status, 201)
+            self.assertEqual(json.loads(path.read_text().splitlines()[0])["reference"], approval["id"])
+            payload["target"]["job_id"] = "missing"
+            self.assertEqual(request(self.server, "/v1/approvals", method="POST",
+                                     body=payload, token="paired-example")[0], 400)
+
     def test_malformed_ledger_line_does_not_hide_valid_records(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.jsonl"
