@@ -80,8 +80,15 @@ class Router:
                       privacy=job["privacy"])
             return {"status": "needs_approval", "approval": job["approval"]}
 
-        candidates = [lane for lane in self.lanes
-                      if lane["name"] != author and self._eligible(lane, job, legal)]
+        author_provider = self.by_name[author].get("provider") if author else None
+        candidates = [
+            lane for lane in self.lanes
+            if (author is None or (
+                author_provider not in {None, "", "unknown"}
+                and lane.get("provider") not in {None, "", "unknown", author_provider}
+                and lane["name"] != author
+            )) and self._eligible(lane, job, legal)
+        ]
         if policy is not None:
             tiers = policy["allowed_tiers"]
             if not isinstance(tiers, (list, tuple)) or any(

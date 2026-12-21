@@ -78,16 +78,20 @@ registered lane that authored the work. For a critic review also provide
 `subject` (`plan`, `diff`, or `pr`). Public jobs supply the already collected
 text in `source`; a PR reference alone is not fetched. Conversation reviews
 use the numbered rules in the root `AGENTS.md` and line-numbered source text.
-The author must be known, and the router excludes it on every attempt. Manual
-lanes remain manual and do not call the model.
+The author must be known, and every attempt excludes the author's lane and
+provider; unknown providers are ineligible because independence cannot be
+established. Manual lanes remain manual and do not call the model.
 
-Construct `CriticSteps(model, verify_finding, publish=None, load_source=None)`.
+Construct `CriticSteps(model, verify_finding, publish=None, load_source=None,
+verify_instruction=None)`.
 The trusted `model(lane, request)` returns a decoded object: review responses
 are `{"risk": "low|medium|high", "findings": [{"severity": "low|medium|high|critical",
 "file": "...", "line": 1, "claim": "...", "test": "..."}]}`; conversation
 responses are a list of `{"id": <rule id>, "status": "followed|not followed|unknown|superseded|inapplicable",
-"line": <1-based source line or null>}` for every rule. Missing evidence is
-unknown, not a pass. `verify_finding(finding)` must independently check the
+"line": <1-based source line or null>}` for every rule. For each non-unknown
+status, `verify_instruction(rule, status, evidence_line)` must independently
+verify that the cited line supports the status; otherwise the status becomes
+unknown. Missing evidence is unknown, not a pass. `verify_finding(finding)` must independently check the
 cited file, line, claim and test and return `True` only for a substantiated
 finding. Never run model-supplied test commands directly. Verified findings
 fail the advisory review; unverified findings make it inconclusive. An empty

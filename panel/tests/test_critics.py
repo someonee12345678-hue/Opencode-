@@ -16,7 +16,8 @@ class CriticTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name)
-        self.lanes = [lane("author", backup="reviewer"), lane("reviewer", backup="author")]
+        self.lanes = [lane("author", backup="reviewer", provider="author-provider"),
+                      lane("reviewer", backup="author", provider="reviewer-provider")]
         self.router = Router(self.lanes, Ledger(self.path / "routing.jsonl"))
 
     def review_job(self, **changes):
@@ -51,7 +52,7 @@ class CriticTests(unittest.TestCase):
         self.assertFalse(result["result"]["findings"][0]["verified"])
 
     def test_author_cannot_be_fallback_and_unknown_author_is_rejected(self):
-        router = Router([lane("author"), lane("reviewer", backup="author")],
+        router = Router(self.lanes,
                         Ledger(self.path / "routing.jsonl"))
         steps = CriticSteps(lambda *_: (_ for _ in ()).throw(RuntimeError()), lambda _: True)
         result = steps.run(router, self.review_job(), allowance=available)
@@ -61,6 +62,14 @@ class CriticTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             steps.run(router, bad, allowance=available)
 
+    def test_same_or_unknown_provider_cannot_review(self):
+        steps = CriticSteps(lambda *_: self.fail("not independent"), lambda _: False)
+        for provider in ("author-provider", "unknown"):
+            router = Router([self.lanes[0], lane("reviewer", provider=provider)],
+                            Ledger(self.path / "routing.jsonl"))
+            self.assertEqual(steps.run(router, self.review_job(), allowance=available)["status"],
+                             "stalled")
+
     def test_conversation_covers_rules_and_checks_evidence_lines(self):
         def model(_, request):
             return [{"id": rule["id"], "status": "followed", "line": 1}
@@ -68,7 +77,7 @@ class CriticTests(unittest.TestCase):
 
         task = job(payload={"action": "conversation_critic", "author_lane": "author",
                             "source": "fictional evidence\nanother line"})
-        steps = CriticSteps(model, lambda _: False)
+        steps = CriticSteps(model, lambda _: False, verify_instruction=lambda *_: True)
         result = steps.run(self.router, task, allowance=available)["result"]
         self.assertEqual(len(result["instructions"]), len(standing_rules()))
         self.assertEqual(result["instructions"][0]["evidence"], "fictional evidence")
@@ -84,9 +93,12 @@ class CriticTests(unittest.TestCase):
             for rule in request["rules"]], lambda _: False)
         reviewed = no_evidence.run(self.router, task, allowance=available)["result"]
         self.assertTrue(all(item["status"] == "unknown" for item in reviewed["instructions"]))
+        unverified = CriticSteps(model, lambda _: False).run(
+            self.router, task, allowance=available)["result"]
+        self.assertTrue(all(item["status"] == "unknown" for item in unverified["instructions"]))
 
     def test_manual_lane_and_invalid_subject_do_not_call_model(self):
-        router = Router([lane("author"), lane("reviewer", automatic=False)],
+        router = Router([self.lanes[0], lane("reviewer", automatic=False, provider="reviewer-provider")],
                         Ledger(self.path / "routing.jsonl"))
         steps = CriticSteps(lambda *_: self.fail("manual model call"), lambda _: False)
         self.assertEqual(steps.run(router, self.review_job(), allowance=available)["status"], "manual")

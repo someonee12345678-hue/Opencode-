@@ -39,11 +39,13 @@ def standing_rules():
 class CriticSteps:
     """Run advisory reviews using injected model, finding verifier and result sink."""
 
-    def __init__(self, model, verify_finding, publish=None, load_source=None):
+    def __init__(self, model, verify_finding, publish=None, load_source=None,
+                 verify_instruction=None):
         self.model = model
         self.verify_finding = verify_finding
         self.publish = publish
         self.load_source = load_source
+        self.verify_instruction = verify_instruction
 
     def run(self, router, job, *, allowance, legal=True):
         """Factory step: route exactly as a panel job, including fallbacks."""
@@ -109,8 +111,7 @@ class CriticSteps:
         return {"verdict": f"REVIEW VERDICT: {verdict}", "risk": response["risk"],
                 "findings": checked}
 
-    @staticmethod
-    def _conversation(response, rules, source):
+    def _conversation(self, response, rules, source):
         if not isinstance(response, list):
             raise ValueError("invalid conversation review")
         by_id = {}
@@ -129,7 +130,10 @@ class CriticSteps:
                 raise ValueError("invalid conversation status")
             if line is not None and (type(line) is not int or not 1 <= line <= len(lines)):
                 raise ValueError("invalid conversation evidence")
-            if line is None and status != "unknown":
+            if status != "unknown" and (
+                line is None or self.verify_instruction is None
+                or self.verify_instruction(rule, status, lines[line - 1]) is not True
+            ):
                 status = "unknown"
             reviewed.append({"id": rule["id"], "instruction": rule["text"], "status": status,
                              "line": line, "evidence": lines[line - 1] if line else None})
