@@ -6,6 +6,8 @@ Uses the gh CLI already authenticated for the repository owner.
 import json
 import subprocess
 
+from .adapters.scrub_gate import ScrubGate
+
 
 class GitHubLane:
     def __init__(
@@ -13,10 +15,12 @@ class GitHubLane:
         repo,
         ledger,
         label="factory-job",
+        scrub_gate=None,
     ):
         self._repo = repo
         self._ledger = ledger
         self._label = label
+        self._scrub_gate = scrub_gate if scrub_gate is not None else ScrubGate()
         self._seen_issue_numbers = set()
 
     def _record(self, job_id, state, detail=""):
@@ -119,6 +123,20 @@ class GitHubLane:
             "restore",
             "",
         )
+        scrub_hits = self._scrub_gate.check_text(
+            (job.get("title") or job["id"])
+            + "\n"
+            + result.get("summary", "")
+            + "\n"
+            + restore
+        )
+        if scrub_hits:
+            self._record(
+                job["id"],
+                "scrub-refused",
+                "personal data found: %s" % sorted(set(scrub_hits)),
+            )
+            return None
         body = (
             "Proof: green (sandbox loop)\n"
             "Rollback plan: %s\n\n%s"

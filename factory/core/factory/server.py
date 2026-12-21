@@ -11,6 +11,7 @@ from .adapters.chatbot import chatbot_from_config
 from .adapters.storage import Fingerprints, Ledger
 from .adapters.telephony import telephony_from_config
 from .adapters.folder_watch_lane import FolderWatchLane
+from .adapters.scrub_gate import scrub_gate_from_config
 from .adapters.phone_bridge import PhoneBridgeLane
 from .github_lane import GitHubLane
 from .pipeline import Pipeline
@@ -43,11 +44,13 @@ class FactoryApp:
             self.ledger,
             self.fingerprints,
         )
+        scrub_gate = scrub_gate_from_config(config)
         self.publisher = Publisher(
             publish.get(
                 "artifacts",
                 os.path.join(base, "artifacts"),
-            )
+            ),
+            scrub_gate=scrub_gate,
         )
         self.watcher = FolderWatchLane(
             config,
@@ -61,6 +64,7 @@ class FactoryApp:
                 repo,
                 self.ledger,
                 github.get("label", "factory-job"),
+                scrub_gate=scrub_gate,
             )
         else:
             self.github_lane = None
