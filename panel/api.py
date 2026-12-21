@@ -14,12 +14,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote_to_bytes, urlsplit
 
+from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.register import load_register
+from panel.usage import GitHubUsage
 
 
 _PRIVACY = {"kid", "micah", "public", "unknown"}
 _STATUSES = {"queued", "running", "waiting", "done", "failed", "stalled"}
 _MAX_BODY = 1024
+_MAX_CALLBACK_BODY = 1024 * 1024
 _DAY = timedelta(days=1)
 
 
@@ -51,8 +54,12 @@ class PanelData:
     """Thread-safe, sanitized snapshots supplied by local panel components."""
 
     def __init__(self, *, lanes=None, nodes=(), jobs=(), approvals=(), usage=None, logs=(),
-                 ledger_path=None, controller_state_dir=None):
+                 ledger_path=None, controller_state_dir=None, meters=None):
         self._lanes = lanes if lanes is not None else load_register()
+        github = GitHubUsage()
+        self._meters = meters if meters is not None else {
+            "copilot-agent": github.copilot, "muse": github.muse,
+        }
         state_dir = controller_state_dir or os.environ.get("PANEL_CONTROLLER_STATE_DIR")
         self._controller_db = Path(state_dir) / "controller.sqlite3" if state_dir else None
         configured_path = (ledger_path or os.environ.get("PANEL_LEDGER_PATH")
@@ -88,12 +95,14 @@ class PanelData:
         if not isinstance(depth, int) or isinstance(depth, bool) or depth < 0:
             raise ValueError("queue_depth must be a nonnegative integer")
         current_job = _text(node.get("current_job"), "current_job", nullable=True)
+        validate_phone_heartbeat_fields(node)
         return {
             "node_id": node_id,
             "model_id": model_id,
             "last_seen": last_seen,
             "queue_depth": depth,
             "current_job": current_job,
+            **{field: node[field] for field in PHONE_HEARTBEAT_FIELDS if field in node},
         }
 
     @staticmethod
@@ -279,9 +288,18 @@ class PanelData:
             return {"approvals": [dict(item) for item in self._approvals]}
 
     def usage(self):
+        readings = {}
+        for name, source in self._meters.items():
+            try:
+                readings[name] = source()
+            except Exception:
+                pass
         with self._lock:
             result = []
             for lane in self._lanes:
+                if lane["name"] in readings:
+                    result.append(readings[lane["name"]])
+                    continue
                 allowance = lane.get("limits", {}).get("daily_allowance", "unknown")
                 if allowance == "unknown":
                     continue
@@ -439,9 +457,10 @@ class PanelHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, data, write_token):
+    def __init__(self, address, data, write_token, webhook_adapter=None):
         self.data = data
         self.write_token = write_token
+        self.webhook_adapter = webhook_adapter
         super().__init__(address, PanelRequestHandler)
 
     def handle_error(self, _request, _client_address):
@@ -532,6 +551,24 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urlsplit(self.path)
+        if parsed.path == "/v1/adapters/webhook/callback" and not parsed.query:
+            adapter = self.server.webhook_adapter
+            if adapter is None:
+                self._json(404, {"error": "not_found"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > _MAX_CALLBACK_BODY:
+                    raise ValueError
+                adapter.callback(self.rfile.read(length), self.headers.get("X-Adapter-Signature", ""))
+            except PermissionError:
+                self._json(401, {"error": "unauthorized"})
+                return
+            except (ValueError, TypeError, UnicodeError):
+                self._json(400, {"error": "invalid_request"})
+                return
+            self._json(200, {"status": "accepted"})
+            return
         prefix = "/v1/approvals/"
         if not parsed.path.startswith(prefix) or not parsed.path[len(prefix):]:
             self._json(404, {"error": "not_found"})
@@ -601,10 +638,10 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self.server.data.unsubscribe(listener)
 
 
-def create_server(*, port=8765, data=None, write_token=None):
+def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=None):
     """Create the local API server; writes require the configured paired token."""
     token = write_token if write_token is not None else os.environ.get("PANEL_WRITE_TOKEN")
-    return PanelHTTPServer(("localhost", port), data or PanelData(), token)
+    return PanelHTTPServer(("localhost", port), data or PanelData(), token, webhook_adapter)
 
 
 def main():

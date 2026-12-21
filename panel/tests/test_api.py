@@ -82,8 +82,40 @@ class PanelAPITests(unittest.TestCase):
         self.server.server_close()
         self.thread.join(timeout=3)
 
+    def test_usage_endpoint_exposes_live_meter_and_unknowns(self):
+        from panel.usage import GitHubUsage
+
+        def fetch(path, params=None):
+            if path == "/user":
+                return {"login": "example"}
+            return {"usageItems": [{"product": "Copilot", "sku": "Copilot Premium Request",
+                                    "unitType": "requests", "grossQuantity": 80}]}
+
+        source = GitHubUsage(fetch=fetch, premium_limit=100)
+        self.data._meters = {"copilot-agent": source.copilot}
+        status, body = request(self.server, "/v1/usage")
+        reading = next(item for item in body["lanes"] if item["lane"] == "copilot-agent")
+        self.assertEqual(status, 200)
+        self.assertEqual(reading["warning"], "80 percent")
+        self.assertEqual(reading["sessions_used"], "unknown")
+        self.assertEqual(reading["premium_requests_left"], 20)
+
     def test_server_binds_to_loopback_by_default(self):
         self.assertTrue(ipaddress.ip_address(self.server.server_address[0]).is_loopback)
+
+    def test_phone_node_telemetry_is_optional_and_validated(self):
+        node = {"node_id": "phone", "model_id": None, "last_seen": timestamp(),
+                "queue_depth": 0, "current_job": None}
+        self.data.set_nodes([node])
+        self.assertNotIn("battery", request(self.server, "/v1/nodes")[1]["nodes"][0])
+        self.data.set_nodes([{**node, "battery": 0, "charging": True, "wifi": False}])
+        result = request(self.server, "/v1/nodes")[1]["nodes"][0]
+        self.assertEqual((result["battery"], result["charging"], result["wifi"]),
+                         (0, True, False))
+        for field, value in (("battery", 101), ("battery", False),
+                             ("charging", "yes"), ("wifi", None)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.data.set_nodes([{**node, field: value}])
 
     def test_get_endpoints_return_expected_contracts_without_job_content(self):
         expected = {

@@ -13,11 +13,12 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from panel.envelope import validate
+from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate, validate_phone_heartbeat_fields
 from panel.critics import critic_author
 from panel.ledger import Ledger
 from panel.register import load_register
 from panel.router import Router
+from panel.usage import GitHubUsage
 
 
 HEARTBEAT_SECONDS = 30
@@ -65,7 +66,7 @@ class Controller:
 
     def __init__(self, state_dir, *, lanes=None, status_path=None,
                  heartbeat_verifier=None, approval_verifier=None, completion_verifier=None,
-                 usage_sources=None, notifier=None, clock=_now):
+                 usage_sources=None, notifier=None, clock=_now, meters=None):
         self.state_dir = Path(state_dir).expanduser().resolve()
         if self.state_dir.is_relative_to(Path(__file__).resolve().parent.parent):
             raise ValueError("state directory must be outside the repository")
@@ -78,6 +79,10 @@ class Controller:
         self.approval_verifier = approval_verifier
         self.completion_verifier = completion_verifier
         self.usage_sources = usage_sources or {}
+        github = GitHubUsage(clock=clock)
+        self.meters = meters if meters is not None else {
+            "copilot-agent": github.copilot, "muse": github.muse,
+        }
         self.notifier = notifier
         self._notified_stalls = set()
         self.lanes = list(load_register() if lanes is None else lanes)
@@ -222,6 +227,16 @@ class Controller:
             "SELECT id,envelope,approved FROM jobs WHERE state IN ('queued','blocked') "
             "ORDER BY json_extract(envelope,'$.priority') DESC, created, id"
         ).fetchall()
+        readings = {}
+
+        def meter(name):
+            if name not in readings and name in self.meters:
+                try:
+                    readings[name] = self.meters[name]().get("warning", "unknown")
+                except Exception:
+                    readings[name] = "unknown"
+            return readings.get(name, "unknown")
+
         for job_id, encoded, approved in rows:
             nodes = self.nodes()
             job = json.loads(encoded)
@@ -244,7 +259,7 @@ class Controller:
                 result = router.route(
                     job, execute=execute, allowance=allowance, legal=legal,
                     approved_by=job["approval"] if approved else None,
-                    verify_signature=verify_signature, reconcile_failures=True,
+                    verify_signature=verify_signature, reconcile_failures=True, meter=meter,
                 )
             except Exception:
                 # The executor may have run before an error: require explicit reconciliation.
@@ -285,8 +300,10 @@ class Controller:
         required = {"node_id", "model_id", "tier", "queue_depth", "current_job",
                     "power", "disk", "ram", "last_error", "allowance_state",
                     "sequence", "progress_version", "signature"}
-        if not isinstance(heartbeat, dict) or set(heartbeat) != required:
+        if (not isinstance(heartbeat, dict) or not required <= set(heartbeat)
+                or set(heartbeat) - required - PHONE_HEARTBEAT_FIELDS):
             raise ValueError("invalid heartbeat fields")
+        validate_phone_heartbeat_fields(heartbeat)
         if (not isinstance(heartbeat["signature"], str)
                 or not 1 <= len(heartbeat["signature"]) <= 4096):
             raise ValueError("invalid heartbeat signature")

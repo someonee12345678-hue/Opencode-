@@ -10,6 +10,18 @@ FIELDS = frozenset({
     "version", "id", "kind", "target", "privacy", "payload", "payload_ref",
     "priority", "idempotency_key", "deadline", "approval", "reply_to", "created",
 })
+PHONE_HEARTBEAT_FIELDS = frozenset({"battery", "charging", "wifi"})
+
+
+def validate_phone_heartbeat_fields(heartbeat):
+    """Validate optional phone telemetry without inventing unknown readings."""
+    if "battery" in heartbeat:
+        battery = heartbeat["battery"]
+        if type(battery) is not int or not 0 <= battery <= 100:
+            raise ValueError("battery must be an integer percentage")
+    for field in ("charging", "wifi"):
+        if field in heartbeat and type(heartbeat[field]) is not bool:
+            raise ValueError(f"{field} must be a boolean")
 
 
 def _timestamp(value):

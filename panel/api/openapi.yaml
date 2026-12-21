@@ -110,7 +110,7 @@ paths:
   /v1/usage:
     get:
       operationId: getUsage
-      summary: Get allowance usage for lanes with known allowances
+      summary: Get lane usage, including available live meter readings
       responses:
         "200":
           description: Used and remaining allowance, or unknown when unreported.
@@ -307,6 +307,14 @@ components:
           minimum: 0
         current_job:
           type: [string, "null"]
+        battery:
+          type: integer
+          minimum: 0
+          maximum: 100
+        charging:
+          type: boolean
+        wifi:
+          type: boolean
     QueueResponse:
       type: object
       additionalProperties: false
@@ -441,6 +449,21 @@ components:
           $ref: "#/components/schemas/UsageValue"
         left:
           $ref: "#/components/schemas/UsageValue"
+        sessions_used:
+          $ref: "#/components/schemas/UsageValue"
+        sessions_left:
+          $ref: "#/components/schemas/UsageValue"
+        premium_requests_used:
+          $ref: "#/components/schemas/UsageValue"
+        premium_requests_left:
+          $ref: "#/components/schemas/UsageValue"
+        tokens_today:
+          $ref: "#/components/schemas/UsageValue"
+        tokens_month:
+          $ref: "#/components/schemas/UsageValue"
+        warning:
+          type: string
+          enum: ["unknown", "none", "80 percent", "exhausted"]
     UsageValue:
       oneOf:
         - type: number

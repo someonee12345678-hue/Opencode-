@@ -1,0 +1,11 @@
+{"at": "2026-12-21T23:26:29Z", "detail": "entered the gate", "job": "demo-a", "state": "queued"}
+{"at": "2026-12-21T23:26:29Z", "detail": "PLAN: 1) read the request 2) write the module 3) prove with checks 4) polish and", "job": "demo-a", "state": "planned"}
+{"at": "2026-12-21T23:26:29Z", "detail": "attempt 1", "job": "demo-a", "state": "proof-green"}
+{"at": "2026-12-21T23:26:29Z", "detail": "policy green", "job": "demo-a", "state": "gate-auto_approve"}
+{"at": "2026-12-21T23:26:29Z", "detail": {"CHANGELOG.md": "## Changes\n- build a quote checker\n", "code.py": "def solved():\n    return 42\n", "metadata.json": "{'job': 'demo-a', 'version': 1, 'plan': 'PLAN: 1) read the request 2) write the module 3) prove with checks 4) polish and'}"}, "job": "demo-a", "state": "packaged"}
+{"at": "2026-12-21T23:26:29Z", "detail": "entered the gate", "job": "demo-the", "state": "queued"}
+{"at": "2026-12-21T23:26:29Z", "detail": "PLAN: 1) read the request 2) write the module 3) prove with checks 4) polish and", "job": "demo-the", "state": "planned"}
+{"at": "2026-12-21T23:26:29Z", "detail": "fp=0bfb9e6c3984688d attempt=1", "job": "demo-the", "state": "attempt-failed"}
+{"at": "2026-12-21T23:26:29Z", "detail": "attempt 2", "job": "demo-the", "state": "proof-green"}
+{"at": "2026-12-21T23:26:29Z", "detail": "policy green", "job": "demo-the", "state": "gate-auto_approve"}
+{"at": "2026-12-21T23:26:29Z", "detail": {"CHANGELOG.md": "## Changes\n- fix the flaky parser\n", "code.py": "def solved():\n    return 42\n", "metadata.json": "{'job': 'demo-the', 'version': 1, 'plan': 'PLAN: 1) read the request 2) write the module 3) prove with checks 4) polish and'}"}, "job": "demo-the", "state": "packaged"}

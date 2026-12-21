@@ -49,7 +49,8 @@ class PanelTests(unittest.TestCase):
         lanes = load_register()
         by_name = {item["name"]: item for item in lanes}
         self.assertEqual({name for name, item in by_name.items() if item["on"]},
-                         {"codex", "chatgpt", "copilot-agent", "factory", "folder-agent", "qwen-paste", "muse"})
+                         {"codex", "chatgpt", "copilot-agent", "factory", "folder-agent",
+                          "qwen-paste", "muse", "glm-5.3"})
         for item in lanes:
             if item["on"] and item["backup"] is not None:
                 self.assertIn(item["backup"], by_name)
@@ -60,7 +61,7 @@ class PanelTests(unittest.TestCase):
         for name in ("folder-agent", "deepseek-web", "qwen-web", "phone-qwen3"):
             self.assertEqual(by_name[name]["capabilities"]["code"], "unknown")
         muse = by_name["muse"]
-        self.assertIsNone(muse["backup"])
+        self.assertEqual(muse["backup"], "chatgpt")
         self.assertFalse(muse["automatic"])
         self.assertEqual(muse["capabilities"]["report"], "ok")
         self.assertTrue(all(value == "unknown" for kind, value in muse["capabilities"].items()
@@ -68,6 +69,10 @@ class PanelTests(unittest.TestCase):
         qwen = by_name["qwen-paste"]
         self.assertFalse(qwen["automatic"])
         self.assertIn("paste only", qwen["limits"]["terms"])
+        glm = by_name["glm-5.3"]
+        self.assertEqual(glm["target"], "phone")
+        self.assertFalse(glm["automatic"])
+        self.assertTrue(all(value == "unknown" for value in glm["capabilities"].values()))
 
     def test_codex_exhaustion_hands_off_to_chatgpt(self):
         router = Router(load_register(), self.ledger)

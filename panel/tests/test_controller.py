@@ -138,6 +138,20 @@ class ControllerTests(unittest.TestCase):
         self.now += timedelta(seconds=90)
         self.assertEqual(self.controller.nodes()["phone"]["status"], "grey")
 
+    def test_phone_heartbeat_optional_telemetry(self):
+        self.controller.close()
+        self.controller = self.make_controller(heartbeat_verifier=lambda _: True)
+        self.controller.heartbeat(self.heartbeat(battery=75, charging=True, wifi=False))
+        value = self.controller.nodes()["phone"]["heartbeat"]
+        self.assertEqual((value["battery"], value["charging"], value["wifi"]),
+                         (75, True, False))
+        for field, invalid in (("battery", True), ("battery", -1), ("battery", 101),
+                               ("charging", 1), ("wifi", None)):
+            with self.subTest(field=field, value=invalid), self.assertRaises(ValueError):
+                self.controller.heartbeat(self.heartbeat(sequence=2, **{field: invalid}))
+        with self.assertRaises(ValueError):
+            self.controller.heartbeat(self.heartbeat(sequence=2, unexpected=True))
+
     def test_stalled_after_a_day_even_with_heartbeats(self):
         self.controller.close()
         self.controller = self.make_controller(heartbeat_verifier=lambda _: True)

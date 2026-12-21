@@ -124,7 +124,11 @@ function render(name, data) {
         ? used / (used + left) : null;
     };
     for (const lane of [...data.lanes].sort((a, b) => (ratio(b) ?? -1) - (ratio(a) ?? -1))) {
-      const container = card(lane.lane, {allowance: lane.allowance, used: lane.used, left: lane.left});
+      const {lane: laneName, ...values} = lane;
+      const container = card(laneName, values);
+      if (lane.warning === "80 percent" || lane.warning === "exhausted") {
+        container.append(element("p", `Warning: ${laneName} ${lane.warning}.`, "status-attention"));
+      }
       const amount = ratio(lane);
       if (amount === null) {
         const bar = element("div", undefined, "unknown-bar");
