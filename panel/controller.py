@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from panel.envelope import validate
+from panel.critics import critic_author
 from panel.ledger import Ledger
 from panel.register import load_register
 from panel.router import Router
@@ -118,9 +119,15 @@ class Controller:
 
     def submit(self, job):
         validate(job)
+        author = critic_author(job)
+        if author is not None and author not in self.router.by_name:
+            raise ValueError("unknown critic author lane")
         # Private content remains on its node; only references and control metadata travel.
-        if job["privacy"] != "public" and set(job["payload"]) - {"action"}:
+        private_fields = {"action", "author_lane", "subject"} if author else {"action"}
+        if job["privacy"] != "public" and set(job["payload"]) - private_fields:
             raise ValueError("private jobs must use a payload reference")
+        if author and job["privacy"] != "public" and not job["payload_ref"]:
+            raise ValueError("private critic jobs require a payload reference")
         action = job["payload"].get("action")
         if action is not None and not isinstance(action, str):
             raise ValueError("invalid action")
@@ -217,13 +224,15 @@ class Controller:
         ).fetchall()
         for job_id, encoded, approved in rows:
             nodes = self.nodes()
+            job = json.loads(encoded)
+            author = critic_author(job)
             available_lanes = [
                 lane for lane in self.lanes
                 if lane["target"] not in {"laptop", "phone"}
                 or nodes.get(lane.get("node_id", lane["target"]), {}).get("status") in {"green", "amber"}
+                or lane["name"] == author
             ]
             router = Router(available_lanes, self.router.ledger)
-            job = json.loads(encoded)
             with self.db:
                 cursor = self.db.execute(
                     "UPDATE jobs SET state='running' WHERE id=? AND state IN ('queued','blocked')",

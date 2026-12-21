@@ -64,6 +64,7 @@ class PanelData:
         self._approvals = []
         self._usage = {}
         self._logs = []
+        self._critic_logs = deque(maxlen=1000)
         self._lane_progress = {}
         self._revision = 0
         self._listeners = set()
@@ -214,6 +215,25 @@ class PanelData:
             self._logs = cleaned
             self._changed()
 
+    def critic_sink(self, sanitize):
+        """Create an opt-in sink; the trusted sanitizer must approve public output."""
+        def publish(job, lane, result):
+            if job["privacy"] != "public":
+                return
+            safe = sanitize(result)
+            if safe is None:
+                return
+            # Copy the approved JSON so later callers cannot mutate the published snapshot.
+            safe = json.loads(json.dumps(safe, allow_nan=False))
+            with self._lock:
+                self._critic_logs.append({
+                    "time": _utc_now().isoformat(), "privacy": "public",
+                    "event": "critic_result", "lane": lane["name"], "kind": job["kind"],
+                    "error": None, "next": None, "job_id": job["id"], "result": safe,
+                })
+                self._changed()
+        return publish
+
     def set_lane_progress(self, lane, last_progress):
         if not isinstance(lane, str) or not lane or _parse_time(last_progress) is None:
             raise ValueError("last_progress must be an ISO-8601 timestamp")
@@ -312,6 +332,8 @@ class PanelData:
                     records = self._clean_logs(raw)
                 except OSError:
                     records = []
+            records = sorted([*records, *self._critic_logs],
+                             key=lambda record: _parse_time(record["time"]))[-tail:]
             result = []
             for record in records:
                 if record["privacy"] == "kid":
