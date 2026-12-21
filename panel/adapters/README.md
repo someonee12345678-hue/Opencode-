@@ -12,9 +12,8 @@ and configure each endpoint and its privacy restrictions correctly.
 `not_checked` explicitly recording that output quality has not been checked.
 Failures are logged as fixed metadata only and return `status: failed`, so the
 router selects its backup. Do not log task content, credentials, responses or
-exception messages. The router's outer `done` status means the executor ran;
-inspect `result.status`: `queued` is not a completed job. A quality check can
-add `passed: false` to cause fallback.
+exception messages. The router returns `queued` while an adapter is waiting,
+not `done`. A quality check can add `passed: false` to cause fallback.
 
 ## Surfaces
 
@@ -55,6 +54,68 @@ add `passed: false` to cause fallback.
   clients and convert their result objects as needed. The MCP connection,
   protocol negotiation, authentication and schema checks are the caller's
   responsibility.
+* `WebhookAdapter(..., url=..., secret_env=...)` sends the full inline
+  envelope as JSON. It signs the exact UTF-8 bytes with HMAC-SHA256 in
+  `X-Adapter-Signature` (`sha256=` followed by lowercase hex), and sends the
+  UUID in `Idempotency-Key`. The secret is read from the named environment
+  variable, never from the envelope or a configuration file. HTTPS is required
+  except for localhost HTTP; redirects are refused. Transient transport errors,
+  429 and 5xx are retried with exponential backoff. Before enabling retries,
+  the receiver **must** durably deduplicate the key, reject changed envelopes
+  for the same key, and return success for duplicate deliveries. An ambiguous
+  failure can otherwise duplicate work; reconcile before using a backup.
+  Supply a `WebhookAdapter` to `create_server(webhook_adapter=adapter)` to
+  enable `POST /v1/adapters/webhook/callback`. The callback is a JSON object
+  with exactly `id`, `idempotency_key`, `status` (`done` or `failed`) and
+  `output` (object), signed over its exact request bytes with the same header.
+  Callback bodies are limited to 1 MiB.
+  Only known jobs are accepted; identical callbacks are idempotent and changed
+  callbacks are rejected. The server binds to localhost; a trusted HTTPS
+  reverse proxy is needed for remote engines. Set the engine's callback URL
+  separately; it is not added to or read from the task envelope.
+  Example engine entries (supply endpoint and secret via the environment):
+
+  ```python
+  engines = {
+      "n8n": {"url": os.environ["N8N_WEBHOOK_URL"], "secret_env": "N8N_WEBHOOK_SECRET"},
+      "node-red": {"url": os.environ["NODE_RED_WEBHOOK_URL"], "secret_env": "NODE_RED_WEBHOOK_SECRET"},
+      "activepieces": {"url": os.environ["ACTIVEPIECES_WEBHOOK_URL"], "secret_env": "ACTIVEPIECES_WEBHOOK_SECRET"},
+  }
+  adapter = WebhookAdapter("webhook-engine", ledger, **engines["n8n"])
+  ```
+
+  Configure each workflow to verify the outgoing signature and produce the
+  callback contract above; these engines do not necessarily implement it
+  natively. One adapter is installed per panel server. The adapter returns
+  `queued` until a callback; rerun the same task to read its result. A failed
+  callback writes fixed failure metadata, and the next routed execution can
+  select a backup. Pending jobs and callback deduplication are process-local,
+  not durable: after restart reconcile outstanding jobs with the engine
+  before resubmitting. An ambiguous send returns `uncertain` and the router
+  stops for reconciliation instead of starting another lane. The controller's `reconcile_failures` safety mode may
+  intentionally stop at an uncertain outcome instead of running a backup.
+* `AgentFrameworkAdapter(..., driver=...)` uses a pluggable driver with
+  `start(job)`, `status(handle)`, `collect(handle)`, `stop(handle)` and
+  `stream_status(handle, **options)`. Re-running a task polls it; call
+  `adapter.stream_status(idempotency_key)` for status updates and
+  `adapter.stop(idempotency_key)` to stop it. `CLIDriver([executable, ...])`
+  runs a fixed argument list without a shell, sends the envelope as one JSON
+  line on stdin, and reads JSON lines with `status` (`running`, `done` or
+  `failed`); a successful terminal `done` event contains an `output` object.
+  The process must exit successfully after its terminal event.
+  `HTTPDriver(base_url, headers=...)` POSTs JSON to `/start`, `/status`,
+  `/result`, and `/stop`. Start receives `{"envelope": job}` and returns
+  `{"task_id": "..."}`; the others receive `{"task_id": "..."}`.
+  Status returns a `status` field as above and result returns an `output`
+  object. Provide any authentication headers at runtime. Start sends the
+  envelope's idempotency key; the service must durably enforce it and reject
+  conflicting content. Both drivers keep handles in memory: a restart or
+  uncertain start, status or result collection requires reconciliation before
+  starting or backing up. An uncertain operation stops the router without
+  selecting a backup; a definite `failed` status permits the usual fallback.
+  CLI programs must implement equivalent durable idempotency when writes are
+  possible. A framework with a different protocol needs only a small driver
+  implementing the five methods above.
 * `FactoryAdapter(..., client=...)` submits public inline jobs to the one
   factory queue. The injected synchronous client implements
   `submit(envelope)`, `depth()`, and
@@ -70,7 +131,7 @@ add `passed: false` to cause fallback.
   queued result's `output.result` alongside `output.depth` and `output.ticket`;
   internal factory errors are not copied into the result envelope.
 
-The HTTP and folder adapters reject unresolved `payload_ref`; resolve
+The HTTP, webhook, agent and folder adapters reject unresolved `payload_ref`; resolve
 references in a trusted layer before routing. The GitHub adapter rejects them
 because this public repository must not receive private content. MCP tools
 may handle references only if their client and server are trusted to do so.
