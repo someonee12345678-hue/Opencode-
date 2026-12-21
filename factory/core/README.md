@@ -30,14 +30,18 @@ mock checks are not GitHub proof.
 The private phone-bridge repository is configured separately under
 `phone_bridge.repo`; its token is read from the named environment variable.
 Qwen jobs are issue handoffs for manual paste; DeepSeek is disabled. Code
-handoffs need a target repository and explicit, unprotected file paths. The
-bridge protocol does not specify how to identify its resulting PR, so these
-jobs remain waiting rather than guessing a link or claiming proof.
+handoffs need a target repository and explicit, unprotected file paths. Set
+`phone_bridge.owner` to the bridge comment author's GitHub login. The factory
+accepts results only from that author on a closed issue with the matching
+result marker. Code results must link to the configured target repository and
+the expected issue-numbered branch. Their draft PRs use the same CI proof and
+review checks. Jobs with no progress for a day are reported as stalled.
 
 The worker pool defaults to roughly half the detected CPU cores (at least two
 workers to keep lanes independent). `workers.lane_caps` limits concurrent
-dispatches; individual bots are never double-booked. Panel client state is
-in-memory and is not preserved on restart.
+dispatches; individual bots are never double-booked. The panel factory adapter
+submits public jobs through the same queue and reads its results. Panel client
+state is in-memory and is not preserved on restart.
 
 ## Swapping in real adapters (configuration only, no rewrites)
 

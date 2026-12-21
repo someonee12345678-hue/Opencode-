@@ -120,3 +120,84 @@ def test_github_handoff_assigns_and_reconciles(config, monkeypatch):
     assert app.drain_once()["status"] == "waiting"
     assert calls == [("assign", 7), ("reconcile", 7)]
     assert app.queue.pop()["id"] == "i"
+
+
+def test_phone_text_result_is_available_to_panel(config):
+    app = FactoryApp(config)
+    class Phone:
+        def submit(self, job):
+            return {"queued": True, "issue_number": 1}
+
+        def poll_result(self, job, number):
+            return {"status": "text", "reply": "reply"}
+
+        def complete(self, job_id, confirmed=False):
+            return confirmed
+
+    app.phone_bridge = Phone()
+    key = str(uuid4())
+    task = {"idempotency_key": key, "privacy": "public", "payload_ref": None,
+            "kind": "chat", "payload": {"text": "hello", "target": "qwen"}}
+    app.submit(task)
+    assert app.drain_once() == {"id": key, "status": "done", "reply": "reply"}
+    assert app.result(key)["reply"] == "reply"
+    assert app.depth() == 0
+
+
+def test_panel_adapter_drives_factory_phone_queue(config, tmp_path):
+    from panel.adapters.factory import FactoryAdapter
+    from panel.ledger import Ledger
+    from panel.tests.test_panel import job
+
+    app = FactoryApp(config)
+
+    class Phone:
+        def submit(self, job):
+            return {"queued": True, "issue_number": 1}
+
+        def poll_result(self, job, number):
+            return {"status": "text", "reply": "reply"}
+
+        def complete(self, job_id, confirmed=False):
+            return confirmed
+
+    app.phone_bridge = Phone()
+    adapter = FactoryAdapter("factory", Ledger(tmp_path / "panel-ledger"), client=app)
+    task = job(kind="chat", payload={"text": "hello", "target": "qwen"})
+    assert adapter.run(task)["status"] == "queued"
+    assert app.depth() == 1
+    assert app.drain_once()["status"] == "done"
+    result = adapter.run(task)
+    assert result["status"] == "done"
+    assert result["output"]["result"]["reply"] == "reply"
+    assert app.depth() == 0
+
+
+def test_phone_pr_reconciles_through_shared_proof_gate(config):
+    config["github_lane"]["repo"] = "owner/project"
+    app = FactoryApp(config)
+    class Phone:
+        def submit(self, job):
+            return {"queued": True, "issue_number": 3}
+
+        def poll_result(self, job, number):
+            return {"status": "code", "number": 4,
+                    "url": "https://github.com/owner/project/pull/4"}
+
+        def complete(self, job_id, confirmed=False):
+            return confirmed
+
+    class GitHub:
+        def reconcile_phone_pr(self, job, pr_number, issue_number, review_helper=None):
+            assert (pr_number, issue_number) == (4, 3)
+            return {"status": "blocked"}
+
+    app.phone_bridge = Phone()
+    app.github_lane = GitHub()
+    app.queue.enqueue({"id": "p", "target": "qwen", "text": "task",
+                       "privacy": "public", "kind": "code",
+                       "code_target": "owner/project", "files": ["safe.py"]})
+    result = app.drain_once()
+    assert result["phase"] == "blocked"
+    assert result["pull_request"].endswith("/4")
+    assert app.depth() == 1

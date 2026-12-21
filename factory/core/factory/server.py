@@ -97,6 +97,7 @@ class FactoryApp:
                 ),
                 bridge_repo=phone.get("repo"),
                 token_env=phone.get("token_env", "FACTORY_GITHUB_TOKEN"),
+                owner=phone.get("owner"),
             )
         else:
             self.phone_bridge = None
@@ -175,7 +176,7 @@ class FactoryApp:
         if target not in ("github", "qwen", "qwen4", "qwen-4"):
             raise ValueError("unsupported target")
         kind = envelope.get("kind", "code")
-        if kind != "code":
+        if kind not in ("code", "chat") or (kind == "chat" and target == "github"):
             raise ValueError("unsupported panel job kind")
         fingerprint = json.dumps({"kind": kind, "payload": payload},
                                  sort_keys=True, allow_nan=False)
@@ -187,7 +188,7 @@ class FactoryApp:
                 return dict(previous["ticket"])
             job = {
                 "id": key, "text": text, "target": target,
-                "origin": "panel", "kind": kind,
+                "origin": "panel", "kind": "text" if kind == "chat" else kind,
                 "privacy": "public",
             }
             for name in ("files", "title"):
@@ -238,6 +239,30 @@ class FactoryApp:
                 return self._wait(job, "phone bridge unavailable")
             if not ticket.get("queued"):
                 return self._wait(job, ticket.get("reason", "phone handoff refused"))
+            bridge_result = self.phone_bridge.poll_result(job, ticket.get("issue_number"))
+            if bridge_result.get("status") == "stalled":
+                return self._wait(job, "phone handoff stalled for one day",
+                                  issue_number=ticket.get("issue_number"), stalled=True)
+            if bridge_result.get("status") == "text":
+                if not self.phone_bridge.complete(job["id"], confirmed=True):
+                    return self._wait(job, "phone handoff completion pending")
+                return {"id": job["id"], "status": "done",
+                        "reply": bridge_result["reply"]}
+            if bridge_result.get("status") == "code" and self.github_lane:
+                try:
+                    proof = self.github_lane.reconcile_phone_pr(
+                        job, bridge_result["number"], ticket["issue_number"],
+                        review_helper=lambda pull: self.review_chain.advance(
+                            self.github_lane._repo, pull["number"], author_lane="qwen4",
+                        ) if self.review_chain else None,
+                    )
+                except Exception:
+                    return self._wait(job, "phone PR verification unavailable")
+                if proof.get("status") == "proof-green":
+                    self.phone_bridge.complete(job["id"], confirmed=True)
+                return self._wait(job, "phone PR awaiting review",
+                                  phase=proof.get("status", "waiting"),
+                                  pull_request=bridge_result["url"])
             return self._wait(job, "phone handoff awaiting result",
                               issue_number=ticket.get("issue_number"))
         if self._lane(job) == "github":

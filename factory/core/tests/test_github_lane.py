@@ -106,6 +106,37 @@ def _objects(head="abc123", proof_label=False):
     return issue, pr, status, checks
 
 
+def test_phone_pr_proof_requires_expected_branch_and_green_checks():
+    issue, pr, status, checks = _objects()
+    pr["headRefName"] = "deepseek/7"
+    runner = ScriptedGH(issue, pr, status, checks)
+    lane = GitHubLane("o/r", MemoryLedger(), runner=runner, protected_paths=["infra/"])
+    job = {"id": "phone-job"}
+    reviews = []
+    outcome = lane.reconcile_phone_pr(job, 31, 7, lambda data: (
+        reviews.append(data) or {"status": "requested"}
+    ))
+    assert outcome["status"] == "proof-green"
+    assert reviews[0]["head"] == "abc123"
+    assert any(label["name"] == "proof-green" for label in pr["labels"])
+    pr["headRefName"] = "deepseek/8"
+    outcome = lane.reconcile_phone_pr(job, 31, 7)
+    assert outcome["status"] == "blocked"
+    assert not any(label["name"] == "proof-green" for label in pr["labels"])
+
+
+def test_phone_pr_refuses_red_checks_and_protected_paths():
+    issue, pr, status, checks = _objects()
+    pr["headRefName"] = "codex/issue-7"
+    runner = ScriptedGH(issue, pr, status, checks)
+    lane = GitHubLane("o/r", MemoryLedger(), runner=runner, protected_paths=["infra/"])
+    checks["check_runs"][0]["conclusion"] = "failure"
+    assert lane.reconcile_phone_pr({"id": "p"}, 31, 7)["status"] == "blocked"
+    checks["check_runs"][0]["conclusion"] = "success"
+    runner.files = [{"filename": "infra/secret.cfg", "status": "modified"}]
+    assert lane.reconcile_phone_pr({"id": "p"}, 31, 7)["reason"] == "protected-path"
+
+
 def test_fetch_includes_unassigned_labeled_issues_for_later_assignment():
     calls = []
 

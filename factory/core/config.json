@@ -22,6 +22,7 @@
   },
   "phone_bridge": {
     "repo": "someonee12345678-hue/deepseek-phone-bridge",
+    "owner": "someonee12345678-hue",
     "token_env": "FACTORY_GITHUB_TOKEN",
     "inbox": "~/bridge-requests",
     "outbox": "~/bridge-replies",

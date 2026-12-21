@@ -57,12 +57,13 @@ add `passed: false` to cause fallback.
   factory queue. The injected synchronous client implements
   `submit(envelope)`, `depth()`, and
   `result(idempotency_key)`. Submission and result lookup use the envelope
-  idempotency key; `submit` must durably reconcile the same key and reject a
-  replay with different payloads rather than duplicate or guess a payload.
+  idempotency key; `submit` must reconcile the same key and reject a replay
+  with different payloads rather than duplicate or guess a payload.
   `depth()` reports queue depth and `result()` returns `None`/queued while waiting or a
   JSON-compatible result when done. The client must bind the existing factory
-  queue; it must not create a second server or queue. A real factory client
-  and network integration are supplied separately; this adapter makes no calls.
+  queue; it must not create a second server or queue. An in-process
+  `FactoryApp` implements this client interface in memory; its tickets and
+  results do not survive restart. The adapter makes no network calls itself.
   Waiting responses, including status and phase metadata, remain under the
   queued result's `output.result` alongside `output.depth` and `output.ticket`;
   internal factory errors are not copied into the result envelope.

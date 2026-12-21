@@ -1,6 +1,7 @@
 """Tests for the private, paste-only phone bridge handoff."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 
 import pytest
 
@@ -128,6 +129,8 @@ def test_repeated_and_changed_jobs_survive_restart_and_completion(setup):
     assert make().complete("job-1", confirmed=True)
     assert make().submit(job())["issue_number"] == 1
     assert make().submit(job("job-2"))["issue_number"] == 2
+    assert make().complete("job-1", confirmed=True)
+    assert not make().submit(job("job-3"))["queued"]
     assert client.calls == 2
 
 
@@ -182,3 +185,63 @@ def test_invalid_jobs_do_not_handoff(setup, changes):
     make, client, _ = setup
     assert not make().submit(job(**changes))["queued"]
     assert client.calls == 0
+
+
+def test_closed_owner_text_result_and_spoofs(setup):
+    make, client, _ = setup
+    lane = make(owner="owner")
+    client.get_issue = lambda repo, number: {
+        "number": number, "state": "closed", "updated_at": "2026-01-01T00:00:00Z",
+    }
+    comments = []
+    client.get_comments = lambda repo, number: comments
+    marker = "<!-- deepseek-phone-bridge-result:1:1234567890abcdef -->"
+    comments.append({"user": {"login": "stranger"},
+                     "body": "Chatbot reply for request #1: hello\n" + marker})
+    assert lane.poll_result(job(), 1)["status"] != "text"
+    comments[0]["user"]["login"] = "owner"
+    assert lane.poll_result(job(), 1) == {"status": "text", "reply": "hello"}
+    comments[0]["body"] += " trailing"
+    assert lane.poll_result(job(), 1)["status"] != "text"
+
+
+def test_closed_owner_code_result_requires_exact_target(setup):
+    make, client, _ = setup
+    lane = make(owner="owner")
+    client.get_issue = lambda repo, number: {"number": number, "state": "closed"}
+    marker = "<!-- deepseek-phone-bridge-code-result:9:1234567890abcdef -->"
+    entry = {"user": {"login": "owner"},
+             "body": "PR for review: https://github.com/owner/project/pull/42\n" + marker}
+    client.get_comments = lambda repo, number: [entry]
+    request = job(kind="code", code_target="owner/project", files=["a.py"])
+    assert lane.poll_result(request, 9)["number"] == 42
+    entry["body"] = entry["body"].replace("owner/project", "other/project")
+    assert lane.poll_result(request, 9)["status"] == "waiting"
+    entry["body"] = entry["body"].replace("other/project", "owner/project").replace(":9:", ":8:")
+    assert lane.poll_result(request, 9)["status"] == "waiting"
+
+
+def test_result_requires_closed_issue_and_unambiguous_comment(setup):
+    make, client, _ = setup
+    lane = make(owner="owner")
+    issue = {"number": 2, "state": "open"}
+    client.get_issue = lambda repo, number: issue
+    entry = {"user": {"login": "owner"},
+             "body": "Chatbot reply for request #2: yes\n"
+                     "<!-- deepseek-phone-bridge-result:2:1234567890abcdef -->"}
+    client.get_comments = lambda repo, number: [entry]
+    assert lane.poll_result(job(), 2)["status"] == "waiting"
+    issue["state"] = "closed"
+    client.get_comments = lambda repo, number: [entry, entry]
+    assert lane.poll_result(job(), 2)["status"] == "waiting"
+
+
+def test_open_issue_stalls_after_one_day(setup):
+    make, client, _ = setup
+    lane = make(owner="owner")
+    client.get_issue = lambda repo, number: {
+        "number": number, "state": "open", "updated_at": "2026-01-01T00:00:00Z",
+    }
+    client.get_comments = lambda repo, number: []
+    now = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    assert lane.poll_result(job(), 1, now=now)["status"] == "stalled"

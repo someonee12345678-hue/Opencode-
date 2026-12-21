@@ -140,7 +140,7 @@ class ReviewChain:
         author = str(author_lane or lane_record).strip().lower()
         if (
             not author
-            or author not in runner.AUTHOR_LANES | {"copilot"}
+            or author not in runner.AUTHOR_LANES | {"copilot", "qwen4"}
             or (lane_record and author != lane_record)
         ):
             return {"status": "missing_or_conflicting_author_lane"}

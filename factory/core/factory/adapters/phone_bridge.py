@@ -6,6 +6,8 @@ import json
 import os
 import re
 import urllib.request
+from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 
 class _GitHubClient:
@@ -54,6 +56,23 @@ class _GitHubClient:
             "/repos/%s/issues" % repo, {"title": title, "body": body}
         )
 
+    def get_issue(self, repo, number):
+        return self._request("/repos/%s/issues/%d" % (repo, number))
+
+    def get_comments(self, repo, number):
+        comments = []
+        for page in range(1, 101):
+            batch = self._request(
+                "/repos/%s/issues/%d/comments?per_page=100&page=%d"
+                % (repo, number, page)
+            )
+            if not isinstance(batch, list):
+                raise ValueError("invalid comments")
+            comments.extend(batch)
+            if len(batch) < 100:
+                return comments
+        raise ValueError("incomplete comments")
+
 
 class PhoneBridgeLane:
     ROUTES = {"qwen": "qwen4", "qwen4": "qwen4", "qwen-4": "qwen4"}
@@ -62,6 +81,7 @@ class PhoneBridgeLane:
         self, inbox, outbox, running, min_delay=4.0, max_delay=11.0,
         deepseek_max_chars=4000, qwen_max_chars=36000, *,
         bridge_repo=None, token_env="FACTORY_GITHUB_TOKEN", client=None,
+        owner=None,
     ):
         self._inbox = os.path.abspath(inbox)
         self._outbox = os.path.abspath(outbox)
@@ -69,6 +89,7 @@ class PhoneBridgeLane:
         self._repo = bridge_repo
         self._token_env = token_env
         self._client = client
+        self._owner = owner
         self._qwen_cap = qwen_max_chars
         self._records = os.path.join(self._running, ".phone-bridge-jobs")
         for directory in (self._inbox, self._outbox, self._running, self._records):
@@ -216,12 +237,69 @@ class PhoneBridgeLane:
             # Network failures can occur after GitHub accepted a create.
             return dict(ticket, reason="bridge unavailable or reconciliation required")
 
-    def complete(self, job_id, *, confirmed=False):
-        """Release only after the caller explicitly confirms completion.
+    def poll_result(self, job, issue_number, now=None):
+        """Read only owner-authored, closed-issue results; never infer a PR."""
+        if (type(issue_number) is not int or issue_number < 1
+                or not isinstance(self._owner, str) or not self._owner):
+            return {"status": "waiting"}
+        try:
+            client = self._github()
+            issue = client.get_issue(self._repo, issue_number)
+            comments = client.get_comments(self._repo, issue_number)
+            if (not isinstance(issue, dict) or issue.get("number") != issue_number
+                    or not isinstance(comments, list)):
+                return {"status": "waiting"}
+            kind = job.get("kind", "text")
+            prefix = "deepseek-phone-bridge-code-result" if kind == "code" else "deepseek-phone-bridge-result"
+            marker = re.compile(
+                r"<!-- " + re.escape(prefix) + r":" + str(issue_number)
+                + r":[0-9a-fA-F]{16} -->\s*\Z"
+            )
+            matches = []
+            if issue.get("state") == "closed":
+                for comment in comments:
+                    if not isinstance(comment, dict):
+                        continue
+                    author = comment.get("user") or {}
+                    body = comment.get("body")
+                    if (not isinstance(author, dict)
+                            or str(author.get("login", "")).lower() != self._owner.lower()
+                            or not isinstance(body, str) or not marker.search(body)):
+                        continue
+                    content = marker.sub("", body).rstrip()
+                    if kind == "code":
+                        urls = re.findall(r"^PR for review:\s*(\S+)\s*$", content, re.MULTILINE)
+                        if len(urls) != 1:
+                            continue
+                        url = urlsplit(urls[0])
+                        target = job.get("code_target", "")
+                        match = re.fullmatch(
+                            "/" + re.escape(target) + r"/pull/([1-9][0-9]*)", url.path,
+                            flags=re.IGNORECASE,
+                        )
+                        if (url.scheme != "https" or url.netloc.lower() != "github.com"
+                                or url.query or url.fragment or not match):
+                            continue
+                        matches.append({"status": "code", "number": int(match.group(1)),
+                                        "url": urls[0], "issue_number": issue_number})
+                    else:
+                        heading = "Chatbot reply for request #%d:" % issue_number
+                        if content.startswith(heading):
+                            matches.append({"status": "text",
+                                            "reply": content[len(heading):].strip()})
+            if len(matches) == 1:
+                return matches[0]
+            updated = issue.get("updated_at") or issue.get("created_at")
+            if isinstance(updated, str):
+                at = datetime.fromisoformat(updated.replace("Z", "+00:00"))
+                if at.tzinfo and ((now or datetime.now(timezone.utc)) - at).total_seconds() >= 86400:
+                    return {"status": "stalled"}
+        except Exception:
+            return {"status": "waiting"}
+        return {"status": "waiting"}
 
-        Issue-to-PR linkage is not specified by the envelope, so the caller
-        must independently verify completion and any draft PR association.
-        """
+    def complete(self, job_id, *, confirmed=False):
+        """Release only after the caller independently confirms completion."""
         if confirmed is not True or not self._safe_job_id(job_id):
             return False
         path = self._record_path(job_id)
@@ -233,8 +311,14 @@ class PhoneBridgeLane:
                 lock = self._read(lock_path)
                 if not record or not record.get("issue_number"):
                     return False
+                if record.get("completed"):
+                    if lock and lock.get("record") == os.path.basename(path):
+                        os.remove(lock_path)
+                    return True
                 if not lock or lock.get("record") != os.path.basename(path):
                     return False
+                record["completed"] = True
+                self._write(path, record)
                 os.remove(lock_path)
                 return True
         except (OSError, ValueError, AttributeError):

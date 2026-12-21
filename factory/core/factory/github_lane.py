@@ -717,6 +717,38 @@ class GitHubLane:
             return False, "foreign-head-repository"
         return True, "ok"
 
+    def _trusted_phone_pr(self, pr, issue_number):
+        if not isinstance(pr, dict):
+            return False, "missing"
+        branch = pr.get("headRefName")
+        if branch not in ("deepseek/%d" % issue_number, "codex/issue-%d" % issue_number):
+            return False, "untrusted-head-branch"
+        repo = pr.get("headRepository") or {}
+        if (not isinstance(repo, dict)
+                or str(repo.get("nameWithOwner") or "").lower() != self._repo.lower()):
+            return False, "foreign-head-repository"
+        return True, "ok"
+
+    def reconcile_phone_pr(self, job, pr_number, issue_number, review_helper=None):
+        if (type(pr_number) is not int or pr_number < 1
+                or type(issue_number) is not int or issue_number < 1):
+            return {"status": "blocked", "reason": "invalid-reference"}
+        pr = self._json([
+            "pr", "view", str(pr_number), "-R", self._repo, "--json",
+            "number,url,isDraft,state,headRefName,headRefOid,labels,author,"
+            "headRepository,headRepositoryOwner",
+        ])
+        if not isinstance(pr, dict) or self._issue_number(pr) != pr_number:
+            return {"status": "waiting", "reason": "missing-pr"}
+        if pr.get("state") != "OPEN" or pr.get("isDraft") is not True:
+            self._set_proof_label(pr, False)
+            return {"status": "blocked", "reason": "not-draft"}
+        trusted = lambda value: self._trusted_phone_pr(value, issue_number)
+        if not trusted(pr)[0]:
+            self._set_proof_label(pr, False)
+            return {"status": "blocked", "reason": "untrusted-phone-pr"}
+        return self._reconcile_pr(job["id"], issue_number, pr, trusted, review_helper)
+
     def _checks_for_head(self, head_oid):
         status = self._json(
             ["api", "repos/%s/commits/%s/status" % (self._repo, head_oid)]
@@ -921,6 +953,9 @@ class GitHubLane:
             self._set_proof_label(pr, False)
             return {"status": "blocked", "reason": trust_reason}
 
+        return self._reconcile_pr(job_id, number, pr, self._trusted_copilot_pr, review_helper)
+
+    def _reconcile_pr(self, job_id, number, pr, trusted_pr, review_helper):
         head_oid = self._head_oid(pr)
         if head_oid is None:
             self._set_proof_label(pr, False)
@@ -969,7 +1004,7 @@ class GitHubLane:
             or current.get("state") != "OPEN"
             or current.get("isDraft") is not True
             or self._head_oid(current) != head_oid
-            or not self._trusted_copilot_pr(current)[0]
+            or not trusted_pr(current)[0]
         ):
             self._set_proof_label(current if isinstance(current, dict) else pr, False)
             return {
@@ -1008,7 +1043,7 @@ class GitHubLane:
             or final_pr.get("state") != "OPEN"
             or final_pr.get("isDraft") is not True
             or self._head_oid(final_pr) != head_oid
-            or not self._trusted_copilot_pr(final_pr)[0]
+            or not trusted_pr(final_pr)[0]
             or not self._has_label(final_pr, self._proof_label)
         ):
             self._set_proof_label(final_pr if isinstance(final_pr, dict) else pr, False)
