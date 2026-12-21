@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote_to_bytes, urlsplit
 
 from panel.register import load_register
+from panel.usage import GitHubUsage
 
 
 _PRIVACY = {"kid", "micah", "public", "unknown"}
@@ -51,8 +52,12 @@ class PanelData:
     """Thread-safe, sanitized snapshots supplied by local panel components."""
 
     def __init__(self, *, lanes=None, nodes=(), jobs=(), approvals=(), usage=None, logs=(),
-                 ledger_path=None, controller_state_dir=None):
+                 ledger_path=None, controller_state_dir=None, meters=None):
         self._lanes = lanes if lanes is not None else load_register()
+        github = GitHubUsage()
+        self._meters = meters if meters is not None else {
+            "copilot-agent": github.copilot, "muse": github.muse,
+        }
         state_dir = controller_state_dir or os.environ.get("PANEL_CONTROLLER_STATE_DIR")
         self._controller_db = Path(state_dir) / "controller.sqlite3" if state_dir else None
         configured_path = (ledger_path or os.environ.get("PANEL_LEDGER_PATH")
@@ -259,9 +264,18 @@ class PanelData:
             return {"approvals": [dict(item) for item in self._approvals]}
 
     def usage(self):
+        readings = {}
+        for name, source in self._meters.items():
+            try:
+                readings[name] = source()
+            except Exception:
+                pass
         with self._lock:
             result = []
             for lane in self._lanes:
+                if lane["name"] in readings:
+                    result.append(readings[lane["name"]])
+                    continue
                 allowance = lane.get("limits", {}).get("daily_allowance", "unknown")
                 if allowance == "unknown":
                     continue

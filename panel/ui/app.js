@@ -88,7 +88,15 @@ function render(name, data) {
       content.append(container);
     }
   }
-  if (name === "usage") showItems(content, data.lanes, "Lane");
+  if (name === "usage") {
+    if (!data.lanes.length) content.append(element("p", "No items."));
+    for (const lane of data.lanes) {
+      if (lane.warning === "80 percent" || lane.warning === "exhausted") {
+        content.append(element("p", `Warning: ${lane.lane} ${lane.warning}.`, "error"));
+      }
+      content.append(card("Lane", lane));
+    }
+  }
   if (name === "logs") showItems(content, data.logs, "Log");
   if (name === "morning-report") {
     reportTime = data.generated_at;

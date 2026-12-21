@@ -2,7 +2,10 @@
 
 This is an offline routing core, not a transport or a model client. The owner
 has identified Codex, ChatGPT, Copilot Agent, Folder Agent, Qwen Paste and
-the manual, review-only Muse lane as on. OpenCode, Gemini and DeepSeek lanes remain off.
+the manual, review-only Muse lane and manual GLM 5.3 phone lane as on.
+GLM's task capabilities remain unknown, so it is not eligible for routing until
+there is evidence for a task kind. Every GLM action requires owner approval.
+OpenCode, Gemini and DeepSeek lanes remain off.
 An unknown or weak task cell is never eligible. The map's `ok` coding cells
 are operational evidence, not certification or a measured quality score.
 The `uses` list records known uses but is not a routing filter: callers must
@@ -124,8 +127,8 @@ Pass `usage_sources` as lane-name-to-callable mappings. Each callable reads
 that lane's own usage source and returns nonnegative integer `used` and `left`
 values in the source's units. Missing, invalid or unavailable values are
 `unknown`; no usage is inferred from static limits. Every cycle regenerates
-`panel/status.md`, which is ignored by git. No live usage sources or network
-adapters are configured by default.
+`panel/status.md`, which is ignored by git. These status sources are separate
+from the GitHub meters described below.
 
 Run one offline maintenance cycle with
 `python -m panel.controller --state-dir /path/to/private/state --once`. Omit
@@ -150,6 +153,29 @@ unknown rather than inventing live state. Queue updates emit SSE notifications.
 Responses contain metadata only and never include job payloads. The OpenAPI
 contract and fictional fixtures are in `panel/api/openapi.yaml` and
 `panel/api/fixtures/`.
+
+The API and controller read the GitHub meters when `PANEL_GITHUB_TOKEN` is
+provided in their environment. Set `PANEL_GITHUB_REPOSITORY` to the repository
+containing Muse issues if different from this one, and optionally
+`PANEL_GITHUB_USER` for the personally billed Copilot account. The token must
+be permitted to read its billing and issue comments. GitHub's personal billing
+endpoint does not include organization-billed usage, session counts or quota
+remaining; these remain unknown. Set `PANEL_COPILOT_MONTHLY_LIMIT` only to a
+verified premium-request allowance to calculate remaining requests and warnings.
+The premium figure covers the account's Copilot premium requests, not only
+coding-agent sessions. Unavailable or invalid readings remain unknown.
+
+Muse totals count the first reported `Tokens used:` line on each issue currently
+labeled `for-muse` or `muse-taken`, including closed issues; duplicate labels
+and later comments on an issue are not counted twice. The daily and monthly
+figures use UTC. The approximately 200 million research cap is compared with
+the all-time reported total, not a monthly reset. Removed labels, missing
+replies, and unreported usage are not captured, so this is not a complete
+billing balance. The Usage screen warns at 80% and marks 100% as exhausted.
+The controller checks these meters when routing new jobs, preferring an eligible
+backup at exhaustion. Unknown readings do not assert exhaustion; existing
+execution allowance and manual-handoff safeguards still apply. The limit check
+is a snapshot, not a reservation for concurrent or in-flight work.
 
 Open `http://localhost:8765/` on the same device for the six-screen interface.
 The sample-data switch uses fictional fixtures and disables approval writes.

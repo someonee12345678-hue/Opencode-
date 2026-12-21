@@ -52,7 +52,7 @@ class Router:
 
     def route(self, job, *, execute=None, allowance=None, legal=True,
               approved_by=None, verify_signature=None, measurements=None, policy=None,
-              reconcile_failures=False):
+              reconcile_failures=False, meter=None):
         """Route and optionally execute a job, retrying eligible lanes on failure.
 
         legal defaults to True: callers may pass False only after classifying the
@@ -113,6 +113,15 @@ class Router:
             preferred = lane.get("backup")
             next_lane = next((item["name"] for item in candidates if item["name"] == preferred),
                              candidates[0]["name"] if candidates else "stalled")
+            if meter is not None:
+                try:
+                    exhausted = meter(name) == "exhausted"
+                except Exception:
+                    exhausted = False
+                if exhausted:
+                    self._log("decision", name, job["kind"], "allowance_exhausted", next_lane,
+                              privacy=job["privacy"])
+                    continue
             if allowance is None and execute is not None and lane["automatic"]:
                 self._log("decision", name, job["kind"], "allowance_unknown", next_lane,
                           privacy=job["privacy"])
