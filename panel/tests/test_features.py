@@ -120,6 +120,18 @@ class PanelFeatureTests(unittest.TestCase):
             self.assertEqual(store.version, 2)
             self.assertEqual(store.changes()[-1]["action"], "migration_down")
 
+    def test_state_store_supports_explicit_numbered_migration_targets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = StateStore(Path(directory) / "state.sqlite3", auto_migrate=False)
+            self.addCleanup(store.close)
+            self.assertEqual(store.version, 0)
+            store.up(1)
+            self.assertEqual(store.version, 1)
+            store.up()
+            self.assertEqual(store.version, 2)
+            store.down(1)
+            self.assertEqual(store.version, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

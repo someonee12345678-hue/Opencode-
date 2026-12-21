@@ -55,8 +55,10 @@ def _timestamp():
 class StateStore:
     """SQLite connection facade that checks every write and records its actor."""
 
-    def __init__(self, path):
+    def __init__(self, path, *, auto_migrate=True):
         self.path = Path(path)
+        if self.path.is_symlink():
+            raise ValueError("state database must not be a symlink")
         self._connection = sqlite3.connect(self.path)
         os.chmod(self.path, 0o600)
         self._connection.execute("PRAGMA secure_delete=ON")
@@ -64,8 +66,21 @@ class StateStore:
             "CREATE TABLE IF NOT EXISTS schema_migrations "
             "(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
         )
+        if not self._connection.execute(
+            "SELECT 1 FROM schema_migrations LIMIT 1"
+        ).fetchone():
+            tables = {
+                row[0] for row in self._connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            if {"jobs", "nodes", "expected_nodes"} <= tables:
+                self._connection.execute(
+                    "INSERT INTO schema_migrations VALUES(1,?)", (_timestamp(),)
+                )
         self._connection.commit()
-        self.up()
+        if auto_migrate:
+            self.up()
         self._active_role = "read-only"
         self._write_seen = False
         self._lock = threading.RLock()
@@ -230,7 +245,7 @@ def main():
     parser.add_argument("action", choices=("up", "down"))
     parser.add_argument("--target", type=int)
     args = parser.parse_args()
-    store = StateStore(args.database)
+    store = StateStore(args.database, auto_migrate=False)
     try:
         if args.action == "up":
             store.up(args.target)
