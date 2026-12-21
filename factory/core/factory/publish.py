@@ -2,6 +2,8 @@
 
 import os
 
+from .adapters.scrub_gate import ScrubGate
+
 
 class PublishRefused(Exception):
     pass
@@ -10,9 +12,10 @@ class PublishRefused(Exception):
 class Publisher:
     RULE = "no bot may publish unless the rules pass"
 
-    def __init__(self, artifact_root):
+    def __init__(self, artifact_root, scrub_gate=None):
         self._root = os.path.realpath(artifact_root)
         os.makedirs(self._root, exist_ok=True)
+        self._scrub_gate = scrub_gate if scrub_gate is not None else ScrubGate()
 
     def publish(self, job, result):
         if not isinstance(result, dict):
@@ -81,6 +84,16 @@ class Publisher:
                     job_id + ": unsafe artifact path - " + self.RULE
                 )
             validated.append((path, content))
+
+        scrub_hits = {}
+        for name, content in artifact.items():
+            hits = self._scrub_gate.check_text(str(content))
+            if hits:
+                scrub_hits[str(name)] = sorted(set(hits))
+        if scrub_hits:
+            raise PublishRefused(
+                job_id + ": scrub refused - personal data found: %s" % scrub_hits
+            )
 
         os.makedirs(out, exist_ok=True)
         for path, content in validated:

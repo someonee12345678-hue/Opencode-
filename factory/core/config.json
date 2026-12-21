@@ -1,4 +1,6 @@
 {
+  "scrub": {"extra_patterns": ["someonee12345678-hue"],
+            "allow_names": [], "public_repos": true},
   "chatbot": {"adapter": "mock"},
   "telephony": {"adapter": "mock", "webhook_secret": "test-secret"},
   "storage": {
