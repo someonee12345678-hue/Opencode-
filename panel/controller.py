@@ -78,6 +78,7 @@ class Controller:
         self.completion_verifier = completion_verifier
         self.usage_sources = usage_sources or {}
         self.notifier = notifier
+        self._notified_stalls = set()
         self.lanes = list(load_register() if lanes is None else lanes)
         self.lock = (self.state_dir / "controller.lock").open("a")
         try:
@@ -164,6 +165,24 @@ class Controller:
             "SELECT id,state,lane,progress FROM jobs ORDER BY created,id"
         )]
 
+    @staticmethod
+    def _stall_key(item):
+        return item.get("type"), item.get("id"), item.get("job_id")
+
+    def _notify_stalls(self, items):
+        if self.notifier is None:
+            return
+        new_items = [item for item in items if self._stall_key(item) not in self._notified_stalls]
+        if new_items:
+            self.notifier(new_items)
+            self._notified_stalls.update(self._stall_key(item) for item in new_items)
+
+    def _clear_job_stall_notice(self, job_id):
+        self._notified_stalls = {
+            key for key in self._notified_stalls
+            if not (key[0] == "lane" and key[2] == job_id)
+        }
+
     def finish(self, job_id, *, succeeded, proof):
         if not isinstance(succeeded, bool):
             raise ValueError("completion must be boolean")
@@ -177,6 +196,7 @@ class Controller:
             )
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting completion")
+        self._clear_job_stall_notice(job_id)
 
     def progress(self, job_id, *, proof):
         if self.completion_verifier is None or self.completion_verifier(job_id, proof) is not True:
@@ -188,6 +208,7 @@ class Controller:
             )
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting completion")
+        self._clear_job_stall_notice(job_id)
 
     def run_queue(self, *, execute=None, allowance=None, verify_signature=None, legal=True):
         rows = self.db.execute(
@@ -233,6 +254,20 @@ class Controller:
                     (state, result.get("lane"), state, _stamp(self.clock()),
                      result.get("reason"), job_id),
                 )
+            if status == "done" and job["kind"] == "scrape":
+                self.router.ledger.append(
+                    event="scrape_result", lane=result.get("lane"), kind="scrape",
+                    privacy=job["privacy"], error=None, next_action="recorded",
+                    reference=job_id,
+                )
+            if status == "stalled":
+                self._notify_stalls([{
+                    "type": "lane",
+                    "id": result.get("lane") or job_id,
+                    "job_id": job_id,
+                }])
+            else:
+                self._clear_job_stall_notice(job_id)
 
     def heartbeat(self, heartbeat):
         """Accept only a verified, monotonic heartbeat; receipt time determines freshness."""
@@ -270,6 +305,8 @@ class Controller:
                                                    if key != "signature"}), now, progress,
                  heartbeat["progress_version"], heartbeat["sequence"]),
             )
+        if previous is None or heartbeat["progress_version"] > previous[1]:
+            self._notified_stalls.discard(("node", heartbeat["node_id"], None))
 
     def expect_node(self, node_id):
         with self.db:
@@ -337,8 +374,7 @@ class Controller:
         self.prune()
         self.write_usage()
         stalled = self.stalled()
-        if stalled and self.notifier is not None:
-            self.notifier(stalled)
+        self._notify_stalls(stalled)
         return stalled
 
 

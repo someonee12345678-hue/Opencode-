@@ -287,11 +287,29 @@ class PanelAPITests(unittest.TestCase):
             self.assertNotIn(child["id"], json.dumps(report))
             self.assertNotIn("private-lane", json.dumps(report))
             self.assertEqual(report["logs"][1]["event"], "redacted")
-            self.assertIsNone(report["pull_requests_opened"])
-            self.assertIsNone(report["scrape_results"])
+            self.assertEqual(report["pull_requests_opened"], [])
+            self.assertEqual(report["scrape_results"], [])
             later = data.morning_report(datetime.now(timezone.utc) + timedelta(seconds=1))
             self.assertEqual(later["jobs_run"], [])
             self.assertEqual(later["logs"], [])
+
+    def test_morning_report_lists_public_prs_and_scrapes_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            ledger = Ledger(path)
+            for event, privacy, reference in (
+                ("pull_request_opened", "public", "42"),
+                ("scrape_result", "public", "scrape-example"),
+                ("scrape_result", "kid", "child-example"),
+            ):
+                ledger.append(event=event, lane="sample", kind="scrape",
+                              privacy=privacy, error=None, next_action="recorded",
+                              reference=reference, occurred_at=timestamp(timedelta(hours=-1)))
+            report = PanelData(ledger_path=path).morning_report(
+                datetime.now(timezone.utc) - timedelta(hours=2))
+            self.assertEqual([item["id"] for item in report["pull_requests_opened"]], ["42"])
+            self.assertEqual([item["id"] for item in report["scrape_results"]], ["scrape-example"])
+            self.assertNotIn("child-example", json.dumps(report))
 
     def test_morning_report_only_includes_new_public_stalls(self):
         with tempfile.TemporaryDirectory() as directory:

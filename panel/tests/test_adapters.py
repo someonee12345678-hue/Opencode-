@@ -101,10 +101,13 @@ class AdapterTests(unittest.TestCase):
         adapter = GitHubIssueAdapter("issue", self.ledger, client=client)
         task = job(payload={"title": "Task", "body": "Please make a change."})
         self.assertEqual(adapter.run(task)["status"], "queued")
-        client.pull = {"number": 2}
+        client.pull = {"number": 2, "created_at": "2026-01-01T00:00:00Z"}
         answer = adapter.run(task)
-        self.assertEqual(answer["output"]["pull_request"], {"number": 2})
+        self.assertEqual(answer["output"]["pull_request"], client.pull)
         self.assertEqual(len(client.issues), 1)
+        self.assertEqual(self.records()[-1]["event"], "pull_request_opened")
+        self.assertEqual(self.records()[-1]["reference"], "2")
+        self.assertEqual(self.records()[-1]["time"], "2026-01-01T00:00:00+00:00")
         self.assertEqual(adapter.run(job(privacy="micah", payload=task["payload"]))["status"], "failed")
         self.assertEqual(len(client.issues), 1)
 

@@ -178,6 +178,8 @@ class Router:
                     self._log("failed_run", name, job["kind"], "quality_check_failed", next_lane,
                               privacy=job["privacy"])
                     continue
+                if result.get("status") == "queued":
+                    return {"status": "queued", "lane": name, "result": result}
             return {"status": "done", "lane": name, "result": result}
         self._log("decision", None, job["kind"], "no_capable_lane", "stalled",
                   privacy=job["privacy"])

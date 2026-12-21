@@ -32,9 +32,11 @@ add `passed: false` to cause fallback.
   must durably serialize creation, reject reuse with different content, and
   reconcile uncertain creation outcomes before retrying. GitHub issue
   creation alone does not provide that guarantee. The second returns a
-  JSON-compatible linked pull request, or `None` while waiting. Re-run the
-  same task to read the PR. Supply and secure a real GitHub client separately;
-  no network access or GitHub credentials are built into this adapter.
+  JSON-compatible linked pull request with a numeric `number` and ISO-8601
+  `created_at`, or `None` while waiting. Re-run the same task to read the PR.
+  The adapter records only that public PR metadata in the morning-report
+  ledger. Supply and secure a real GitHub client separately; no network access
+  or GitHub credentials are built into this adapter.
 * `FolderDropAdapter(..., folder=..., character_limit=...)` writes
   `payload.request` verbatim as a plain copy-paste request. The caller must
   supply the actual per-lane limit and a private, existing folder appropriate

@@ -328,6 +328,38 @@ class PanelData:
                     result.append(dict(record))
             return {"logs": result}
 
+    def _report_activity(self, event, since, now):
+        if self._ledger_path is None:
+            return None
+        try:
+            with self._ledger_path.open(encoding="utf-8") as source:
+                records = []
+                for line in source:
+                    try:
+                        records.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        continue
+        except (OSError, UnicodeError):
+            return None
+        items = {}
+        for record in records:
+            if (not isinstance(record, dict) or record.get("event") != event
+                    or record.get("privacy") not in {"public", "micah"}):
+                continue
+            reference = record.get("reference")
+            if not isinstance(reference, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", reference):
+                continue
+            at = _parse_time(record.get("time"))
+            if at is None or not since <= at <= now:
+                continue
+            items.setdefault(reference, {
+                "id": reference,
+                "privacy": record["privacy"],
+                "state": "opened" if event == "pull_request_opened" else "recorded",
+                "last_progress": record["time"],
+            })
+        return list(items.values())
+
     def morning_report(self, since):
         now = _utc_now()
         jobs = failures = stalls = None
@@ -364,7 +396,9 @@ class PanelData:
                    if since <= _parse_time(record["time"]) <= now]
         return {
             "since": since.isoformat(), "generated_at": now.isoformat(),
-            "jobs_run": jobs, "pull_requests_opened": None, "scrape_results": None,
+            "jobs_run": jobs,
+            "pull_requests_opened": self._report_activity("pull_request_opened", since, now),
+            "scrape_results": self._report_activity("scrape_result", since, now),
             "failures": failures, "stalls": stalls, "logs": records,
         }
 
