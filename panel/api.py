@@ -286,6 +286,10 @@ class PanelData:
             reference = record.get("reference")
             if isinstance(reference, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", reference):
                 item["reference"] = reference
+            repo = record.get("target_repo")
+            if privacy in {"public", "micah"} and isinstance(repo, str) and len(repo) <= 201 and re.fullmatch(
+                    r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+                item["target_repo"] = repo
             cleaned.append(item)
         return cleaned
 

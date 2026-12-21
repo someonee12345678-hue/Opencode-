@@ -598,6 +598,8 @@ components:
           type: [string, "null"]
         reference:
           type: string
+        target_repo:
+          type: string
     PrivacyClass:
       type: string
       enum: [kid, micah, public, unknown]

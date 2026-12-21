@@ -250,6 +250,26 @@ class PanelAPITests(unittest.TestCase):
         self.assertEqual(response["logs"][0]["event"], "redacted")
         self.assertIsNone(response["logs"][0]["lane"])
 
+    def test_project_metadata_is_safe_and_child_logs_are_redacted(self):
+        self.data.set_queue([
+            {"job_id": "job-example", "lane": "sample", "privacy": "public",
+             "status": "queued", "target_repo": "example/project"},
+            {"job_id": "kid-example", "lane": "sample", "privacy": "kid",
+             "status": "queued", "target_repo": "example/private"},
+        ])
+        self.data.set_logs([
+            {"time": timestamp(), "privacy": "public", "event": "decision",
+             "reference": "job-example", "target_repo": "example/project"},
+            {"time": timestamp(), "privacy": "kid", "event": "decision",
+             "reference": "kid-example", "target_repo": "example/private"},
+        ])
+        queue = next(lane for lane in self.data.queue()["lanes"] if lane["lane"] == "sample")
+        self.assertEqual(queue["jobs"][0]["target_repo"], "example/project")
+        self.assertNotIn("target_repo", queue["jobs"][1])
+        logs = self.data.logs(10)["logs"]
+        self.assertEqual(logs[0]["target_repo"], "example/project")
+        self.assertNotIn("example/private", json.dumps(logs))
+
     def test_routed_kid_job_is_redacted_by_logs_endpoint(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "decisions.jsonl"

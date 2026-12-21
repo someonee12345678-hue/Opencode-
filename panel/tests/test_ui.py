@@ -7,7 +7,8 @@ from pathlib import Path
 
 
 UI = Path(__file__).resolve().parents[1] / "ui"
-SCREENS = ["nodes", "queue", "approvals", "usage", "logs", "morning-report"]
+SCREENS = ["nodes", "queue", "approvals", "usage", "logs", "morning-report",
+           "projects", "bots", "fix-it", "conductor", "health", "context"]
 
 
 class Page(HTMLParser):
@@ -75,11 +76,15 @@ const document = {
 };
 const fixture = {
   nodes: {nodes: [{node_id: "ok", health: "green"}, {node_id: "unseen", health: "grey"}]},
-  queue: {lanes: []},
+  queue: {lanes: [{lane: "example", jobs: [{job_id: "job-example", privacy: "public",
+    status: "failed", target_repo: "example/project"}]}]},
   approvals: {approvals: [{id: "example", kind: "example", status: "pending"}]},
   usage: {lanes: [{lane: "unknown", used: "unknown", left: "unknown"},
                   {lane: "low", used: 9, left: 1, warning: "80 percent", tokens_today: 4}]},
-  logs: {logs: []},
+  logs: {logs: [{event: "failed_run", reference: "job-example", error: "execution_failed"},
+    {event: "decision", lane: "example"}]},
+  lanes: {lanes: [{name: "example", on: false, abilities: {}, limits: {}}]},
+  stalled: {items: []},
   "morning-report": {since: "example", generated_at: "example", jobs_run: [],
     pull_requests_opened: null, scrape_results: null, failures: [], stalls: [], logs: []}
 };
@@ -90,8 +95,12 @@ function local(path) {
 }
 const context = {
   document, localStorage: {getItem: () => null, setItem: () => {}},
-  fetch: async path => {
+  fetch: async (path, options) => {
     local(path);
+    if (options?.method === "POST") {
+      requests.push(JSON.parse(options.body));
+      return {ok: true, json: async () => ({})};
+    }
     const name = path.split("/").pop().replace(".json", "").split("?")[0];
     return {ok: true, json: async () => fixture[name]};
   },
@@ -115,10 +124,21 @@ setImmediate(async () => {
   assert(contents.usage.children[0].children[1].children.some(child => child.textContent === "4"));
   assert.equal(contents.usage.children[1].children[2].attributes["aria-label"], "unknown usage unknown");
   assert.equal(contents["morning-report"].children[0].children.length, 4);
+  assert.equal(contents.projects.children[0].children[0].textContent, "example/project");
+  assert(contents.conductor.children.some(child => child.textContent === "Routing decisions"));
+  controls.paired.value = "paired-example";
+  const laneCard = contents.bots.children.find(child => child.children.some(
+    nested => nested.textContent === "Request switch on"));
+  await laneCard.children.find(child => child.textContent === "Request switch on").listeners.click();
+  assert(requests.some(item => item.kind === "lane_switch" && item.target.on === true));
+  const failedCard = contents["fix-it"].children.find(child => child.children.some(
+    nested => nested.textContent === "Request re-queue"));
+  await failedCard.children.find(child => child.textContent === "Request re-queue").listeners.click();
+  assert(requests.some(item => item.kind === "requeue" && item.target.job_id === "job-example"));
   controls.sample.checked = true;
   await controls.sample.listeners.change();
   assert(requests.includes("/v1/events"));
-  for (const name of screens) {
+  for (const name of ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"]) {
     assert(requests.includes(`/v1/${name}`));
     assert(requests.includes(`/fixtures/${name}.json`));
   }
