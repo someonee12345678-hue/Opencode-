@@ -61,10 +61,13 @@ class FactoryApp:
                 repo,
                 self.ledger,
                 github.get("label", "factory-job"),
+                github.get("token_env", "FACTORY_GITHUB_TOKEN"),
             )
         else:
             self.github_lane = None
         self._github_enabled = bool(github.get("enabled", False))
+        self._github_token_env = github.get("token_env", "FACTORY_GITHUB_TOKEN")
+        self._github_waiting = False
         self._github_interval = float(
             github.get("poll_seconds", 30)
         )
@@ -199,6 +202,13 @@ class FactoryApp:
     def poll_github_once(self, limit=5):
         if self.github_lane is None:
             return 0
+        if not os.environ.get(self._github_token_env):
+            if not self._github_waiting:
+                print("GitHub lane waiting for token", flush=True)
+                self.ledger.record("github", "waiting", "GitHub lane waiting for token")
+                self._github_waiting = True
+            return 0
+        self._github_waiting = False
         taken = 0
         for job in self.github_lane.fetch_jobs(limit=limit):
             ticket = self.queue.enqueue(job)

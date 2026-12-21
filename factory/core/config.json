@@ -7,14 +7,16 @@
   },
   "publish": {"artifacts": "data/artifacts"},
   "github": {
-    "enabled": false,
-    "repo": "someonee12345678-hue/deepseek-phone-bridge",
+    "enabled": true,
+    "repo": "someonee12345678-hue/Opencode-",
+    "token_env": "FACTORY_GITHUB_TOKEN",
     "label": "factory-job",
     "poll_seconds": 30
   },
   "github_lane": {
-    "enabled": false,
-    "repo": "someonee12345678-hue/deepseek-phone-bridge",
+    "enabled": true,
+    "repo": "someonee12345678-hue/Opencode-",
+    "token_env": "FACTORY_GITHUB_TOKEN",
     "label": "factory-job",
     "poll_seconds": 30
   },

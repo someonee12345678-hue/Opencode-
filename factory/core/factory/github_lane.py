@@ -4,6 +4,7 @@ Uses the gh CLI already authenticated for the repository owner.
 """
 
 import json
+import os
 import subprocess
 
 
@@ -13,11 +14,23 @@ class GitHubLane:
         repo,
         ledger,
         label="factory-job",
+        token_env=None,
     ):
         self._repo = repo
         self._ledger = ledger
         self._label = label
+        self._token_env = token_env
         self._seen_issue_numbers = set()
+
+    def _environment(self):
+        if self._token_env is None:
+            return None
+        token = os.environ.get(self._token_env, "")
+        if not token:
+            raise RuntimeError("GitHub lane waiting for token")
+        env = os.environ.copy()
+        env["GH_TOKEN"] = token
+        return env
 
     def _record(self, job_id, state, detail=""):
         if self._ledger is not None:
@@ -49,19 +62,20 @@ class GitHubLane:
                 capture_output=True,
                 text=True,
                 timeout=30,
+                env=self._environment(),
             )
         except (OSError, subprocess.SubprocessError) as exc:
             self._record(
                 "github",
                 "error",
-                str(exc)[:120],
+                "GitHub issue listing failed",
             )
             return []
         if out.returncode != 0:
             self._record(
                 "github",
                 "error",
-                (out.stderr or "")[:120],
+                "GitHub issue listing failed",
             )
             return []
 
@@ -147,16 +161,17 @@ class GitHubLane:
                 capture_output=True,
                 text=True,
                 timeout=30,
+                env=self._environment(),
             )
         except (OSError, subprocess.SubprocessError) as exc:
             self._record(
                 job["id"],
                 "pr-failed",
-                str(exc)[:120],
+                "GitHub draft creation failed",
             )
             return None
         ok = out.returncode == 0
-        detail = (out.stdout or out.stderr or "")[:120]
+        detail = "draft created" if ok else "GitHub draft creation failed"
         self._record(
             job["id"],
             "draft-pr" if ok else "pr-failed",
