@@ -16,6 +16,9 @@ def load_register(path=None):
         if not isinstance(name, str) or not name or name in names:
             raise ValueError("lane names must be unique nonempty strings")
         names.add(name)
+        if any(not isinstance(lane.get(field), str) or not lane[field]
+               for field in ("model", "version", "problems", "workaround")):
+            raise ValueError("lane model, version, problems and workaround must be recorded")
         if not isinstance(lane["on"], bool) or not isinstance(lane["kid_safe"], bool):
             raise ValueError("lane switches must be boolean")
         if not isinstance(lane["automatic"], bool):

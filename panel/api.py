@@ -14,7 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote_to_bytes, urlsplit
 
+from panel.ledger import Ledger
 from panel.register import load_register
+from panel.workarounds import WorkaroundMonitor
 
 
 _PRIVACY = {"kid", "micah", "public", "unknown"}
@@ -51,13 +53,27 @@ class PanelData:
     """Thread-safe, sanitized snapshots supplied by local panel components."""
 
     def __init__(self, *, lanes=None, nodes=(), jobs=(), approvals=(), usage=None, logs=(),
-                 ledger_path=None, controller_state_dir=None):
+                 ledger_path=None, controller_state_dir=None, workaround_check=None,
+                 workaround_state_path=None):
         self._lanes = lanes if lanes is not None else load_register()
         state_dir = controller_state_dir or os.environ.get("PANEL_CONTROLLER_STATE_DIR")
         self._controller_db = Path(state_dir) / "controller.sqlite3" if state_dir else None
         configured_path = (ledger_path or os.environ.get("PANEL_LEDGER_PATH")
                            or (Path(state_dir) / "routing.jsonl" if state_dir else None))
         self._ledger_path = Path(configured_path) if configured_path else None
+        self._workaround_monitor = None
+        if workaround_check is not None:
+            state_path = workaround_state_path
+            if state_path is None and state_dir:
+                state_path = Path(state_dir) / "workarounds.json"
+            elif state_path is None and self._ledger_path:
+                state_path = self._ledger_path.with_suffix(".workarounds.json")
+            if state_path is None:
+                raise ValueError("workaround state needs a persistent state path")
+            if self._ledger_path is None:
+                self._ledger_path = Path(state_path).with_name("routing.jsonl")
+            self._workaround_monitor = WorkaroundMonitor(state_path, Ledger(self._ledger_path))
+            self._workaround_check = workaround_check
         self._lock = threading.RLock()
         self._nodes = []
         self._jobs = []
@@ -75,6 +91,8 @@ class PanelData:
                 self.set_usage(item["lane"], item.get("used", "unknown"),
                                item.get("left", "unknown"))
         self.set_logs(logs)
+        if self._workaround_monitor is not None:
+            self._refresh_workarounds()
 
     @staticmethod
     def _clean_node(node):
@@ -137,6 +155,16 @@ class PanelData:
         with self._lock:
             self._nodes = cleaned
             self._changed()
+
+    def set_lanes(self, lanes):
+        self._lanes = list(lanes)
+        with self._lock:
+            if self._workaround_monitor is not None:
+                self._refresh_workarounds()
+            self._changed()
+
+    def _refresh_workarounds(self):
+        self._workaround_monitor.refresh(self._lanes, self._workaround_check)
 
     def _changed(self):
         self._revision += 1
@@ -545,10 +573,16 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self.server.data.unsubscribe(listener)
 
 
-def create_server(*, port=8765, data=None, write_token=None):
+def create_server(*, port=8765, data=None, write_token=None,
+                  workaround_check=None, workaround_state_path=None):
     """Create the local API server; writes require the configured paired token."""
     token = write_token if write_token is not None else os.environ.get("PANEL_WRITE_TOKEN")
-    return PanelHTTPServer(("localhost", port), data or PanelData(), token)
+    if data is None:
+        data = PanelData(
+            workaround_check=workaround_check,
+            workaround_state_path=workaround_state_path,
+        )
+    return PanelHTTPServer(("localhost", port), data, token)
 
 
 def main():

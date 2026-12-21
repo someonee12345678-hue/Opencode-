@@ -17,6 +17,7 @@ from panel.envelope import validate
 from panel.ledger import Ledger
 from panel.register import load_register
 from panel.router import Router
+from panel.state_store import StateStore
 
 
 HEARTBEAT_SECONDS = 30
@@ -85,26 +86,8 @@ class Controller:
         except BlockingIOError:
             self.lock.close()
             raise RuntimeError("another controller owns this state directory") from None
-        self.db = sqlite3.connect(self.state_dir / "controller.sqlite3")
+        self.db = StateStore(self.state_dir / "controller.sqlite3")
         os.chmod(self.state_dir / "controller.sqlite3", 0o600)
-        self.db.execute("PRAGMA secure_delete=ON")
-        self.db.executescript("""
-            CREATE TABLE IF NOT EXISTS jobs (
-                id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL,
-                envelope TEXT NOT NULL, state TEXT NOT NULL, lane TEXT,
-                created TEXT NOT NULL, progress TEXT NOT NULL,
-                approved INTEGER NOT NULL DEFAULT 0, result TEXT
-            );
-            CREATE TABLE IF NOT EXISTS nodes (
-                id TEXT PRIMARY KEY, heartbeat TEXT NOT NULL, seen TEXT NOT NULL,
-                progress TEXT NOT NULL, progress_version INTEGER NOT NULL,
-                sequence INTEGER NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS expected_nodes (
-                id TEXT PRIMARY KEY, registered TEXT NOT NULL
-            );
-        """)
-        self.db.commit()
         self.router = Router(self.lanes, Ledger(self.state_dir / "routing.jsonl"))
         # A crash while executing has an unknown outcome; never replay a write silently.
         with self.db:
