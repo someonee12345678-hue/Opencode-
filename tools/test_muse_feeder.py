@@ -53,21 +53,24 @@ class FakeGitHub:
         self.unreadable = set()
 
     def add(self, repo, number, title, labels=(), body="", created=None, state="open", comments=(),
-            events=None, branch=None, pr=False, updated=None, closed=None, assigned=False):
+            events=None, branch=None, pr=False, updated=None, closed=None, assigned=False,
+            is_pull_request=False, reviews=()):
         self.repos[repo][number] = {
             "number": number, "title": title, "body": body, "labels": [l.lower() for l in labels],
             "created_at": iso(created or t(8, day=10)), "updated_at": iso(updated or created or t(8, day=10)),
             "closed_at": iso(closed) if closed else None, "state": state,
             "comments": list(comments), "events": dict(events or {}), "branch": branch, "pr": pr,
-            "assigned": assigned}
+            "assigned": assigned, "is_pull_request": is_pull_request, "reviews": list(reviews)}
         return self.repos[repo][number]
 
     # the GitHub interface
-    def issues(self, repo, labels=None, state="open", since=None):
+    def issues(self, repo, labels=None, state="open", since=None, include_prs=False):
         if repo in self.unreadable:
             raise RuntimeError("404")
         out = []
         for i in self.repos[repo].values():
+            if i["is_pull_request"] and not include_prs:
+                continue
             if state != "all" and i["state"] != state:
                 continue
             if labels and labels not in i["labels"]:
@@ -75,7 +78,8 @@ class FakeGitHub:
             if since and i["updated_at"] < since:
                 continue
             out.append({k: v for k, v in i.items() if k in ("number", "title", "body", "labels", "created_at",
-                                                              "closed_at", "updated_at", "state", "assigned")})
+                                                              "closed_at", "updated_at", "state", "assigned",
+                                                              "is_pull_request")})
             out[-1]["labels"] = list(i["labels"])
         return out
 
@@ -84,6 +88,9 @@ class FakeGitHub:
 
     def comments(self, repo, number):
         return list(self.repos[repo][number]["comments"])
+
+    def reviews(self, repo, number):
+        return list(self.repos[repo][number]["reviews"])
 
     def label_added_at(self, repo, number, label):
         when = self.repos[repo][number]["events"].get(label)
@@ -197,6 +204,54 @@ class Helpers(unittest.TestCase):
 
 
 class PrimaryLane(unittest.TestCase):
+    def test_muse_review_pr_waits_three_working_hours_then_notifies_once(self):
+        gh = world()
+        request = {"id": 123, "user": mf.OWNER, "created_at": iso(t(21)),
+                   "body": "AUTO-MERGE REVIEW REQUEST\nReview head: abc\nReview lane: muse"}
+        job = gh.add(mf.REPO, 500, "Review", [mf.FOR_CHATGPT, mf.FOR_MUSE],
+                     created=t(9, day=10), comments=[request], is_pull_request=True)
+        run(gh, t(10, 59, day=13))
+        self.assertFalse(notices(gh))
+        run(gh, t(11, day=13))
+        self.assertEqual(len(notices(gh)), 1)
+        self.assertIn("Muse review on #500", notices(gh)[0][4])
+        run(gh, t(12, day=13))
+        self.assertEqual(len(notices(gh)), 1)
+        self.assertEqual(job["labels"], [mf.FOR_CHATGPT, mf.FOR_MUSE])
+
+    def test_muse_review_pickup_verdict_or_handoff_prevents_notice(self):
+        for status in ("taken", "assigned", "verdict", "handoff"):
+            with self.subTest(status=status):
+                gh = world()
+                request = {"id": 123, "user": mf.OWNER, "created_at": iso(t(9)),
+                           "body": "AUTO-MERGE REVIEW REQUEST\nReview head: abc\nReview lane: muse"}
+                comments = [request]
+                reviews = []
+                labels = [mf.FOR_MUSE]
+                if status == "taken":
+                    labels.append(mf.TAKEN)
+                elif status == "verdict":
+                    reviews.append({"user": mf.OWNER, "created_at": iso(t(10)),
+                                    "body": "Review request: 123\nReview head: abc\n"
+                                            "Review lane: muse\nREVIEW VERDICT: PASS"})
+                elif status == "handoff":
+                    comments.append({"user": mf.OWNER, "created_at": iso(t(10)),
+                                     "body": "AUTO-MERGE HANDOFF\nowner"})
+                gh.add(mf.REPO, 500, "Review", labels, created=t(9), comments=comments,
+                       is_pull_request=True, reviews=reviews, assigned=status == "assigned")
+                run(gh, t(13))
+                self.assertFalse(notices(gh))
+
+    def test_legacy_muse_review_issue_is_not_migrated(self):
+        gh = world()
+        request = {"id": 123, "user": mf.OWNER, "created_at": iso(t(9)),
+                   "body": "AUTO-MERGE REVIEW REQUEST\nReview head: abc\nReview lane: muse"}
+        job = gh.add(mf.REPO, 500, "Review", [mf.FOR_MUSE], created=t(8, day=10),
+                     comments=[request])
+        run(gh, t(10))
+        self.assertEqual(job["labels"], [mf.FOR_MUSE])
+        self.assertFalse(notices(gh))
+
     def test_three_working_hours_from_label_then_one_handoff_to_micah(self):
         gh = world()
         job = gh.add(mf.REPO, 500, "Research", [mf.FOR_CHATGPT], created=t(9),

@@ -6,7 +6,7 @@
   "lanes": [
     {
       "name": "codex", "provider": "openai", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "folder-agent",
+      "on": true, "kid_safe": false, "automatic": true, "backup": "chatgpt",
       "uses": ["build", "review"],
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
@@ -25,7 +25,7 @@
     },
     {
       "name": "chatgpt", "provider": "openai", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "codex",
+      "on": true, "kid_safe": false, "automatic": false, "backup": "muse",
       "uses": ["review", "research"],
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
@@ -154,10 +154,12 @@
     },
     {
       "name": "muse", "provider": "unknown", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": false, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "on": true, "kid_safe": false, "automatic": false, "backup": null,
+      "uses": ["review"],
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "ok"},
       "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "unknown"
+      "problems": "unknown", "workaround": "unknown",
+      "evidence": "Owner reports operational review use; no measured task scores."
     }
   ]
 }

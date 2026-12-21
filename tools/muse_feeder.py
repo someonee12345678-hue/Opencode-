@@ -213,6 +213,23 @@ def primary_reply(comment, since):
     return login == OWNER or (login in CODEX_LOGINS and not body.startswith("to use codex here,"))
 
 
+def muse_review_request(comments):
+    requests = [c for c in comments if c["user"].lower() == OWNER.lower()
+                and c["body"].splitlines()[:1] == ["AUTO-MERGE REVIEW REQUEST"]
+                and parse_time(c.get("created_at"))]
+    if not requests:
+        return None
+    request = max(requests, key=lambda c: parse_time(c["created_at"]))
+    if "Review lane: muse" not in request["body"].splitlines():
+        return None
+    since = parse_time(request["created_at"])
+    if any(c["user"].lower() == OWNER.lower()
+           and c["body"].splitlines()[:1] in (["AUTO-MERGE HANDOFF"], ["AUTO-MERGE FIX ROUND"])
+           and (parse_time(c.get("created_at")) or since) > since for c in comments):
+        return None
+    return request
+
+
 def first_paragraph(body):
     for block in re.split(r"\n\s*\n", body or ""):
         line = " ".join(block.split())
@@ -314,23 +331,30 @@ class GitHub:
                 "labels": [l["name"].lower() for l in raw.get("labels") or []],
                 "assigned": bool(raw.get("assignees")),
                 "created_at": raw.get("created_at"), "closed_at": raw.get("closed_at"),
-                "updated_at": raw.get("updated_at"), "state": raw.get("state")}
+                "updated_at": raw.get("updated_at"), "state": raw.get("state"),
+                "is_pull_request": "pull_request" in raw}
 
-    def issues(self, repo, labels=None, state="open", since=None):
+    def issues(self, repo, labels=None, state="open", since=None, include_prs=False):
         q = f"repos/{OWNER}/{repo}/issues?state={state}"
         if labels:
             q += f"&labels={labels}"
         if since:
             q += f"&since={since}"
-        return [self._issue(r) for r in self._pages(q) if "pull_request" not in r]
+        return [self._issue(r) for r in self._pages(q) if include_prs or "pull_request" not in r]
 
     def issue(self, repo, number):
         return self._issue(self._api(f"repos/{OWNER}/{repo}/issues/{number}"))
 
     def comments(self, repo, number):
-        return [{"user": (c.get("user") or {}).get("login", ""), "body": c.get("body") or "",
+        return [{"id": c.get("id"), "user": (c.get("user") or {}).get("login", ""), "body": c.get("body") or "",
                  "created_at": c.get("created_at")}
                 for c in self._pages(f"repos/{OWNER}/{repo}/issues/{number}/comments")]
+
+    def reviews(self, repo, number):
+        return [{"user": (r.get("user") or {}).get("login", ""), "body": r.get("body") or "",
+                 "created_at": r.get("submitted_at")}
+                for r in self._pages(f"repos/{OWNER}/{repo}/pulls/{number}/reviews")
+                if r.get("state") != "DISMISSED"]
 
     def label_added_at(self, repo, number, label):
         when = None
@@ -526,6 +550,36 @@ class Feeder:
         self.notify(f"ChatGPT/Codex {reason} on #{number}. Micah, please take over.")
         self.state["handoffs"][key] = {"why": reason, "at": iso(self.now), "lane": "micah"}
 
+    def check_muse_reviews(self):
+        for issue in self.gh.issues(REPO, labels=FOR_MUSE, include_prs=True):
+            n = issue["number"]
+            if issue.get("assigned") or set(issue["labels"]) & {TAKEN, "hold"}:
+                continue
+            comments = self.gh.comments(REPO, n)
+            request = muse_review_request(comments)
+            if not request:
+                continue
+            since = parse_time(request["created_at"])
+            if working_minutes(since, self.now) < CHATGPT_MINUTES:
+                continue
+            replies = comments + (self.gh.reviews(REPO, n) if issue.get("is_pull_request") else [])
+            request_id = str(request.get("id") or "")
+            head = next((line for line in request["body"].splitlines()
+                         if line.startswith("Review head: ")), "")
+            if request_id and head and any(
+                c["user"].lower() == OWNER.lower()
+                and (parse_time(c.get("created_at")) or since) > since
+                and {f"Review request: {request_id}", head, "Review lane: muse"} <= set(c["body"].splitlines())
+                and any(line in ("REVIEW VERDICT: PASS", "REVIEW VERDICT: FAIL")
+                        for line in c["body"].splitlines())
+                for c in replies
+            ):
+                continue
+            key = f"muse-review-{n}-{request['created_at']}"
+            if key not in self.state["stall_notices"]:
+                self.notify(f"Muse review on #{n} has not been picked up in 3 working hours.")
+                self.state["stall_notices"][key] = iso(self.now)
+
     def migrate_legacy_jobs(self):
         """Retire outstanding assignments without restarting a failed job or duplicating a PR."""
         status = {}
@@ -536,6 +590,8 @@ class Feeder:
             n = issue["number"]
             labels = set(issue["labels"])
             if n == self.ledger or is_card_job(issue) or "hold" in labels:
+                continue
+            if muse_review_request(self.gh.comments(REPO, n)):
                 continue
             previous = self.state["handoffs"].get(str(n), {}).get("lane")
             if linked is None:
@@ -759,6 +815,7 @@ class Feeder:
         self.retry_stuck_deepseek()
         self.start_deepseek_queue()
         self.check_chatgpt()
+        self.check_muse_reviews()
         self.move_waiting_lane()
         self.link_apccs_handoffs()
         self.promote_queue()
