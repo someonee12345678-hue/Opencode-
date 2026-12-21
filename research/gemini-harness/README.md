@@ -63,6 +63,8 @@ Exit codes: 0 ok, 2 something needs review or failed, 3 daily quota used up, 4 b
 - A safety or prohibited-content stop is never retried: the job is marked `blocked` for a person.
 - A research result is `checked` only when every quote was found on a fetched page from a trusted
   domain and the support check agreed; anything else is `needs_human_review`.
+- Web research is refused on Android/Termux and outside GitHub Actions or the factory sandbox. Its
+  reports are filtered and marked as untrusted data before they are written or routed onward.
 
 ## Running without a computer
 
@@ -73,8 +75,8 @@ Exit codes: 0 ok, 2 something needs review or failed, 3 daily quota used up, 4 b
   runs out if no payment method is on file.
 - **Google Colab**: open a notebook, `pip install` the requirements, upload the folder, set the key
   with Colab's Secrets panel. Good for trying prompts by hand.
-- **Termux on the phone**: Python runs there; installing pydantic may need to compile native code,
-  so treat it as optional.
+- **Termux on the phone**: not supported for web research; research may encounter hostile page
+  instructions and must run only in an isolated runner without phone credentials.
 
 ## Next to build
 

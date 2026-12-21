@@ -6,6 +6,7 @@ from math import isfinite
 from research.architecture import router_math
 
 from panel.envelope import validate
+from panel.research_filter import sanitize_research_payload
 
 
 def cascade_estimate(measurements):
@@ -58,6 +59,9 @@ class Router:
         legal defaults to True: callers may pass False only after classifying the
         task as non-legal. Unknown allowance is not a claim of remaining budget.
         """
+        if isinstance(job, dict) and job.get("kind") == "scrape":
+            job = dict(job)
+            job["payload"] = sanitize_research_payload(job.get("payload") or {})
         validate(job)
         if job["deadline"] is not None and datetime.fromisoformat(
             job["deadline"].replace("Z", "+00:00")

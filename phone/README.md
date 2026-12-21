@@ -95,16 +95,17 @@ The runner checks incoming card pull requests even when automatic batches are of
 
 `tools/muse_feeder.py` routes queued research, builds, apccs handoffs and new research-map bundles to `for-chatgpt` first. An explicit failure or three working hours without pickup or a result triggers a notice to Micah on the feeder ledger. A Muse review with no pickup also gets one notice after three working hours, unless the phone has already handed it off. The feeder counts working hours from 09:00 to 22:00 in Vancouver. The job stays visible in the inbox and the ledger records the handoff to Micah. Only explicitly queued checker jobs start on DeepSeek. The old ledger name and usage records are retained for compatibility. The phone handles card deadlines separately.
 
-## The night harvest
+## The research harvest
 
-The research library harvest runs once a night, even when automatic card batches are off.
+The research library harvest runs independently of automatic card batches.
 
-- Between 01:00 and 06:00 America/Vancouver, at most once per night, the runner starts `phone/harvest/harvest.py` in `~/repos/Opencode-` if the STOP file is not there. A failed run is not marked done, so the next poll in the same night tries again.
+- The harvester itself has no time-of-day restriction. It requires the phone to be charging and on Wi-Fi, and rechecks both conditions around network requests and waits.
+- The current runner still starts `phone/harvest/harvest.py` only between 01:00 and 06:00 America/Vancouver, at most once per night, if the STOP file is not there. Removing that launch restriction and checking that the runner is idle require a separate change to the protected `phone/phone_runner.py`.
 - It finds new papers through free APIs only: arXiv (at most one request every 3 seconds), OpenAlex (polite pool), Semantic Scholar (no key needed; the optional `S2_API_KEY` on the phone is used if set) and the Hugging Face daily papers board.
 - `HARVEST_MAILTO`, if set on the phone, is the contact address for OpenAlex's polite pool. It is read from the environment only; no email address, key or token is ever written into this repository.
 - It fetches metadata only. Nothing downloads a PDF. It never bulk-fetches SSRN, CanLII or CORE, and it never touches Google Scholar.
 - Filtering uses no AI: the date window, the library's seven topics (the same rules as `research/arxiv/recon.py`), and de-duplication by arXiv ID, DOI and title hash. A seen ledger in `research/arxiv/2026/seen_ids.txt` stops the same paper being processed twice.
-- At most 300 new papers and 50 MB are allowed per night. A checkpoint in `~/.harvest/checkpoint.json` lets a cut-off run carry on where it stopped.
+- At most 300 new papers and 50 MB are allowed per run. A checkpoint in `~/.harvest/checkpoint.json` lets a cut-off run carry on where it stopped.
 - If Termux:API is installed, the summary records battery percent, charging and Wi-Fi, and the run stops when the battery is under 30% and not charging. Without Termux:API it runs anyway and says `battery/network unknown`.
 - If the `phone/llm` server is already running on 127.0.0.1:8099, the shortlist gets a suggested topic from it. If it is not running, or it answers slowly or badly, the suggestions are skipped and the harvest carries on.
 - New rows are appended to `research/arxiv/2026/index.csv` and `research/library/status.csv` (tier `unread`), with the seen ledger, on a branch `harvest/<date>`. It opens one draft pull request per night whose body is the morning summary: counts by source and topic, skipped, errors and the guard readings.
