@@ -1,0 +1,7 @@
+{
+  "0bfb9e6c3984688d": {
+    "at": "2026-12-21T23:26:29Z",
+    "error": "static check: raise RuntimeError('boom')",
+    "fix": "def solved():\n    raise RuntimeError('boom')\n"
+  }
+}
