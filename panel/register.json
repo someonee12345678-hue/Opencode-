@@ -5,6 +5,20 @@
   ],
   "lanes": [
     {
+      "name": "webhook-engine", "provider": "unknown", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": "codex",
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "unknown", "workaround": "Measure and review before enabling."
+    },
+    {
+      "name": "agent-framework", "provider": "unknown", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": "codex",
+      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
+      "problems": "unknown", "workaround": "Measure and review before enabling."
+    },
+    {
       "name": "codex", "provider": "openai", "target": "panel",
       "on": true, "kid_safe": false, "automatic": true, "backup": "chatgpt",
       "uses": ["build", "review"],

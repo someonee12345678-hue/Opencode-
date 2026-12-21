@@ -1,0 +1,171 @@
+"""Pluggable agent drivers using a JSON-lines CLI or a JSON HTTP API."""
+
+import json
+import subprocess
+import threading
+import time
+from urllib.parse import urlsplit
+
+from panel.adapters.base import Adapter, result
+from panel.adapters.openai_http import post_json
+
+
+class CLIDriver:
+    def __init__(self, command):
+        if (not isinstance(command, (list, tuple)) or not command
+                or any(not isinstance(item, str) or not item for item in command)):
+            raise ValueError("command must be an argument list")
+        self.command = list(command)
+
+    def start(self, job):
+        process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL)
+        handle = {"process": process, "status": {"status": "running"},
+                  "lock": threading.Lock()}
+
+        def read():
+            try:
+                process.stdin.write(json.dumps(job, allow_nan=False).encode() + b"\n")
+                process.stdin.close()
+                for line in process.stdout:
+                    if len(line) > 1024 * 1024:
+                        raise ValueError("agent event too large")
+                    event = json.loads(line)
+                    if not isinstance(event, dict) or event.get("status") not in {
+                            "running", "done", "failed"}:
+                        raise ValueError("invalid agent event")
+                    with handle["lock"]:
+                        handle["status"] = event
+                code = process.wait()
+                with handle["lock"]:
+                    if code or handle["status"]["status"] == "running":
+                        handle["status"] = {"status": "failed"}
+            except Exception:
+                process.terminate()
+                process.wait()
+                with handle["lock"]:
+                    handle["status"] = {"status": "failed"}
+            finally:
+                process.stdout.close()
+
+        threading.Thread(target=read, daemon=True).start()
+        return handle
+
+    def status(self, handle):
+        with handle["lock"]:
+            return dict(handle["status"])
+
+    def collect(self, handle):
+        event = self.status(handle)
+        if event["status"] != "done" or not isinstance(event.get("output"), dict):
+            raise ValueError("agent result unavailable")
+        return event["output"]
+
+    def stop(self, handle):
+        process = handle["process"]
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        with handle["lock"]:
+            handle["status"] = {"status": "failed"}
+
+    def stream_status(self, handle, *, interval=0.1):
+        while True:
+            event = self.status(handle)
+            yield event
+            if event["status"] != "running":
+                return
+            time.sleep(interval)
+
+
+class HTTPDriver:
+    def __init__(self, base_url, *, post=post_json, timeout=30):
+        endpoint = urlsplit(base_url)
+        if (not endpoint.hostname or endpoint.username is not None or endpoint.password is not None
+                or endpoint.query or endpoint.fragment or not (
+                    endpoint.scheme == "https"
+                    or (endpoint.scheme == "http" and endpoint.hostname == "localhost"))):
+            raise ValueError("use HTTPS or localhost HTTP for the endpoint")
+        self.base_url, self.post, self.timeout = base_url.rstrip("/"), post, timeout
+
+    def _call(self, operation, body, key=None):
+        headers = {"Content-Type": "application/json"}
+        if key is not None:
+            headers["Idempotency-Key"] = key
+        response = self.post(self.base_url + "/" + operation, body, headers, self.timeout)
+        if not isinstance(response, dict):
+            raise ValueError("invalid agent response")
+        return response
+
+    def start(self, job):
+        response = self._call("start", {"envelope": job}, job["idempotency_key"])
+        task_id = response.get("task_id")
+        if not isinstance(task_id, str) or not task_id or len(task_id) > 256:
+            raise ValueError("invalid agent task id")
+        return task_id
+
+    def status(self, handle):
+        event = self._call("status", {"task_id": handle})
+        if event.get("status") not in {"running", "done", "failed"}:
+            raise ValueError("invalid agent status")
+        return event
+
+    def collect(self, handle):
+        output = self._call("result", {"task_id": handle}).get("output")
+        if not isinstance(output, dict):
+            raise ValueError("invalid agent result")
+        return output
+
+    def stop(self, handle):
+        self._call("stop", {"task_id": handle})
+
+    def stream_status(self, handle, *, interval=1):
+        while True:
+            event = self.status(handle)
+            yield event
+            if event["status"] != "running":
+                return
+            time.sleep(interval)
+
+
+class AgentFrameworkAdapter(Adapter):
+    def __init__(self, lane, ledger, *, driver):
+        super().__init__(lane, ledger)
+        self.driver = driver
+        self._lock = threading.RLock()
+        self._jobs = {}
+
+    def _run(self, job):
+        if job["payload_ref"] is not None:
+            raise ValueError("references must be resolved by the caller")
+        body = json.dumps(job, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        key = job["idempotency_key"]
+        with self._lock:
+            entry = self._jobs.get(key)
+            if entry is None:
+                entry = {"body": body, "handle": None}
+                self._jobs[key] = entry
+                entry["handle"] = self.driver.start(job)
+            if entry["body"] != body or entry["handle"] is None:
+                raise ValueError("idempotency conflict or uncertain start")
+            event = self.driver.status(entry["handle"])
+            if event.get("status") == "failed":
+                raise ValueError("agent failed")
+            if event.get("status") == "done":
+                return result(job, "done", output=self.driver.collect(entry["handle"]))
+            if event.get("status") != "running":
+                raise ValueError("invalid agent status")
+            return result(job, "queued")
+
+    def stream_status(self, key, **options):
+        with self._lock:
+            handle = self._jobs[key]["handle"]
+        return self.driver.stream_status(handle, **options)
+
+    def stop(self, key):
+        with self._lock:
+            self.driver.stop(self._jobs[key]["handle"])

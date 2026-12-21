@@ -383,9 +383,10 @@ class PanelHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, data, write_token):
+    def __init__(self, address, data, write_token, webhook_adapter=None):
         self.data = data
         self.write_token = write_token
+        self.webhook_adapter = webhook_adapter
         super().__init__(address, PanelRequestHandler)
 
     def handle_error(self, _request, _client_address):
@@ -476,6 +477,24 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urlsplit(self.path)
+        if parsed.path == "/v1/adapters/webhook/callback" and not parsed.query:
+            adapter = self.server.webhook_adapter
+            if adapter is None:
+                self._json(404, {"error": "not_found"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > _MAX_BODY:
+                    raise ValueError
+                adapter.callback(self.rfile.read(length), self.headers.get("X-Adapter-Signature", ""))
+            except PermissionError:
+                self._json(401, {"error": "unauthorized"})
+                return
+            except (ValueError, TypeError, UnicodeError):
+                self._json(400, {"error": "invalid_request"})
+                return
+            self._json(200, {"status": "accepted"})
+            return
         prefix = "/v1/approvals/"
         if not parsed.path.startswith(prefix) or not parsed.path[len(prefix):]:
             self._json(404, {"error": "not_found"})
@@ -545,10 +564,10 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self.server.data.unsubscribe(listener)
 
 
-def create_server(*, port=8765, data=None, write_token=None):
+def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=None):
     """Create the local API server; writes require the configured paired token."""
     token = write_token if write_token is not None else os.environ.get("PANEL_WRITE_TOKEN")
-    return PanelHTTPServer(("localhost", port), data or PanelData(), token)
+    return PanelHTTPServer(("localhost", port), data or PanelData(), token, webhook_adapter)
 
 
 def main():
