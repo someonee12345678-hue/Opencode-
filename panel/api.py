@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote_to_bytes, urlsplit
 
+from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.register import load_register
 from panel.usage import GitHubUsage
 
@@ -94,12 +95,14 @@ class PanelData:
         if not isinstance(depth, int) or isinstance(depth, bool) or depth < 0:
             raise ValueError("queue_depth must be a nonnegative integer")
         current_job = _text(node.get("current_job"), "current_job", nullable=True)
+        validate_phone_heartbeat_fields(node)
         return {
             "node_id": node_id,
             "model_id": model_id,
             "last_seen": last_seen,
             "queue_depth": depth,
             "current_job": current_job,
+            **{field: node[field] for field in PHONE_HEARTBEAT_FIELDS if field in node},
         }
 
     @staticmethod
