@@ -11,8 +11,10 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from panel.api import PanelData, create_server
+from panel.controller import Controller
 from panel.ledger import Ledger
 from panel.router import Router
+from panel.tests.test_panel import job
 
 
 def timestamp(delta=timedelta()):
@@ -248,6 +250,71 @@ class PanelAPITests(unittest.TestCase):
         self.assertEqual(lines[0], "event: queue_changed")
         self.assertEqual(json.loads(lines[1][6:])["type"], "queue_changed")
         connection.close()
+
+    def test_ui_and_only_expected_fixtures_are_served(self):
+        for path, content_type in [
+            ("/", "text/html"), ("/app.js", "text/javascript"),
+            ("/theme.css", "text/css"), ("/fixtures/nodes.json", "application/json"),
+            ("/fixtures/morning-report.json", "application/json"),
+        ]:
+            with self.subTest(path=path):
+                with urlopen(f"http://localhost:{self.server.server_address[1]}{path}") as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.headers.get_content_type(), content_type)
+                    self.assertTrue(response.read())
+        self.assertEqual(request(self.server, "/fixtures/../api.py")[0], 404)
+
+    def test_morning_report_uses_controller_and_redacts_child_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            controller = Controller(Path(directory) / "state", lanes=[])
+            self.addCleanup(controller.close)
+            public = job(privacy="public")
+            child = job(privacy="kid", target="laptop", payload_ref="local-reference")
+            controller.submit(public)
+            controller.submit(child)
+            with controller.db:
+                controller.db.execute("UPDATE jobs SET state='done'")
+            ledger = Ledger(controller.state_dir / "routing.jsonl")
+            for privacy in ("public", "kid"):
+                ledger.append(event="decision", lane="private-lane" if privacy == "kid" else "sample",
+                              kind="code", privacy=privacy, error=None, next_action="selected")
+            data = PanelData(controller_state_dir=controller.state_dir)
+            report = data.morning_report(datetime.now(timezone.utc) - timedelta(hours=1))
+            self.assertEqual([item["id"] for item in report["jobs_run"]], [public["id"]])
+            self.assertNotIn(child["id"], json.dumps(report))
+            self.assertNotIn("private-lane", json.dumps(report))
+            self.assertEqual(report["logs"][1]["event"], "redacted")
+            self.assertIsNone(report["pull_requests_opened"])
+            self.assertIsNone(report["scrape_results"])
+            later = data.morning_report(datetime.now(timezone.utc) + timedelta(seconds=1))
+            self.assertEqual(later["jobs_run"], [])
+            self.assertEqual(later["logs"], [])
+
+    def test_morning_report_window_validation_and_unknown_controller(self):
+        status, report = request(self.server, "/v1/morning-report")
+        self.assertEqual(status, 200)
+        self.assertIsNone(report["jobs_run"])
+        for query in ("?since=invalid", "?since=2020-01-01", "?other=1",
+                      "?since=2020-01-01T00:00:00Z&since=2020-01-01T00:00:00Z"):
+            self.assertEqual(request(self.server, "/v1/morning-report" + query)[0], 400)
+
+    def test_screen_endpoints_and_fixtures_match_openapi(self):
+        try:
+            import jsonschema
+            import yaml
+        except ImportError:
+            self.skipTest("schema validation requires PyYAML and jsonschema")
+        root = Path(__file__).resolve().parents[1]
+        contract = yaml.safe_load((root / "api/openapi.yaml").read_text())
+        resolver = jsonschema.RefResolver.from_schema(contract)
+        for name in ("nodes", "queue", "approvals", "usage", "logs", "morning-report"):
+            with self.subTest(name=name):
+                schema = contract["paths"]["/v1/" + name]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+                validator = jsonschema.Draft202012Validator(schema, resolver=resolver)
+                status, body = request(self.server, "/v1/" + name)
+                self.assertEqual(status, 200)
+                validator.validate(body)
+                validator.validate(json.loads((root / "api/fixtures" / (name + ".json")).read_text()))
 
 
 if __name__ == "__main__":

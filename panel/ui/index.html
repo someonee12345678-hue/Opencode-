@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel</title>
+  <link rel="stylesheet" href="/theme.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Panel</h1>
+    <label><input id="sample" type="checkbox"> Sample data</label>
+    <p id="connection" role="status">Connecting…</p>
+  </header>
+  <nav aria-label="Panel screens">
+    <button type="button" data-tab="nodes" aria-current="page">Nodes</button>
+    <button type="button" data-tab="queue">Queue</button>
+    <button type="button" data-tab="approvals">Approvals</button>
+    <button type="button" data-tab="usage">Usage</button>
+    <button type="button" data-tab="logs">Logs</button>
+    <button type="button" data-tab="morning-report">Morning report</button>
+  </nav>
+  <main>
+    <section id="nodes"><h2>Nodes</h2><div class="content"></div></section>
+    <section id="queue" hidden><h2>Queue</h2><div class="content"></div></section>
+    <section id="approvals" hidden>
+      <h2>Approvals</h2>
+      <label for="paired">Paired write token</label>
+      <input id="paired" type="password" autocomplete="off">
+      <p>The token stays in this page and is sent only with approval decisions.</p>
+      <div class="content"></div>
+    </section>
+    <section id="usage" hidden><h2>Usage</h2><div class="content"></div></section>
+    <section id="logs" hidden><h2>Logs</h2><div class="content"></div></section>
+    <section id="morning-report" hidden>
+      <h2>Morning report</h2>
+      <p>Shows available metadata since the last report marked read on this browser, or the last 24 hours.</p>
+      <button id="mark-read" type="button">Mark report read</button>
+      <div class="content"></div>
+    </section>
+  </main>
+</body>
+</html>
