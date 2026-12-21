@@ -16,7 +16,7 @@ from pathlib import Path
 from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate, validate_phone_heartbeat_fields
 from panel.critics import critic_author
 from panel.ledger import Ledger
-from panel.register import load_register
+from panel.register import LaneScoreStore, default_lane_score_path, load_register
 from panel.router import Router
 from panel.usage import GitHubUsage
 
@@ -112,7 +112,12 @@ class Controller:
             );
         """)
         self.db.commit()
-        self.router = Router(self.lanes, Ledger(self.state_dir / "routing.jsonl"))
+        self.score_store = LaneScoreStore(default_lane_score_path())
+        self.router = Router(
+            self.lanes,
+            Ledger(self.state_dir / "routing.jsonl"),
+            score_store=self.score_store,
+        )
         # A crash while executing has an unknown outcome; never replay a write silently.
         with self.db:
             self.db.execute("UPDATE jobs SET state='uncertain' WHERE state='running'")
@@ -247,7 +252,11 @@ class Controller:
                 or nodes.get(lane.get("node_id", lane["target"]), {}).get("status") in {"green", "amber"}
                 or lane["name"] == author
             ]
-            router = Router(available_lanes, self.router.ledger)
+            router = Router(
+                available_lanes,
+                self.router.ledger,
+                score_store=self.score_store,
+            )
             with self.db:
                 cursor = self.db.execute(
                     "UPDATE jobs SET state='running' WHERE id=? AND state IN ('queued','blocked')",

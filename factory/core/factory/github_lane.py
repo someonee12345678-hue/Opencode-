@@ -30,6 +30,8 @@ class GitHubLane:
         agent_assignment=None,
         protected_paths=None,
         runner=None,
+        score_store=None,
+        lane_name="copilot-agent",
     ):
         self._repo = repo
         self._ledger = ledger
@@ -41,6 +43,8 @@ class GitHubLane:
         self._agent_assignment = agent_assignment
         self._protected_paths = tuple(protected_paths or ())
         self._runner = runner
+        self._score_store = score_store
+        self._lane_name = lane_name
         self._seen_issue_numbers = set()
         self._created_markers = set()
         self._attempted_markers = set()
@@ -677,8 +681,8 @@ class GitHubLane:
                     "--json",
                     (
                         "number,url,isDraft,state,headRefName,headRefOid,"
-                        "closingIssuesReferences,labels,author,headRepository,"
-                        "headRepositoryOwner"
+                        "baseRefOid,mergedAt,mergeCommit,closingIssuesReferences,"
+                        "labels,author,headRepository,headRepositoryOwner"
                     ),
                 ]
             )
@@ -709,6 +713,45 @@ class GitHubLane:
     def _head_oid(pr):
         value = pr.get("headRefOid") if isinstance(pr, dict) else None
         return value if isinstance(value, str) and value else None
+
+    def _terminal_outcome(self, issue, job_id, kind):
+        if self._score_store is None or not isinstance(issue, dict):
+            return None
+        kind = {"text": "chat"}.get(kind, kind)
+        if kind not in {"chat", "code", "scrape", "health", "control", "report"}:
+            kind = "code"
+        issue_number = self._issue_number(issue)
+        pr, association = self._load_associated_draft_pr(issue)
+        if pr is None or association != "closed":
+            return None
+        pr_number = self._issue_number(pr)
+        if pr_number is None:
+            return None
+        trusted, reason = self._trusted_copilot_pr(pr)
+        if not trusted:
+            return {"status": "blocked", "reason": reason}
+        merged = (pr.get("state") == "MERGED" or bool(pr.get("mergedAt"))
+                  or bool((pr.get("mergeCommit") or {}).get("oid")))
+        if merged:
+            baseline = self._score_store.baseline(
+                self._lane_name, kind, "%s#pr-%s" % (self._repo, pr_number),
+            )
+            if baseline is None:
+                return {"status": "blocked", "reason": "missing-proof-baseline"}
+            outcome = "merged_as_is" if self._head_oid(pr) == baseline else "merged_after_changes"
+        else:
+            outcome = "closed"
+        score = self._score_store.record(
+            self._lane_name, kind, outcome,
+            "%s#pr-%s" % (self._repo, pr_number),
+        )
+        self._record(job_id, "merge-ready-" + outcome, "score=%.4f" % score["score"])
+        return {
+            "status": "terminal",
+            "outcome": outcome,
+            "score": score["score"],
+            "pull_request": str(pr.get("url") or ""),
+        }
 
     def _trusted_copilot_pr(self, pr):
         if not isinstance(pr, dict):
@@ -956,6 +999,10 @@ class GitHubLane:
         issue = self._load_issue(number)
         if issue is None:
             return {"status": "refused", "reason": "missing-issue"}
+        kind = str(job.get("kind") or "code") if isinstance(job, dict) else "code"
+        terminal = self._terminal_outcome(issue, job_id, kind)
+        if terminal is not None:
+            return terminal
         if issue.get("state") != "OPEN":
             return {"status": "refused", "reason": "closed-issue"}
         if not self._is_copilot_assignee(issue.get("assignees")):
@@ -972,9 +1019,14 @@ class GitHubLane:
             self._set_proof_label(pr, False)
             return {"status": "blocked", "reason": trust_reason}
 
-        return self._reconcile_pr(job_id, number, pr, self._trusted_copilot_pr, review_helper)
+        return self._reconcile_pr(
+            job_id, number, pr, self._trusted_copilot_pr, review_helper, kind=kind,
+        )
 
-    def _reconcile_pr(self, job_id, number, pr, trusted_pr, review_helper):
+    def _reconcile_pr(self, job_id, number, pr, trusted_pr, review_helper, kind="code"):
+        kind = {"text": "chat"}.get(kind, kind)
+        if kind not in {"chat", "code", "scrape", "health", "control", "report"}:
+            kind = "code"
         head_oid = self._head_oid(pr)
         if head_oid is None:
             self._set_proof_label(pr, False)
@@ -1073,6 +1125,11 @@ class GitHubLane:
                 "head": head_oid,
                 "pull_request": str(pr.get("url") or ""),
             }
+        if self._score_store is not None:
+            self._score_store.set_baseline(
+                self._lane_name, kind,
+                "%s#pr-%s" % (self._repo, summary["number"]), head_oid,
+            )
         self._record(job_id, "proof-green", "Factory and Tests green at exact head")
         if review_helper is not None:
             if not callable(review_helper):

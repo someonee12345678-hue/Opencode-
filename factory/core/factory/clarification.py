@@ -43,8 +43,6 @@ def clarify(lane, job):
     attempted = any(entry.get("state") == "clarification-attempted" for entry in entries)
     if not attempted and not missing_fields(job, job.get("text")):
         return None
-    if attempted and not posted:
-        return "clarification comment unconfirmed"
     comments = lane._json([
         "api", "--paginate", "--slurp",
         "repos/%s/issues/%s/comments?per_page=100" % (lane._repo, number),
@@ -54,9 +52,19 @@ def clarify(lane, job):
     comments = [item for page in comments for item in page if isinstance(item, dict)]
     questions = [item for item in comments
                  if marker in str(item.get("body") or "")
-                 and str(item.get("id")) in posted]
-    if posted and len(questions) != 1:
+                 and isinstance(item.get("id"), int)]
+    if len(questions) > 1:
         return "ambiguous clarification"
+    if attempted and not posted and questions:
+        question = questions[0]
+        lane._ledger.record(str(job["id"]), "clarification-posted", str(question["id"]))
+        posted = [str(question["id"])]
+    elif posted:
+        questions = [item for item in questions if str(item["id"]) in posted]
+        if len(questions) > 1:
+            return "ambiguous clarification"
+    if posted and not questions:
+        return "clarification comment unavailable"
     if questions:
         question_id = questions[0]["id"]
         replies = [item for item in comments
@@ -74,7 +82,8 @@ def clarify(lane, job):
         body = marker + "\nPlease clarify:\n" + "\n".join(
             "- What is the %s?" % item for item in missing
         ) + "\n\nPlease reply using Target:, Files:, and Acceptance test: fields."
-        lane._ledger.record(str(job["id"]), "clarification-attempted", "")
+        if not attempted:
+            lane._ledger.record(str(job["id"]), "clarification-attempted", "")
         result = lane.create_comment(lane._repo, number, body)
         if not result or not str(result.get("id", "")).isdigit():
             return "clarification comment unconfirmed"

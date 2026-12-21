@@ -51,11 +51,16 @@ def test_missing_details_wait_for_new_owner_comment(config, monkeypatch):
 def test_uncertain_comment_does_not_get_reposted(config):
     app = FactoryApp(config)
     lane = Lane(app.ledger)
-    lane.create_comment = lambda *args: None
+    def unconfirmed_post(repo, number, body):
+        lane.comments.append({"id": 13, "body": body})
+        return None
+
+    lane.create_comment = unconfirmed_post
     job = {"id": "issue-1", "number": 1, "text": "", "code_target": "owner/project"}
     assert clarify(lane, job) == "clarification comment unconfirmed"
     lane.create_comment = lambda *args: (_ for _ in ()).throw(AssertionError())
-    assert clarify(lane, job) == "clarification comment unconfirmed"
+    assert clarify(lane, job) == "awaiting owner clarification"
+    assert len(lane.comments) == 1
 
 
 def test_complete_issue_does_not_post_questions(config):

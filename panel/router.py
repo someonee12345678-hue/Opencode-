@@ -20,10 +20,16 @@ def cascade_estimate(measurements):
 
 
 class Router:
-    def __init__(self, lanes, ledger):
+    def __init__(self, lanes, ledger, score_store=None):
         self.lanes = list(lanes)
         self.by_name = {lane["name"]: lane for lane in self.lanes}
         self.ledger = ledger
+        self.score_store = score_store
+
+    def _score(self, lane, kind):
+        if self.score_store is None:
+            return 0.5
+        return self.score_store.score(lane["name"], kind)
 
     def _eligible(self, lane, job, legal):
         if (not lane["on"] or lane.get("owner_only", False)
@@ -111,6 +117,11 @@ class Router:
                     raise ValueError("cascade measurements must be finite numbers")
             cascade_estimate(estimates)
             candidates.sort(key=lambda item: measurements[item["name"]]["cost"])
+        elif candidates:
+            order = {lane["name"]: index for index, lane in enumerate(self.lanes)}
+            candidates.sort(
+                key=lambda lane: (-self._score(lane, job["kind"]), order[lane["name"]])
+            )
         preferred = None
         attempted = False
         while candidates:

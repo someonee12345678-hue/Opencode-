@@ -6,6 +6,8 @@ import os
 import threading
 import time
 import uuid
+from pathlib import Path
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import PurePosixPath
@@ -22,6 +24,9 @@ from .publish import PublishRefused, Publisher
 from .queue import JobQueue
 from .review import ReviewChain
 from .self_audit import SelfAudit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from panel.register import LaneScoreStore, default_lane_score_path
 
 
 class FactoryApp:
@@ -60,6 +65,8 @@ class FactoryApp:
             self.ledger,
         )
         github = config.get("github_lane", config.get("github", {}))
+        score_path = github.get("score_path") or default_lane_score_path()
+        self.score_store = LaneScoreStore(score_path)
         repo = github.get("repo", "")
         if repo:
             self.github_lane = GitHubLane(
@@ -68,6 +75,8 @@ class FactoryApp:
                 github.get("label", "factory-job"),
                 github.get("token_env", "FACTORY_GITHUB_TOKEN"),
                 protected_paths=config.get("gates", {}).get("protected_paths", []),
+                score_store=self.score_store,
+                lane_name=github.get("score_lane", "copilot-agent"),
             )
         else:
             self.github_lane = None
@@ -300,6 +309,14 @@ class FactoryApp:
                 )
             except Exception:
                 return self._wait(job, "GitHub handoff unavailable")
+            if result.get("status") == "terminal":
+                return {
+                    "id": job["id"],
+                    "status": "done",
+                    "outcome": result["outcome"],
+                    "score": result.get("score"),
+                    "pull_request": result.get("pull_request"),
+                }
             return self._wait(job, "GitHub handoff awaiting review",
                               phase=result.get("status", "waiting"),
                               pull_request=result.get("url") or result.get("pull_request"))
