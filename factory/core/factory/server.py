@@ -148,6 +148,13 @@ class FactoryApp:
         job = self.queue.pop()
         if job is None:
             return None
+        if job.get("origin") == "github" or job.get("target", "generic") != "generic":
+            reason = "waiting for a configured job handoff"
+            self.queue.enqueue(job)
+            if not job.get("_handoff_waiting"):
+                self.ledger.record(job["id"], "waiting", reason)
+                job["_handoff_waiting"] = True
+            return {"id": job["id"], "status": "waiting", "reason": reason}
         result = self.pipeline.run(job)
         try:
             self.publisher.publish(job, result)

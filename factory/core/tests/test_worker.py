@@ -134,3 +134,15 @@ def test_github_poll_uses_only_configured_environment_token(
     assert app.poll_github_once() == 1
     assert app.queue.pop()["id"] == "issue-1"
     assert calls == ["example"]
+
+
+def test_unwired_jobs_wait_without_running_mock_pipeline(tmp_path, config, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    app = FactoryApp(config)
+    app.queue.enqueue({"id": "issue-1", "text": "build", "origin": "github"})
+    app.queue.enqueue({"id": "phone-1", "text": "build", "target": "qwen"})
+    app.queue.enqueue({"id": "local", "text": "build", "target": "generic"})
+    assert app.drain_once()["status"] == "waiting"
+    assert app.drain_once()["status"] == "waiting"
+    assert app.drain_once()["status"] == "packaged"
+    assert app.queue.depth() == 2

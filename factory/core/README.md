@@ -5,7 +5,7 @@ passes proof gates, and only then becomes a packaged artifact. Nothing unverifie
 reaches the artifact. A failing job repairs itself through capped retries,
 consulting failure fingerprints, and never waits on a human by default.
 
-## Setup and run (offline mock mode is the DEFAULT)
+## Setup and run
 
 ```bash
 pip install -r requirements.txt
@@ -16,6 +16,13 @@ python -m factory.server
 
 Runs and passes with zero external credentials, zero paid accounts, zero human
 interaction. No frameworks: Python stdlib plus pytest only.
+
+GitHub polling is enabled for labeled issues in `config.json`. Set the
+environment variable named by `github_lane.token_env` to enable it; without
+that variable the server reports `GitHub lane waiting for token` and continues
+serving other lanes. GitHub and phone-targeted jobs currently remain queued
+until their real handoffs are wired; the mock pipeline cannot publish them.
+In particular, this version does not yet turn a labeled issue into a draft PR.
 
 ## Swapping in real adapters (configuration only, no rewrites)
 
