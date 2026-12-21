@@ -42,6 +42,14 @@
       "evidence": "Owner reports active metered GitHub issue builds; no measured task scores."
     },
     {
+      "name": "factory", "provider": "github", "target": "panel",
+      "on": true, "kid_safe": false, "automatic": true, "backup": "copilot-agent",
+      "uses": ["public build jobs"],
+      "capabilities": {"chat": "ok", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "public jobs only; single factory queue"},
+      "problems": "Requires a trusted factory client.", "workaround": "Inject the existing factory queue client.", "evidence": "Factory queue adapter and offline tests."
+    },
+    {
       "name": "qwen-paste", "provider": "qwen", "target": "panel",
       "on": true, "kid_safe": false, "automatic": false, "backup": "folder-agent",
       "uses": ["code"],

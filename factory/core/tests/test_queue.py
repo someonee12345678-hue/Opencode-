@@ -35,3 +35,22 @@ def test_ticket_lookup_after_enqueue():
     ticket = queue.ticket("y")
     assert ticket["position"] == 2
     assert queue.ticket("missing")["position"] == 0
+
+
+def test_pop_skips_busy_lane_without_reordering_it():
+    queue = JobQueue()
+    queue.enqueue({"id": "a", "target": "busy"})
+    queue.enqueue({"id": "b", "target": "ready"})
+    assert queue.pop(lambda job: job["target"] == "ready")["id"] == "b"
+    assert queue.pop()["id"] == "a"
+
+
+def test_concurrent_queue_operations_do_not_lose_jobs():
+    from concurrent.futures import ThreadPoolExecutor
+
+    queue = JobQueue()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda number: queue.enqueue({"id": str(number)}), range(200)))
+        jobs = list(pool.map(lambda _: queue.pop(), range(200)))
+    assert len({job["id"] for job in jobs}) == 200
+    assert queue.depth() == 0
