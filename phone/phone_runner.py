@@ -143,8 +143,8 @@ AUTO_MERGE_REVIEW_MARKER = "AUTO-MERGE REVIEW REQUEST"
 AUTO_MERGE_LANE_MARKER = "AUTO-MERGE LANE RECORD"
 AUTO_MERGE_FIX_MARKER = "AUTO-MERGE FIX ROUND"
 AUTO_MERGE_HANDOFF_MARKER = "AUTO-MERGE HANDOFF"
-REVIEW_LANES = ("codex", "chatgpt")
-LANE_NAMES = {"codex": "Codex", "chatgpt": "ChatGPT"}
+REVIEW_LANES = ("codex", "chatgpt", "muse")
+LANE_NAMES = {"codex": "Codex", "chatgpt": "ChatGPT", "muse": "Muse"}
 REVIEW_DIFF_LIMIT = 150_000
 REVIEW_TIMEOUT = timedelta(hours=3)
 AUTO_MERGE_STATUS_CAP = 5
@@ -2217,9 +2217,9 @@ class PhoneRunner:
         requested = _parse_time(request.get("createdAt"))
         if lane == "codex":
             return self._codex_review(repo, pr, requested)
-        if lane != "chatgpt":
+        if lane not in {"chatgpt", "muse"}:
             return None
-        # ChatGPT replies are posted through the owner account. Never infer identity from a
+        # Manual replies are posted through the owner account. Never infer identity from a
         # label, a claimed lane in a reply, or a generic Actions bot comment.
         latest = None
         for reply in (pr.get("comments") or []) + (pr.get("reviews") or []):
@@ -2305,11 +2305,11 @@ class PhoneRunner:
                 f"{AUTHOR_LANE_LABEL} {author_lane}\n"
                 f"Review head: {head}\n{REVIEW_LANE_LABEL} codex"
             )
-        if review_lane != "chatgpt":
+        if review_lane not in {"chatgpt", "muse"}:
             raise ValueError("unsupported review lane")
         return (
             f"{AUTO_MERGE_REVIEW_MARKER}\n"
-            "ChatGPT, please review this pull request independently. Do not push changes. "
+            f"{LANE_NAMES[review_lane]}, please review this pull request independently. Do not push changes. "
             "Follow AGENTS.md. Read the issue and diff, run tests and report "
             "met or not met for each numbered requirement.\n"
             f"{AUTHOR_LANE_LABEL} {author_lane}\n"
@@ -2487,6 +2487,8 @@ class PhoneRunner:
             try:
                 if lane == "chatgpt":
                     self._label_pr(repo, number, FOR_CHATGPT)
+                elif lane == "muse":
+                    self._label_pr(repo, number, LEGACY_MUSE_LABEL)
                 self._comment_pull_request(
                     repo, number, self._review_prompt(author, lane, pr["headRefOid"])
                 )
@@ -2625,15 +2627,6 @@ class PhoneRunner:
 
     def _process_review(self, repo, number, pr, author, newest, poll_only=False):
         head = pr["headRefOid"]
-        # An outstanding assignment from the previous runner could still be picked up.
-        if any(label.get("name") == LEGACY_MUSE_LABEL for label in pr.get("labels") or []):
-            try:
-                self._gh(["pr", "edit", str(number), "--repo", f"{OWNER}/{repo}",
-                          "--remove-label", LEGACY_MUSE_LABEL])
-            except GitHubError:
-                self._comment_pull_request(repo, number, self._handoff_comment("could not clear the old assignment"))
-                self._pending_reviews.pop((repo, number), None)
-                return False, pr
         # A fix request is not a second FAIL. Wait for a new head, then
         # exclude both the pinned author and the lane asked to make the fix.
         excluded = {author}
@@ -2643,7 +2636,8 @@ class PhoneRunner:
             if self._lane_value(body, "Fix head:") == head:
                 self._pending_reviews[repo, number] = head
                 created = _parse_time(fix.get("createdAt"))
-                failure = created and self._lane_failure(pr, fixer, created)
+                failure = ("the previous fix lane is retired" if fixer not in {"codex", "chatgpt"}
+                           else created and self._lane_failure(pr, fixer, created))
                 if failure:
                     reason = "the fix did not arrive within 3 hours" if failure == "timeout" else failure
                     self._comment_pull_request(repo, number, self._handoff_comment(reason))
@@ -2681,15 +2675,15 @@ class PhoneRunner:
         if not failure:
             return False, pr
 
-        # A failed ChatGPT review always ends the chain, even after a restart.
         tried = {self._lane_value(c["body"], REVIEW_LANE_LABEL) for _, c in requests}
-        backup = lane == "codex" and "chatgpt" in lanes and "chatgpt" not in tried
+        backups = [candidate for candidate in REVIEW_LANES[REVIEW_LANES.index(lane) + 1:]
+                   if candidate in lanes and candidate not in tried]
         self._record_review_failure(
             repo, self._comment_number(request),
-            "timeout" if failure == "timeout" else "no verdict", not backup,
+            "timeout" if failure == "timeout" else "no verdict", not backups,
         )
-        if backup:
-            self._request_review(repo, number, pr, author, ["chatgpt"])
+        if backups:
+            self._request_review(repo, number, pr, author, backups)
         else:
             reason = (f"{LANE_NAMES[lane]} returned no valid verdict within 3 hours"
                       if failure == "timeout" else failure)
