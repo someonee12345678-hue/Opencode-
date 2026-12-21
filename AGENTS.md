@@ -1,20 +1,102 @@
-# Rules for every AI builder in this repository
+# Factory Rules - every bot reads this before working
 
-The same rules as Micah's apccs and uclrcde repositories (apccs plan/RULEBOOK.md), plus these:
+## The one gate
 
-1. **Micah merges every change, except the auto-merge path.** No AI pushes to `main` or approves its own work. Two things merge without Micah: the first commit that created `main`; and, on `Opencode-` only, a pull request from an `opencode/issue*` branch that does not say `Generated with [Claude Code]`, touches no control file (`.github/workflows/`, `runner/`, `AGENTS.md`, `TASK.md`, `opencode.json`, `phone/phone_runner.py`, `bot-access*`, `JOB: shell` code, or any file whose name contains `secret`, `token` or `auth`), passes CI, and has an independent second-bot `REVIEW VERDICT: PASS` from a different model/provider lane. At most 8 such merges a day; one fix round after a FAIL, then it comes to Micah. Card-only and `harvest/` pull requests keep their existing paths. Every control file still needs Micah.
-2. **Never print, echo, log or commit a secret.** That includes secret values, auth.json, tokens and IP addresses.
-3. **This repository is public, and stays public only while it stays secure** (Micah, 4 Dec 2026). Public is what keeps GitHub Actions minutes and public-repo tools free. So nothing private ever lands here:
-   - no secret, key, token, auth file or IP address;
-   - no real case file or personal data;
-   - no code copied from the private repos (the bridge, apccs, uclrcde, workflows).
-   Keys live only in GitHub secrets or on Micah's phone. Runs here use Micah's sign-ins, so never print them. If anything private is found here, stop and tell Micah at once.
-4. **Open draft pull requests only.** Never mark one ready, merge it or close it.
-5. **End every reply to Micah with "WHAT YOU NEED TO DO NEXT"**, with direct links to tap, or with "Nothing is needed from you."
-6. **GitHub won't let this repository's own token change `.github/workflows/`.** Put new workflow files under `runner/`; Claude moves them into place in a reviewed PR.
+1. Every job - from GitHub, a bot, Termux, a folder, or a webhook - enters ONE
+   queue. Position and ETA are returned on entry. No side doors.
+2. Routing is pinned: unknown targets are refused, never guessed. Qwen is
+   qwen4 forever. DeepSeek never receives legal text.
+3. One job per bot at a time. A busy bot waits its turn. A bot lane may not
+   double-book itself.
+4. Handoffs speak with the owner's voice. No bot may claim authorship.
 
-7. Owner-only models and adapters in models.json are never added to OmniRoute, Conductor, builder or kid-profile routes, never shown in the kid profile, and only the Owner turns them on by hand.
+## The loop
 
-8. Legal content never goes to a DeepSeek-served model (DeepSeek web, DeepSeek API, OpenCode Zen DeepSeek), real or made-up.
+5. Plan before code: every job gets a written plan first.
+6. Build-test-fix runs inside the sandbox, up to `pipeline.max_retries`,
+   consulting failure fingerprints before each retry. A fix that already
+   failed is never retried blind.
+7. Proof before publish: tests and lint must be green in the sandbox.
+8. `pipeline.max_seconds` and `pipeline.max_retries` are hard caps. Exceeding
+   either terminates the job cleanly; the pipeline never hangs.
 
-9. Gemini API (free tier) is never used for the kid profile, and never receives case files, personal or confidential data.
+## The publish rule
+
+9. No bot may publish unless: the result is packaged, proof is green, a
+   rollback plan exists, and every artifact path is safe and non-empty.
+   Everything else raises `PublishRefused` and is ledgered.
+10. Policy gates decide the rest: auto-approve or escalate. Auto-rollback is
+    armed post-merge.
+11. Cross-company review is requested for every job. It blocks only
+    policy-flagged high-risk changes; the review record is always kept.
+
+## The self-maintenance rule
+
+12. After every job, ledger, fingerprints, and retry policy are updated from
+    outcomes. A recurring self-audit applies improvements through the same gate.
+    The factory repairs itself the way it repairs code.
+
+## Best-of-N
+
+13. `generate_best_of_n`: N candidate solutions are generated and checked.
+    The first green candidate wins. N is configurable per job, defaults to 1,
+    and is capped at 4.
+
+## GitHub integration
+
+14. Issues are the only GitHub intake; PRs are the only GitHub output. The
+    bridge pulls labeled issues. The publisher opens draft PRs with proof
+    attached. A draft PR is created only when proof is green.
+
+## Verification
+
+15. Every bot must pass these checks before claiming done:
+
+```bash
+pytest
+python -m factory.demo
+```
+
+Both must pass with zero credentials. The publish rule is never bypassed.
+
+## How to send a job
+
+Webhook:
+
+```text
+POST 127.0.0.1:8085/webhook
+X-Factory-Signature: <secret>
+X-Event-Id: <unique-id>
+```
+
+Body:
+
+```json
+{"text":"<the job>"}
+```
+
+You get a ticket containing `id`, `position`, and `eta_seconds`. Do not resend
+the same `X-Event-Id` (HTTP 409). Do not reuse another bot's ID.
+
+Folder:
+
+Write one JSON file to `~/factory/data/inbox/`:
+
+```json
+{"id":"<unique>","text":"<the job>","target":"generic"}
+```
+
+Partial writes are debounced, duplicates are deduplicated, and malformed files
+are quarantined. Never write directly anywhere else.
+
+## Phone bridge and behavior rules
+
+- DeepSeek accepts only DeepSeek-routed jobs and never receives legal text.
+- Qwen and Qwen4 both route to Qwen4 forever.
+- Unknown targets are refused and never guessed.
+- One job per bot is allowed in flight.
+- Handoffs speak with the owner's voice and never claim a bot wrote the message.
+- Do not touch `bridge.py`, `phone_runner.py`, or the Folder Agent app.
+- Do not run a second queue, watcher, or server.
+- Never retry blind; ledger and fingerprints decide.
+- Update nothing in `data/` except through the factory.
