@@ -150,3 +150,26 @@ unknown rather than inventing live state. Queue updates emit SSE notifications.
 Responses contain metadata only and never include job payloads. The OpenAPI
 contract and fictional fixtures are in `panel/api/openapi.yaml` and
 `panel/api/fixtures/`.
+
+Open `http://localhost:8765/` on the same device for the six-screen interface.
+The sample-data switch uses fictional fixtures and disables approval writes.
+For live approvals, enter the paired token in the page; it is not saved by
+the interface. The page refreshes on panel events and periodically to pick up
+external ledger or controller changes.
+
+Set `PANEL_CONTROLLER_STATE_DIR` to the controller's existing private state
+directory to include its completed, failed and newly stalled jobs in the
+morning report. The API opens its database read-only and uses its routing
+ledger unless `PANEL_LEDGER_PATH` is set separately. The report excludes child
+jobs and redacts child ledger records; jobs whose privacy is unavailable
+(including pruned envelopes) are excluded. It includes at most the latest
+1,000 ledger records. Controller job states are current snapshots, not a
+complete event history; node stalls are not included. The controller does not
+retain executor outputs, so pull requests opened and scrape results are
+unknown, not zero. Missing or unreadable controller state is also unknown.
+
+The report defaults to the preceding 24 hours. **Mark report read** saves
+the displayed report time in that browser as the next `since` checkpoint.
+It does not change controller state, and sample mode cannot change it. Other
+clients may pass an ISO-8601 timestamp to `/v1/morning-report?since=...` and
+manage their own checkpoint.

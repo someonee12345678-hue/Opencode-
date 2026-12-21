@@ -6,6 +6,7 @@ import math
 import os
 import queue
 import re
+import sqlite3
 import threading
 from collections import deque
 from datetime import datetime, timedelta, timezone
@@ -50,9 +51,12 @@ class PanelData:
     """Thread-safe, sanitized snapshots supplied by local panel components."""
 
     def __init__(self, *, lanes=None, nodes=(), jobs=(), approvals=(), usage=None, logs=(),
-                 ledger_path=None):
+                 ledger_path=None, controller_state_dir=None):
         self._lanes = lanes if lanes is not None else load_register()
-        configured_path = ledger_path or os.environ.get("PANEL_LEDGER_PATH")
+        state_dir = controller_state_dir or os.environ.get("PANEL_CONTROLLER_STATE_DIR")
+        self._controller_db = Path(state_dir) / "controller.sqlite3" if state_dir else None
+        configured_path = (ledger_path or os.environ.get("PANEL_LEDGER_PATH")
+                           or (Path(state_dir) / "routing.jsonl" if state_dir else None))
         self._ledger_path = Path(configured_path) if configured_path else None
         self._lock = threading.RLock()
         self._nodes = []
@@ -132,27 +136,32 @@ class PanelData:
         cleaned = [self._clean_node(item) for item in nodes]
         with self._lock:
             self._nodes = cleaned
+            self._changed()
+
+    def _changed(self):
+        self._revision += 1
+        event = {"type": "queue_changed", "revision": self._revision}
+        for listener in tuple(self._listeners):
+            try:
+                listener.put_nowait(event)
+            except queue.Full:
+                try:
+                    listener.get_nowait()
+                except queue.Empty:
+                    pass
+                listener.put_nowait(event)
 
     def set_queue(self, jobs):
         cleaned = [self._clean_job(item) for item in jobs]
         with self._lock:
             self._jobs = cleaned
-            self._revision += 1
-            event = {"type": "queue_changed", "revision": self._revision}
-            for listener in tuple(self._listeners):
-                try:
-                    listener.put_nowait(event)
-                except queue.Full:
-                    try:
-                        listener.get_nowait()
-                    except queue.Empty:
-                        pass
-                    listener.put_nowait(event)
+            self._changed()
 
     def set_approvals(self, approvals):
         cleaned = [self._clean_approval(item) for item in approvals]
         with self._lock:
             self._approvals = cleaned
+            self._changed()
 
     def decide_approval(self, approval_id, action):
         with self._lock:
@@ -161,6 +170,7 @@ class PanelData:
                     if item["status"] != "pending":
                         return None, "conflict"
                     item["status"] = "approved" if action == "approve" else "declined"
+                    self._changed()
                     return {"id": approval_id, "status": item["status"]}, None
         return None, "not_found"
 
@@ -175,6 +185,7 @@ class PanelData:
                 raise ValueError("usage values must be nonnegative numbers or unknown")
         with self._lock:
             self._usage[lane] = {"used": used, "left": left}
+            self._changed()
 
     @staticmethod
     def _clean_logs(logs):
@@ -201,12 +212,14 @@ class PanelData:
         cleaned = self._clean_logs(logs)
         with self._lock:
             self._logs = cleaned
+            self._changed()
 
     def set_lane_progress(self, lane, last_progress):
         if not isinstance(lane, str) or not lane or _parse_time(last_progress) is None:
             raise ValueError("last_progress must be an ISO-8601 timestamp")
         with self._lock:
             self._lane_progress[lane] = last_progress
+            self._changed()
 
     def nodes(self):
         with self._lock:
@@ -315,6 +328,46 @@ class PanelData:
                     result.append(dict(record))
             return {"logs": result}
 
+    def morning_report(self, since):
+        now = _utc_now()
+        jobs = failures = stalls = None
+        if self._controller_db is not None:
+            try:
+                with sqlite3.connect(self._controller_db.resolve().as_uri() + "?mode=ro",
+                                     uri=True) as db:
+                    rows = db.execute(
+                        "SELECT id, state, progress, envelope FROM jobs"
+                    ).fetchall()
+                jobs, failures, stalls = [], [], []
+                for job_id, state, progress, encoded in rows:
+                    try:
+                        privacy = json.loads(encoded).get("privacy")
+                    except (ValueError, AttributeError):
+                        continue
+                    if not isinstance(privacy, str) or privacy not in {"public", "micah"}:
+                        continue
+                    at = _parse_time(progress)
+                    if at is None or at > now:
+                        continue
+                    item = {"id": job_id, "privacy": privacy,
+                            "state": state, "last_progress": progress}
+                    if state in {"done", "failed"} and since <= at:
+                        jobs.append(item)
+                        if state == "failed":
+                            failures.append(item)
+                    if (state in {"queued", "blocked", "selected", "manual", "running", "uncertain"}
+                            and since <= at + _DAY <= now):
+                        stalls.append(item)
+            except sqlite3.Error:
+                pass
+        records = [record for record in self.logs(1000)["logs"]
+                   if since <= _parse_time(record["time"]) <= now]
+        return {
+            "since": since.isoformat(), "generated_at": now.isoformat(),
+            "jobs_run": jobs, "pull_requests_opened": None, "scrape_results": None,
+            "failures": failures, "stalls": stalls, "logs": records,
+        }
+
     def subscribe(self):
         listener = queue.Queue(maxsize=1)
         with self._lock:
@@ -358,6 +411,28 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlsplit(self.path)
+        static = {
+            "/": ("ui/index.html", "text/html; charset=utf-8"),
+            "/theme.css": ("ui/theme.css", "text/css; charset=utf-8"),
+            "/app.js": ("ui/app.js", "text/javascript; charset=utf-8"),
+        }
+        fixtures = {"nodes", "queue", "approvals", "usage", "logs", "morning-report"}
+        if parsed.path.startswith("/fixtures/") and parsed.path.endswith(".json"):
+            name = parsed.path[len("/fixtures/"):-len(".json")]
+            if name in fixtures:
+                static[parsed.path] = (f"api/fixtures/{name}.json", "application/json; charset=utf-8")
+        if parsed.path in static:
+            path, content_type = static[parsed.path]
+            body = (Path(__file__).parent / path).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if parsed.path == "/v1/events":
             self._events()
             return
@@ -381,6 +456,17 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "invalid_tail"})
                 return
             self._json(200, self.server.data.logs(tail))
+            return
+        if parsed.path == "/v1/morning-report":
+            query = parse_qs(parsed.query, keep_blank_values=True)
+            if set(query) - {"since"} or len(query.get("since", [])) > 1:
+                self._json(400, {"error": "invalid_since"})
+                return
+            since = _parse_time(query["since"][0]) if "since" in query else _utc_now() - _DAY
+            if since is None or since > _utc_now():
+                self._json(400, {"error": "invalid_since"})
+                return
+            self._json(200, self.server.data.morning_report(since))
             return
         getter = endpoints.get(parsed.path)
         if getter is None:
