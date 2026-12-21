@@ -85,6 +85,20 @@ class PanelAPITests(unittest.TestCase):
     def test_server_binds_to_loopback_by_default(self):
         self.assertTrue(ipaddress.ip_address(self.server.server_address[0]).is_loopback)
 
+    def test_phone_node_telemetry_is_optional_and_validated(self):
+        node = {"node_id": "phone", "model_id": None, "last_seen": timestamp(),
+                "queue_depth": 0, "current_job": None}
+        self.data.set_nodes([node])
+        self.assertNotIn("battery", request(self.server, "/v1/nodes")[1]["nodes"][0])
+        self.data.set_nodes([{**node, "battery": 0, "charging": True, "wifi": False}])
+        result = request(self.server, "/v1/nodes")[1]["nodes"][0]
+        self.assertEqual((result["battery"], result["charging"], result["wifi"]),
+                         (0, True, False))
+        for field, value in (("battery", 101), ("battery", False),
+                             ("charging", "yes"), ("wifi", None)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.data.set_nodes([{**node, field: value}])
+
     def test_get_endpoints_return_expected_contracts_without_job_content(self):
         expected = {
             "/v1/nodes": "nodes",

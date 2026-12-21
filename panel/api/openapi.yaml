@@ -307,6 +307,14 @@ components:
           minimum: 0
         current_job:
           type: [string, "null"]
+        battery:
+          type: integer
+          minimum: 0
+          maximum: 100
+        charging:
+          type: boolean
+        wifi:
+          type: boolean
     QueueResponse:
       type: object
       additionalProperties: false

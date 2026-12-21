@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from panel.envelope import validate
+from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate, validate_phone_heartbeat_fields
 from panel.critics import critic_author
 from panel.ledger import Ledger
 from panel.register import load_register
@@ -285,8 +285,10 @@ class Controller:
         required = {"node_id", "model_id", "tier", "queue_depth", "current_job",
                     "power", "disk", "ram", "last_error", "allowance_state",
                     "sequence", "progress_version", "signature"}
-        if not isinstance(heartbeat, dict) or set(heartbeat) != required:
+        if (not isinstance(heartbeat, dict) or not required <= set(heartbeat)
+                or set(heartbeat) - required - PHONE_HEARTBEAT_FIELDS):
             raise ValueError("invalid heartbeat fields")
+        validate_phone_heartbeat_fields(heartbeat)
         if (not isinstance(heartbeat["signature"], str)
                 or not 1 <= len(heartbeat["signature"]) <= 4096):
             raise ValueError("invalid heartbeat signature")
