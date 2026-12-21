@@ -197,7 +197,7 @@ class AdapterTests(unittest.TestCase):
             execute=lambda item, value: adapter.run(value)
             if item["name"] == "factory" else {"status": "done"},
         )
-        self.assertEqual(answer["status"], "done")
+        self.assertEqual(answer["status"], "queued")
         self.assertEqual(answer["lane"], "factory")
         self.assertEqual(answer["result"]["status"], "queued")
         self.assertEqual(client.depth(), 1)
