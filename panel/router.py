@@ -6,6 +6,7 @@ from math import isfinite
 from research.architecture import router_math
 
 from panel.envelope import validate
+from panel.critics import critic_author
 
 
 def cascade_estimate(measurements):
@@ -59,6 +60,9 @@ class Router:
         task as non-legal. Unknown allowance is not a claim of remaining budget.
         """
         validate(job)
+        author = critic_author(job)
+        if author is not None and author not in self.by_name:
+            raise ValueError("unknown critic author lane")
         if job["deadline"] is not None and datetime.fromisoformat(
             job["deadline"].replace("Z", "+00:00")
         ) <= datetime.now(timezone.utc):
@@ -76,7 +80,8 @@ class Router:
                       privacy=job["privacy"])
             return {"status": "needs_approval", "approval": job["approval"]}
 
-        candidates = [lane for lane in self.lanes if self._eligible(lane, job, legal)]
+        candidates = [lane for lane in self.lanes
+                      if lane["name"] != author and self._eligible(lane, job, legal)]
         if policy is not None:
             tiers = policy["allowed_tiers"]
             if not isinstance(tiers, (list, tuple)) or any(
