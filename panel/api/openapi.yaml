@@ -177,6 +177,32 @@ paths:
               examples:
                 queueChanged:
                   externalValue: ./fixtures/events.txt
+  /v1/morning-report:
+    get:
+      operationId: getMorningReport
+      summary: Get the available overnight metadata
+      parameters:
+        - name: since
+          in: query
+          description: Previous report checkpoint; defaults to 24 hours ago.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: >-
+            Completed and stalled controller jobs, and up to 1000 recent ledger
+            records. Child jobs are omitted and child ledger records redacted.
+            Null means the information is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MorningReport"
+              examples:
+                sample:
+                  externalValue: ./fixtures/morning-report.json
+        "400":
+          $ref: "#/components/responses/BadRequest"
 components:
   securitySchemes:
     PanelWriteToken:
@@ -210,6 +236,48 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
   schemas:
+    MorningReport:
+      type: object
+      additionalProperties: false
+      required: [since, generated_at, jobs_run, pull_requests_opened, scrape_results, failures, stalls, logs]
+      properties:
+        since:
+          type: string
+          format: date-time
+        generated_at:
+          type: string
+          format: date-time
+        jobs_run:
+          $ref: "#/components/schemas/ReportJobs"
+        pull_requests_opened:
+          type: "null"
+        scrape_results:
+          type: "null"
+        failures:
+          $ref: "#/components/schemas/ReportJobs"
+        stalls:
+          $ref: "#/components/schemas/ReportJobs"
+        logs:
+          type: array
+          items:
+            $ref: "#/components/schemas/LogRecord"
+    ReportJobs:
+      type: [array, "null"]
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, privacy, state, last_progress]
+        properties:
+          id:
+            type: string
+          privacy:
+            type: string
+            enum: [public, micah]
+          state:
+            type: string
+          last_progress:
+            type: string
+            format: date-time
     NodesResponse:
       type: object
       additionalProperties: false
