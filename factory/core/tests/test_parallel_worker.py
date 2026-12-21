@@ -201,3 +201,40 @@ def test_phone_pr_reconciles_through_shared_proof_gate(config):
     assert result["phase"] == "blocked"
     assert result["pull_request"].endswith("/4")
     assert app.depth() == 1
+
+
+@pytest.mark.parametrize("review,done", [
+    ("requested", False),
+    ("waiting", False),
+    ("reviewed_fail", False),
+    ("reviewed_pass", True),
+    ("owner_notified", True),
+])
+def test_phone_pr_waits_for_review_or_owner_handoff(config, review, done):
+    config["github_lane"]["repo"] = "owner/project"
+    app = FactoryApp(config)
+
+    class Phone:
+        def submit(self, job):
+            return {"queued": True, "issue_number": 3}
+
+        def poll_result(self, job, number):
+            return {"status": "code", "number": 4,
+                    "url": "https://github.com/owner/project/pull/4"}
+
+        def complete(self, job_id, confirmed=False):
+            return confirmed
+
+    class GitHub:
+        def reconcile_phone_pr(self, *args, **kwargs):
+            return {"status": "proof-green", "head": "head", "review": {"status": review}}
+
+    app.phone_bridge = Phone()
+    app.github_lane = GitHub()
+    app.queue.enqueue({"id": "p", "target": "qwen", "text": "task",
+                       "privacy": "public", "kind": "code",
+                       "code_target": "owner/project", "files": ["safe.py"]})
+    result = app.drain_once()
+    assert result["status"] == ("done" if done else "waiting")
+    assert result["review"] == review
+    assert app.depth() == (0 if done else 1)

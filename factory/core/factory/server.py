@@ -259,9 +259,19 @@ class FactoryApp:
                 except Exception:
                     return self._wait(job, "phone PR verification unavailable")
                 if proof.get("status") == "proof-green":
-                    self.phone_bridge.complete(job["id"], confirmed=True)
+                    if not self.phone_bridge.complete(job["id"], confirmed=True):
+                        return self._wait(job, "phone handoff completion pending")
+                    review = proof.get("review") or {}
+                    if review.get("status") in ("reviewed_pass", "owner_notified"):
+                        return {
+                            "id": job["id"], "status": "done",
+                            "pull_request": bridge_result["url"],
+                            "head": proof.get("head"),
+                            "review": review["status"],
+                        }
                 return self._wait(job, "phone PR awaiting review",
                                   phase=proof.get("status", "waiting"),
+                                  review=(proof.get("review") or {}).get("status"),
                                   pull_request=bridge_result["url"])
             return self._wait(job, "phone handoff awaiting result",
                               issue_number=ticket.get("issue_number"))
