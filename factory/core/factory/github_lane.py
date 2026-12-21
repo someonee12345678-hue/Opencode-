@@ -269,16 +269,16 @@ class GitHubLane:
         digest = hashlib.sha256(job_id.encode("utf-8")).hexdigest()
         return "<!-- factory-job-id:%s -->" % digest
 
-    def create_job_issue(self, job):
-        """Create one labeled Copilot-assigned issue for a non-GitHub job.
+    def create_job_issue(self, job, assign=True):
+        """Create one labeled issue, optionally deferring Copilot assignment.
 
         Reconciliation is based on the stable marker in the body, never on a
         title.  Multiple matches are refused rather than guessed.
         """
         with self._issue_lock:
-            return self._create_job_issue_locked(job)
+            return self._create_job_issue_locked(job, assign)
 
-    def _create_job_issue_locked(self, job):
+    def _create_job_issue_locked(self, job, assign=True):
         if not isinstance(job, dict) or not str(job.get("id", "")):
             return None
         marker = self._job_marker(job)
@@ -287,6 +287,16 @@ class GitHubLane:
             marker,
             str(job.get("text") or "")[:6000],
         )
+        files = job.get("files")
+        if isinstance(files, list) and files and all(
+            isinstance(path, str) and path.strip() and "\n" not in path and "\r" not in path
+            for path in files
+        ):
+            expected_body += "\n\nFiles: " + ", ".join(files)
+        acceptance = job.get("acceptance_test")
+        if (isinstance(acceptance, str) and acceptance.strip()
+                and "\n" not in acceptance and "\r" not in acceptance):
+            expected_body += "\n\nAcceptance test: " + acceptance
         inflight = self._copilot_inflight_issues(marker)
         if inflight is None:
             self._record(str(job["id"]), "issue-blocked", "inflight reconciliation unavailable")
@@ -302,8 +312,13 @@ class GitHubLane:
             )
             if issues is None or len(issues) != 1:
                 return None
+            if assign and not self._is_copilot_assignee(issues[0].get("assignees")):
+                if self.assign_issue(issues[0]).get("status") != "assigned":
+                    return None
             result = self._issue_result(issues[0], duplicate=True)
             result["id"] = str(job["id"])
+            if not assign and not self._is_copilot_assignee(issues[0].get("assignees")):
+                result["assigned_to"] = None
             return result
 
         issues = self._json(
@@ -360,12 +375,15 @@ class GitHubLane:
             number = self._issue_number(issue)
             if number is None or issue.get("state", "").upper() == "CLOSED":
                 return None
-            if not self._is_copilot_assignee(issue.get("assignees")):
+            if assign and not self._is_copilot_assignee(issue.get("assignees")):
                 assigned = self.assign_issue(issue)
                 if assigned.get("status") != "assigned":
                     return None
             self._created_markers.add(marker)
-            return self._issue_result(issue, duplicate=True)
+            result = self._issue_result(issue, duplicate=True)
+            if not assign and not self._is_copilot_assignee(issue.get("assignees")):
+                result["assigned_to"] = None
+            return result
         if (
             marker in self._attempted_markers
             or self._durable_recorded(
@@ -388,16 +406,17 @@ class GitHubLane:
             )
             return None
 
-        assignment = self._agent_assignment_body()
-        if assignment is None:
-            return None
         create_body = {
             "title": expected_title,
             "body": expected_body,
             "labels": [self._label],
-            "assignees": [self._copilot_login],
-            "agent_assignment": assignment,
         }
+        if assign:
+            assignment = self._agent_assignment_body()
+            if assignment is None:
+                return None
+            create_body["assignees"] = [self._copilot_login]
+            create_body["agent_assignment"] = assignment
         self._attempted_markers.add(marker)
         self._record(
             str(job["id"]),
@@ -428,7 +447,7 @@ class GitHubLane:
             "number": number,
             "url": url,
             "duplicate": False,
-            "assigned_to": self._copilot_login,
+            "assigned_to": self._copilot_login if assign else None,
         }
         self._record(str(job["id"]), "issue-created", "GitHub issue created")
         return result

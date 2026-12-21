@@ -15,6 +15,7 @@ from .adapters.storage import Fingerprints, Ledger
 from .adapters.telephony import telephony_from_config
 from .adapters.folder_watch_lane import FolderWatchLane
 from .adapters.phone_bridge import PhoneBridgeLane
+from .clarification import clarify
 from .github_lane import GitHubLane
 from .pipeline import Pipeline
 from .publish import PublishRefused, Publisher
@@ -191,7 +192,7 @@ class FactoryApp:
                 "origin": "panel", "kind": "text" if kind == "chat" else kind,
                 "privacy": "public",
             }
-            for name in ("files", "title"):
+            for name in ("files", "title", "acceptance_test"):
                 if name in payload:
                     job[name] = payload[name]
             if target != "github":
@@ -279,15 +280,18 @@ class FactoryApp:
             if self.github_lane is None or not os.environ.get(self._github_token_env):
                 return self._wait(job, "GitHub lane waiting for token")
             try:
-                if job.get("origin") == "github":
-                    assignment = self.github_lane.assign_issue(job["number"])
-                    if assignment.get("status") != "assigned":
-                        return self._wait(job, "Copilot assignment pending")
-                elif not job.get("number"):
-                    issue = self.github_lane.create_job_issue(job)
+                if not job.get("number"):
+                    issue = self.github_lane.create_job_issue(job, assign=False)
                     if not issue or not issue.get("number"):
                         return self._wait(job, "Copilot issue creation pending")
                     job["number"] = issue["number"]
+                job.setdefault("code_target", self._config.get("github_lane", {}).get("repo", ""))
+                reason = clarify(self.github_lane, job)
+                if reason:
+                    return self._wait(job, reason)
+                assignment = self.github_lane.assign_issue(job["number"])
+                if assignment.get("status") != "assigned":
+                    return self._wait(job, "Copilot assignment pending")
                 result = self.github_lane.reconcile_job(
                     job,
                     review_helper=lambda pull: self.review_chain.advance(
