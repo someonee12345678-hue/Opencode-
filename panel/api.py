@@ -344,7 +344,7 @@ class PanelData:
                         privacy = json.loads(encoded).get("privacy")
                     except (ValueError, AttributeError):
                         continue
-                    if privacy not in {"public", "micah"}:
+                    if not isinstance(privacy, str) or privacy not in {"public", "micah"}:
                         continue
                     at = _parse_time(progress)
                     if at is None or at > now:

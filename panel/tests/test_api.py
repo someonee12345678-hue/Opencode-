@@ -274,6 +274,8 @@ class PanelAPITests(unittest.TestCase):
             controller.submit(child)
             with controller.db:
                 controller.db.execute("UPDATE jobs SET state='done'")
+                controller.db.execute(
+                    "UPDATE jobs SET state='failed' WHERE id=?", (public["id"],))
             ledger = Ledger(controller.state_dir / "routing.jsonl")
             for privacy in ("public", "kid"):
                 ledger.append(event="decision", lane="private-lane" if privacy == "kid" else "sample",
@@ -281,6 +283,7 @@ class PanelAPITests(unittest.TestCase):
             data = PanelData(controller_state_dir=controller.state_dir)
             report = data.morning_report(datetime.now(timezone.utc) - timedelta(hours=1))
             self.assertEqual([item["id"] for item in report["jobs_run"]], [public["id"]])
+            self.assertEqual([item["id"] for item in report["failures"]], [public["id"]])
             self.assertNotIn(child["id"], json.dumps(report))
             self.assertNotIn("private-lane", json.dumps(report))
             self.assertEqual(report["logs"][1]["event"], "redacted")
@@ -289,6 +292,35 @@ class PanelAPITests(unittest.TestCase):
             later = data.morning_report(datetime.now(timezone.utc) + timedelta(seconds=1))
             self.assertEqual(later["jobs_run"], [])
             self.assertEqual(later["logs"], [])
+
+    def test_morning_report_only_includes_new_public_stalls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            controller = Controller(Path(directory) / "state", lanes=[])
+            self.addCleanup(controller.close)
+            public = job(privacy="public")
+            child = job(privacy="kid", target="laptop", payload_ref="local-reference")
+            controller.submit(public)
+            controller.submit(child)
+            with controller.db:
+                controller.db.execute("UPDATE jobs SET progress=?",
+                                      (timestamp(timedelta(hours=-25)),))
+            report = PanelData(controller_state_dir=controller.state_dir).morning_report(
+                datetime.now(timezone.utc) - timedelta(hours=2))
+            self.assertEqual([item["id"] for item in report["stalls"]], [public["id"]])
+            self.assertNotIn(child["id"], json.dumps(report))
+
+    def test_all_snapshot_changes_notify_subscribers(self):
+        listener = self.data.subscribe()
+        self.addCleanup(self.data.unsubscribe, listener)
+        for update in (
+            lambda: self.data.set_nodes([]),
+            lambda: self.data.set_approvals([]),
+            lambda: self.data.set_usage("sample", 1, 2),
+            lambda: self.data.set_logs([]),
+            lambda: self.data.set_lane_progress("sample", timestamp()),
+        ):
+            update()
+            self.assertEqual(listener.get_nowait()["type"], "queue_changed")
 
     def test_morning_report_window_validation_and_unknown_controller(self):
         status, report = request(self.server, "/v1/morning-report")
@@ -310,7 +342,8 @@ class PanelAPITests(unittest.TestCase):
         for name in ("nodes", "queue", "approvals", "usage", "logs", "morning-report"):
             with self.subTest(name=name):
                 schema = contract["paths"]["/v1/" + name]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
-                validator = jsonschema.Draft202012Validator(schema, resolver=resolver)
+                validator = jsonschema.Draft202012Validator(
+                    schema, resolver=resolver, format_checker=jsonschema.FormatChecker())
                 status, body = request(self.server, "/v1/" + name)
                 self.assertEqual(status, 200)
                 validator.validate(body)
