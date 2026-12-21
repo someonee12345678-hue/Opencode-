@@ -10,6 +10,19 @@ from panel.adapters.base import Adapter, result
 from panel.adapters.openai_http import post_json
 
 
+def _terminate(process):
+    if process.poll() is None:
+        try:
+            process.terminate()
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
 class CLIDriver:
     def __init__(self, command):
         if (not isinstance(command, (list, tuple)) or not command
@@ -51,14 +64,9 @@ class CLIDriver:
                     handle["status"] = (terminal if not code and terminal and not handle["stopped"]
                                         else {"status": "failed"})
             except Exception:
-                if process.poll() is None:
-                    try:
-                        process.terminate()
-                    except ProcessLookupError:
-                        pass
-                process.wait()
                 with handle["lock"]:
                     handle["status"] = {"status": "failed"}
+                _terminate(process)
             finally:
                 process.stdout.close()
 
@@ -80,16 +88,7 @@ class CLIDriver:
         with handle["lock"]:
             handle["stopped"] = True
             handle["status"] = {"status": "failed"}
-        if process.poll() is None:
-            try:
-                process.terminate()
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+        _terminate(process)
 
     def stream_status(self, handle, *, interval=0.1):
         while True:
@@ -158,6 +157,12 @@ class AgentFrameworkAdapter(Adapter):
         self._lock = threading.RLock()
         self._jobs = {}
 
+    def _uncertain(self, job):
+        self.ledger.append(event="adapter_failed", lane=self.lane, kind=job["kind"],
+                           privacy=job["privacy"], error="execution_uncertain",
+                           next_action="reconcile")
+        return result(job, "uncertain", error="execution_uncertain")
+
     def _run(self, job):
         if job["payload_ref"] is not None:
             raise ValueError("references must be resolved by the caller")
@@ -168,16 +173,32 @@ class AgentFrameworkAdapter(Adapter):
             if entry is None:
                 entry = {"body": body, "handle": None}
                 self._jobs[key] = entry
-                entry["handle"] = self.driver.start(job)
-            if entry["body"] != body or entry["handle"] is None:
-                raise ValueError("idempotency conflict or uncertain start")
-            event = self.driver.status(entry["handle"])
+                try:
+                    entry["handle"] = self.driver.start(job)
+                except Exception:
+                    return self._uncertain(job)
+            if entry["body"] != body:
+                raise ValueError("idempotency conflict")
+            if entry["handle"] is None:
+                return self._uncertain(job)
+            try:
+                event = self.driver.status(entry["handle"])
+                if not isinstance(event, dict):
+                    raise ValueError("invalid agent status")
+            except Exception:
+                return self._uncertain(job)
             if event.get("status") == "failed":
                 raise ValueError("agent failed")
             if event.get("status") == "done":
-                return result(job, "done", output=self.driver.collect(entry["handle"]))
+                try:
+                    output = self.driver.collect(entry["handle"])
+                    if not isinstance(output, dict):
+                        raise ValueError("invalid agent result")
+                    return result(job, "done", output=output)
+                except Exception:
+                    return self._uncertain(job)
             if event.get("status") != "running":
-                raise ValueError("invalid agent status")
+                return self._uncertain(job)
             return result(job, "queued")
 
     def stream_status(self, key, **options):

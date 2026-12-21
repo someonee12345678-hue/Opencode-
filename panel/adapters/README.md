@@ -67,6 +67,7 @@ add `passed: false` to cause fallback.
   enable `POST /v1/adapters/webhook/callback`. The callback is a JSON object
   with exactly `id`, `idempotency_key`, `status` (`done` or `failed`) and
   `output` (object), signed over its exact request bytes with the same header.
+  Callback bodies are limited to 1 MiB.
   Only known jobs are accepted; identical callbacks are idempotent and changed
   callbacks are rejected. The server binds to localhost; a trusted HTTPS
   reverse proxy is needed for remote engines. Set the engine's callback URL
@@ -90,7 +91,8 @@ add `passed: false` to cause fallback.
   callback writes fixed failure metadata, and the next routed execution can
   select a backup. Pending jobs and callback deduplication are process-local,
   not durable: after restart reconcile outstanding jobs with the engine
-  before resubmitting. The controller's `reconcile_failures` safety mode may
+  before resubmitting. An ambiguous send returns `uncertain` and the router
+  stops for reconciliation instead of starting another lane. The controller's `reconcile_failures` safety mode may
   intentionally stop at an uncertain outcome instead of running a backup.
 * `AgentFrameworkAdapter(..., driver=...)` uses a pluggable driver with
   `start(job)`, `status(handle)`, `collect(handle)`, `stop(handle)` and
@@ -108,7 +110,9 @@ add `passed: false` to cause fallback.
   object. Provide any authentication headers at runtime. Start sends the
   envelope's idempotency key; the service must durably enforce it and reject
   conflicting content. Both drivers keep handles in memory: a restart or
-  uncertain start requires reconciliation before starting or backing up.
+  uncertain start, status or result collection requires reconciliation before
+  starting or backing up. An uncertain operation stops the router without
+  selecting a backup; a definite `failed` status permits the usual fallback.
   CLI programs must implement equivalent durable idempotency when writes are
   possible. A framework with a different protocol needs only a small driver
   implementing the five methods above.

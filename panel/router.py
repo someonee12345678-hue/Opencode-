@@ -162,6 +162,10 @@ class Router:
                           privacy=job["privacy"])
                 continue
             if isinstance(result, dict):
+                if result.get("status") == "uncertain":
+                    self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
+                              privacy=job["privacy"])
+                    return {"status": "uncertain", "lane": name}
                 if result.get("status") == "failed":
                     if reconcile_failures and result.get("retry_safe") is not True:
                         self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",

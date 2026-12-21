@@ -20,6 +20,7 @@ from panel.register import load_register
 _PRIVACY = {"kid", "micah", "public", "unknown"}
 _STATUSES = {"queued", "running", "waiting", "done", "failed", "stalled"}
 _MAX_BODY = 1024
+_MAX_CALLBACK_BODY = 1024 * 1024
 _DAY = timedelta(days=1)
 
 
@@ -484,7 +485,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if length <= 0 or length > _MAX_BODY:
+                if length <= 0 or length > _MAX_CALLBACK_BODY:
                     raise ValueError
                 adapter.callback(self.rfile.read(length), self.headers.get("X-Adapter-Signature", ""))
             except PermissionError:

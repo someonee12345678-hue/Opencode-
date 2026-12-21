@@ -73,11 +73,18 @@ class WebhookAdapter(Adapter):
                             or attempt + 1 == self.attempts):
                         raise
                     self.sleep(self.backoff * 2 ** attempt)
-        except Exception:
+        except Exception as exc:
             with self._lock:
-                # The remote outcome may be unknown; do not silently resend on replay.
-                entry["result"] = result(job, "failed", error="adapter_failed")
-            raise
+                if entry["callback"] is not None:
+                    return entry["result"]
+                if isinstance(exc, HTTPError) and 400 <= exc.code < 500 and exc.code != 429:
+                    entry["result"] = result(job, "failed", error="adapter_failed")
+                    raise
+                entry["result"] = result(job, "uncertain", error="execution_uncertain")
+                self.ledger.append(event="adapter_failed", lane=self.lane, kind=job["kind"],
+                                   privacy=job["privacy"], error="execution_uncertain",
+                                   next_action="reconcile")
+                return entry["result"]
         with self._lock:
             return entry["result"]
 

@@ -59,7 +59,7 @@ class EngineAdapterTests(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         body = json.dumps({"id": task["id"], "idempotency_key": task["idempotency_key"],
-                           "status": "done", "output": {"answer": "ok"}}).encode()
+                           "status": "done", "output": {"answer": "ok" * 1500}}).encode()
 
         def callback(signature, content=body):
             req = Request(f"http://localhost:{server.server_address[1]}/v1/adapters/webhook/callback",
@@ -74,9 +74,9 @@ class EngineAdapterTests(unittest.TestCase):
         signature = _signature(adapter.secret, body)
         self.assertEqual(callback(signature), 200)
         self.assertEqual(callback(signature), 200)
-        changed = body.replace(b'"ok"', b'"no"')
+        changed = body.replace(b"ok", b"no")
         self.assertEqual(callback(_signature(adapter.secret, changed), changed), 400)
-        self.assertEqual(adapter.run(task)["output"], {"answer": "ok"})
+        self.assertEqual(adapter.run(task)["output"], {"answer": "ok" * 1500})
 
     def test_webhook_failure_callback_and_router_backup(self):
         adapter = self.webhook(send=lambda *_: None)
@@ -101,9 +101,14 @@ class EngineAdapterTests(unittest.TestCase):
 
         adapter = self.webhook(send=send, attempts=2, sleep=lambda _: None)
         task = job()
-        self.assertEqual(adapter.run(task)["status"], "failed")
-        self.assertEqual(adapter.run(task)["status"], "failed")
+        self.assertEqual(adapter.run(task)["status"], "uncertain")
+        self.assertEqual(adapter.run(task)["status"], "uncertain")
         self.assertEqual(len(calls), 2)
+        router = Router([lane("engine", backup="backup"), lane("backup")], self.ledger)
+        answer = router.route(task, allowance=available,
+                              execute=lambda item, value: adapter.run(value)
+                              if item["name"] == "engine" else self.fail("unsafe backup"))
+        self.assertEqual(answer, {"status": "uncertain", "lane": "engine"})
 
     def test_http_driver_lifecycle_and_idempotency(self):
         calls = []
@@ -154,7 +159,7 @@ class EngineAdapterTests(unittest.TestCase):
         def post(url, *_):
             if url.endswith("/start"):
                 return {"task_id": "job-1"}
-            raise RuntimeError("private content")
+            return {"status": "failed", "details": "private content"}
 
         adapter = AgentFrameworkAdapter("agent", self.ledger,
                                         driver=HTTPDriver("https://agent.example.invalid", post=post))
@@ -163,6 +168,23 @@ class EngineAdapterTests(unittest.TestCase):
                               execute=lambda item, value: adapter.run(value)
                               if item["name"] == "agent" else {"status": "done"})
         self.assertEqual(answer["lane"], "backup")
+        self.assertNotIn("private content", self.path.read_text())
+
+    def test_agent_result_failure_requires_reconciliation(self):
+        def post(url, *_):
+            if url.endswith("/start"):
+                return {"task_id": "job-1"}
+            if url.endswith("/status"):
+                return {"status": "done"}
+            raise RuntimeError("private content")
+
+        adapter = AgentFrameworkAdapter("agent", self.ledger,
+                                        driver=HTTPDriver("https://agent.example.invalid", post=post))
+        router = Router([lane("agent", backup="backup"), lane("backup")], self.ledger)
+        answer = router.route(job(), allowance=available,
+                              execute=lambda item, value: adapter.run(value)
+                              if item["name"] == "agent" else self.fail("unsafe backup"))
+        self.assertEqual(answer, {"status": "uncertain", "lane": "agent"})
         self.assertNotIn("private content", self.path.read_text())
 
     def test_disabled_lanes_and_unsafe_endpoints(self):
