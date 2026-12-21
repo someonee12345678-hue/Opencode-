@@ -83,7 +83,7 @@ class WebhookAdapter(Adapter):
 
     def callback(self, body, signature):
         if not isinstance(signature, str) or not hmac.compare_digest(
-                _signature(self.secret, body), signature):
+                _signature(self.secret, body).encode(), signature.encode("utf-8")):
             raise PermissionError("invalid signature")
         message = json.loads(body)
         if (not isinstance(message, dict) or set(message) != {"id", "idempotency_key", "status", "output"}
@@ -98,11 +98,11 @@ class WebhookAdapter(Adapter):
                 if entry["callback"] != message:
                     raise ValueError("conflicting callback")
                 return
-            entry["callback"] = message
-            entry["result"] = result({"id": entry["id"]}, message["status"],
-                                     output=message["output"] if message["status"] == "done" else {},
-                                     error="adapter_failed" if message["status"] == "failed" else None)
             if message["status"] == "failed":
                 self.ledger.append(event="adapter_failed", lane=self.lane, kind=entry["kind"],
                                    privacy=entry["privacy"], error="adapter_failed",
                                    next_action="backup")
+            entry["callback"] = message
+            entry["result"] = result({"id": entry["id"]}, message["status"],
+                                     output=message["output"] if message["status"] == "done" else {},
+                                     error="adapter_failed" if message["status"] == "failed" else None)

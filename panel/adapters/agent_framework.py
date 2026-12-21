@@ -21,27 +21,41 @@ class CLIDriver:
         process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL)
         handle = {"process": process, "status": {"status": "running"},
-                  "lock": threading.Lock()}
+                  "lock": threading.Lock(), "stopped": False}
 
         def read():
             try:
                 process.stdin.write(json.dumps(job, allow_nan=False).encode() + b"\n")
                 process.stdin.close()
-                for line in process.stdout:
+                terminal = None
+                while True:
+                    line = process.stdout.readline(1024 * 1024 + 1)
+                    if not line:
+                        break
                     if len(line) > 1024 * 1024:
                         raise ValueError("agent event too large")
                     event = json.loads(line)
                     if not isinstance(event, dict) or event.get("status") not in {
                             "running", "done", "failed"}:
                         raise ValueError("invalid agent event")
-                    with handle["lock"]:
-                        handle["status"] = event
+                    if terminal is not None:
+                        raise ValueError("event after terminal status")
+                    if event["status"] == "running":
+                        with handle["lock"]:
+                            if not handle["stopped"]:
+                                handle["status"] = event
+                    else:
+                        terminal = event
                 code = process.wait()
                 with handle["lock"]:
-                    if code or handle["status"]["status"] == "running":
-                        handle["status"] = {"status": "failed"}
+                    handle["status"] = (terminal if not code and terminal and not handle["stopped"]
+                                        else {"status": "failed"})
             except Exception:
-                process.terminate()
+                if process.poll() is None:
+                    try:
+                        process.terminate()
+                    except ProcessLookupError:
+                        pass
                 process.wait()
                 with handle["lock"]:
                     handle["status"] = {"status": "failed"}
@@ -63,15 +77,19 @@ class CLIDriver:
 
     def stop(self, handle):
         process = handle["process"]
+        with handle["lock"]:
+            handle["stopped"] = True
+            handle["status"] = {"status": "failed"}
         if process.poll() is None:
-            process.terminate()
+            try:
+                process.terminate()
+            except ProcessLookupError:
+                pass
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
-        with handle["lock"]:
-            handle["status"] = {"status": "failed"}
 
     def stream_status(self, handle, *, interval=0.1):
         while True:
@@ -83,7 +101,7 @@ class CLIDriver:
 
 
 class HTTPDriver:
-    def __init__(self, base_url, *, post=post_json, timeout=30):
+    def __init__(self, base_url, *, post=post_json, timeout=30, headers=None):
         endpoint = urlsplit(base_url)
         if (not endpoint.hostname or endpoint.username is not None or endpoint.password is not None
                 or endpoint.query or endpoint.fragment or not (
@@ -91,9 +109,10 @@ class HTTPDriver:
                     or (endpoint.scheme == "http" and endpoint.hostname == "localhost"))):
             raise ValueError("use HTTPS or localhost HTTP for the endpoint")
         self.base_url, self.post, self.timeout = base_url.rstrip("/"), post, timeout
+        self.headers = dict(headers or {})
 
     def _call(self, operation, body, key=None):
-        headers = {"Content-Type": "application/json"}
+        headers = {**self.headers, "Content-Type": "application/json"}
         if key is not None:
             headers["Idempotency-Key"] = key
         response = self.post(self.base_url + "/" + operation, body, headers, self.timeout)

@@ -139,6 +139,32 @@ class EngineAdapterTests(unittest.TestCase):
         driver.stop(handle)
         self.assertEqual(driver.status(handle)["status"], "failed")
 
+    def test_cli_failure_after_done_and_running_stop(self):
+        driver = CLIDriver([sys.executable, "-c",
+                            "import sys; sys.stdin.readline(); "
+                            "print('{\"status\":\"done\",\"output\":{}}',flush=True); sys.exit(1)"])
+        handle = driver.start(job())
+        self.assertEqual(list(driver.stream_status(handle, interval=0.01))[-1]["status"], "failed")
+        driver = CLIDriver([sys.executable, "-c", "import sys,time; sys.stdin.readline(); time.sleep(30)"])
+        handle = driver.start(job())
+        driver.stop(handle)
+        self.assertEqual(driver.status(handle)["status"], "failed")
+
+    def test_agent_failure_logs_and_routes_to_backup(self):
+        def post(url, *_):
+            if url.endswith("/start"):
+                return {"task_id": "job-1"}
+            raise RuntimeError("private content")
+
+        adapter = AgentFrameworkAdapter("agent", self.ledger,
+                                        driver=HTTPDriver("https://agent.example.invalid", post=post))
+        router = Router([lane("agent", backup="backup"), lane("backup")], self.ledger)
+        answer = router.route(job(), allowance=available,
+                              execute=lambda item, value: adapter.run(value)
+                              if item["name"] == "agent" else {"status": "done"})
+        self.assertEqual(answer["lane"], "backup")
+        self.assertNotIn("private content", self.path.read_text())
+
     def test_disabled_lanes_and_unsafe_endpoints(self):
         lanes = {item["name"]: item for item in load_register()}
         for name in ("webhook-engine", "agent-framework"):
