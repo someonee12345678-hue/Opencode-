@@ -32,9 +32,11 @@ add `passed: false` to cause fallback.
   must durably serialize creation, reject reuse with different content, and
   reconcile uncertain creation outcomes before retrying. GitHub issue
   creation alone does not provide that guarantee. The second returns a
-  JSON-compatible linked pull request, or `None` while waiting. Re-run the
-  same task to read the PR. Supply and secure a real GitHub client separately;
-  no network access or GitHub credentials are built into this adapter.
+  JSON-compatible linked pull request with a numeric `number` and ISO-8601
+  `created_at`, or `None` while waiting. Re-run the same task to read the PR.
+  The adapter records only that public PR metadata in the morning-report
+  ledger. Supply and secure a real GitHub client separately; no network access
+  or GitHub credentials are built into this adapter.
 * `FolderDropAdapter(..., folder=..., character_limit=...)` writes
   `payload.request` verbatim as a plain copy-paste request. The caller must
   supply the actual per-lane limit and a private, existing folder appropriate
@@ -53,6 +55,20 @@ add `passed: false` to cause fallback.
   clients and convert their result objects as needed. The MCP connection,
   protocol negotiation, authentication and schema checks are the caller's
   responsibility.
+* `FactoryAdapter(..., client=...)` submits public inline jobs to the one
+  factory queue. The injected synchronous client implements
+  `submit(envelope)`, `depth()`, and
+  `result(idempotency_key)`. Submission and result lookup use the envelope
+  idempotency key; `submit` must reconcile the same key and reject a replay
+  with different payloads rather than duplicate or guess a payload.
+  `depth()` reports queue depth and `result()` returns `None`/queued while waiting or a
+  JSON-compatible result when done. The client must bind the existing factory
+  queue; it must not create a second server or queue. An in-process
+  `FactoryApp` implements this client interface in memory; its tickets and
+  results do not survive restart. The adapter makes no network calls itself.
+  Waiting responses, including status and phase metadata, remain under the
+  queued result's `output.result` alongside `output.depth` and `output.ticket`;
+  internal factory errors are not copied into the result envelope.
 
 The HTTP and folder adapters reject unresolved `payload_ref`; resolve
 references in a trusted layer before routing. The GitHub adapter rejects them

@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from panel.envelope import validate
+from panel.critics import critic_author
 from panel.ledger import Ledger
 from panel.register import load_register
 from panel.router import Router
@@ -83,6 +84,7 @@ class Controller:
             "copilot-agent": github.copilot, "muse": github.muse,
         }
         self.notifier = notifier
+        self._notified_stalls = set()
         self.lanes = list(load_register() if lanes is None else lanes)
         self.lock = (self.state_dir / "controller.lock").open("a")
         try:
@@ -122,9 +124,15 @@ class Controller:
 
     def submit(self, job):
         validate(job)
+        author = critic_author(job)
+        if author is not None and author not in self.router.by_name:
+            raise ValueError("unknown critic author lane")
         # Private content remains on its node; only references and control metadata travel.
-        if job["privacy"] != "public" and set(job["payload"]) - {"action"}:
+        private_fields = {"action", "author_lane", "subject"} if author else {"action"}
+        if job["privacy"] != "public" and set(job["payload"]) - private_fields:
             raise ValueError("private jobs must use a payload reference")
+        if author and job["privacy"] != "public" and not job["payload_ref"]:
+            raise ValueError("private critic jobs require a payload reference")
         action = job["payload"].get("action")
         if action is not None and not isinstance(action, str):
             raise ValueError("invalid action")
@@ -169,6 +177,24 @@ class Controller:
             "SELECT id,state,lane,progress FROM jobs ORDER BY created,id"
         )]
 
+    @staticmethod
+    def _stall_key(item):
+        return item.get("type"), item.get("id"), item.get("job_id")
+
+    def _notify_stalls(self, items):
+        if self.notifier is None:
+            return
+        new_items = [item for item in items if self._stall_key(item) not in self._notified_stalls]
+        if new_items:
+            self.notifier(new_items)
+            self._notified_stalls.update(self._stall_key(item) for item in new_items)
+
+    def _clear_job_stall_notice(self, job_id):
+        self._notified_stalls = {
+            key for key in self._notified_stalls
+            if not (key[0] == "lane" and key[2] == job_id)
+        }
+
     def finish(self, job_id, *, succeeded, proof):
         if not isinstance(succeeded, bool):
             raise ValueError("completion must be boolean")
@@ -182,6 +208,7 @@ class Controller:
             )
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting completion")
+        self._clear_job_stall_notice(job_id)
 
     def progress(self, job_id, *, proof):
         if self.completion_verifier is None or self.completion_verifier(job_id, proof) is not True:
@@ -193,6 +220,7 @@ class Controller:
             )
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting completion")
+        self._clear_job_stall_notice(job_id)
 
     def run_queue(self, *, execute=None, allowance=None, verify_signature=None, legal=True):
         rows = self.db.execute(
@@ -211,13 +239,15 @@ class Controller:
 
         for job_id, encoded, approved in rows:
             nodes = self.nodes()
+            job = json.loads(encoded)
+            author = critic_author(job)
             available_lanes = [
                 lane for lane in self.lanes
                 if lane["target"] not in {"laptop", "phone"}
                 or nodes.get(lane.get("node_id", lane["target"]), {}).get("status") in {"green", "amber"}
+                or lane["name"] == author
             ]
             router = Router(available_lanes, self.router.ledger)
-            job = json.loads(encoded)
             with self.db:
                 cursor = self.db.execute(
                     "UPDATE jobs SET state='running' WHERE id=? AND state IN ('queued','blocked')",
@@ -248,6 +278,20 @@ class Controller:
                     (state, result.get("lane"), state, _stamp(self.clock()),
                      result.get("reason"), job_id),
                 )
+            if status == "done" and job["kind"] == "scrape":
+                self.router.ledger.append(
+                    event="scrape_result", lane=result.get("lane"), kind="scrape",
+                    privacy=job["privacy"], error=None, next_action="recorded",
+                    reference=job_id,
+                )
+            if status == "stalled":
+                self._notify_stalls([{
+                    "type": "lane",
+                    "id": result.get("lane") or job_id,
+                    "job_id": job_id,
+                }])
+            else:
+                self._clear_job_stall_notice(job_id)
 
     def heartbeat(self, heartbeat):
         """Accept only a verified, monotonic heartbeat; receipt time determines freshness."""
@@ -285,6 +329,8 @@ class Controller:
                                                    if key != "signature"}), now, progress,
                  heartbeat["progress_version"], heartbeat["sequence"]),
             )
+        if previous is None or heartbeat["progress_version"] > previous[1]:
+            self._notified_stalls.discard(("node", heartbeat["node_id"], None))
 
     def expect_node(self, node_id):
         with self.db:
@@ -352,8 +398,7 @@ class Controller:
         self.prune()
         self.write_usage()
         stalled = self.stalled()
-        if stalled and self.notifier is not None:
-            self.notifier(stalled)
+        self._notify_stalls(stalled)
         return stalled
 
 

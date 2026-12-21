@@ -72,6 +72,55 @@ classifying legal content, and enforcing transport/privacy restrictions.
 A missing control signature is rejected; a signature is not considered
 verified merely because it is present. The core itself makes no network calls.
 
+## Critic steps and jobs
+
+`panel.critics.CriticSteps` provides advisory plan/diff/PR and conversation
+reviews. Submit a normal `code` envelope with payload `action` set to
+`critic_review` or `conversation_critic`, and `author_lane` set to the
+registered lane that authored the work. For a critic review also provide
+`subject` (`plan`, `diff`, or `pr`). Public jobs supply the already collected
+text in `source`; a PR reference alone is not fetched. Conversation reviews
+use the numbered rules in the root `AGENTS.md` and line-numbered source text.
+The author must be known, and every attempt excludes the author's lane and
+provider; unknown providers are ineligible because independence cannot be
+established. Manual lanes remain manual and do not call the model.
+
+Construct `CriticSteps(model, verify_finding, publish=None, load_source=None,
+verify_instruction=None)`.
+The trusted `model(lane, request)` returns a decoded object: review responses
+are `{"risk": "low|medium|high", "findings": [{"severity": "low|medium|high|critical",
+"file": "...", "line": 1, "claim": "...", "test": "..."}]}`; conversation
+responses are a list of `{"id": <rule id>, "status": "followed|not followed|unknown|superseded|inapplicable",
+"line": <1-based source line or null>}` for every rule. For each non-unknown
+status, `verify_instruction(rule, status, evidence_line)` must independently
+verify that the cited line supports the status; otherwise the status becomes
+unknown. Missing evidence is unknown, not a pass. `verify_finding(finding)` must independently check the
+cited file, line, claim and test and return `True` only for a substantiated
+finding. Never run model-supplied test commands directly. Verified findings
+fail the advisory review; unverified findings make it inconclusive. An empty
+finding list gives an advisory pass, not proof of correctness or authorization
+to merge. Model output and source are untrusted; the integration must enforce
+transport, content classification, redaction and privacy policies.
+
+As a factory step call `steps.run(router, envelope, allowance=allowance)`; as a
+panel job submit the envelope to `Controller` and run the queue with
+`execute=steps.execute` and the normal allowance callback. When mixing job
+types, dispatch only these two actions to `steps.execute` and leave other
+jobs with their existing executor. Private jobs use `payload_ref` and only
+action, author lane and subject metadata in the envelope; a trusted
+`load_source(job)` must read the local reference. The controller does not
+persist results. The standalone worker does not provide model or verifier
+callbacks and cannot run these jobs by itself.
+
+For the Logs screen, an integration sharing the API's `PanelData` instance
+may pass `publish=data.critic_sink(sanitize)` to `CriticSteps`. The trusted
+sanitizer must return a reviewed, redacted JSON result safe for unauthenticated
+local API readers, or `None` to suppress it. Only public results can be
+published; private results are never sent to this sink. Published results are
+in-memory only, bounded to 1,000, and disappear on restart; they are not added
+to the routing ledger. Do not send sensitive material to the sink. Reviews do
+not post to GitHub, approve, or merge.
+
 Run the offline tests with `python -m pytest panel/tests -q` or
 `python -m unittest discover -s panel/tests`.
 

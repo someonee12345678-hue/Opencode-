@@ -19,4 +19,15 @@ class GitHubIssueAdapter(Adapter):
         pull = self.client.find_pull_request(issue)
         if pull is None:
             return result(job, "queued", output={"issue": issue})
+        number = pull.get("number") if isinstance(pull, dict) else None
+        created_at = pull.get("created_at") if isinstance(pull, dict) else None
+        if type(number) is int and number > 0 and isinstance(created_at, str):
+            try:
+                self.ledger.append(
+                    event="pull_request_opened", lane=self.lane, kind=job["kind"],
+                    privacy="public", error=None, next_action="recorded",
+                    reference=str(number), occurred_at=created_at,
+                )
+            except (OSError, ValueError):
+                pass
         return result(job, "done", output={"issue": issue, "pull_request": pull})

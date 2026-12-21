@@ -5,7 +5,7 @@ passes proof gates, and only then becomes a packaged artifact. Nothing unverifie
 reaches the artifact. A failing job repairs itself through capped retries,
 consulting failure fingerprints, and never waits on a human by default.
 
-## Setup and run (offline mock mode is the DEFAULT)
+## Setup and run
 
 ```bash
 pip install -r requirements.txt
@@ -16,6 +16,32 @@ python -m factory.server
 
 Runs and passes with zero external credentials, zero paid accounts, zero human
 interaction. No frameworks: Python stdlib plus pytest only.
+
+GitHub polling is enabled for labeled issues in `config.json`. Set the
+environment variable named by `github_lane.token_env` to enable it; without
+that variable the server reports `GitHub lane waiting for token` and continues
+serving other lanes. A labeled issue enters the queue and is assigned to the
+Copilot coding agent. Copilot, not the factory, creates its own draft PR. The
+factory looks for a uniquely linked draft and checks the `Factory` status and
+`Tests` check on its exact head before applying `proof-green`. It requests an
+independent review; only the owner can make a draft ready or merge it. Local
+mock checks are not GitHub proof.
+
+The private phone-bridge repository is configured separately under
+`phone_bridge.repo`; its token is read from the named environment variable.
+Qwen jobs are issue handoffs for manual paste; DeepSeek is disabled. Code
+handoffs need a target repository and explicit, unprotected file paths. Set
+`phone_bridge.owner` to the bridge comment author's GitHub login. The factory
+accepts results only from that author on a closed issue with the matching
+result marker. Code results must link to the configured target repository and
+the expected issue-numbered branch. Their draft PRs use the same CI proof and
+review checks. Jobs with no progress for a day are reported as stalled.
+
+The worker pool defaults to roughly half the detected CPU cores (at least two
+workers to keep lanes independent). `workers.lane_caps` limits concurrent
+dispatches; individual bots are never double-booked. The panel factory adapter
+submits public jobs through the same queue and reads its results. Panel client
+state is in-memory and is not preserved on restart.
 
 ## Swapping in real adapters (configuration only, no rewrites)
 
@@ -81,7 +107,7 @@ fails.
 - Phone integration: the phone is a worker node, not the factory. There is no
   Docker on unrooted Android, so no hard sandboxes there; a phone pass does not
   prove a CI pass (different chip); Android may kill long background jobs. The
-  phone bridge only relays messages and jobs through the shared chatbot service.
+  phone bridge sends an issue handoff; it cannot prove a CI pass.
 - Code-execution sandbox: mock mode never executes generated code on the host.
   Real execution requires `"sandbox": {"allow_host_exec": true, ...}` and runs
   subprocesses with a wall-clock cap and resource limits (RLIMIT_CPU/AS).
@@ -116,11 +142,10 @@ green, and a rollback plan must exist — otherwise `Publisher.publish` raises
 
 ## Phone bridge lane and the one folder gate
 
-- `factory/adapters/phone_bridge.py` talks to the live Folder Agent through shared
-  folders only. Unknown targets are refused, Qwen variants are pinned to Qwen4,
-  only one job per bot is allowed, text is capped, legal text never goes to
-  DeepSeek, and the randomized handoff delay and `"voice": "owner"` preserve
-  the humanlike contract. No live process or app is modified.
+- `factory/adapters/phone_bridge.py` sends the public job-envelope format to
+  the configured private bridge repository. Unknown targets and DeepSeek are
+  refused; Qwen variants are pinned to Qwen4 and remain paste-only. One handoff
+  per bot is allowed and text is capped. No live process or app is modified.
 - `factory/adapters/folder_watch_lane.py` is the single folder gate, replacing
   ad-hoc watcher scripts. Accepted jobs enter the same `JobQueue` as webhook
   jobs with one ledger and ETA at entry.

@@ -7,18 +7,23 @@
   },
   "publish": {"artifacts": "data/artifacts"},
   "github": {
-    "enabled": false,
-    "repo": "someonee12345678-hue/deepseek-phone-bridge",
+    "enabled": true,
+    "repo": "someonee12345678-hue/Opencode-",
+    "token_env": "FACTORY_GITHUB_TOKEN",
     "label": "factory-job",
     "poll_seconds": 30
   },
   "github_lane": {
-    "enabled": false,
-    "repo": "someonee12345678-hue/deepseek-phone-bridge",
+    "enabled": true,
+    "repo": "someonee12345678-hue/Opencode-",
+    "token_env": "FACTORY_GITHUB_TOKEN",
     "label": "factory-job",
     "poll_seconds": 30
   },
   "phone_bridge": {
+    "repo": "someonee12345678-hue/deepseek-phone-bridge",
+    "owner": "someonee12345678-hue",
+    "token_env": "FACTORY_GITHUB_TOKEN",
     "inbox": "~/bridge-requests",
     "outbox": "~/bridge-replies",
     "running": "~/bridge-running"
@@ -30,6 +35,10 @@
     "debounce_seconds": 0.2
   },
   "sandbox": {"allow_host_exec": false, "max_seconds": 59, "max_memory_mb": 256},
+  "workers": {
+    "max_workers": null,
+    "lane_caps": {"local": 1, "github": 1, "phone": 1}
+  },
   "pipeline": {
     "max_retries": 3,
     "max_seconds": 300,
