@@ -21,6 +21,8 @@
     "poll_seconds": 30
   },
   "phone_bridge": {
+    "repo": "someonee12345678-hue/deepseek-phone-bridge",
+    "token_env": "FACTORY_GITHUB_TOKEN",
     "inbox": "~/bridge-requests",
     "outbox": "~/bridge-replies",
     "running": "~/bridge-running"

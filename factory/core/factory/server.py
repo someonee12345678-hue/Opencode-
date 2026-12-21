@@ -5,8 +5,10 @@ import json
 import os
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import PurePosixPath
 
 from .adapters.chatbot import chatbot_from_config
 from .adapters.storage import Fingerprints, Ledger
@@ -17,6 +19,7 @@ from .github_lane import GitHubLane
 from .pipeline import Pipeline
 from .publish import PublishRefused, Publisher
 from .queue import JobQueue
+from .review import ReviewChain
 from .self_audit import SelfAudit
 
 
@@ -63,9 +66,11 @@ class FactoryApp:
                 self.ledger,
                 github.get("label", "factory-job"),
                 github.get("token_env", "FACTORY_GITHUB_TOKEN"),
+                protected_paths=config.get("gates", {}).get("protected_paths", []),
             )
         else:
             self.github_lane = None
+        self.review_chain = ReviewChain(self.github_lane) if self.github_lane else None
         self._github_enabled = bool(github.get("enabled", False))
         self._github_token_env = github.get("token_env", "FACTORY_GITHUB_TOKEN")
         self._github_waiting = False
@@ -90,11 +95,15 @@ class FactoryApp:
                 os.path.expanduser(
                     phone.get("running", "~/bridge-running")
                 ),
+                bridge_repo=phone.get("repo"),
+                token_env=phone.get("token_env", "FACTORY_GITHUB_TOKEN"),
             )
         else:
             self.phone_bridge = None
         self._events = set()
         self._lock = threading.Lock()
+        self._panel_jobs = {}
+        self._results = {}
         workers = config.get("workers", {})
         self._worker_count = max(2, int(workers.get("max_workers") or
                                         max(1, (os.cpu_count() or 1) // 2)))
@@ -151,22 +160,110 @@ class FactoryApp:
     def queue_status(self):
         return 200, {"depth": self.queue.depth()}
 
+    def submit(self, envelope):
+        """Panel client: place public inline work through the same gate."""
+        if envelope.get("privacy") != "public" or envelope.get("payload_ref") is not None:
+            raise ValueError("factory accepts only public inline panel jobs")
+        key = str(uuid.UUID(envelope["idempotency_key"]))
+        payload = envelope["payload"]
+        if not isinstance(payload, dict):
+            raise ValueError("invalid payload")
+        text = payload.get("text")
+        target = payload.get("target", "github")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("job text is required")
+        if target not in ("github", "qwen", "qwen4", "qwen-4"):
+            raise ValueError("unsupported target")
+        kind = envelope.get("kind", "code")
+        if kind != "code":
+            raise ValueError("unsupported panel job kind")
+        fingerprint = json.dumps({"kind": kind, "payload": payload},
+                                 sort_keys=True, allow_nan=False)
+        with self._lock:
+            previous = self._panel_jobs.get(key)
+            if previous:
+                if previous["payload"] != fingerprint:
+                    raise ValueError("idempotency key reused")
+                return dict(previous["ticket"])
+            job = {
+                "id": key, "text": text, "target": target,
+                "origin": "panel", "kind": kind,
+                "privacy": "public",
+            }
+            for name in ("files", "title"):
+                if name in payload:
+                    job[name] = payload[name]
+            if target != "github":
+                job["code_target"] = self._config.get("github_lane", {}).get("repo", "")
+            ticket = self.queue.enqueue(job)
+            self._panel_jobs[key] = {"payload": fingerprint, "ticket": ticket}
+            return dict(ticket)
+
+    def depth(self):
+        return self.queue.depth()
+
+    def result(self, job_id):
+        with self._lock:
+            result = self._results.get(job_id)
+            return dict(result) if result is not None else None
+
+    def _remember_result(self, job, result):
+        if job.get("origin") == "panel":
+            with self._lock:
+                self._results[job["id"]] = dict(result)
+
     def drain_once(self):
         """Worker loop body: pop one job, run it, publish only if rules pass."""
         job = self.queue.pop()
         if job is None:
             return None
-        return self._run_job(job)
+        result = self._run_job(job)
+        self._remember_result(job, result)
+        return result
 
     def _run_job(self, job):
-        if job.get("origin") == "github" or job.get("target", "generic") != "generic":
-            reason = "waiting for a configured job handoff"
-            job["_retry_after"] = time.monotonic() + 1
-            self.queue.enqueue(job)
-            if not job.get("_handoff_waiting"):
-                self.ledger.record(job["id"], "waiting", reason)
-                job["_handoff_waiting"] = True
-            return {"id": job["id"], "status": "waiting", "reason": reason}
+        if self._lane(job) == "phone":
+            if self.phone_bridge is None:
+                return self._wait(job, "phone bridge unavailable")
+            if job.get("privacy") != "public":
+                return self._wait(job, "phone handoff requires public content")
+            if job.get("kind") == "code":
+                target_repo = self._config.get("github_lane", {}).get("repo", "")
+                if (not target_repo or job.get("code_target") != target_repo
+                        or not self._safe_phone_files(job.get("files"))):
+                    return self._wait(job, "phone code paths require owner review")
+            try:
+                ticket = self.phone_bridge.submit(job)
+            except Exception:
+                return self._wait(job, "phone bridge unavailable")
+            if not ticket.get("queued"):
+                return self._wait(job, ticket.get("reason", "phone handoff refused"))
+            return self._wait(job, "phone handoff awaiting result",
+                              issue_number=ticket.get("issue_number"))
+        if self._lane(job) == "github":
+            if self.github_lane is None or not os.environ.get(self._github_token_env):
+                return self._wait(job, "GitHub lane waiting for token")
+            try:
+                if job.get("origin") == "github":
+                    assignment = self.github_lane.assign_issue(job["number"])
+                    if assignment.get("status") != "assigned":
+                        return self._wait(job, "Copilot assignment pending")
+                elif not job.get("number"):
+                    issue = self.github_lane.create_job_issue(job)
+                    if not issue or not issue.get("number"):
+                        return self._wait(job, "Copilot issue creation pending")
+                    job["number"] = issue["number"]
+                result = self.github_lane.reconcile_job(
+                    job,
+                    review_helper=lambda pull: self.review_chain.advance(
+                        self.github_lane._repo, pull["number"], author_lane="copilot",
+                    ) if self.review_chain else None,
+                )
+            except Exception:
+                return self._wait(job, "GitHub handoff unavailable")
+            return self._wait(job, "GitHub handoff awaiting review",
+                              phase=result.get("status", "waiting"),
+                              pull_request=result.get("url") or result.get("pull_request"))
         result = self.pipeline.run(job)
         try:
             self.publisher.publish(job, result)
@@ -182,9 +279,33 @@ class FactoryApp:
                 self.queue.enqueue(proposal)
         return result
 
+    def _safe_phone_files(self, files):
+        if not isinstance(files, list) or not files:
+            return False
+        protected = self._config.get("gates", {}).get("protected_paths", [])
+        for name in files:
+            if (not isinstance(name, str) or not name or "\\" in name
+                    or any(c in name for c in "*?[]")
+                    or name.startswith("/") or any(part in ("", ".", "..")
+                                                    for part in name.split("/"))):
+                return False
+            path = PurePosixPath(name).as_posix()
+            if any(path == prefix.rstrip("/") or path.startswith(prefix.rstrip("/") + "/")
+                   for prefix in protected if prefix):
+                return False
+        return True
+
+    def _wait(self, job, reason, **details):
+        job["_retry_after"] = time.monotonic() + max(1.0, self._github_interval)
+        if job.get("_last_wait_reason") != reason:
+            self.ledger.record(job["id"], "waiting", reason)
+            job["_last_wait_reason"] = reason
+        self.queue.enqueue(job)
+        return {"id": job["id"], "status": "waiting", "reason": reason, **details}
+
     @staticmethod
     def _lane(job):
-        if job.get("origin") == "github":
+        if job.get("origin") == "github" or job.get("target") == "github":
             return "github"
         target = str(job.get("target", "generic")).lower()
         return "phone" if target != "generic" else "local"
@@ -201,6 +322,8 @@ class FactoryApp:
                 except (TypeError, ValueError):
                     cap = 1
                 cap = min(cap, self._worker_count - 1)
+                if lane in ("local", "github", "phone"):
+                    cap = min(cap, 1)
                 return (
                     self._active.get(lane, 0) < cap
                     and job.get("_retry_after", 0) <= time.monotonic()
@@ -215,7 +338,8 @@ class FactoryApp:
     def _execute_claimed(self, job, interval):
         lane = self._lane(job)
         try:
-            self._run_job(job)
+            result = self._run_job(job)
+            self._remember_result(job, result)
         except Exception:
             job["_retry_after"] = time.monotonic() + max(interval, 1)
             self.queue.enqueue(job)
