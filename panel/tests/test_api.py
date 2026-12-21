@@ -219,10 +219,14 @@ class PanelAPITests(unittest.TestCase):
             status, approval = request(self.server, "/v1/approvals", method="POST",
                                        body=payload, token="paired-example")
             self.assertEqual(status, 201)
-            self.assertEqual(json.loads(path.read_text().splitlines()[0])["reference"], approval["id"])
+            self.assertEqual(json.loads(path.read_text().splitlines()[0])["reference"], "failed-example")
             payload["target"]["job_id"] = "missing"
             self.assertEqual(request(self.server, "/v1/approvals", method="POST",
                                      body=payload, token="paired-example")[0], 400)
+            self.data._ledger_path = Path(directory) / "missing" / "routing.jsonl"
+            payload["target"]["job_id"] = "failed-example"
+            self.assertEqual(request(self.server, "/v1/approvals", method="POST",
+                                     body=payload, token="paired-example")[0], 503)
 
     def test_malformed_ledger_line_does_not_hide_valid_records(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -463,6 +467,13 @@ class PanelAPITests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 validator.validate(body)
                 validator.validate(json.loads((root / "api/fixtures" / (name + ".json")).read_text()))
+        action = contract["paths"]["/v1/approvals"]["post"]
+        for schema, fixture in (
+            (action["requestBody"]["content"]["application/json"]["schema"], "action-request.json"),
+            (action["responses"]["201"]["content"]["application/json"]["schema"], "action-pending.json"),
+        ):
+            jsonschema.Draft202012Validator(schema, resolver=resolver).validate(
+                json.loads((root / "api/fixtures" / fixture).read_text()))
 
 
 if __name__ == "__main__":

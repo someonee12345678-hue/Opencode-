@@ -7,7 +7,20 @@
       "lane": "sample-lane",
       "kind": "code",
       "error": null,
-      "next": "selected"
+      "next": "selected",
+      "reference": "job-example",
+      "target_repo": "example/project"
+    },
+    {
+      "time": "2026-12-20T06:00:00Z",
+      "privacy": "public",
+      "event": "failed_run",
+      "lane": "sample-lane",
+      "kind": "code",
+      "error": "execution_failed",
+      "next": null,
+      "reference": "job-example",
+      "target_repo": "example/project"
     },
     {
       "time": "2026-12-20T06:00:01Z",

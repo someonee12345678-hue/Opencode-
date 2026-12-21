@@ -97,6 +97,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          description: The configured audit ledger could not be written; no request was created.
   /v1/approvals/{approval_id}:
     post:
       operationId: decideApproval
@@ -449,20 +451,24 @@ components:
           const: failed
     ActionTarget:
       oneOf:
-        - type: object
-          additionalProperties: false
-          required: [lane, "on"]
-          properties:
-            lane:
-              type: string
-            "on":
-              type: boolean
-        - type: object
-          additionalProperties: false
-          required: [job_id]
-          properties:
-            job_id:
-              type: string
+        - $ref: "#/components/schemas/LaneSwitchTarget"
+        - $ref: "#/components/schemas/RequeueTarget"
+    LaneSwitchTarget:
+      type: object
+      additionalProperties: false
+      required: [lane, "on"]
+      properties:
+        lane:
+          type: string
+        "on":
+          type: boolean
+    RequeueTarget:
+      type: object
+      additionalProperties: false
+      required: [job_id]
+      properties:
+        job_id:
+          type: string
     ActionRequest:
       oneOf:
         - type: object
@@ -472,7 +478,7 @@ components:
             kind:
               const: lane_switch
             target:
-              $ref: "#/components/schemas/ActionTarget"
+              $ref: "#/components/schemas/LaneSwitchTarget"
         - type: object
           additionalProperties: false
           required: [kind, target]
@@ -480,7 +486,7 @@ components:
             kind:
               const: requeue
             target:
-              $ref: "#/components/schemas/ActionTarget"
+              $ref: "#/components/schemas/RequeueTarget"
     ApprovalAction:
       type: object
       additionalProperties: false

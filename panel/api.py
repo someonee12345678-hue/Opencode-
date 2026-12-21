@@ -183,14 +183,15 @@ class PanelData:
     def _audit_action(self, item, event, outcome):
         record = {"event": event, "lane": item["target"].get("lane"),
                   "kind": item["kind"], "privacy": item["privacy"], "error": None,
-                  "next_action": outcome, "reference": item["id"]}
+                  "next_action": outcome,
+                  "reference": item["target"].get("job_id", item["id"])}
         if self._ledger_path is not None:
             Ledger(self._ledger_path).append(**record)
         else:
             self._logs.extend(self._clean_logs([{
                 "time": _utc_now().isoformat(), "event": event, "lane": record["lane"],
                 "kind": item["kind"], "privacy": item["privacy"], "next": outcome,
-                "reference": item["id"],
+                "reference": record["reference"],
             }]))
 
     def request_action(self, kind, target):
@@ -685,6 +686,9 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 action = body["action"]
         except (ValueError, json.JSONDecodeError, UnicodeDecodeError):
             self._json(400, {"error": "invalid_request"})
+            return
+        except OSError:
+            self._json(503, {"error": "audit_unavailable"})
             return
         if creating:
             self._json(201, result)

@@ -232,7 +232,7 @@ function renderMission(name, data) {
     for (const log of data.logs.logs) {
       if (log.event === "redacted") continue;
       const repo = log.target_repo ?? reposByJob.get(log.reference) ?? "Unknown repository";
-      if (!ledgerGroups.has(repo)) ledgerGroups.set(repo, {});
+      if (!ledgerGroups.has(repo)) ledgerGroups.set(repo, Object.create(null));
       const counts = ledgerGroups.get(repo);
       const state = log.next ?? "unknown";
       counts[state] = (counts[state] ?? 0) + 1;
