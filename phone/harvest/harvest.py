@@ -108,6 +108,10 @@ class RateLimitedError(HarvestError):
         super().__init__(message)
         self.source = source
 
+
+class HarvestStopped(HarvestError):
+    """Raised when charging or Wi-Fi is no longer available."""
+
 ARXIV_API = "https://export.arxiv.org/api/query"
 OPENALEX_API = "https://api.openalex.org/works"
 S2_API = "https://api.semanticscholar.org/graph/v1/paper/search"
@@ -533,18 +537,12 @@ def guard_line(battery, network):
     return "Battery: %s, %s; network: %s" % (percent_text, charging_text, network_text)
 
 
-def guard_stop_reason(moment, battery, force=False):
+def guard_stop_reason(moment, battery, force=False, network=None):
     """Return why the run must not start, or None when it may go ahead."""
-    if force:
-        return None
-    if not in_night_window(moment):
-        return (
-            "outside the night window (01:00 to 06:00 America/Vancouver); "
-            "it is %s there now" % local_now(moment).strftime("%Y-%m-%d %H:%M")
-        )
-    reason = battery_stop_reason(battery)
-    if reason:
-        return reason
+    if (battery or {}).get("charging") is not True:
+        return "the phone is not charging"
+    if network != "wifi":
+        return "the phone is not on Wi-Fi"
     return None
 
 
@@ -703,6 +701,26 @@ class Fetcher:
         self.gaps = dict(HOST_GAPS)
         self.rate_limited = set()
         self._last = {}
+        self.stop_check = None
+
+    def _check_stop(self):
+        if self.stop_check is None:
+            return
+        reason = self.stop_check()
+        if reason:
+            raise HarvestStopped(reason)
+
+    def _sleep(self, seconds):
+        if self.stop_check is None:
+            self.sleeper(seconds)
+            return
+        remaining = seconds
+        while remaining > 0:
+            self._check_stop()
+            interval = min(1.0, remaining)
+            self.sleeper(interval)
+            remaining -= interval
+        self._check_stop()
 
     def set_gap(self, host, seconds):
         """Set the wait between two requests to one host."""
@@ -714,11 +732,11 @@ class Fetcher:
             return
         last = self._last.get(host)
         if last is None:
-            self.sleeper(gap)
+            self._sleep(gap)
             return
         wait = gap - (self.clock() - last)
         if wait > 0:
-            self.sleeper(wait)
+            self._sleep(wait)
 
     def _retry_delay(self, error, attempt):
         """Return the wait before the next try: the header, or the backoff."""
@@ -729,6 +747,7 @@ class Fetcher:
 
     def get(self, url, headers=None):
         """Return the bytes at a URL, or raise HarvestError."""
+        self._check_stop()
         host = urllib.parse.urlparse(url).netloc
         source = source_of_host(host)
         if source in self.rate_limited:
@@ -739,6 +758,7 @@ class Fetcher:
         request_headers.update(headers or {})
         for attempt in range(MAX_RETRIES + 1):
             self._wait(host)
+            self._check_stop()
             request = urllib.request.Request(url, headers=request_headers)
             try:
                 with self.opener(request, timeout=60) as response:
@@ -746,13 +766,14 @@ class Fetcher:
                 self.requests += 1
                 self._last[host] = self.clock()
                 self.budget.add(len(raw))
+                self._check_stop()
                 return raw
             except urllib.error.HTTPError as error:
                 self._last[host] = self.clock()
                 error.close()
                 if error.code in RATE_LIMIT_CODES:
                     if attempt < MAX_RETRIES:
-                        self.sleeper(self._retry_delay(error, attempt))
+                        self._sleep(self._retry_delay(error, attempt))
                         continue
                     self.rate_limited.add(source)
                     raise RateLimitedError(
@@ -761,7 +782,7 @@ class Fetcher:
                         % (host, error.code),
                     )
                 if error.code in SERVER_CODES and attempt < len(SERVER_BACKOFF_SECONDS):
-                    self.sleeper(SERVER_BACKOFF_SECONDS[attempt])
+                    self._sleep(SERVER_BACKOFF_SECONDS[attempt])
                     continue
                 raise HarvestError("%s returned HTTP %s" % (host, error.code))
             except (urllib.error.URLError, TimeoutError, OSError) as error:
@@ -977,6 +998,8 @@ def collect_papers(
         except RateLimitedError:
             by_source[source] = []
             continue
+        except HarvestStopped:
+            raise
         except HarvestError as error:
             errors.append("%s: %s" % (source, error))
             by_source[source] = []
@@ -1308,12 +1331,19 @@ def harvest_night(args, fetcher=None, battery=None, network=None, now=None, tagg
         "pull_request": "",
     }
 
-    reason = guard_stop_reason(now, battery, force=args.force or args.dry_run)
+    reason = guard_stop_reason(
+        now, battery, force=args.force or args.dry_run, network=network
+    )
     if reason:
         result["stopped"] = reason
         return result, []
 
+    uses_default_fetcher = fetcher is None
     fetcher = fetcher if fetcher is not None else Fetcher()
+    if uses_default_fetcher:
+        fetcher.stop_check = lambda: guard_stop_reason(
+            dt.datetime.now(dt.timezone.utc), read_battery(), network=read_network()
+        )
     state = resume_state(load_checkpoint(args.checkpoint), night)
     done_sources = {
         name
@@ -1334,16 +1364,26 @@ def harvest_night(args, fetcher=None, battery=None, network=None, now=None, tagg
         save_checkpoint(args.checkpoint, state)
 
     s2_key = os.environ.get("S2_API_KEY", "")
-    papers, errors, by_source = collect_papers(
-        fetcher,
-        todo,
-        (start, today),
-        mailto=os.environ.get("HARVEST_MAILTO", ""),
-        s2_key=s2_key,
-        on_source=remember,
-        max_pages=args.max_pages,
-        phrase_index=state.get("phrase_index", 0),
-    )
+    try:
+        papers, errors, by_source = collect_papers(
+            fetcher,
+            todo,
+            (start, today),
+            mailto=os.environ.get("HARVEST_MAILTO", ""),
+            s2_key=s2_key,
+            on_source=remember,
+            max_pages=args.max_pages,
+            phrase_index=state.get("phrase_index", 0),
+        )
+    except HarvestStopped as stopped:
+        result["stopped"] = str(stopped)
+        return result, []
+    if uses_default_fetcher:
+        try:
+            fetcher._check_stop()
+        except HarvestStopped as stopped:
+            result["stopped"] = str(stopped)
+            return result, []
     result["errors"].extend(errors)
     result["rate_limited"] = sorted(fetcher.rate_limited)
     if "s2" in todo and not s2_key:
@@ -1368,6 +1408,13 @@ def harvest_night(args, fetcher=None, battery=None, network=None, now=None, tagg
         tag_shortlist(kept, tagger=tagger)
     except Exception:
         pass
+
+    if uses_default_fetcher:
+        try:
+            fetcher._check_stop()
+        except HarvestStopped as stopped:
+            result["stopped"] = str(stopped)
+            return result, []
 
     counts_by_source = {}
     counts_by_topic = {}
@@ -1654,7 +1701,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "--force",
         action="store_true",
-        help="run outside the night window and ignore the battery floor",
+        help="legacy option; never bypasses charging or Wi-Fi requirements",
     )
     args = parser.parse_args(argv)
     try:
@@ -1671,9 +1718,16 @@ def parse_args(argv=None):
 
 
 def main(argv=None):
-    """Run one night of harvesting and print the morning summary."""
+    """Run one harvest session and print its summary."""
     args = parse_args(argv)
     result, papers = harvest_night(args)
+    if papers and not args.dry_run:
+        reason = guard_stop_reason(
+            dt.datetime.now(dt.timezone.utc), read_battery(), network=read_network()
+        )
+        if reason:
+            result["stopped"] = reason
+            papers = []
     if papers and not args.dry_run:
         branch = args.branch or "harvest/%s" % result["night"]
         try:

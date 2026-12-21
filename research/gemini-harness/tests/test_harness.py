@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -194,11 +196,14 @@ def test_research_pipeline_flags_fabricated_quote(tmp_path):
                               "gemini-3.5-flash-lite": [ok('{"verdict":"supported","reason":"r"}')]})
     pages = {"https://www.bclaws.gov.bc.ca/x": Fetched("https://www.bclaws.gov.bc.ca/x", 200, "give notice to end the tenancy"),
              "https://example.com/y": Fetched("https://example.com/y", 200, "something else entirely")}
-    rep = research(h, "q", use_search=False, fetch=lambda u: pages[u])
+    with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+        rep = research(h, "q", use_search=False, fetch=lambda u: pages[u])
     st = {c["claim"]: (c["status"], c["trusted"], c["support"]) for c in rep["citations"]}
     assert st["real"] == ("verified", True, "supported")
     assert st["made up"][0] == "quote_not_found"
     assert rep["status"] == "needs_human_review"
+    assert rep["untrusted_data"] is True
+    assert "Untrusted" in rep["trust_label"]
 
 
 def test_chunker_respects_budget():
@@ -217,9 +222,23 @@ def test_source_urls_path_works_on_free_tier(tmp_path):
     h, t, _ = make(tmp_path, {"gemini-3.8-flash": [ok(json.dumps(answer))],
                               "gemini-3.5-flash-lite": [ok('{"verdict":"supported","reason":"r"}')]})
     pages = {"https://www2.gov.bc.ca/p": Fetched("https://www2.gov.bc.ca/p", 200, "Give at least one clear month of notice.")}
-    rep = research(h, "q", source_urls=["https://www2.gov.bc.ca/p"], fetch=lambda u: pages[u])
+    with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+        rep = research(h, "q", source_urls=["https://www2.gov.bc.ca/p"], fetch=lambda u: pages[u])
     assert "SOURCE URL: https://www2.gov.bc.ca/p" in t.calls[0].prompt and t.calls[0].use_search is False
     assert rep["status"] == "checked"
+
+
+def test_web_research_refuses_phone_and_unmarked_environments(tmp_path):
+    h, _transport, _ = make(tmp_path, {})
+    for env in ({}, {"GITHUB_ACTIONS": "true", "TERMUX_VERSION": "0.118"}):
+        with patch.dict(os.environ, env, clear=True):
+            try:
+                research(h, "q")
+            except RuntimeError as error:
+                assert "requires GitHub Actions or the factory sandbox" in str(error)
+            else:
+                raise AssertionError("research was allowed outside an isolated runner")
+    assert h.transport.calls == []
 
 
 if __name__ == "__main__":

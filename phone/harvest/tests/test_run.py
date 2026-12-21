@@ -287,8 +287,8 @@ class NightRunTest(unittest.TestCase):
         result, papers = harvest.harvest_night(
             self.args("--dry-run"),
             fetcher=self.fetcher(),
-            battery={"percent": None, "charging": None},
-            network="unknown",
+            battery={"percent": 80, "charging": True},
+            network="wifi",
             now=dt.datetime(2026, 12, 6, 12, 0, tzinfo=UTC),
         )
         self.assertEqual(len(papers), 2)
@@ -300,11 +300,12 @@ class NightRunTest(unittest.TestCase):
         result, _papers = harvest.harvest_night(
             self.args("--dry-run"),
             fetcher=self.fetcher(),
-            battery={"percent": None, "charging": None},
-            network="unknown",
+            battery={"percent": 80, "charging": True},
+            network="wifi",
             now=dt.datetime(2026, 12, 6, 12, 0, tzinfo=UTC),
         )
-        self.assertIn("battery/network unknown", harvest.summary_text(result))
+        self.assertIn("80%", harvest.summary_text(result))
+        self.assertIn("wifi", harvest.summary_text(result))
 
     def test_the_rows_are_written_to_the_library(self):
         args = self.args()
@@ -343,7 +344,7 @@ class NightRunTest(unittest.TestCase):
         )
         self.assertEqual(again, [])
 
-    def test_the_run_stops_outside_the_night_window(self):
+    def test_the_run_continues_during_the_day(self):
         result, papers = harvest.harvest_night(
             self.args(),
             fetcher=self.fetcher(),
@@ -351,8 +352,19 @@ class NightRunTest(unittest.TestCase):
             network="wifi",
             now=dt.datetime(2026, 12, 6, 18, 0, tzinfo=UTC),
         )
+        self.assertEqual(len(papers), 2)
+        self.assertIsNone(result["stopped"])
+
+    def test_the_run_stops_without_wifi(self):
+        result, papers = harvest.harvest_night(
+            self.args(),
+            fetcher=self.fetcher(),
+            battery={"percent": 90, "charging": True},
+            network="mobile",
+            now=dt.datetime(2026, 12, 6, 9, 0, tzinfo=UTC),
+        )
         self.assertEqual(papers, [])
-        self.assertIn("night window", result["stopped"])
+        self.assertIn("Wi-Fi", result["stopped"])
 
     def test_the_run_stops_on_a_low_battery(self):
         result, papers = harvest.harvest_night(
@@ -363,13 +375,13 @@ class NightRunTest(unittest.TestCase):
             now=dt.datetime(2026, 12, 6, 9, 0, tzinfo=UTC),
         )
         self.assertEqual(papers, [])
-        self.assertIn("battery", result["stopped"])
+        self.assertIn("charging", result["stopped"])
 
-    def test_force_runs_outside_the_night_window(self):
+    def test_force_runs_during_the_day_when_conditions_are_met(self):
         _result, papers = harvest.harvest_night(
             self.args("--force"),
             fetcher=self.fetcher(),
-            battery={"percent": 10, "charging": False},
+            battery={"percent": 10, "charging": True},
             network="wifi",
             now=dt.datetime(2026, 12, 6, 18, 0, tzinfo=UTC),
         )

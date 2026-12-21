@@ -506,8 +506,8 @@ class NightRunTest(unittest.TestCase):
             result, _papers = harvest.harvest_night(
                 self.args(),
                 fetcher=self.fetcher(),
-                battery={"percent": None, "charging": None},
-                network="unknown",
+                battery={"percent": 80, "charging": True},
+                network="wifi",
                 now=dt.datetime(2026, 12, 6, 12, 0, tzinfo=UTC),
             )
         return result

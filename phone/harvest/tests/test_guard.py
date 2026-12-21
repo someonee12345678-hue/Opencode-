@@ -80,33 +80,48 @@ class GuardTest(unittest.TestCase):
     def battery(self, percent=80, charging=True):
         return {"percent": percent, "charging": charging}
 
-    def test_the_run_goes_ahead_at_two_in_the_morning(self):
+    def test_the_run_goes_ahead_at_any_time_when_charging_and_on_wifi(self):
         reason = harvest.guard_stop_reason(
-            moment("2026-12-06T10:00:00"), self.battery()
+            moment("2026-12-06T18:00:00"), self.battery(), network="wifi"
         )
         self.assertIsNone(reason)
 
-    def test_the_run_stops_in_the_day(self):
+    def test_the_run_stops_when_not_charging(self):
         reason = harvest.guard_stop_reason(
-            moment("2026-12-06T18:00:00"), self.battery()
+            moment("2026-12-06T10:00:00"),
+            self.battery(charging=False),
+            network="wifi",
         )
         self.assertIsNotNone(reason)
-        self.assertIn("night window", reason)
+        self.assertIn("charging", reason)
 
-    def test_the_run_stops_on_a_low_battery(self):
+    def test_the_run_stops_off_wifi(self):
         reason = harvest.guard_stop_reason(
-            moment("2026-12-06T10:00:00"), self.battery(percent=12, charging=False)
+            moment("2026-12-06T10:00:00"), self.battery(), network="mobile"
         )
         self.assertIsNotNone(reason)
-        self.assertIn("battery", reason)
+        self.assertIn("Wi-Fi", reason)
 
-    def test_force_runs_at_any_hour_and_ignores_the_battery(self):
+    def test_unknown_network_does_not_allow_the_run(self):
+        reason = harvest.guard_stop_reason(
+            moment("2026-12-06T10:00:00"), self.battery(), network="unknown"
+        )
+        self.assertIn("Wi-Fi", reason)
+
+    def test_force_does_not_bypass_charging_or_wifi_requirements(self):
         reason = harvest.guard_stop_reason(
             moment("2026-12-06T18:00:00"),
-            self.battery(percent=5, charging=False),
+            self.battery(charging=False),
             force=True,
+            network="mobile",
         )
-        self.assertIsNone(reason)
+        self.assertIsNotNone(reason)
+
+    def test_fetcher_checks_conditions_before_making_a_request(self):
+        fetcher = harvest.Fetcher(opener=lambda *_args, **_kwargs: self.fail("requested"))
+        fetcher.stop_check = lambda: "the phone is not on Wi-Fi"
+        with self.assertRaisesRegex(harvest.HarvestStopped, "Wi-Fi"):
+            fetcher.get("https://example.test/feed")
 
 
 class ByteBudgetTest(unittest.TestCase):
@@ -122,10 +137,10 @@ class ByteBudgetTest(unittest.TestCase):
         self.assertTrue(budget.exhausted())
         self.assertEqual(budget.room(), 0)
 
-    def test_the_night_cap_is_fifty_megabytes(self):
+    def test_the_run_cap_is_fifty_megabytes(self):
         self.assertEqual(harvest.MAX_DOWNLOAD_BYTES, 50 * 1024 * 1024)
 
-    def test_the_night_cap_is_three_hundred_papers(self):
+    def test_the_run_cap_is_three_hundred_papers(self):
         self.assertEqual(harvest.MAX_NEW_PAPERS, 300)
 
 
