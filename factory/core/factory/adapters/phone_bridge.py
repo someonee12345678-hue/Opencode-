@@ -1,193 +1,254 @@
-"""Phone bridge lane: the factory's way into the live Folder Agent.
+"""Paste-only Qwen issue handoff; no jobs are sent to the folder agent."""
 
-The adapter talks to the bridge through the filesystem only. It does not
-modify bridge.py, the Folder Agent app, or any live process.
-"""
-
+import fcntl
+import hashlib
 import json
 import os
-import random
+import re
+import urllib.request
 
 
-LEGAL_HINT = "legal"
+class _GitHubClient:
+    """Minimal client; exceptions must never be exposed to callers."""
+
+    def __init__(self, token):
+        self._token = token
+
+    def _request(self, path, data=None):
+        request = urllib.request.Request(
+            "https://api.github.com" + path,
+            data=None if data is None else json.dumps(data).encode(),
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": "Bearer " + self._token,
+                "Content-Type": "application/json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            method="GET" if data is None else "POST",
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)
+
+    def is_private(self, repo):
+        info = self._request("/repos/" + repo)
+        return (info.get("private") is True
+                and info.get("visibility") == "private")
+
+    def list_issues(self, repo):
+        issues = []
+        page = 1
+        while True:
+            batch = self._request(
+                "/repos/%s/issues?state=all&per_page=100&page=%d"
+                % (repo, page)
+            )
+            if not isinstance(batch, list):
+                raise ValueError("invalid issue response")
+            issues.extend(issue for issue in batch if "pull_request" not in issue)
+            if len(batch) < 100:
+                return issues
+            page += 1
+
+    def create_issue(self, repo, title, body):
+        return self._request(
+            "/repos/%s/issues" % repo, {"title": title, "body": body}
+        )
 
 
 class PhoneBridgeLane:
-    ROUTES = {
-        "deepseek": "deepseek",
-        "qwen": "qwen4",
-        "qwen4": "qwen4",
-        "qwen-4": "qwen4",
-    }
+    ROUTES = {"qwen": "qwen4", "qwen4": "qwen4", "qwen-4": "qwen4"}
 
     def __init__(
-        self,
-        inbox,
-        outbox,
-        running,
-        min_delay=4.0,
-        max_delay=11.0,
-        deepseek_max_chars=4000,
-        qwen_max_chars=36000,
+        self, inbox, outbox, running, min_delay=4.0, max_delay=11.0,
+        deepseek_max_chars=4000, qwen_max_chars=36000, *,
+        bridge_repo=None, token_env="FACTORY_GITHUB_TOKEN", client=None,
     ):
         self._inbox = os.path.abspath(inbox)
         self._outbox = os.path.abspath(outbox)
         self._running = os.path.abspath(running)
-        self._min = min_delay
-        self._max = max_delay
-        self._caps = {
-            "deepseek": deepseek_max_chars,
-            "qwen4": qwen_max_chars,
-        }
-        for directory in (
-            self._inbox,
-            self._outbox,
-            self._running,
-        ):
+        self._repo = bridge_repo
+        self._token_env = token_env
+        self._client = client
+        self._qwen_cap = qwen_max_chars
+        self._records = os.path.join(self._running, ".phone-bridge-jobs")
+        for directory in (self._inbox, self._outbox, self._running, self._records):
             os.makedirs(directory, exist_ok=True)
 
     def resolve(self, target):
-        route = self.ROUTES.get(
-            (target or "").strip().lower()
-        )
+        route = self.ROUTES.get(target.strip().lower() if isinstance(target, str) else "")
         if route is None:
-            raise ValueError(
-                "unknown target %r - job refused, never guessed"
-                % (target,)
-            )
+            raise ValueError("unknown target or disabled route - job refused")
         return route
 
-    def _safe_job_id(self, job_id):
-        job_id = str(job_id)
-        return (
-            bool(job_id)
-            and job_id not in (".", "..")
-            and os.path.basename(job_id) == job_id
+    @staticmethod
+    def _safe_job_id(job_id):
+        return isinstance(job_id, str) and bool(re.fullmatch(r"[A-Za-z0-9._-]+", job_id)) and job_id not in (".", "..")
+
+    @staticmethod
+    def _line(value):
+        return isinstance(value, str) and bool(value.strip()) and not any(
+            c in value for c in "\r\n"
         )
 
-    def submit(self, job):
-        """Drop one job for one bot and return the lane ticket."""
-        job_id = str(job.get("id", ""))
-        if not self._safe_job_id(job_id):
-            return {
-                "id": job_id,
-                "queued": False,
-                "reason": "unsafe job id",
-            }
-
-        try:
-            bot = self.resolve(job.get("target"))
-        except ValueError as exc:
-            return {
-                "id": job_id,
-                "queued": False,
-                "reason": str(exc),
-            }
-
-        lock = os.path.join(
-            self._running,
-            bot + ".lock",
-        )
-        if os.path.exists(lock):
-            return {
-                "id": job_id,
-                "queued": False,
-                "reason": bot + " is busy - one job per bot",
-            }
-
+    def _envelope(self, job, job_id):
         text = job.get("text", "")
-        if len(text) > self._caps[bot]:
-            return {
-                "id": job_id,
-                "queued": False,
-                "reason": "over %s char cap (%d)"
-                % (bot, self._caps[bot]),
-            }
-        if bot == "deepseek" and LEGAL_HINT in text.lower():
-            return {
-                "id": job_id,
-                "queued": False,
-                "reason": "legal text never goes to DeepSeek",
-            }
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("prompt required")
+        if len(text) > self._qwen_cap:
+            raise ValueError("over qwen4 char cap")
+        kind = job.get("kind", "text")
+        if kind not in ("code", "text"):
+            raise ValueError("unknown job kind")
+        title = "[Builder-Code]" if kind == "code" else "[Builder-Text]"
+        lines = ["UNIVERSAL-BUILDER-JOB/1", "TASK: " + job_id, "PROVIDER: qwen4"]
+        if kind == "code":
+            target, files = job.get("code_target"), job.get("files")
+            if not self._line(target) or not isinstance(files, list) or not files:
+                raise ValueError("code target and files required")
+            if any(not self._line(path) or "," in path for path in files):
+                raise ValueError("invalid files")
+            lines.extend(["TARGET: " + target, "FILES: " + ", ".join(files)])
+        return title, "\n".join(lines) + "\n\nPROMPT:\n" + text
 
-        payload = {
-            "id": job_id,
-            "target": bot,
-            "text": text,
-            "voice": "owner",
-        }
-        job_path = os.path.join(
-            self._inbox,
-            job_id + ".json",
-        )
-        tmp_path = job_path + ".tmp"
-        with open(tmp_path, "w") as handle:
-            json.dump(payload, handle)
+    def _record_path(self, job_id):
+        key = hashlib.sha256(job_id.encode()).hexdigest()
+        return os.path.join(self._records, key + ".json")
+
+    @staticmethod
+    def _read(path):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return json.load(handle)
+        except FileNotFoundError:
+            return None
+
+    @staticmethod
+    def _write(path, value):
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(value, handle)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp_path, job_path)
+        os.replace(tmp, path)
+        directory = os.open(os.path.dirname(path), os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
 
-        tmp_lock = lock + ".tmp-" + str(os.getpid())
-        with open(tmp_lock, "w") as handle:
-            handle.write(str(os.getpid()))
-        os.replace(tmp_lock, lock)
+    def _github(self):
+        if self._client is not None:
+            return self._client
+        token = os.environ.get(self._token_env, "")
+        if not token:
+            raise ValueError("missing credentials")
+        return _GitHubClient(token)
 
-        pause = random.triangular(
-            self._min,
-            self._max,
-            (self._min + self._max) / 2,
-        )
-        return {
-            "id": job_id,
-            "queued": True,
-            "bot": bot,
-            "human_pause_seconds": round(pause, 1),
-            "note": (
-                "message speaks as the owner, "
-                "never as a bot"
-            ),
-        }
+    @staticmethod
+    def _issue_number(issue):
+        number = issue.get("number") if isinstance(issue, dict) else None
+        return number if type(number) is int and number > 0 else None
+
+    def submit(self, job):
+        job_id = job.get("id", "")
+        ticket = {"id": job_id, "queued": False}
+        if not self._safe_job_id(job_id):
+            return dict(ticket, reason="unsafe job id")
+        try:
+            self.resolve(job.get("target"))
+            title, body = self._envelope(job, job_id)
+        except (ValueError, TypeError) as exc:
+            return dict(ticket, reason=str(exc))
+        if not isinstance(self._repo, str) or not re.fullmatch(
+            r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self._repo
+        ):
+            return dict(ticket, reason="private bridge repository not configured")
+
+        digest = hashlib.sha256((self._repo + "\0" + title + "\0" + body).encode()).hexdigest()
+        path = self._record_path(job_id)
+        lock_path = os.path.join(self._running, "qwen4.lock")
+        guard_path = os.path.join(self._running, ".qwen4.guard")
+        try:
+            with open(guard_path, "a", encoding="utf-8") as guard:
+                fcntl.flock(guard, fcntl.LOCK_EX)
+                record = self._read(path)
+                if record is not None and record.get("digest") != digest:
+                    return dict(ticket, reason="job id already used for a different job")
+                if record and record.get("issue_number"):
+                    return dict(ticket, queued=True, bot="qwen4",
+                                issue_number=record["issue_number"], paste_only=True)
+                lock = self._read(lock_path)
+                key = os.path.basename(path)
+                if lock is not None and lock.get("record") != key:
+                    return dict(ticket, reason="qwen4 is busy - one job per bot")
+                client = self._github()
+                if client.is_private(self._repo) is not True:
+                    return dict(ticket, reason="bridge repository is not verified private")
+                matches = [
+                    issue for issue in client.list_issues(self._repo)
+                    if isinstance(issue, dict)
+                    and isinstance(issue.get("body"), str)
+                    and issue["body"].split("\n", 2)[:2]
+                    == ["UNIVERSAL-BUILDER-JOB/1", "TASK: " + job_id]
+                ]
+                if matches:
+                    if (len(matches) != 1 or matches[0].get("title") != title
+                            or matches[0].get("body") != body
+                            or not self._issue_number(matches[0])):
+                        return dict(ticket, reason="issue reconciliation conflict")
+                    issue_number = self._issue_number(matches[0])
+                else:
+                    if record and record.get("attempted"):
+                        return dict(ticket, reason="creation uncertain - reconciliation required")
+                    self._write(lock_path, {"record": key})
+                    self._write(path, {"digest": digest, "attempted": True})
+                    issue_number = self._issue_number(
+                        client.create_issue(self._repo, title, body)
+                    )
+                    if not issue_number:
+                        return dict(ticket, reason="creation uncertain - reconciliation required")
+                self._write(lock_path, {"record": key})
+                self._write(path, {"digest": digest, "attempted": True,
+                                   "issue_number": issue_number})
+                return dict(ticket, queued=True, bot="qwen4",
+                            issue_number=issue_number, paste_only=True)
+        except Exception:
+            # Network failures can occur after GitHub accepted a create.
+            return dict(ticket, reason="bridge unavailable or reconciliation required")
+
+    def complete(self, job_id, *, confirmed=False):
+        """Release only after the caller explicitly confirms completion.
+
+        Issue-to-PR linkage is not specified by the envelope, so the caller
+        must independently verify completion and any draft PR association.
+        """
+        if confirmed is not True or not self._safe_job_id(job_id):
+            return False
+        path = self._record_path(job_id)
+        try:
+            with open(os.path.join(self._running, ".qwen4.guard"), "a") as guard:
+                fcntl.flock(guard, fcntl.LOCK_EX)
+                record = self._read(path)
+                lock_path = os.path.join(self._running, "qwen4.lock")
+                lock = self._read(lock_path)
+                if not record or not record.get("issue_number"):
+                    return False
+                if not lock or lock.get("record") != os.path.basename(path):
+                    return False
+                os.remove(lock_path)
+                return True
+        except (OSError, ValueError, AttributeError):
+            return False
 
     def collect(self, job_id):
-        """Read the bridge reply for a job, if it has landed."""
-        job_id = str(job_id)
+        """Read an existing folder-agent reply without releasing Qwen."""
         if not self._safe_job_id(job_id):
             return None
-
-        reply_path = os.path.join(
-            self._outbox,
-            job_id + ".reply",
-        )
-        if not os.path.exists(reply_path):
+        reply_path = os.path.join(self._outbox, job_id + ".reply")
+        try:
+            with open(reply_path, "r", errors="replace") as handle:
+                reply = handle.read()
+            os.remove(reply_path)
+        except FileNotFoundError:
             return None
-
-        with open(reply_path, "r", errors="replace") as handle:
-            reply = handle.read()
-        os.remove(reply_path)
-
-        bot = None
-        meta_path = os.path.join(
-            self._outbox,
-            job_id + ".meta",
-        )
-        if os.path.exists(meta_path):
-            try:
-                with open(meta_path, "r") as handle:
-                    bot = json.load(handle).get("bot")
-            except (OSError, json.JSONDecodeError):
-                bot = None
-            os.remove(meta_path)
-
-        if bot:
-            bot = self.ROUTES.get(
-                str(bot).strip().lower(),
-                str(bot).strip().lower(),
-            )
-            lock = os.path.join(
-                self._running,
-                bot + ".lock",
-            )
-            if os.path.exists(lock):
-                os.remove(lock)
-
         return reply

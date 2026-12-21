@@ -53,6 +53,19 @@ add `passed: false` to cause fallback.
   clients and convert their result objects as needed. The MCP connection,
   protocol negotiation, authentication and schema checks are the caller's
   responsibility.
+* `FactoryAdapter(..., client=...)` submits public inline jobs to the one
+  factory queue. The injected synchronous client implements
+  `submit(envelope)`, `depth()`, and
+  `result(idempotency_key)`. Submission and result lookup use the envelope
+  idempotency key; `submit` must durably reconcile the same key and reject a
+  replay with different payloads rather than duplicate or guess a payload.
+  `depth()` reports queue depth and `result()` returns `None`/queued while waiting or a
+  JSON-compatible result when done. The client must bind the existing factory
+  queue; it must not create a second server or queue. A real factory client
+  and network integration are supplied separately; this adapter makes no calls.
+  Waiting responses, including status and phase metadata, remain under the
+  queued result's `output.result` alongside `output.depth` and `output.ticket`;
+  internal factory errors are not copied into the result envelope.
 
 The HTTP and folder adapters reject unresolved `payload_ref`; resolve
 references in a trusted layer before routing. The GitHub adapter rejects them

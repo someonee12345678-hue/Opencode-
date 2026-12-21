@@ -1,6 +1,5 @@
 """Phone bridge lane rules and the unified folder gate."""
 
-import json
 import os
 
 import pytest
@@ -17,7 +16,25 @@ def lane(tmp_path):
         str(tmp_path / "in"),
         str(tmp_path / "out"),
         str(tmp_path / "run"),
+        bridge_repo="owner/private-bridge",
+        client=FakeGitHub(),
     )
+
+
+class FakeGitHub:
+    def __init__(self):
+        self.issues = []
+
+    def is_private(self, repo):
+        return True
+
+    def list_issues(self, repo):
+        return list(self.issues)
+
+    def create_issue(self, repo, title, body):
+        issue = {"number": len(self.issues) + 1, "title": title, "body": body}
+        self.issues.append(issue)
+        return issue
 
 
 def test_unknown_target_is_refused_not_guessed(lane):
@@ -30,40 +47,29 @@ def test_unknown_target_is_refused_not_guessed(lane):
     assert "unknown target" in ticket["reason"]
 
 
-def test_deepseek_gets_only_deepseek(lane, tmp_path):
-    lane.submit({
+def test_deepseek_is_disabled(lane, tmp_path):
+    result = lane.submit({
         "id": "j2",
         "target": "deepseek",
         "text": "hello",
     })
-    with open(tmp_path / "in" / "j2.json") as handle:
-        payload = json.load(handle)
-    assert payload["target"] == "deepseek"
-    assert payload["voice"] == "owner"
+    assert result["queued"] is False
+    assert list((tmp_path / "in").iterdir()) == []
 
 
 def test_qwen_variants_all_land_on_qwen4(lane, tmp_path):
     for i, name in enumerate(
         ("qwen", "qwen4", "QWEN-4")
     ):
-        lane2 = PhoneBridgeLane(
-            str(tmp_path / "in"),
-            str(tmp_path / "out"),
-            str(tmp_path / "run"),
-        )
-        lock_path = tmp_path / "run" / "qwen4.lock"
-        if lock_path.exists():
-            lock_path.unlink()
-        lane2.submit({
+        ticket = lane.submit({
             "id": "q%d" % i,
             "target": name,
             "text": "hi",
         })
-        with open(
-            tmp_path / "in" / ("q%d.json" % i)
-        ) as handle:
-            payload = json.load(handle)
-        assert payload["target"] == "qwen4"
+        assert ticket["queued"] and ticket["bot"] == "qwen4"
+        assert "PROVIDER: qwen4\n" in lane._client.issues[-1]["body"]
+        assert lane.complete("q%d" % i, confirmed=True)
+    assert list((tmp_path / "in").iterdir()) == []
 
 
 def test_busy_bot_is_not_doublebooked(lane):
@@ -89,20 +95,20 @@ def test_deepseek_refuses_legal_text(lane):
         "text": "review this legal contract please",
     })
     assert ticket["queued"] is False
-    assert "legal" in ticket["reason"]
+    assert "disabled" in ticket["reason"]
 
 
 def test_oversize_refused(lane):
     ticket = lane.submit({
         "id": "d",
-        "target": "deepseek",
-        "text": "x" * 5000,
+        "target": "qwen",
+        "text": "x" * 36001,
     })
     assert ticket["queued"] is False
     assert "char cap" in ticket["reason"]
 
 
-def test_collect_releases_the_bot_lock(lane, tmp_path):
+def test_collect_does_not_release_issue_lock(lane, tmp_path):
     lane.submit({
         "id": "e",
         "target": "qwen",
@@ -114,18 +120,13 @@ def test_collect_releases_the_bot_lock(lane, tmp_path):
         "w",
     ) as handle:
         handle.write("the answer")
-    with open(
-        os.path.join(lane._outbox, "e.meta"),
-        "w",
-    ) as handle:
-        json.dump({"bot": "qwen4"}, handle)
-
     reply = lane.collect("e")
 
     assert reply == "the answer"
-    assert not os.path.exists(
+    assert os.path.exists(
         os.path.join(lane._running, "qwen4.lock")
     )
+    assert lane.complete("e", confirmed=True)
 
 
 def test_folder_lane_feeds_the_one_queue(tmp_path, config):

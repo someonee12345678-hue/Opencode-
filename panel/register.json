@@ -42,6 +42,14 @@
       "evidence": "Owner reports active metered GitHub issue builds; no measured task scores."
     },
     {
+      "name": "factory", "provider": "github", "target": "panel",
+      "on": false, "kid_safe": false, "automatic": true, "backup": "copilot-agent",
+      "uses": ["public build jobs"],
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "public jobs only; single factory queue"},
+      "problems": "An adapter is wired only by a trusted integration.", "workaround": "Keep off until the one factory queue client is injected.", "evidence": "Offline panel adapter contract; no live factory client measured."
+    },
+    {
       "name": "qwen-paste", "provider": "qwen", "target": "panel",
       "on": true, "kid_safe": false, "automatic": false, "backup": "folder-agent",
       "uses": ["code"],
