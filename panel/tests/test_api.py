@@ -82,6 +82,24 @@ class PanelAPITests(unittest.TestCase):
         self.server.server_close()
         self.thread.join(timeout=3)
 
+    def test_usage_endpoint_exposes_live_meter_and_unknowns(self):
+        from panel.usage import GitHubUsage
+
+        def fetch(path, params=None):
+            if path == "/user":
+                return {"login": "example"}
+            return {"usageItems": [{"product": "Copilot", "sku": "Copilot Premium Request",
+                                    "unitType": "requests", "grossQuantity": 80}]}
+
+        source = GitHubUsage(fetch=fetch, premium_limit=100)
+        self.data._meters = {"copilot-agent": source.copilot}
+        status, body = request(self.server, "/v1/usage")
+        reading = next(item for item in body["lanes"] if item["lane"] == "copilot-agent")
+        self.assertEqual(status, 200)
+        self.assertEqual(reading["warning"], "80 percent")
+        self.assertEqual(reading["sessions_used"], "unknown")
+        self.assertEqual(reading["premium_requests_left"], 20)
+
     def test_server_binds_to_loopback_by_default(self):
         self.assertTrue(ipaddress.ip_address(self.server.server_address[0]).is_loopback)
 

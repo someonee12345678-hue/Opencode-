@@ -49,6 +49,9 @@ class UsageTests(unittest.TestCase):
             "sku": "Copilot Premium Request", "unitType": "requests", "grossQuantity": -1}]}
         source.username = "example"
         self.assertEqual(source.copilot()["used"], "unknown")
+        source.fetch = lambda *_: {"usageItems": [{"product": "Copilot",
+            "sku": "unrecognized", "unitType": "requests", "grossQuantity": 3}]}
+        self.assertEqual(source.copilot()["used"], "unknown")
 
     def test_muse_pagination_deduplication_and_dates(self):
         def comment(value, date, login="example"):
@@ -74,14 +77,23 @@ class UsageTests(unittest.TestCase):
         def fetch(path, params=None):
             if path.endswith("/issues"):
                 return [{"number": 1}]
-            return [{"body": "Tokens used: 200 million", "created_at": "2026-12-21T11:00:00Z",
+            return [{"body": "Tokens used: 160 million", "created_at": "2026-11-21T11:00:00Z",
                      "user": {"login": "example"}}]
         source = GitHubUsage(fetch=fetch, clock=lambda: NOW)
         reading = source.muse()
-        self.assertEqual(reading["warning"], "exhausted")
-        self.assertEqual(reading["left"], 0)
+        self.assertEqual(reading["warning"], "80 percent")
+        self.assertEqual(reading["tokens_month"], 0)
+        self.assertEqual(reading["left"], 40_000_000)
         source.fetch = lambda *_: (_ for _ in ()).throw(OSError())
         self.assertEqual(source.muse()["tokens_month"], "unknown")
+
+    def test_incomplete_pagination_is_unknown(self):
+        def fetch(path, params=None):
+            if params["page"] == 2:
+                raise OSError("page unavailable")
+            return [{"number": number} for number in range(100)]
+        source = GitHubUsage(fetch=fetch, clock=lambda: NOW)
+        self.assertEqual(source.muse()["used"], "unknown")
 
     def test_api_publishes_meter_readings(self):
         source = GitHubUsage(fetch=lambda *_: (_ for _ in ()).throw(OSError()))
@@ -100,11 +112,17 @@ class UsageTests(unittest.TestCase):
                 self.assertEqual(result, {"status": "manual", "lane": "second"})
 
     def test_controller_uses_meter_for_muse(self):
+        def fetch(path, params=None):
+            if path.endswith("/issues"):
+                return [{"number": 1}]
+            return [{"body": "Tokens used: 200 million", "created_at": "2026-12-21T11:00:00Z",
+                     "user": {"login": "example"}}]
+        source = GitHubUsage(fetch=fetch, clock=lambda: NOW)
         with tempfile.TemporaryDirectory() as tmp:
             lanes = [item for item in load_register() if item["name"] in {"muse", "chatgpt"}]
             lanes.reverse()
             controller = Controller(tmp, lanes=lanes, status_path=Path(tmp) / "status",
-                                    meters={"muse": lambda: {"warning": "exhausted"}})
+                                    meters={"muse": source.muse})
             self.addCleanup(controller.close)
             task = job(kind="report")
             controller.submit(task)

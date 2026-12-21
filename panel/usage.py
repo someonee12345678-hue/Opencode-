@@ -69,6 +69,10 @@ class GitHubUsage:
                 return result
             quantities = []
             for item in items:
+                if item.get("product") == "Copilot" and (
+                    item.get("sku") != "Copilot Premium Request" or item.get("unitType") != "requests"
+                ):
+                    return result
                 if item.get("product") == "Copilot" and item.get("sku") == "Copilot Premium Request" and item.get("unitType") == "requests":
                     quantity = item["grossQuantity"]
                     if isinstance(quantity, bool) or not isinstance(quantity, (int, float)) or not math.isfinite(quantity) or quantity < 0:
