@@ -78,7 +78,7 @@ const fixture = {
   queue: {lanes: []},
   approvals: {approvals: [{id: "example", kind: "example", status: "pending"}]},
   usage: {lanes: [{lane: "unknown", used: "unknown", left: "unknown"},
-                  {lane: "low", used: 9, left: 1}]},
+                  {lane: "low", used: 9, left: 1, warning: "80 percent", tokens_today: 4}]},
   logs: {logs: []},
   "morning-report": {since: "example", generated_at: "example", jobs_run: [],
     pull_requests_opened: null, scrape_results: null, failures: [], stalls: [], logs: []}
@@ -109,7 +109,10 @@ setImmediate(async () => {
   }
   assert.equal(contents.nodes.children[0].children[1].children[1].textContent, "unseen");
   assert.equal(contents.usage.children[0].children[0].textContent, "low");
-  assert.equal(contents.usage.children[0].children[2].tag, "progress");
+  assert(contents.usage.children[0].children.some(child => child.tag === "progress"));
+  assert(contents.usage.children[0].children.some(child => child.textContent === "Warning: low 80 percent."));
+  assert(contents.usage.children[0].children[1].children.some(child => child.textContent === "tokens today"));
+  assert(contents.usage.children[0].children[1].children.some(child => child.textContent === "4"));
   assert.equal(contents.usage.children[1].children[2].attributes["aria-label"], "unknown usage unknown");
   assert.equal(contents["morning-report"].children[0].children.length, 4);
   controls.sample.checked = true;
