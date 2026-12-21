@@ -49,17 +49,25 @@ class PanelTests(unittest.TestCase):
         lanes = load_register()
         by_name = {item["name"]: item for item in lanes}
         self.assertEqual({name for name, item in by_name.items() if item["on"]},
-                         {"codex", "chatgpt", "copilot-agent", "folder-agent", "qwen-paste"})
+                         {"codex", "chatgpt", "copilot-agent", "folder-agent", "qwen-paste", "muse"})
         for item in lanes:
-            if item["on"]:
+            if item["on"] and item["backup"] is not None:
                 self.assertIn(item["backup"], by_name)
                 self.assertTrue(by_name[item["backup"]]["on"])
                 self.assertNotEqual(item["name"], item["backup"])
+        self.assertEqual(by_name["codex"]["backup"], "chatgpt")
+        self.assertEqual(by_name["chatgpt"]["backup"], "muse")
+        muse = by_name["muse"]
+        self.assertIsNone(muse["backup"])
+        self.assertFalse(muse["automatic"])
+        self.assertEqual(muse["capabilities"]["report"], "ok")
+        self.assertTrue(all(value == "unknown" for kind, value in muse["capabilities"].items()
+                            if kind != "report"))
         qwen = by_name["qwen-paste"]
         self.assertFalse(qwen["automatic"])
         self.assertIn("paste only", qwen["limits"]["terms"])
 
-    def test_codex_exhaustion_hands_off_to_folder_agent(self):
+    def test_codex_exhaustion_hands_off_to_chatgpt(self):
         router = Router(load_register(), self.ledger)
         allowance_calls = []
         executions = []
@@ -72,11 +80,11 @@ class PanelTests(unittest.TestCase):
 
         result = router.route(job(), allowance=allowance,
                               execute=lambda item, _: executions.append(item["name"]))
-        self.assertEqual(result, {"status": "manual", "lane": "folder-agent"})
+        self.assertEqual(result, {"status": "manual", "lane": "chatgpt"})
         self.assertEqual(allowance_calls, ["codex"])
         self.assertEqual(executions, [])
         self.assertEqual(self.records()[0]["error"], "allowance_exhausted")
-        self.assertEqual(self.records()[0]["next"], "folder-agent")
+        self.assertEqual(self.records()[0]["next"], "chatgpt")
 
     def test_qwen_paste_privacy_and_manual_only(self):
         qwen = next(item for item in load_register() if item["name"] == "qwen-paste")
