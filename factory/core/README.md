@@ -102,6 +102,18 @@ policy gate auto-approves and packages the artifact. The mock demo shows the
 primary lane fall back to the fingerprint-aware retry lane when a real check
 fails.
 
+For multi-step work, `job["steps"]` is an ordered list of descriptions. Each
+step asks for the complete updated Python artifact, checks it, and repairs a
+failure before advancing. `pipeline.step_checks` is an optional list of
+trusted argument arrays, for example
+`[["python", "-c", "import ast,sys; ast.parse(sys.stdin.read())"]]`;
+each command receives the candidate source on stdin. Commands are not shell
+strings and run after the candidate. A nonzero exit stops that step. They run
+for every candidate, including best-of-N candidates. The retry cap applies to
+failed rounds across the whole job. With no configured commands, existing
+candidate checks remain unchanged. Mock mode cannot execute configured
+commands and fails closed rather than reporting them green.
+
 ## Trust boundaries and limitations
 
 - Phone integration: the phone is a worker node, not the factory. There is no
@@ -110,11 +122,26 @@ fails.
   phone bridge sends an issue handoff; it cannot prove a CI pass.
 - Code-execution sandbox: mock mode never executes generated code on the host.
   Real execution requires `"sandbox": {"allow_host_exec": true, ...}` and runs
-  subprocesses with a wall-clock cap and resource limits (RLIMIT_CPU/AS).
-  Network isolation is not implemented in this MVP: keep host execution disabled
-  for network-sensitive jobs, and do not treat the host adapter as a network
-  sandbox. The demo makes persisted ledger/fingerprint resets opt-in via
+  subprocesses with a wall-clock cap and resource limits (RLIMIT_CPU/AS). Linux
+  host checks require `unshare` user and network namespaces and libseccomp;
+  they fail closed if isolation cannot be installed. The network namespace
+  and seccomp filter deny network sockets, including Unix sockets. Nonempty
+  `sandbox.network_allowlist` is unsupported and fails closed; other platforms
+  cannot use host execution. Checks receive only `PATH` in their environment.
+  This is not a filesystem or process-tree sandbox: host files and other local
+  IPC remain accessible, and descendants may outlive a timed-out check. Use a
+  separately isolated machine for untrusted code. Mock checks are static and
+  are not execution proof. A model call itself is not interrupted by the
+  pipeline deadline. The demo makes
+  persisted ledger/fingerprint resets opt-in via
   `python -m factory.demo --reset`.
+- Platform jobs: `runner/factory-platform.yml` needs owner review and copying
+  into `.github/workflows/` before GitHub runs it. The hosted verifier requires
+  the exact head and an independently trusted workflow Git blob (the drafted
+  workflow blob is `9b21e93f8252bc914a4d480e9446e20fd9abe2f3`); recheck the
+  head before relying on results. There is no dispatcher or proof linking
+  hosted CI to an uncommitted generated candidate. Windows and macOS pipeline
+  jobs therefore fail closed rather than package an unverified artifact.
 
 ## Where the policy gates are ENFORCED in code (not just documented)
 

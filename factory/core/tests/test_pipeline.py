@@ -110,3 +110,82 @@ def test_budget_termination_is_clean(pipeline):
     assert result["reason"] == "time budget"
     assert result["clean"] is True
     assert elapsed < 2.0
+
+
+def test_steps_stop_and_repair_before_next_step(pipeline):
+    class Bot:
+        def __init__(self):
+            self.prompts = []
+
+        def complete(self, prompt):
+            self.prompts.append(prompt)
+            if prompt.startswith("Plan"):
+                return "plan"
+            if prompt.startswith("Fix this"):
+                return "fix"
+            if "Step 1:" in prompt and "fingerprint" not in prompt:
+                return "def solved():\n    raise ValueError('bad')"
+            return "def solved():\n    return 42"
+
+    bot = Bot()
+    pipeline._chatbot = bot
+    result = pipeline.run({"id": "steps", "text": "job", "steps": ["one", "two"]})
+    assert result["status"] == "packaged"
+    assert len(result["proof"]["steps"]) == 2
+    step_prompts = [p for p in bot.prompts if "Step " in p]
+    assert ["Step 1:" in p for p in step_prompts] == [True, True, False]
+    assert "fingerprint" in step_prompts[1]
+    assert "Current verified code:" in step_prompts[2]
+
+
+def test_step_checks_fail_closed_in_mock_mode(pipeline):
+    pipeline._step_checks = [["python", "-c", "raise SystemExit(1)"]]
+    result = pipeline.run({"id": "mock-check", "text": "job", "steps": ["one", "two"]})
+    assert result["status"] == "failed"
+    assert "artifact" not in result
+    assert not any(state.startswith("proof-green") for state in pipeline._ledger.states("mock-check"))
+
+
+def test_checkpoint_steering_and_timeout(pipeline):
+    notes = iter(["adjust first", "adjust second"])
+    pipeline._checkpoint = lambda job_id, remaining: next(notes)
+    class Bot:
+        def __init__(self):
+            self.prompts = []
+        def complete(self, prompt):
+            self.prompts.append(prompt)
+            return "def solved():\n    return 1"
+    bot = Bot()
+    pipeline._chatbot = bot
+    result = pipeline.run({"id": "steer", "text": "job", "steps": ["one", "two"]})
+    assert result["status"] == "packaged"
+    assert any("adjust first" in p for p in bot.prompts)
+    assert any("adjust second" in p for p in bot.prompts)
+    assert "adjust" not in " ".join(pipeline._ledger.states("steer"))
+
+    def timed_out(job_id, remaining):
+        raise TimeoutError()
+    pipeline._checkpoint = timed_out
+    result = pipeline.run({"id": "pause", "text": "job"})
+    assert result["reason"] == "time budget"
+
+
+def test_non_linux_candidate_never_packaged(pipeline):
+    for platform in ("windows", "macos", "unknown"):
+        result = pipeline.run({"id": platform, "text": "job", "os": platform})
+        assert result["status"] == "failed"
+        assert "artifact" not in result
+
+
+def test_steering_is_not_persisted_in_failure_fingerprints(pipeline):
+    pipeline._checkpoint = lambda *_: "private steering note"
+    class Bot:
+        def complete(self, prompt):
+            if prompt.startswith("Plan"):
+                return "plan"
+            return "def solved():\n    raise ValueError('private steering note')"
+    pipeline._chatbot = Bot()
+    result = pipeline.run({"id": "redacted", "text": "job"})
+    assert result["status"] == "failed"
+    with open(pipeline._fingerprints._path) as handle:
+        assert "private steering note" not in handle.read()

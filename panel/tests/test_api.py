@@ -6,10 +6,13 @@ import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import Mock
 from uuid import uuid4
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from factory.core.factory.control import JobControls
+from factory.core.factory.pipeline import Pipeline
 from panel.api import PanelData, create_server
 from panel.controller import Controller
 from panel.ledger import Ledger
@@ -178,6 +181,151 @@ class PanelAPITests(unittest.TestCase):
             body={"action": "decline"}, token="paired-example",
         )
         self.assertEqual((status, result["status"]), (200, "declined"))
+
+    def test_running_job_controls_reach_worker_checkpoint(self):
+        controls = JobControls()
+        controls.start("job/example")
+        self.data._controls = controls
+        self.data.set_queue([{"job_id": "job/example", "lane": "sample",
+                              "privacy": "public", "status": "running"}])
+        path = "/v1/queue/job%2Fexample/control"
+        self.assertEqual(request(self.server, path, method="POST",
+                                 body={"action": "pause"})[0], 401)
+        self.assertEqual(request(self.server, path, method="POST", token="wrong",
+                                 body={"action": "pause"})[0], 401)
+        for body in ({"action": "steer"}, {"action": "steer", "note": " "},
+                     {"action": "steer", "note": "a" * 501},
+                     {"action": "pause", "note": "not allowed"}, {"action": []}):
+            self.assertEqual(request(self.server, path, method="POST",
+                                     token="paired-example", body=body)[0], 400)
+        status, result = request(self.server, path, method="POST",
+                                 token="paired-example", body={"action": "pause"})
+        self.assertEqual((status, result["paused"]), (200, True))
+        self.assertEqual(request(self.server, path, method="POST", token="paired-example",
+                                 body={"action": "pause"})[0], 409)
+        self.assertEqual(request(self.server, path, method="POST", token="paired-example",
+                                 body={"action": "steer", "note": "example note"})[0], 200)
+        queue = request(self.server, "/v1/queue")[1]
+        self.assertNotIn("example note", json.dumps(queue))
+        lane = next(lane for lane in queue["lanes"] if lane["lane"] == "sample")
+        self.assertTrue(lane["jobs"][0]["control"]["paused"])
+        entered = threading.Event()
+        completed = threading.Event()
+        notes = []
+
+        def checkpoint():
+            entered.set()
+            notes.append(controls.checkpoint("job/example", 2))
+            completed.set()
+
+        thread = threading.Thread(target=checkpoint)
+        thread.start()
+        self.assertTrue(entered.wait(1))
+        self.assertFalse(completed.wait(0.05))
+        self.assertEqual(request(self.server, path, method="POST", token="paired-example",
+                                 body={"action": "resume"})[0], 200)
+        self.assertTrue(completed.wait(1))
+        thread.join()
+        self.assertEqual(notes, ["example note"])
+        self.assertEqual(controls.checkpoint("job/example", 1), "")
+        controls.finish("job/example")
+        self.assertEqual(request(self.server, path, method="POST", token="paired-example",
+                                 body={"action": "pause"})[0], 404)
+
+    def test_control_unavailable_and_pause_timeout(self):
+        path = "/v1/queue/missing/control"
+        self.assertEqual(request(self.server, path, method="POST", token="paired-example",
+                                 body={"action": "pause"})[0], 503)
+        controls = JobControls()
+        controls.start("missing")
+        self.data._controls = controls
+        self.assertEqual(request(self.server, path, method="POST", token="paired-example",
+                                 body={"action": "pause"})[0], 200)
+        with self.assertRaises(TimeoutError):
+            controls.checkpoint("missing", 0.01)
+        controls.finish("missing")
+
+    def test_control_note_limit_and_lifecycle(self):
+        controls = JobControls()
+        controls.start("running")
+        for _ in range(20):
+            self.assertIsNone(controls.control("running", "steer", "note")[1])
+        self.assertEqual(controls.control("running", "steer", "note")[1], "conflict")
+        self.assertEqual(controls.checkpoint("running", 1), "\n".join(["note"] * 20))
+        self.assertIsNone(controls.control("running", "steer", "next")[1])
+        controls.finish("running")
+        controls.start("running")
+        self.assertEqual(controls.checkpoint("running", 1), "")
+        self.assertEqual(controls.control("running", "resume")[1], "conflict")
+
+    def test_http_controls_reach_pipeline_next_step(self):
+        controls = JobControls()
+        controls.start("integration")
+        self.data._controls = controls
+        entered = threading.Event()
+        release = threading.Event()
+        prompts = []
+
+        def complete(prompt):
+            prompts.append(prompt)
+            if "Step 1:" in prompt:
+                entered.set()
+                if not release.wait(2):
+                    raise RuntimeError("test timed out")
+            return "print('ok')"
+
+        chatbot = Mock()
+        chatbot.complete.side_effect = complete
+        ledger = Mock()
+        gate = Mock()
+        gate.decide.return_value = {"action": "auto_approve", "reason": "ok"}
+        pipeline = Pipeline({"pipeline": {"max_seconds": 5}}, chatbot, ledger, Mock(),
+                            gate=gate, checkpoint=controls.checkpoint)
+        pipeline._sandbox.run_checks = Mock(return_value={"ok": True, "error": ""})
+        results = []
+        worker = threading.Thread(target=lambda: results.append(pipeline.run({
+            "id": "integration", "text": "example", "steps": ["first", "second"],
+        })))
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(2))
+            path = "/v1/queue/integration/control"
+            for body in ({"action": "pause"}, {"action": "steer", "note": "sample direction"}):
+                self.assertEqual(request(self.server, path, method="POST",
+                                         token="paired-example", body=body)[0], 200)
+            release.set()
+            worker.join(0.1)
+            self.assertTrue(worker.is_alive())
+            self.assertFalse(any("Step 2:" in prompt for prompt in prompts))
+            self.assertEqual(request(self.server, path, method="POST", token="paired-example",
+                                     body={"action": "resume"})[0], 200)
+            worker.join(2)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(results[0]["status"], "packaged")
+            self.assertIn("sample direction", next(p for p in prompts if "Step 2:" in p))
+            self.assertNotIn("sample direction", str(ledger.record.call_args_list))
+        finally:
+            release.set()
+            controls.control("integration", "resume")
+            worker.join(6)
+            controls.finish("integration")
+
+    def test_control_fixtures_match_openapi(self):
+        try:
+            import jsonschema
+            import yaml
+        except ImportError:
+            self.skipTest("schema validation requires PyYAML and jsonschema")
+        root = Path(__file__).resolve().parents[1]
+        contract = yaml.safe_load((root / "api/openapi.yaml").read_text())
+        resolver = jsonschema.RefResolver.from_schema(contract)
+        for fixture, schema in (("control-pause", "JobControlAction"),
+                                ("control-resume", "JobControlAction"),
+                                ("control-steer", "JobControlAction"),
+                                ("control-paused", "JobControlResult")):
+            validator = jsonschema.Draft202012Validator(
+                contract["components"]["schemas"][schema], resolver=resolver)
+            validator.validate(json.loads((root / "api/fixtures" / (fixture + ".json")).read_text()))
 
     def test_malformed_ledger_line_does_not_hide_valid_records(self):
         with tempfile.TemporaryDirectory() as directory:

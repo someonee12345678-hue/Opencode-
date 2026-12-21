@@ -2,6 +2,8 @@
 
 import os
 
+from .screenshot_proof import capture_screenshot_proof
+
 
 class PublishRefused(Exception):
     pass
@@ -10,8 +12,9 @@ class PublishRefused(Exception):
 class Publisher:
     RULE = "no bot may publish unless the rules pass"
 
-    def __init__(self, artifact_root):
+    def __init__(self, artifact_root, sandbox_root=None):
         self._root = os.path.realpath(artifact_root)
+        self._sandbox_root = sandbox_root
         os.makedirs(self._root, exist_ok=True)
 
     def publish(self, job, result):
@@ -87,6 +90,25 @@ class Publisher:
             with open(path, "w") as handle:
                 handle.write(str(content))
             written.append(path)
+
+        changed_files = result.get(
+            "changed_files",
+            job.get("changed_files", []),
+        )
+        snapshots = result.pop("ui_screenshot_snapshots", None)
+        screenshot = capture_screenshot_proof(
+            changed_files,
+            self._sandbox_root,
+            snapshots,
+            out,
+        )
+        if screenshot is not None:
+            result["screenshot_proof"] = screenshot
+            if screenshot.get("status") == "captured":
+                written.extend(
+                    os.path.join(out, name)
+                    for name in screenshot["files"]
+                )
 
         result["published"] = {
             "files": written,

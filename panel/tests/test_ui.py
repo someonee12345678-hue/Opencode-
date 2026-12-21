@@ -58,7 +58,7 @@ class Node {
   setAttribute(name, value) { this.attributes[name] = value; }
   removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, callback) { this.listeners[name] = callback; }
-  click() { this.listeners.click(); }
+  click() { return this.listeners.click(); }
 }
 const tabs = screens.map(name => { const n = new Node("button"); n.dataset.tab = name; return n; });
 const sections = Object.fromEntries(screens.map(name => [name, new Node("section")]));
@@ -75,7 +75,9 @@ const document = {
 };
 const fixture = {
   nodes: {nodes: [{node_id: "ok", health: "green"}, {node_id: "unseen", health: "grey"}]},
-  queue: {lanes: []},
+  queue: {lanes: [{lane: "example", jobs: [
+    {job_id: "job/example", status: "running", control: {paused: false}}
+  ]}]},
   approvals: {approvals: [{id: "example", kind: "example", status: "pending"}]},
   usage: {lanes: [{lane: "unknown", used: "unknown", left: "unknown"},
                   {lane: "low", used: 9, left: 1, warning: "80 percent", tokens_today: 4}]},
@@ -90,8 +92,12 @@ function local(path) {
 }
 const context = {
   document, localStorage: {getItem: () => null, setItem: () => {}},
-  fetch: async path => {
+  fetch: async (path, options) => {
     local(path);
+    if (options && options.method === "POST") {
+      requests.push(options);
+      return {ok: true};
+    }
     const name = path.split("/").pop().replace(".json", "").split("?")[0];
     return {ok: true, json: async () => fixture[name]};
   },
@@ -115,8 +121,34 @@ setImmediate(async () => {
   assert(contents.usage.children[0].children[1].children.some(child => child.textContent === "4"));
   assert.equal(contents.usage.children[1].children[2].attributes["aria-label"], "unknown usage unknown");
   assert.equal(contents["morning-report"].children[0].children.length, 4);
+  const actions = contents.queue.children[1].children[2];
+  assert.equal(actions.children[0].textContent, "Pause");
+  await actions.children[0].click();
+  assert.equal(controls.connection.textContent, "Enter the paired write token before controlling a job.");
+  controls.paired.value = "example-paired-value";
+  await actions.children[0].click();
+  assert(requests.includes("/v1/queue/job%2Fexample/control"));
+  const post = requests.find(item => typeof item === "object");
+  assert.equal(post.headers["X-Panel-Token"], controls.paired.value);
+  assert.equal(JSON.parse(post.body).action, "pause");
+  const refreshedActions = contents.queue.children[1].children[2];
+  refreshedActions.children[1].value = "sample direction";
+  refreshedActions.children[1].listeners.input();
+  await context.refresh();
+  assert.equal(contents.queue.children[1].children[2].children[1].value, "sample direction");
+  const savedActions = contents.queue.children[1].children[2];
+  await savedActions.children[2].click();
+  assert(requests.some(item => typeof item === "object" &&
+    JSON.parse(item.body).note === "sample direction"));
+  fixture.queue.lanes[0].jobs[0].control.paused = true;
+  await context.refresh();
+  assert.equal(contents.queue.children[1].children[2].children[0].textContent, "Resume");
   controls.sample.checked = true;
   await controls.sample.listeners.change();
+  const sampleActions = contents.queue.children[1].children[2];
+  assert(sampleActions.children[0].disabled);
+  assert(sampleActions.children[1].disabled);
+  assert(sampleActions.children[2].disabled);
   assert(requests.includes("/v1/events"));
   for (const name of screens) {
     assert(requests.includes(`/v1/${name}`));

@@ -1,5 +1,24 @@
 # Panel router
 
+## Running-job controls
+
+The Queue screen can pause, resume, or send a steering note (up to 500
+characters) to a running factory job when a control backend is connected.
+Enter the paired write token; sample-mode controls are disabled. Pause is
+cooperative: a step already running finishes before the next checkpoint. Notes
+are held in memory and consumed at the next checkpoint, not shown in queue
+metadata or written to the panel ledger. Paused time counts against the
+job's normal time budget.
+
+The API defaults to no control backend and returns 503 for control requests in
+that configuration. A same-process integration must share one
+`factory.control.JobControls` instance between the running factory and
+`PanelData(controls=controls)`, register and finish each running job, and call
+`controls.checkpoint(job_id, remaining_seconds)` before each step. The method
+waits while paused, raises `TimeoutError` on budget expiry, and returns pending
+notes once. A separately launched panel does not automatically connect to an
+in-memory factory control instance.
+
 This is an offline routing core, not a transport or a model client. The owner
 has identified Codex, ChatGPT, Copilot Agent, Folder Agent, Qwen Paste and
 the manual, review-only Muse lane and manual GLM 5.3 phone lane as on.
