@@ -1,0 +1,285 @@
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from panel.controller import Controller, send_heartbeats
+from panel.tests.test_panel import available, job, lane
+
+
+class ControllerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name)
+        self.now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        self.lanes = [lane("laptop", target="laptop", kid_safe=True),
+                      lane("phone", target="phone"), lane("cloud")]
+        self.controller = self.make_controller()
+        self.addCleanup(lambda: self.controller.close() if self.controller else None)
+
+    def make_controller(self, **kwargs):
+        return Controller(self.path / "state", lanes=self.lanes, status_path=self.path / "status.md",
+                          clock=lambda: self.now, **kwargs)
+
+    def heartbeat(self, **changes):
+        value = {"node_id": "phone", "model_id": "example", "tier": "local",
+                 "queue_depth": 0, "current_job": None, "power": "ac", "disk": "ok",
+                 "ram": "ok", "last_error": None, "allowance_state": "unknown",
+                 "sequence": 1, "progress_version": 1, "signature": "example-signature"}
+        value.update(changes)
+        return value
+
+    def test_queue_routes_privacy_and_persists_without_output(self):
+        self.controller.close()
+        self.controller = self.make_controller(heartbeat_verifier=lambda _: True)
+        self.controller.heartbeat(self.heartbeat(node_id="laptop"))
+        self.controller.heartbeat(self.heartbeat())
+        kid = job(target="laptop", privacy="kid", payload_ref="local-reference")
+        owner = job(privacy="micah", payload_ref="local-reference")
+        self.controller.submit(kid)
+        self.controller.submit(owner)
+        self.controller.run_queue(execute=lambda *_: "private-result", allowance=available)
+        jobs = {row["id"]: row for row in self.controller.jobs()}
+        self.assertEqual((jobs[kid["id"]]["state"], jobs[kid["id"]]["lane"]), ("done", "laptop"))
+        self.assertEqual(jobs[owner["id"]]["lane"], "phone")
+        self.assertNotIn("private-result", (self.path / "state" / "controller.sqlite3").read_bytes().decode("latin1"))
+        self.controller.close()
+        self.controller = self.make_controller()
+        self.assertEqual(len(self.controller.jobs()), 2)
+        with self.assertRaises(ValueError):
+            self.controller.submit(kid)
+
+    def test_silent_local_node_is_not_selected(self):
+        task = job(target="laptop", privacy="kid", payload_ref="local-reference")
+        self.controller.submit(task)
+        self.controller.run_queue(execute=lambda *_: self.fail("silent node"), allowance=available)
+        self.assertEqual(self.controller.jobs()[0]["state"], "blocked")
+        self.controller.close()
+        self.controller = self.make_controller(heartbeat_verifier=lambda _: True)
+        self.controller.heartbeat(self.heartbeat(node_id="laptop"))
+        self.controller.run_queue()
+        self.assertEqual(self.controller.jobs()[0]["state"], "queued")
+        self.assertEqual(self.controller.jobs()[0]["lane"], "laptop")
+        self.now += timedelta(seconds=90)
+        second = job(target="laptop", privacy="kid", payload_ref="local-reference")
+        self.controller.submit(second)
+        self.controller.run_queue()
+        self.assertEqual(self.controller.jobs()[1]["state"], "blocked")
+
+    def test_private_inline_content_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.controller.submit(job(privacy="kid", target="laptop", payload={"text": "example"}))
+
+    def test_owner_approval_is_required_for_deletion(self):
+        self.controller.close()
+        self.lanes[2]["capabilities"]["control"] = "ok"
+        self.controller = self.make_controller(approval_verifier=lambda _, proof: proof == "approved")
+        delete = job(kind="control", payload={"action": "delete_model"}, sig="signature")
+        self.assertEqual(self.controller.submit(delete), "approval")
+        self.assertEqual(self.controller.approvals(), [delete["id"]])
+        self.controller.run_queue(execute=lambda *_: self.fail("unapproved"), allowance=available,
+                                  verify_signature=lambda _: True)
+        with self.assertRaises(PermissionError):
+            self.controller.decide(delete["id"], approve=True, proof="no")
+        self.controller.decide(delete["id"], approve=True, proof="approved")
+        self.controller.run_queue(verify_signature=lambda _: True)
+        self.assertEqual(self.controller.jobs()[0]["state"], "queued")
+        with self.assertRaises(ValueError):
+            self.controller.submit(job(kind="control", payload={"action": "unclassified"}, sig="signature"))
+
+    def test_ordinary_work_does_not_wait_for_approval(self):
+        self.assertEqual(self.controller.submit(job()), "queued")
+        self.assertEqual(self.controller.approvals(), [])
+
+    def test_job_stays_queued_without_executor_then_runs_later(self):
+        task = job()
+        self.controller.submit(task)
+        self.controller.run_once()
+        self.assertEqual(self.controller.jobs()[0]["state"], "queued")
+        self.controller.close()
+        self.controller = self.make_controller()
+        calls = []
+        self.controller.run_once(execute=lambda lane, _: calls.append(lane["name"]) or "ok",
+                                 allowance=available)
+        self.assertEqual(calls, ["cloud"])
+        self.assertEqual(self.controller.jobs()[0]["state"], "done")
+
+    def test_unrun_job_stays_in_stalled_list_after_a_day(self):
+        self.controller.submit(job())
+        self.now += timedelta(days=1)
+        self.controller.run_once()
+        self.assertEqual(self.controller.jobs()[0]["state"], "queued")
+        self.assertEqual(len(self.controller.stalled()), 1)
+
+    def test_restart_requeues_legacy_selected_job(self):
+        task = job()
+        self.controller.submit(task)
+        with self.controller.db:
+            self.controller.db.execute("UPDATE jobs SET state='selected' WHERE id=?", (task["id"],))
+        self.controller.close()
+        self.controller = self.make_controller()
+        self.assertEqual(self.controller.jobs()[0]["state"], "queued")
+
+    def test_heartbeat_verification_replay_and_silence(self):
+        with self.assertRaises(PermissionError):
+            self.controller.heartbeat(self.heartbeat())
+        self.assertEqual(self.controller.nodes(["phone"])["phone"]["status"], "grey")
+        self.controller.close()
+        self.controller = self.make_controller(heartbeat_verifier=lambda _: True)
+        self.controller.heartbeat(self.heartbeat())
+        self.assertEqual(self.controller.nodes()["phone"]["status"], "green")
+        self.assertNotIn("signature", self.controller.nodes()["phone"]["heartbeat"])
+        with self.assertRaises(ValueError):
+            self.controller.heartbeat(self.heartbeat())
+        self.controller.heartbeat(self.heartbeat(sequence=2, last_error="offline"))
+        self.assertEqual(self.controller.nodes()["phone"]["status"], "amber")
+        self.now += timedelta(seconds=90)
+        self.assertEqual(self.controller.nodes()["phone"]["status"], "grey")
+
+    def test_stalled_after_a_day_even_with_heartbeats(self):
+        self.controller.close()
+        self.controller = self.make_controller(heartbeat_verifier=lambda _: True)
+        task = job()
+        self.controller.submit(task)
+        self.controller.expect_node("laptop")
+        self.controller.heartbeat(self.heartbeat())
+        self.now += timedelta(hours=24) - timedelta(seconds=1)
+        self.controller.heartbeat(self.heartbeat(sequence=2))
+        self.assertEqual(self.controller.stalled(), [])
+        self.now += timedelta(seconds=1)
+        stalled = self.controller.stalled()
+        self.assertIn({"type": "node", "id": "phone"}, stalled)
+        self.assertIn({"type": "node", "id": "laptop"}, stalled)
+        self.assertIn({"type": "lane", "id": task["id"], "job_id": task["id"]}, stalled)
+        self.controller.heartbeat(self.heartbeat(sequence=3, progress_version=2))
+        self.assertNotIn({"type": "node", "id": "phone"}, self.controller.stalled())
+
+    def test_usage_sources_and_unknown(self):
+        self.controller.usage_sources = {"phone": lambda: {"used": 4, "left": 6},
+                                         "cloud": lambda: {"used": -1, "left": 0}}
+        self.controller.run_once()
+        page = (self.path / "status.md").read_text()
+        self.assertIn("| phone | 4 | 6 |", page)
+        self.assertIn("| laptop | unknown | unknown |", page)
+        self.assertIn("| cloud | unknown | 0 |", page)
+
+    def test_notifier_receives_stalled_work(self):
+        alerts = []
+        self.controller.close()
+        for item in self.lanes:
+            item["on"] = False
+        self.controller = self.make_controller(notifier=alerts.append)
+        self.controller.submit(job())
+        self.now += timedelta(hours=24)
+        self.controller.run_once()
+        self.assertEqual(alerts, [self.controller.stalled()])
+
+    def test_crash_recovery_does_not_replay_and_requires_verified_completion(self):
+        task = job()
+        self.controller.submit(task)
+        with self.controller.db:
+            self.controller.db.execute("UPDATE jobs SET state='running'")
+        self.controller.close()
+        self.controller = self.make_controller(completion_verifier=lambda _, proof: proof == "confirmed")
+        self.controller.run_queue(execute=lambda *_: self.fail("replayed"), allowance=available)
+        self.assertEqual(self.controller.jobs()[0]["state"], "uncertain")
+        with self.assertRaises(PermissionError):
+            self.controller.finish(task["id"], succeeded=True, proof="no")
+        self.controller.finish(task["id"], succeeded=True, proof="confirmed")
+        self.assertEqual(self.controller.jobs()[0]["state"], "done")
+
+    def test_execution_failure_is_not_replayed_without_retry_safe(self):
+        task = job()
+        self.controller.submit(task)
+        calls = []
+
+        def execute(item, _):
+            calls.append(item["name"])
+            raise RuntimeError("unknown outcome")
+
+        self.controller.run_queue(execute=execute, allowance=available)
+        self.assertEqual(calls, ["cloud"])
+        self.assertEqual(self.controller.jobs()[0]["state"], "uncertain")
+        self.controller.run_queue(execute=execute, allowance=available)
+        self.assertEqual(calls, ["cloud"])
+
+    def test_explicit_safe_failure_uses_backup(self):
+        self.lanes.extend([lane("backup")])
+        self.controller.close()
+        self.controller = self.make_controller()
+        task = job()
+        self.controller.submit(task)
+        calls = []
+
+        def execute(item, _):
+            calls.append(item["name"])
+            return {"status": "failed", "retry_safe": True} if item["name"] == "cloud" else "ok"
+
+        self.controller.run_queue(execute=execute, allowance=available)
+        self.assertEqual(calls, ["cloud", "backup"])
+        self.assertEqual(self.controller.jobs()[0]["state"], "done")
+
+    def test_failed_or_rejected_result_requires_reconciliation(self):
+        for result in ({"status": "failed"}, {"passed": False}):
+            task = job()
+            self.controller.submit(task)
+            self.controller.run_queue(execute=lambda *_: result, allowance=available)
+            state = next(row["state"] for row in self.controller.jobs() if row["id"] == task["id"])
+            self.assertEqual(state, "uncertain")
+
+    def test_state_directory_is_single_writer(self):
+        with self.assertRaises(RuntimeError):
+            self.make_controller()
+
+    def test_existing_nonprivate_directory_is_not_modified(self):
+        state = self.path / "shared"
+        state.mkdir(mode=0o755)
+        state.chmod(0o755)
+        with self.assertRaises(ValueError):
+            Controller(state, lanes=self.lanes)
+        self.assertEqual(state.stat().st_mode & 0o777, 0o755)
+
+    def test_sender_signs_and_sends_every_30_seconds(self):
+        sent = []
+
+        class Stop:
+            def is_set(self):
+                return False
+
+            def wait(self, seconds):
+                self.seconds = seconds
+                return True
+
+        stop = Stop()
+        send_heartbeats(lambda: {"node_id": "phone"}, lambda _: "signed", sent.append, stop)
+        self.assertEqual(sent, [{"node_id": "phone", "signature": "signed"}])
+        self.assertEqual(stop.seconds, 30)
+
+    def test_verified_job_progress_resets_stall_clock(self):
+        self.controller.close()
+        self.lanes[2]["automatic"] = False
+        self.controller = self.make_controller(completion_verifier=lambda _, proof: proof == "confirmed")
+        task = job()
+        self.controller.submit(task)
+        self.controller.run_queue()
+        self.now += timedelta(hours=24)
+        self.assertTrue(self.controller.stalled())
+        with self.assertRaises(PermissionError):
+            self.controller.progress(task["id"], proof="no")
+        self.controller.progress(task["id"], proof="confirmed")
+        self.assertEqual(self.controller.stalled(), [])
+
+    def test_pruning_removes_terminal_envelope_but_retains_deduplication(self):
+        task = job(payload={"text": "example"})
+        self.controller.submit(task)
+        self.controller.run_queue(execute=lambda *_: "ok", allowance=available)
+        self.now += timedelta(days=30)
+        self.controller.prune()
+        self.assertEqual(self.controller.db.execute("SELECT envelope FROM jobs").fetchone()[0], "{}")
+        with self.assertRaises(ValueError):
+            self.controller.submit(task)
+
+
+if __name__ == "__main__":
+    unittest.main()

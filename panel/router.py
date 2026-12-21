@@ -34,6 +34,8 @@ class Router:
             lane["target"] != "laptop" or not lane["kid_safe"] or lane.get("owner_only", False)
         ):
             return False
+        if job["privacy"] == "micah" and lane["target"] not in {"phone", "panel"}:
+            return False
         if lane["provider"] == "deepseek" and legal:
             return False
         if lane["provider"] == "google" and job["privacy"] != "public":
@@ -49,7 +51,8 @@ class Router:
         )
 
     def route(self, job, *, execute=None, allowance=None, legal=True,
-              approved_by=None, verify_signature=None, measurements=None, policy=None):
+              approved_by=None, verify_signature=None, measurements=None, policy=None,
+              reconcile_failures=False):
         """Route and optionally execute a job, retrying eligible lanes on failure.
 
         legal defaults to True: callers may pass False only after classifying the
@@ -150,16 +153,31 @@ class Router:
                       privacy=job["privacy"])
             try:
                 result = execute(lane, job)
-                if isinstance(result, dict) and result.get("status") == "failed":
-                    raise RuntimeError("execution failed")
             except Exception:
+                if reconcile_failures:
+                    self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
+                              privacy=job["privacy"])
+                    return {"status": "uncertain", "lane": name}
                 self._log("failed_run", name, job["kind"], "execution_failed", next_lane,
                           privacy=job["privacy"])
                 continue
-            if isinstance(result, dict) and result.get("passed") is False:
-                self._log("failed_run", name, job["kind"], "quality_check_failed", next_lane,
-                          privacy=job["privacy"])
-                continue
+            if isinstance(result, dict):
+                if result.get("status") == "failed":
+                    if reconcile_failures and result.get("retry_safe") is not True:
+                        self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
+                                  privacy=job["privacy"])
+                        return {"status": "uncertain", "lane": name}
+                    self._log("failed_run", name, job["kind"], "execution_failed", next_lane,
+                              privacy=job["privacy"])
+                    continue
+                if result.get("passed") is False:
+                    if reconcile_failures and result.get("retry_safe") is not True:
+                        self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
+                                  privacy=job["privacy"])
+                        return {"status": "uncertain", "lane": name}
+                    self._log("failed_run", name, job["kind"], "quality_check_failed", next_lane,
+                              privacy=job["privacy"])
+                    continue
             return {"status": "done", "lane": name, "result": result}
         self._log("decision", None, job["kind"], "no_capable_lane", "stalled",
                   privacy=job["privacy"])

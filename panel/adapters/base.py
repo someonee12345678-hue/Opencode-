@@ -22,10 +22,13 @@ class Adapter:
             return self._run(job)
         except Exception:
             kind = job.get("kind") if isinstance(job, dict) else None
+            privacy = job.get("privacy") if isinstance(job, dict) else None
+            if privacy not in {"kid", "micah", "public"}:
+                privacy = "unknown"
             if kind not in {"chat", "code", "scrape", "health", "control", "report"}:
                 kind = None
             self.ledger.append(event="adapter_failed", lane=self.lane, kind=kind,
-                               error="adapter_failed", next_action="backup")
+                               privacy=privacy, error="adapter_failed", next_action="backup")
             return {
                 "id": job.get("id") if isinstance(job, dict) else None,
                 "status": "failed", "output": {}, "output_ref": None,

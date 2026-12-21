@@ -72,6 +72,69 @@ verified merely because it is present. The core itself makes no network calls.
 Run the offline tests with `python -m pytest panel/tests -q` or
 `python -m unittest discover -s panel/tests`.
 
+## Controller
+
+`Controller(state_dir)` stores its queue and routing ledger in a private,
+single-writer directory **outside this repository**. Keep that directory
+persistent across restarts. A duplicate job ID or idempotency key is rejected.
+Private jobs must use a node-local `payload_ref`, not inline content; the
+controller does not save execution results. References and telemetry must not
+contain private content or credentials. Queue state is not a transport or an
+authorization boundary. Each maintenance cycle clears terminal job envelopes
+after 30 days while retaining their IDs and idempotency keys as deduplication
+tombstones.
+
+`submit` queues validated envelopes. Signed control jobs must use an explicit
+`payload.action` from the controller's `CONTROL_ACTIONS`; `delete_profile` and
+`delete_model` always enter the approval inbox. The executor and signature
+verifier must bind the action and any referenced operation together: never
+allow a reference to turn an approved non-destructive action into a deletion.
+`approvals()` lists pending IDs; `decide(id, approve=..., proof=...)` requires
+an injected verifier that authenticates the owner. Explicit envelope approval
+requirements are also respected; other jobs do not wait for approval.
+
+`run_once` routes queued jobs through the router and returns a stalled list.
+Supply the router's trusted execution, allowance and signature callbacks when
+execution is desired. Without an executor, selected jobs wait for a worker;
+manual lanes always wait. An integration can call `progress` and `finish`
+with authenticated proof via `completion_verifier`. A job interrupted while
+executing is marked `uncertain` on restart and must be reconciled, not silently
+retried. Executor exceptions and failed results are also uncertain unless a
+failed result explicitly sets `retry_safe: true` to confirm that retrying cannot
+duplicate a side effect. Executors still need idempotency and concurrent
+allowance reservation.
+
+`expect_node(id)` registers a node even before its first heartbeat. Nodes can
+use `send_heartbeats(collect, sign, send, stop)` to send immediately and every
+30 seconds; the collector supplies the fields required by `heartbeat` except
+`signature`. The receiver requires an injected `heartbeat_verifier` that checks
+the signature and node identity, and rejects repeated or decreasing sequences.
+The node must persist its sequence across restarts. `progress_version` increases
+only when work advances, not on every heartbeat. Health fields are short,
+redacted labels, never logs. Unseen nodes and nodes silent for 90 seconds are
+grey; a fresh error is amber. Jobs and nodes without progress for 24 hours
+appear in `stalled()`. An optional `notifier` callback receives that list on
+each maintenance cycle until progress resumes.
+Laptop and phone lanes are eligible only while their corresponding node is
+fresh. A lane can specify `node_id`; otherwise its target (`laptop` or `phone`)
+is the node ID. Silent local jobs remain queued or use another eligible lane
+when the router's privacy rules permit it.
+
+Pass `usage_sources` as lane-name-to-callable mappings. Each callable reads
+that lane's own usage source and returns nonnegative integer `used` and `left`
+values in the source's units. Missing, invalid or unavailable values are
+`unknown`; no usage is inferred from static limits. Every cycle regenerates
+`panel/status.md`, which is ignored by git. No live usage sources or network
+adapters are configured by default.
+
+Run one offline maintenance cycle with
+`python -m panel.controller --state-dir /path/to/private/state --once`. Omit
+`--once` for a foreground supervisor that restarts its worker after a failure;
+run that supervisor under the host's service manager to start it in the
+background and restart the supervisor itself. The standalone worker only
+selects jobs and writes the usage page: authenticated transport, node
+connections, usage sources, notifier and executors must be supplied by a
+trusted integration. It does not open chats or deploy node agents.
 ## Local API
 
 Run `python -m panel.api` to serve the read-mostly interface contract on

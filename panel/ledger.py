@@ -9,7 +9,7 @@ class Ledger:
     def __init__(self, path):
         self.path = Path(path)
 
-    def append(self, *, event, lane, kind, privacy, error, next_action):
+    def append(self, *, event, lane, kind, privacy="unknown", error, next_action):
         record = {
             "time": datetime.now(timezone.utc).isoformat(),
             "event": event,
