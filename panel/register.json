@@ -6,6 +6,7 @@
   "lanes": [
     {
       "name": "codex", "provider": "openai", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": true, "kid_safe": false, "automatic": true, "backup": "chatgpt",
       "uses": ["build", "review"],
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
@@ -15,6 +16,7 @@
     },
     {
       "name": "folder-agent", "provider": "unknown", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": true, "kid_safe": false, "automatic": false, "backup": "codex",
       "uses": ["handoff files"],
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
@@ -25,6 +27,7 @@
     },
     {
       "name": "chatgpt", "provider": "openai", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": true, "kid_safe": false, "automatic": false, "backup": "muse",
       "uses": ["review", "research"],
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
@@ -34,6 +37,7 @@
     },
     {
       "name": "copilot-agent", "provider": "github", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": true, "kid_safe": false, "automatic": true, "backup": "codex",
       "uses": ["build from GitHub issues"],
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
@@ -43,6 +47,7 @@
     },
     {
       "name": "qwen-paste", "provider": "qwen", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": true, "kid_safe": false, "automatic": false, "backup": "folder-agent",
       "uses": ["code"],
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
@@ -52,6 +57,7 @@
     },
     {
       "name": "nvidia-minimax", "provider": "minimax", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": "zen-deepseek",
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "one run at a time", "daily_allowance": "unknown", "terms": "unknown"},
@@ -60,6 +66,7 @@
     },
     {
       "name": "zen-deepseek", "provider": "deepseek", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "about 2.5–3 calls per minute measured", "daily_allowance": "free cap; reset unknown", "terms": "unknown"},
@@ -68,6 +75,7 @@
     },
     {
       "name": "groq", "provider": "openai", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "131072 advertised; effective unknown", "rate": "8000 tokens per minute", "daily_allowance": "200000 tokens", "terms": "unknown"},
@@ -76,6 +84,7 @@
     },
     {
       "name": "opencode-mimo", "provider": "mimo", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
@@ -83,6 +92,7 @@
     },
     {
       "name": "opencode-nemotron", "provider": "nvidia", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
@@ -90,6 +100,7 @@
     },
     {
       "name": "deepseek-web", "provider": "deepseek", "target": "phone",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": false, "backup": "claude-web",
       "capabilities": {"chat": "ok", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "no per-minute cap reported", "daily_allowance": "unknown", "terms": "unknown"},
@@ -98,6 +109,7 @@
     },
     {
       "name": "claude-web", "provider": "anthropic", "target": "phone",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": false, "backup": "deepseek-web",
       "capabilities": {"chat": "ok", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "manual only"},
@@ -105,6 +117,7 @@
     },
     {
       "name": "qwen-web", "provider": "qwen", "target": "phone",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": false, "backup": "deepseek-web",
       "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paste only; no automated sends"},
@@ -112,6 +125,7 @@
     },
     {
       "name": "phone-qwen3", "provider": "qwen", "target": "phone",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": null,
       "capabilities": {"chat": "unknown", "code": "weak", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "unknown", "rate": "2.6 output tokens per second measured", "daily_allowance": "unknown", "terms": "unknown"},
@@ -119,6 +133,7 @@
     },
     {
       "name": "local-olmo", "provider": "ai2", "target": "laptop",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": null,
       "capabilities": {"chat": "weak", "code": "weak", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "32768 measured", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
@@ -126,6 +141,7 @@
     },
     {
       "name": "claude-opus-reference", "provider": "anthropic", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": null,
       "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
@@ -133,6 +149,7 @@
     },
     {
       "name": "claude-haiku-reference", "provider": "anthropic", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": null,
       "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
@@ -140,6 +157,7 @@
     },
     {
       "name": "gpt-reference", "provider": "openai", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": null,
       "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "1050000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
@@ -147,6 +165,7 @@
     },
     {
       "name": "gemini", "provider": "google", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": false, "kid_safe": false, "automatic": true, "backup": null,
       "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
       "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "about 20 requests per day reported", "terms": "public data only"},
@@ -154,6 +173,7 @@
     },
     {
       "name": "muse", "provider": "unknown", "target": "panel",
+      "model": "unknown", "version": "unknown",
       "on": true, "kid_safe": false, "automatic": false, "backup": null,
       "uses": ["review"],
       "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "ok"},

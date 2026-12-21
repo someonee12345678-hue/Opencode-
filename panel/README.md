@@ -173,3 +173,47 @@ the displayed report time in that browser as the next `since` checkpoint.
 It does not change controller state, and sample mode cannot change it. Other
 clients may pass an ISO-8601 timestamp to `/v1/morning-report?since=...` and
 manage their own checkpoint.
+
+## Workaround checks
+
+Each lane records its model and version in `register.json`; use `unknown` when
+they have not been measured. Integrations that can verify a workaround can
+pass a `workaround_check(lane, workaround)` callback to `PanelData` or
+`create_server`. It returns
+`True` when the workaround is still needed, `False` when it is no longer
+needed, or `None` when the check is inconclusive. On first observation and
+whenever either identity changes, the callback is run for that lane's
+`workarounds` list (or its legacy `workaround` entry). A `False` result adds a
+metadata-only `workaround_no_longer_needed` record to the Logs screen. The
+record is an owner-review flag and is never removed automatically. Persist the
+comparison state with `workaround_state_path`, or configure a private
+controller state directory or routing ledger so the API can choose it.
+Calling `PanelData.set_lanes()` applies the same change check to updated lane
+metadata.
+
+## Master copy
+
+Run `python -m panel.mastercopy export --phone-dir /path/to/phone/mastercopy`
+to create a phone-folder snapshot, a SHA-256 manifest, and a text diff from the
+previous snapshot. `PANEL_MASTERCOPY_PHONE_DIR` can provide the folder instead.
+Set `PANEL_MASTERCOPY_DRIVE_TOKEN` and `PANEL_MASTERCOPY_DRIVE_FOLDER` in the
+environment to upload the snapshot to the owner's separate Drive account; do
+not put either value in the repository. With no token, export still writes the
+phone copy and reports `waiting for token`. The upload function is injectable
+for offline tests. Only the rule files, panel register/API contract, and
+factory/OpenCode configuration are included.
+
+Restore a verified snapshot with
+`python -m panel.mastercopy restore /path/to/snapshot --destination /path/to/restore`.
+The restore command verifies the manifest and each file hash before writing
+the allowlisted files.
+
+## State database
+
+Controller SQLite state is migrated on initialization. To manage migrations
+directly, run `python -m panel.state_store --database /path/to/private/state/controller.sqlite3 up`
+or replace `up` with `down`; `--target N` selects a migration version. Keep
+the database outside the repository and back it up before downgrading. Every
+successful SQL write is recorded in `change_log`. Owner writes may use the
+controller connection; `StateStore.set_lane_state()` accepts only a lane's
+own state for the `lane` role, and the `read-only` role cannot write.

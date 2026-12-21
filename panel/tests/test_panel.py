@@ -57,6 +57,7 @@ class PanelTests(unittest.TestCase):
                 self.assertNotEqual(item["name"], item["backup"])
         self.assertEqual(by_name["codex"]["backup"], "chatgpt")
         self.assertEqual(by_name["chatgpt"]["backup"], "muse")
+        self.assertTrue(all(item["model"] and item["version"] for item in lanes))
         muse = by_name["muse"]
         self.assertIsNone(muse["backup"])
         self.assertFalse(muse["automatic"])
