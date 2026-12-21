@@ -99,7 +99,7 @@ function render(name, data) {
       ["logs", "Routing logs (last 1000 records)"]
     ]) {
       content.append(element("h3", title));
-      if (data[key] === null) content.append(element("p", "Unknown — not recorded by the controller."));
+      if (data[key] === null) content.append(element("p", "Unknown — source unavailable or not recorded."));
       else showItems(content, data[key], title);
     }
   }
