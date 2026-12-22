@@ -28,6 +28,9 @@
     <button type="button" data-tab="conductor"><span aria-hidden="true">⇄</span>Conductor</button>
     <button type="button" data-tab="health"><span aria-hidden="true">♡</span>Health</button>
     <button type="button" data-tab="context"><span aria-hidden="true">▤</span>Context</button>
+    <button type="button" id="flows-tab" data-tab="flows" aria-controls="flows">
+      <span aria-hidden="true">⑂</span>Flows
+    </button>
   </nav>
   <main>
     <section id="nodes"><h2>Nodes</h2><div class="content"></div></section>
@@ -55,6 +58,63 @@
     <section id="conductor" hidden><h2>Conductor</h2><div class="content"></div></section>
     <section id="health" hidden><h2>Health</h2><div class="content"></div></section>
     <section id="context" hidden><h2>Context</h2><div class="content"></div></section>
+    <section id="flows" hidden>
+      <h2>Flows</h2>
+      <p>Flow settings and task payloads may be sensitive. Do not enter secrets or personal case files. The server validates the graph and enforces legal routing; legal material must not reach DeepSeek or Qwen, including fallbacks.</p>
+      <p>Execution is fail-closed where a trusted integration is unavailable; saving a node does not mean its trigger, lane, HTTP, fan-out, merge or publish action can run.</p>
+      <div class="flow-toolbar">
+        <label for="flow-search">Search flows</label>
+        <input id="flow-search" type="search" autocomplete="off">
+        <button id="flow-refresh" type="button">Refresh flows</button>
+        <button id="flow-starter" type="button">Load starter</button>
+      </div>
+      <div class="flow-import">
+        <label for="flow-import-file">Import n8n workflow JSON</label>
+        <input id="flow-import-file" type="file" accept=".json,application/json">
+        <button id="flow-import" type="button">Import n8n</button>
+        <p>Imports use server conversion. Unsupported n8n features are reported and not run as-is.</p>
+      </div>
+      <div id="flow-list" aria-label="Saved flows"></div>
+      <div id="flow-editor" hidden>
+        <div class="flow-actions">
+          <button id="flow-save" type="button">Save flow</button>
+          <button id="flow-run" type="button">Run now</button>
+          <button id="flow-export" type="button">Export JSON</button>
+          <button id="flow-delete" type="button">Delete</button>
+          <button id="flow-undo" type="button">Undo</button>
+          <button id="flow-redo" type="button">Redo</button>
+        </div>
+        <label for="flow-name">Flow name</label>
+        <input id="flow-name" type="text" maxlength="120" autocomplete="off">
+        <p id="flow-validation" role="status" aria-live="polite"></p>
+        <div class="flow-canvas-tools">
+          <label for="flow-add-kind">Add node</label>
+          <select id="flow-add-kind"></select>
+          <button id="flow-add-node" type="button">Add to canvas</button>
+          <button id="flow-remove-edge" type="button" disabled>Remove selected wire</button>
+          <button id="flow-zoom-in" type="button">Zoom in</button>
+          <button id="flow-zoom-out" type="button">Zoom out</button>
+          <button id="flow-reset-view" type="button">Reset view</button>
+        </div>
+        <p id="flow-interaction" role="status" aria-live="polite">Drag to move nodes. Tap an output dot, then a target node to connect. Long-press a node to edit.</p>
+        <div id="flow-canvas-wrap">
+          <svg id="flow-canvas" role="application" aria-label="Flow canvas" tabindex="0"
+               viewBox="0 0 700 440" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+        <div id="flow-sheet" class="flow-sheet" role="dialog" aria-modal="false"
+             aria-labelledby="flow-sheet-title" hidden>
+          <header>
+            <h3 id="flow-sheet-title">Node settings</h3>
+            <button id="flow-sheet-close" type="button">Close</button>
+          </header>
+          <div id="flow-sheet-content"></div>
+        </div>
+        <h3>Recent runs</h3>
+        <div id="flow-runs"></div>
+      </div>
+      <div id="flow-status" role="status" aria-live="polite"></div>
+      <a id="flow-download" hidden></a>
+    </section>
   </main>
 </body>
 </html>

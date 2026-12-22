@@ -1,7 +1,7 @@
 "use strict";
 
 const screens = ["nodes", "queue", "approvals", "usage", "logs", "morning-report",
-  "projects", "bots", "fix-it", "conductor", "health", "context"];
+  "projects", "bots", "fix-it", "conductor", "health", "context", "flows"];
 const sources = ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"];
 const sample = document.querySelector("#sample");
 const connection = document.querySelector("#connection");
@@ -404,14 +404,29 @@ async function refresh() {
 
 for (const button of document.querySelectorAll("nav button")) {
   button.addEventListener("click", () => {
+    if (!button.dataset.tab) return;
     for (const other of document.querySelectorAll("nav button")) other.removeAttribute("aria-current");
     button.setAttribute("aria-current", "page");
-    for (const name of screens) document.getElementById(name).hidden = name !== button.dataset.tab;
+    for (const name of screens) {
+      const section = document.getElementById(name);
+      if (section) section.hidden = name !== button.dataset.tab;
+    }
   });
 }
 sample.addEventListener("change", () => {
   if (sample.checked) steeringDrafts.clear();
-  return refresh();
+  const pending = refresh();
+  if (flowUI) {
+    if (sample.checked) {
+      flowMetadata = [];
+      renderFlowList();
+      flowError("Flows are live-only; sample mode does not load or run flows.");
+    } else if (!document.querySelector("#flows").hidden && token.value) {
+      refreshFlowList();
+    }
+    validateAndShow();
+  }
+  return pending;
 });
 markRead.addEventListener("click", () => {
   if (!reportTime || sample.checked) return;
@@ -423,8 +438,1354 @@ markRead.addEventListener("click", () => {
     connection.textContent = "Could not save the report checkpoint in this browser.";
   }
 });
+
+const flowUI = document.querySelector("#flow-canvas");
+const flowKinds = ["trigger_manual", "trigger_schedule", "trigger_webhook", "trigger_github_label",
+  "trigger_folder_drop", "trigger_phone_state", "lane_select", "task", "http_request", "check", "if",
+  "fallback", "parallel", "join", "approval", "merge", "publish", "retry", "output"];
+const envelopeKinds = ["chat", "code", "scrape", "health", "report"];
+const flowOutputs = {
+  trigger_manual: ["triggered"],
+  trigger_schedule: ["triggered"],
+  trigger_webhook: ["triggered"],
+  trigger_github_label: ["triggered"],
+  trigger_folder_drop: ["triggered"],
+  trigger_phone_state: ["triggered"],
+  lane_select: ["selected", "manual", "stalled"],
+  task: ["success", "failed", "needs_approval", "stalled"],
+  http_request: ["success", "failed", "stalled"],
+  check: ["passed", "failed"],
+  if: ["true", "false"],
+  fallback: ["primary", "fallback", "stalled"],
+  parallel: [],
+  join: ["success", "stalled"],
+  approval: ["approved", "rejected", "stalled"],
+  merge: ["success", "failed", "needs_approval", "stalled"],
+  publish: ["success", "failed", "needs_approval", "stalled"],
+  retry: ["retry", "exhausted"],
+  output: []
+};
+const flowConfigKeys = {
+  trigger_manual: [],
+  trigger_schedule: ["cron", "timezone"],
+  trigger_webhook: ["path", "method"],
+  trigger_github_label: ["repository", "label"],
+  trigger_folder_drop: ["folder"],
+  trigger_phone_state: ["charging", "wifi"],
+  lane_select: ["lane", "kind", "privacy", "target"],
+  task: ["kind", "payload", "privacy", "target", "approval"],
+  http_request: ["method", "url"],
+  check: ["kind", "field", "operator", "value"],
+  if: ["field", "equals"],
+  fallback: [],
+  parallel: ["branches"],
+  join: ["branches"],
+  approval: ["approval"],
+  merge: [],
+  publish: [],
+  retry: ["max_attempts"],
+  output: ["kind"]
+};
+let flowMetadata = [];
+let flowLaneNames = null;
+let currentFlow = null;
+let savedFlow = false;
+let flowUndo = [];
+let flowRedo = [];
+let flowInvalidForm = false;
+let flowRunInFlight = false;
+let flowImportNeedsReview = false;
+let pendingRunKey = null;
+let pendingRunSignature = null;
+
+function cloneFlow(flow) {
+  return JSON.parse(JSON.stringify(flow));
+}
+
+function flowError(message) {
+  const node = document.querySelector("#flow-status");
+  if (node) node.textContent = message;
+}
+
+function flowValidation(message) {
+  const node = document.querySelector("#flow-validation");
+  if (node) node.textContent = message;
+}
+
+function flowTokenHeaders(json = false) {
+  if (!token.value) throw new Error("Enter the paired write token on the Approvals screen first.");
+  const headers = {"X-Panel-Token": token.value};
+  if (json) headers["Content-Type"] = "application/json";
+  return headers;
+}
+
+async function flowRequest(path, {method = "GET", body, headers = {}} = {}) {
+  const response = await fetch(path, {
+    method,
+    cache: "no-store",
+    headers: {...flowTokenHeaders(body !== undefined), ...headers},
+    ...(body !== undefined ? {body: JSON.stringify(body)} : {})
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = new Error(`Flow request failed (${response.status}).`);
+    error.status = response.status;
+    if (path === "/v1/flows/import-n8n" && response.status === 422) {
+      error.draft = data?.draft && typeof data.draft === "object" &&
+        Array.isArray(data.draft.nodes) && Array.isArray(data.draft.connections) ? data.draft : null;
+      error.unmapped = safeUnmappedItems(data?.unmapped);
+      const details = error.unmapped.map(item => `${item.type}${item.id ? ` (id ${item.id})` : ""}`);
+      error.message = details.length
+        ? `Import needs review (422). Unmapped types: ${details.slice(0, 5).join(", ")}. The draft was not saved.`
+        : "Import needs review (422). Unsupported items were not saved; private draft contents are hidden.";
+    }
+    throw error;
+  }
+  return data ?? {};
+}
+
+function safeUnmappedItems(items) {
+  if (!Array.isArray(items)) return [];
+  return items.filter(item => item && typeof item === "object" &&
+    typeof item.type === "string" && /^[A-Za-z0-9_.@-]{1,200}$/.test(item.type))
+    .map(item => ({
+      type: item.type,
+      id: typeof item.id === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(item.id) ? item.id : null
+    }));
+}
+
+function flowListRecords(data) {
+  return Array.isArray(data) ? data : Array.isArray(data?.flows) ? data.flows : [];
+}
+
+function renderFlowList() {
+  const list = document.querySelector("#flow-list");
+  if (!list) return;
+  list.replaceChildren();
+  const search = (document.querySelector("#flow-search")?.value ?? "").trim().toLowerCase();
+  const matches = flowMetadata.filter(item =>
+    `${item.name ?? ""} ${item.id ?? ""}`.toLowerCase().includes(search));
+  if (!matches.length) {
+    list.append(element("p", flowMetadata.length ? "No matching flows." : "No saved flows."));
+    return;
+  }
+  for (const item of matches) {
+    const button = element("button", undefined, "flow-list-item");
+    button.type = "button";
+    button.setAttribute("aria-current", currentFlow?.id === item.id ? "true" : "false");
+    const name = element("span", String(item.name ?? "Untitled flow"));
+    name.append(element("small", String(item.updated_at ?? item.version ?? "")));
+    button.append(name);
+    button.addEventListener("click", () => loadFlow(String(item.id)));
+    list.append(button);
+  }
+}
+
+async function refreshFlowList() {
+  if (!flowUI) return;
+  if (sample.checked) {
+    flowMetadata = [];
+    renderFlowList();
+    flowError("Flows are live-only; sample mode does not load or run flows.");
+    return;
+  }
+  if (!token.value) {
+    flowError("Enter the paired write token on the Approvals screen, then refresh flows.");
+    return;
+  }
+  try {
+    const data = await flowRequest("/v1/flows");
+    flowMetadata = flowListRecords(data);
+    const laneData = await flowRequest("/v1/lanes").catch(() => null);
+    flowLaneNames = Array.isArray(laneData?.lanes) ? laneData.lanes
+      .map(item => item?.name)
+      .filter(name => typeof name === "string" && name.length <= 128) : null;
+    renderFlowList();
+    flowError("Flow list refreshed.");
+  } catch (error) {
+    flowError(error.message.startsWith("Enter ") ? error.message : "Could not load flows.");
+  }
+}
+
+function flowNodeById(id) {
+  return currentFlow?.nodes?.find(node => node.id === id);
+}
+
+function flowDefaults(kind) {
+  if (kind === "trigger_schedule") return {cron: "0 9 * * *", timezone: "UTC"};
+  if (kind === "trigger_webhook") return {path: "/events", method: "POST"};
+  if (kind === "trigger_github_label") return {repository: "", label: ""};
+  if (kind === "trigger_folder_drop") return {folder: ""};
+  if (kind === "trigger_phone_state") return {charging: true, wifi: true};
+  if (kind === "lane_select") return {lane: flowLaneNames?.[0] ?? "", kind: "chat", privacy: "public", target: "any"};
+  if (kind === "task") return {kind: "report", payload: {prompt: ""}, privacy: "public",
+    target: "any", approval: "none"};
+  if (kind === "http_request") return {method: "GET", url: "https://example.org/"};
+  if (kind === "check") return {kind: "chat", field: "status", operator: "equals", value: "success"};
+  if (kind === "if") return {field: "status", equals: "success"};
+  if (kind === "parallel") return {branches: ["one", "two"]};
+  if (kind === "join") return {branches: 2};
+  if (kind === "approval") return {approval: "panel"};
+  if (kind === "retry") return {max_attempts: 3};
+  if (kind === "output") return {kind: "chat"};
+  return {};
+}
+
+function newFlowId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+  else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function starterFlow() {
+  const trigger = "manual-trigger";
+  const output = "starter-output";
+  return {
+    id: newFlowId(),
+    name: "Manual starter",
+    version: "flow/1",
+    nodes: [
+      {id: trigger, kind: "trigger_manual", config: {}, position: {x: 0, y: 0}},
+      {id: output, kind: "output", config: flowDefaults("output"), position: {x: 1.5, y: 0}}
+    ],
+    connections: [{source: trigger, target: output, output: "triggered"}]
+  };
+}
+
+function renderSelect(select, options, value) {
+  select.replaceChildren();
+  for (const option of options) {
+    const node = element("option", option);
+    node.value = option;
+    select.append(node);
+  }
+  if (value !== undefined) select.value = value;
+}
+
+function formField(parent, labelText, control) {
+  const label = element("label", labelText);
+  parent.append(label, control);
+  label.append(control);
+}
+
+function makeTextInput(value, ariaLabel, {type = "text", maxLength} = {}) {
+  const input = element("input");
+  input.type = type;
+  input.value = value ?? "";
+  input.setAttribute("aria-label", ariaLabel);
+  if (maxLength) input.maxLength = maxLength;
+  return input;
+}
+
+function makeSelect(options, value, ariaLabel) {
+  const select = element("select");
+  renderSelect(select, options, value);
+  select.setAttribute("aria-label", ariaLabel);
+  return select;
+}
+
+function configKeysValid(node) {
+  return node && flowConfigKeys[node.kind] &&
+    Object.keys(node.config ?? {}).every(key => flowConfigKeys[node.kind].includes(key));
+}
+
+function bindConfigInput(input, nodeId, key, parse) {
+  input.addEventListener("change", () => {
+    let value;
+    try {
+      value = parse(input.value, input);
+    } catch (_) {
+      flowInvalidForm = true;
+      flowValidation("Invalid configuration value. Correct the highlighted field before saving.");
+      return;
+    }
+    flowInvalidForm = false;
+    mutateFlow(flow => {
+      const node = flow.nodes.find(item => item.id === nodeId);
+      if (node) {
+        const path = key.split(".");
+        const property = path.pop();
+        const parent = path.reduce((object, part) => {
+          if (!object[part] || typeof object[part] !== "object") object[part] = {};
+          return object[part];
+        }, node.config);
+        parent[property] = value;
+      }
+    });
+  });
+}
+
+function textArea(value, label) {
+  const area = element("textarea");
+  area.value = value ?? "";
+  area.setAttribute("aria-label", label);
+  return area;
+}
+
+function appendNodeConfig(card, node) {
+  const config = node.config && typeof node.config === "object" && !Array.isArray(node.config)
+    ? node.config : {};
+  if (!configKeysValid({...node, config})) {
+    const notice = element("p", "This node contains unsupported settings and cannot be edited or run here.", "status-attention");
+    card.append(notice);
+    return;
+  }
+  const field = (name, input, parser, key = name) => {
+    formField(card, name, input);
+    bindConfigInput(input, node.id, key, parser);
+  };
+  const lines = (value, label) => textArea(Array.isArray(value) ? value.join("\n") : "", label);
+  const lineParser = value => value.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+  const privacyOptions = ["public", "kid", "micah"];
+  const targetOptions = ["any", "panel", "phone", "laptop"];
+  if (node.kind === "trigger_schedule") {
+    field("Five-field cron schedule", makeTextInput(config.cron, `${node.id} cron`, {maxLength: 100}), value => value.trim());
+    field("Timezone", makeSelect(["UTC"], config.timezone ?? "UTC", `${node.id} timezone`), value => value);
+  } else if (node.kind === "trigger_webhook") {
+    field("Static path", makeTextInput(config.path, `${node.id} webhook path`), value => value.trim());
+    field("Method", makeSelect(["GET", "POST"], config.method, `${node.id} webhook method`), value => value);
+  } else if (node.kind === "trigger_github_label") {
+    field("Repository (owner/repo)", makeTextInput(config.repository, `${node.id} repository`), value => value.trim());
+    field("Label", makeTextInput(config.label, `${node.id} label`), value => value.trim());
+  } else if (node.kind === "trigger_folder_drop") {
+    field("Logical folder", makeSelect(["inbox", "uploads"], config.folder, `${node.id} folder`), value => value);
+  } else if (node.kind === "trigger_phone_state") {
+    for (const property of ["charging", "wifi"]) {
+      const check = element("input");
+      check.type = "checkbox";
+      check.checked = config[property] === true;
+      check.setAttribute("aria-label", `${node.id} requires ${property}`);
+      field(`Require ${property}`, check, (_value, input) => input.checked);
+    }
+  } else if (node.kind === "lane_select") {
+    const lanes = flowLaneNames?.length ? [...new Set([...flowLaneNames, config.lane].filter(Boolean))] : [];
+    const laneInput = lanes.length
+      ? makeSelect(lanes, config.lane, `${node.id} registered lane`)
+      : makeTextInput(config.lane, `${node.id} registered lane`);
+    field("Registered lane name", laneInput, value => value.trim());
+    field("Envelope kind", makeSelect(envelopeKinds, config.kind ?? "chat", `${node.id} envelope kind`), value => value);
+    field("Privacy", makeSelect(privacyOptions, config.privacy ?? "public", `${node.id} privacy`), value => value);
+    field("Target", makeSelect(targetOptions, config.target ?? "any", `${node.id} target`), value => value);
+  } else if (node.kind === "task") {
+    field("Envelope kind", makeSelect(envelopeKinds, config.kind, `${node.id} envelope kind`), value => value);
+    field("Prompt (single-line; may be sensitive; no secrets or personal case files)",
+      makeTextInput(config.payload?.prompt, `${node.id} prompt`, {maxLength: 65536}),
+      value => ({prompt: value}), "payload");
+    field("Privacy", makeSelect(privacyOptions, config.privacy ?? "public", `${node.id} privacy`), value => value);
+    field("Target", makeSelect(targetOptions, config.target ?? "any", `${node.id} target`), value => value);
+    field("Approval", makeSelect(["none", "panel", "micah"], config.approval ?? "none", `${node.id} approval`), value => value);
+  } else if (node.kind === "http_request") {
+    card.append(element("p", "Only static public HTTPS GET requests are supported; the server checks destinations and redirects."));
+    field("Method", makeSelect(["GET"], "GET", `${node.id} HTTP method`), value => value);
+    field("Static HTTPS URL", makeTextInput(config.url, `${node.id} request URL`, {maxLength: 2048}), value => value.trim());
+  } else if (node.kind === "check") {
+    field("Envelope kind", makeSelect(envelopeKinds, config.kind ?? "chat", `${node.id} envelope kind`), value => value);
+    const checkField = makeSelect(["status", "passed"], config.field ?? "status", `${node.id} check field`);
+    formField(card, "Field", checkField);
+    checkField.addEventListener("change", () => mutateFlow(flow => {
+      const current = flow.nodes.find(item => item.id === node.id);
+      if (current) {
+        current.config.field = checkField.value;
+        if (current.config.operator !== "exists") current.config.value = checkField.value === "passed" ? true : "success";
+      }
+    }));
+    const operator = makeSelect(["equals", "exists"], config.operator, `${node.id} check operator`);
+    formField(card, "Operator", operator);
+    operator.addEventListener("change", () => mutateFlow(flow => {
+      const current = flow.nodes.find(item => item.id === node.id);
+      if (!current) return;
+      current.config.operator = operator.value;
+      if (operator.value === "exists") delete current.config.value;
+      else current.config.value = current.config.field === "passed" ? true : "success";
+    }));
+    if (config.operator === "equals") {
+      const valueOptions = config.field === "passed" ? ["true", "false"] : ["success", "failed"];
+      field("Value", makeSelect(valueOptions, String(config.value), `${node.id} check value`),
+        value => value === "true" ? true : value === "false" ? false : value);
+    }
+  } else if (node.kind === "if") {
+    field("Field", makeSelect(["status", "passed"], config.field, `${node.id} condition field`), value => value);
+    field("Equals", makeSelect(["success", "failed", "true", "false"], String(config.equals), `${node.id} condition value`),
+      value => value === "true" ? true : value === "false" ? false : value);
+  } else if (node.kind === "parallel") {
+    field("Branch labels (2–8, one per line)", lines(config.branches, `${node.id} branch labels`), lineParser);
+  } else if (node.kind === "join") {
+    field("Branch count (2–8)", makeTextInput(config.branches, `${node.id} branch count`, {type: "number"}), value => Number(value));
+  } else if (node.kind === "approval") {
+    field("Approval authority", makeSelect(["panel", "micah"], config.approval ?? "panel",
+      `${node.id} approval authority`), value => value);
+  } else if (node.kind === "retry") {
+    field("Maximum attempts (1–5)", makeTextInput(config.max_attempts ?? 3, `${node.id} maximum attempts`, {type: "number"}),
+      value => Number(value));
+  } else if (node.kind === "output") {
+    field("Output envelope kind", makeSelect(envelopeKinds, config.kind ?? "chat", `${node.id} output kind`), value => value);
+  }
+}
+
+function nodeOutputNames(node) {
+  if (node.kind === "parallel") return Array.isArray(node.config?.branches)
+    ? node.config.branches.map(label => `branch_${label}`) : [];
+  return flowOutputs[node.kind] ?? [];
+}
+
+function svgElement(tag, attrs = {}, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+let selectedNodeId = null;
+let selectedEdgeIndex = -1;
+let pendingConnection = null;
+let canvasView = {x: 0, y: 0, w: 700, h: 440};
+let canvasPointers = new Map();
+let canvasDrag = null;
+let canvasPan = null;
+let canvasPinch = null;
+let longPressTimer = null;
+let longPressTriggered = false;
+let gestureMoved = false;
+
+function nodeCanvasPosition(node) {
+  return {x: 100 + Number(node.position.x) * 220, y: 60 + Number(node.position.y) * 150};
+}
+
+function canvasPoint(event) {
+  const svg = document.querySelector("#flow-canvas");
+  const rect = svg.getBoundingClientRect();
+  const scale = Math.min(rect.width / canvasView.w, rect.height / canvasView.h);
+  const marginX = (rect.width - canvasView.w * scale) / 2;
+  const marginY = (rect.height - canvasView.h * scale) / 2;
+  return {
+    x: canvasView.x + (event.clientX - rect.left - marginX) / scale,
+    y: canvasView.y + (event.clientY - rect.top - marginY) / scale
+  };
+}
+
+function fitCanvasToFlow() {
+  if (!currentFlow?.nodes?.length) return;
+  const points = currentFlow.nodes.map(node => nodeCanvasPosition(node));
+  const minX = Math.min(...points.map(point => point.x));
+  const minY = Math.min(...points.map(point => point.y));
+  const maxX = Math.max(...points.map(point => point.x + 220));
+  const maxY = Math.max(...points.map(point => point.y + 150));
+  canvasView.w = Math.min(2400, Math.max(600, maxX - minX + 80));
+  canvasView.h = Math.min(1800, Math.max(380, maxY - minY + 80));
+  canvasView.x = minX - 40;
+  canvasView.y = minY - 40;
+}
+
+function renderFlowCanvas() {
+  const svg = document.querySelector("#flow-canvas");
+  if (!svg || !currentFlow) return;
+  svg.setAttribute("viewBox", `${canvasView.x} ${canvasView.y} ${canvasView.w} ${canvasView.h}`);
+  svg.replaceChildren();
+  const positions = new Map(currentFlow.nodes.map(node => [node.id, nodeCanvasPosition(node)]));
+  for (const [index, edge] of currentFlow.connections.entries()) {
+    const sourceNode = flowNodeById(edge.source);
+    const targetNode = flowNodeById(edge.target);
+    const from = positions.get(edge.source);
+    const to = positions.get(edge.target);
+    if (!from || !to) continue;
+    const outputIndex = Math.max(0, nodeOutputNames(sourceNode).indexOf(edge.output));
+    const y1 = from.y + 32 + outputIndex * 16;
+    const x1 = from.x + 190;
+    const x2 = to.x;
+    const y2 = to.y + 48;
+    const curve = Math.max(30, Math.abs(x2 - x1) / 2);
+    const path = `M ${x1} ${y1} C ${x1 + curve} ${y1}, ${x2 - curve} ${y2}, ${x2} ${y2}`;
+    const line = svgElement("path", {d: path, class: `flow-edge${selectedEdgeIndex === index ? " selected" : ""}`});
+    const hit = svgElement("path", {d: path, class: "flow-edge-hit", tabindex: 0, role: "button",
+      "aria-label": `Connection ${sourceNode.id} ${edge.output} to ${targetNode.id}`});
+    hit.addEventListener("click", () => {
+      selectedEdgeIndex = index;
+      document.querySelector("#flow-remove-edge").disabled = false;
+      renderFlowCanvas();
+    });
+    svg.append(line, hit);
+  }
+  for (const node of currentFlow.nodes) {
+    const p = positions.get(node.id);
+    const outputs = nodeOutputNames(node);
+    const height = Math.max(82, 55 + outputs.length * 16);
+    const group = svgElement("g", {class: `flow-canvas-node${selectedNodeId === node.id ? " selected" : ""}`,
+      transform: `translate(${p.x} ${p.y})`, tabindex: 0, role: "button",
+      "aria-label": `${node.kind}: ${node.id}; drag to move, tap to edit`});
+    group.dataset.nodeId = node.id;
+    group.append(svgElement("rect", {class: "flow-node-box", width: 190, height}));
+    group.append(svgElement("text", {class: "flow-node-id", x: 12, y: 27}, String(node.id)));
+    group.append(svgElement("text", {class: "flow-node-kind", x: 12, y: 46}, String(node.kind)));
+    group.append(svgElement("circle", {class: "flow-port flow-input", cx: 0, cy: height / 2, r: 7}));
+    outputs.forEach((output, index) => {
+      const y = 60 + index * 16;
+      const port = svgElement("circle", {class: `flow-port${pendingConnection?.source === node.id &&
+        pendingConnection?.output === output ? " pending" : ""}`, cx: 190, cy: y, r: 7,
+      tabindex: 0, role: "button", "aria-label": `Output ${output}`});
+      port.dataset.source = node.id;
+      port.dataset.output = output;
+      group.append(port);
+      group.append(svgElement("text", {class: "flow-port-label", x: 155, y: y + 3, "text-anchor": "end"}, output));
+    });
+    svg.append(group);
+  }
+  document.querySelector("#flow-remove-edge").disabled = selectedEdgeIndex < 0;
+}
+
+function openFlowSheet(nodeId) {
+  selectedNodeId = nodeId;
+  const node = flowNodeById(nodeId);
+  if (!node) return;
+  const sheet = document.querySelector("#flow-sheet");
+  const content = document.querySelector("#flow-sheet-content");
+  content.replaceChildren();
+  document.querySelector("#flow-sheet-title").textContent = `Node settings — ${node.id}`;
+  const kind = makeSelect(flowKinds, node.kind, `${node.id} node kind`);
+  formField(content, "Node kind", kind);
+  kind.addEventListener("change", () => mutateFlow(flow => {
+    const current = flow.nodes.find(item => item.id === node.id);
+    if (current) {
+      current.kind = kind.value;
+      current.config = flowDefaults(kind.value);
+    }
+  }));
+  appendNodeConfig(content, node);
+  const tools = element("div", undefined, "flow-sheet-tools");
+  const remove = element("button", "Remove node");
+  remove.type = "button";
+  remove.addEventListener("click", () => {
+    mutateFlow(flow => {
+      flow.nodes = flow.nodes.filter(item => item.id !== node.id);
+      flow.connections = flow.connections.filter(edge => edge.source !== node.id && edge.target !== node.id);
+    });
+    selectedNodeId = null;
+    sheet.hidden = true;
+  });
+  tools.append(remove);
+  content.append(tools);
+  sheet.hidden = false;
+  renderFlowCanvas();
+}
+
+function addCanvasNode(kind) {
+  if (!currentFlow || !flowKinds.includes(kind)) return;
+  let id = `node-${newFlowId().replaceAll("-", "").slice(0, 24)}`;
+  while (currentFlow.nodes.some(node => node.id === id)) id = `node-${newFlowId().replaceAll("-", "").slice(0, 24)}`;
+  const position = {x: currentFlow.nodes.length % 3, y: Math.floor(currentFlow.nodes.length / 3)};
+  mutateFlow(flow => flow.nodes.push({id, kind, config: flowDefaults(kind), position}));
+  fitCanvasToFlow();
+  renderFlowCanvas();
+  openFlowSheet(id);
+}
+
+function connectCanvasTarget(targetId) {
+  if (!pendingConnection || !currentFlow) return false;
+  const {source, output} = pendingConnection;
+  if (source === targetId || currentFlow.connections.some(edge => edge.source === source && edge.output === output)) {
+    flowError("That output is already connected or cannot connect to itself.");
+    pendingConnection = null;
+    renderFlowCanvas();
+    return true;
+  }
+  pendingConnection = null;
+  mutateFlow(flow => flow.connections.push({source, target: targetId, output}));
+  document.querySelector("#flow-interaction").textContent = "Nodes connected. Drag to arrange, or tap an output dot to continue.";
+  return true;
+}
+
+function renderFlowEditor() {
+  if (!flowUI || !currentFlow) return;
+  document.querySelector("#flow-editor").hidden = false;
+  document.querySelector("#flow-name").value = currentFlow.name ?? "";
+  document.querySelector("#flow-name").onchange = () => mutateFlow(flow => { flow.name = document.querySelector("#flow-name").value.trim(); });
+  const addKind = document.querySelector("#flow-add-kind");
+  const previousKind = addKind.value;
+  const available = flowKinds.filter(kind => !kind.startsWith("trigger_") ||
+    !currentFlow.nodes.some(node => node.kind.startsWith("trigger_")));
+  renderSelect(addKind, available, available.includes(previousKind) ? previousKind : available[0]);
+  renderFlowCanvas();
+  if (selectedNodeId) {
+    const sheet = document.querySelector("#flow-sheet");
+    if (!sheet.hidden) openFlowSheet(selectedNodeId);
+  }
+  document.querySelector("#flow-undo").disabled = flowUndo.length === 0 || flowRunInFlight;
+  document.querySelector("#flow-redo").disabled = flowRedo.length === 0 || flowRunInFlight;
+  document.querySelector("#flow-delete").disabled = !savedFlow || flowRunInFlight || sample.checked;
+  document.querySelector("#flow-add-node").disabled = flowRunInFlight;
+  validateAndShow();
+  renderFlowList();
+}
+
+function initializeCanvasGestures() {
+  const svg = document.querySelector("#flow-canvas");
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const midpoint = (a, b) => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
+  svg.addEventListener("pointerdown", event => {
+    if (flowRunInFlight) return;
+    svg.setPointerCapture?.(event.pointerId);
+    canvasPointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+    if (canvasPointers.size === 2) {
+      clearTimeout(longPressTimer);
+      canvasDrag = null;
+      canvasPan = null;
+      if (gestureMoved || longPressTriggered) {
+        setTimeout(() => {
+          gestureMoved = false;
+          longPressTriggered = false;
+        }, 300);
+      }
+      const points = [...canvasPointers.values()];
+      canvasPinch = {dist: distance(points[0], points[1]), mid: midpoint(points[0], points[1]),
+        view: {...canvasView}};
+      gestureMoved = true;
+      return;
+    }
+    gestureMoved = false;
+    const group = event.target.closest?.(".flow-canvas-node");
+    if (group) {
+      const node = flowNodeById(group.dataset.nodeId);
+      const p = nodeCanvasPosition(node);
+      const pointer = canvasPoint(event);
+      canvasDrag = {pointerId: event.pointerId, id: node.id, offsetX: pointer.x - p.x,
+        offsetY: pointer.y - p.y, original: cloneFlow(currentFlow), start: {x: event.clientX, y: event.clientY}};
+      longPressTriggered = false;
+      longPressTimer = setTimeout(() => {
+        longPressTriggered = true;
+        openFlowSheet(node.id);
+      }, 650);
+    } else {
+      const point = canvasPoint(event);
+      canvasPan = {pointerId: event.pointerId, start: {x: event.clientX, y: event.clientY},
+        view: {...canvasView}, point};
+    }
+  });
+  svg.addEventListener("pointermove", event => {
+    if (!canvasPointers.has(event.pointerId)) return;
+    canvasPointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+    if (canvasPointers.size >= 2 && canvasPinch) {
+      const points = [...canvasPointers.values()];
+      const mid = midpoint(points[0], points[1]);
+      const scale = Math.min(3.5, Math.max(.35, distance(points[0], points[1]) / Math.max(1, canvasPinch.dist)));
+      const view = canvasPinch.view;
+      canvasView.w = Math.min(2000, Math.max(200, view.w / scale));
+      canvasView.h = view.h * canvasView.w / view.w;
+      const rect = svg.getBoundingClientRect();
+      const screenScale = Math.min(rect.width / view.w, rect.height / view.h);
+      canvasView.x = view.x + (canvasPinch.mid.x - mid.x) / screenScale;
+      canvasView.y = view.y + (canvasPinch.mid.y - mid.y) / screenScale;
+      renderFlowCanvas();
+      return;
+    }
+    if (canvasDrag?.pointerId === event.pointerId) {
+      if (Math.hypot(event.clientX - canvasDrag.start.x, event.clientY - canvasDrag.start.y) > 5) {
+        clearTimeout(longPressTimer);
+        gestureMoved = true;
+      }
+      if (!gestureMoved || longPressTriggered) return;
+      const point = canvasPoint(event);
+      const node = flowNodeById(canvasDrag.id);
+      node.position.x = Math.round((point.x - canvasDrag.offsetX - 100) / 220 * 100) / 100;
+      node.position.y = Math.round((point.y - canvasDrag.offsetY - 60) / 150 * 100) / 100;
+      renderFlowCanvas();
+    } else if (canvasPan?.pointerId === event.pointerId) {
+      const rect = svg.getBoundingClientRect();
+      const dx = event.clientX - canvasPan.start.x;
+      const dy = event.clientY - canvasPan.start.y;
+      if (Math.hypot(dx, dy) > 3) gestureMoved = true;
+      const screenScale = Math.min(rect.width / canvasPan.view.w, rect.height / canvasPan.view.h);
+      canvasView.x = canvasPan.view.x - dx / screenScale;
+      canvasView.y = canvasPan.view.y - dy / screenScale;
+      renderFlowCanvas();
+    }
+  });
+  svg.addEventListener("pointerup", event => {
+    clearTimeout(longPressTimer);
+    if (canvasDrag?.pointerId === event.pointerId && gestureMoved && !longPressTriggered) {
+      flowUndo.push(canvasDrag.original);
+      if (flowUndo.length > 50) flowUndo.shift();
+      flowRedo = [];
+      validateAndShow();
+      renderFlowList();
+    }
+    canvasPointers.delete(event.pointerId);
+    if (canvasPointers.size < 2) canvasPinch = null;
+    canvasDrag = null;
+    canvasPan = null;
+  });
+  svg.addEventListener("pointercancel", () => {
+    clearTimeout(longPressTimer);
+    canvasPointers.clear();
+    canvasDrag = null;
+    canvasPan = null;
+    canvasPinch = null;
+  });
+  svg.addEventListener("click", event => {
+    if (gestureMoved || longPressTriggered) {
+      gestureMoved = false;
+      longPressTriggered = false;
+      return;
+    }
+    const port = event.target.closest?.(".flow-port:not(.flow-input)");
+    if (port) {
+      pendingConnection = {source: port.dataset.source, output: port.dataset.output};
+      document.querySelector("#flow-interaction").textContent =
+        `Output “${port.dataset.output}” selected. Tap a target node to complete the connection.`;
+      renderFlowCanvas();
+      return;
+    }
+    const group = event.target.closest?.(".flow-canvas-node");
+    if (group) {
+      if (pendingConnection) connectCanvasTarget(group.dataset.nodeId);
+      else openFlowSheet(group.dataset.nodeId);
+    }
+  });
+  svg.addEventListener("keydown", event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const group = event.target.closest?.(".flow-canvas-node");
+    const port = event.target.closest?.(".flow-port:not(.flow-input)");
+    if (port) {
+      pendingConnection = {source: port.dataset.source, output: port.dataset.output};
+      document.querySelector("#flow-interaction").textContent =
+        `Output “${port.dataset.output}” selected. Choose a target node.`;
+      renderFlowCanvas();
+    } else if (group && pendingConnection) connectCanvasTarget(group.dataset.nodeId);
+    else if (group) openFlowSheet(group.dataset.nodeId);
+  });
+}
+
+function utf8ByteLength(value) {
+  let length = 0;
+  for (const char of value) {
+    const point = char.codePointAt(0);
+    length += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+  }
+  return length;
+}
+
+function validCronExpression(value) {
+  if (typeof value !== "string" || value !== value.trim() || value.includes("  ") ||
+      /[\t\r\n]/.test(value) || value.split(" ").length !== 5) return false;
+  const bounds = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 7]];
+  return value.split(" ").every((field, index) =>
+    field.split(",").every(part => {
+      const [minimum, maximum] = bounds[index];
+      if (part === "*") return true;
+      if (part.startsWith("*/")) {
+        const step = Number(part.slice(2));
+        return /^\*\/[1-9]\d*$/.test(part) && step >= minimum && step <= maximum;
+      }
+      const endpoints = part.split("-");
+      if (endpoints.length > 2 || endpoints.some(item => !/^\d+$/.test(item))) return false;
+      const numbers = endpoints.map(Number);
+      return numbers.every(number => number >= minimum && number <= maximum) &&
+        (numbers.length < 2 || numbers[0] <= numbers[1]);
+    }));
+}
+
+function validPublicHttpsUrl(value) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    const labels = host.split(".");
+    return url.protocol === "https:" && Boolean(host) && !url.username && !url.password &&
+      !url.search && !url.hash && (url.port === "" || url.port === "443") &&
+      labels.length >= 2 && labels.every(label => label && !label.startsWith("-") && !label.endsWith("-")) &&
+      /^[a-z]+$/.test(labels.at(-1)) && labels.at(-1).length >= 2 &&
+      !host.includes(":") && !/^\d+(?:\.\d+){3}$/.test(host) &&
+      !/(?:^|\.)((localhost|local|internal|localhost\.localdomain))$/i.test(host) &&
+      !labels.some(label => /^0x[0-9a-f]+$/i.test(label)) &&
+      !/[{}]/.test(value) && /^\/[A-Za-z0-9._~/-]*$/.test(url.pathname) &&
+      !url.pathname.includes("..") &&
+      !["token", "secret", "credential", "auth"].some(word => url.pathname.toLowerCase().includes(word));
+  } catch (_) {
+    return false;
+  }
+}
+
+function collectFlowErrors(flow) {
+  const errors = [];
+  if (!flow || !Array.isArray(flow.nodes) || !Array.isArray(flow.connections)) return ["Flow document is incomplete."];
+  if (Object.keys(flow).sort().join(",") !== "connections,id,name,nodes,version") {
+    errors.push("Flow document has unsupported fields.");
+  }
+  if (typeof flow.id !== "string" || !flow.id.trim() || flow.id.length > 128 ||
+      /[\u0000-\u001f\u007f]/.test(flow.id)) errors.push("Flow ID is invalid.");
+  if (typeof flow.name !== "string" || !flow.name.trim() || flow.name.length > 120 ||
+      /[\u0000-\u001f\u007f]/.test(flow.name)) errors.push("Enter a flow name of 1–120 characters.");
+  if (flow.version !== "flow/1") errors.push("Unsupported flow version.");
+  if (!flow.nodes.length || flow.nodes.length > 100) errors.push("A flow must have 1–100 nodes.");
+  const ids = new Set();
+  for (const node of flow.nodes) {
+    if (node && Object.keys(node).sort().join(",") !== "config,id,kind,position") {
+      errors.push("Node document has unsupported fields.");
+    }
+    if (!node || typeof node.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(node.id) || ids.has(node.id)) {
+      errors.push("Node IDs must be non-empty and unique.");
+      continue;
+    }
+    ids.add(node.id);
+    if (!flowKinds.includes(node.kind)) {
+      errors.push("A node kind is unsupported.");
+      continue;
+    }
+    if (!node.position || Object.keys(node.position).sort().join(",") !== "x,y" ||
+        !Number.isFinite(node.position.x) || !Number.isFinite(node.position.y)) {
+      errors.push("Node positions must contain finite x and y coordinates.");
+    }
+    const config = node.config;
+    if (!config || typeof config !== "object" || Array.isArray(config) || !configKeysValid(node)) {
+      errors.push("A node configuration contains unsupported fields.");
+      continue;
+    }
+    if (node.kind === "trigger_schedule" &&
+        (!validCronExpression(config.cron) || config.timezone !== "UTC")) {
+      errors.push("Schedule triggers require a five-field cron expression and UTC timezone.");
+    }
+    if (node.kind === "trigger_webhook" &&
+        (typeof config.path !== "string" || !config.path.startsWith("/") || config.path.startsWith("//") ||
+         !/^\/[A-Za-z0-9/_-]{1,99}$/.test(config.path) || config.path.includes("..") ||
+         ["token", "secret", "credential", "auth"].some(word => config.path.toLowerCase().includes(word)) ||
+         !["GET", "POST"].includes(config.method))) {
+      errors.push("Webhook triggers require a static path and GET or POST method.");
+    }
+    if (node.kind === "trigger_github_label" &&
+        (typeof config.repository !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(config.repository) ||
+         typeof config.label !== "string" || !config.label.trim() || config.label.length > 100 ||
+         /[\u0000-\u001f\u007f]/.test(config.label))) {
+      errors.push("GitHub label triggers require an owner/repository and a label.");
+    }
+    if (node.kind === "trigger_folder_drop" && !["inbox", "uploads"].includes(config.folder)) {
+      errors.push("Folder-drop triggers must use an allowlisted logical folder.");
+    }
+    if (node.kind === "trigger_phone_state" && (config.charging !== true || config.wifi !== true)) {
+      errors.push("Phone-state triggers require both charging and Wi-Fi.");
+    }
+    if (node.kind === "lane_select" &&
+        (typeof config.lane !== "string" || !config.lane.trim() || config.lane.length > 128 ||
+         /[\u0000-\u001f\u007f]/.test(config.lane) || !envelopeKinds.includes(config.kind) ||
+         (flowLaneNames !== null && !flowLaneNames.includes(config.lane)) ||
+         !["public", "kid", "micah"].includes(config.privacy ?? "public") ||
+         !["any", "panel", "phone", "laptop"].includes(config.target ?? "any") ||
+         ((config.privacy ?? "public") === "kid" && (config.target ?? "any") !== "laptop"))) {
+      errors.push("Lane selection must use a registered lane and supported task policy.");
+    }
+    if (node.kind === "task" && (!envelopeKinds.includes(config.kind) ||
+        !config.payload || typeof config.payload !== "object" || Array.isArray(config.payload) ||
+        Object.keys(config.payload).length !== 1 || typeof config.payload.prompt !== "string" ||
+        !config.payload.prompt.trim() || utf8ByteLength(config.payload.prompt) > 64 * 1024 ||
+        /[\u0000-\u001f\u007f]/.test(config.payload.prompt) ||
+        !["public", "kid", "micah"].includes(config.privacy ?? "public") ||
+        !["any", "panel", "phone", "laptop"].includes(config.target ?? "any") ||
+        ((config.privacy ?? "public") === "kid" && (config.target ?? "any") !== "laptop") ||
+        !["none", "panel", "micah"].includes(config.approval ?? "none"))) {
+      errors.push("Task settings are incomplete or unsupported.");
+    }
+    if (node.kind === "http_request") {
+      if (config.method !== "GET" || !validPublicHttpsUrl(config.url)) {
+        errors.push("HTTP requests must use a static HTTPS URL and GET method; the server checks destination safety.");
+      }
+    }
+    if (node.kind === "check") {
+      const validKind = envelopeKinds.includes(config.kind);
+      const validField = ["status", "passed"].includes(config.field);
+      const valueValid = config.operator === "exists" ? !Object.prototype.hasOwnProperty.call(config, "value") :
+        config.operator === "equals" && (config.field === "status"
+          ? ["success", "failed"].includes(config.value)
+          : config.field === "passed" && typeof config.value === "boolean");
+      if (!validKind || !validField || !["exists", "equals"].includes(config.operator) || !valueValid) {
+        errors.push("Check nodes require a supported kind, field, operator and value.");
+      }
+    }
+    if (node.kind === "if" &&
+        (!["status", "passed"].includes(config.field) ||
+         (config.field === "status" ? !["success", "failed"].includes(config.equals) :
+           typeof config.equals !== "boolean"))) {
+      errors.push("If nodes require a supported status or passed value.");
+    }
+    if (node.kind === "parallel" &&
+        (!Array.isArray(config.branches) || config.branches.length < 2 || config.branches.length > 8 ||
+         config.branches.some(value => typeof value !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(value)) ||
+         new Set(config.branches).size !== config.branches.length)) {
+      errors.push("Parallel nodes need 2–8 unique branch labels.");
+    }
+    if (node.kind === "join" && (!Number.isInteger(config.branches) || config.branches < 2 || config.branches > 8)) {
+      errors.push("Join nodes need a branch count from 2 to 8.");
+    }
+    if (node.kind === "approval" && !["panel", "micah"].includes(config.approval)) {
+      errors.push("Approval settings must select panel or Micah.");
+    }
+    if (node.kind === "retry" && (!Number.isInteger(config.max_attempts) ||
+        config.max_attempts < 1 || config.max_attempts > 5)) {
+      errors.push("Retry attempts must be an integer from 1 to 5.");
+    }
+    if (node.kind === "output" && !envelopeKinds.includes(config.kind)) {
+      errors.push("Output nodes require a supported envelope kind.");
+    }
+  }
+  const triggerKinds = ["trigger_manual", "trigger_schedule", "trigger_webhook",
+    "trigger_github_label", "trigger_folder_drop", "trigger_phone_state"];
+  const triggers = flow.nodes.filter(node => triggerKinds.includes(node.kind));
+  if (triggers.length !== 1) errors.push("A flow must have exactly one supported trigger.");
+  const outgoing = new Map(flow.nodes.map(node => [node.id, []]));
+  const incoming = new Map(flow.nodes.map(node => [node.id, []]));
+  const outputEdges = new Set();
+  for (const edge of flow.connections) {
+    if (!edge || Object.keys(edge).sort().join(",") !== "output,source,target" ||
+        !ids.has(edge.source) || !ids.has(edge.target)) {
+      errors.push("Every connection must reference existing nodes.");
+      continue;
+    }
+    const sourceNode = flowNodeByIdIn(flow, edge.source);
+    if (!nodeOutputNames(sourceNode).includes(edge.output)) {
+      errors.push("A connection uses an unsupported output.");
+    }
+    const unique = `${edge.source}\u0000${edge.output}`;
+    if (outputEdges.has(unique)) errors.push("Each output may have only one connection.");
+    outputEdges.add(unique);
+    outgoing.get(edge.source).push(edge);
+    incoming.get(edge.target).push(edge);
+  }
+  const sinkKinds = ["output", "merge", "publish"];
+  for (const node of flow.nodes) {
+    const edges = outgoing.get(node.id) ?? [];
+    const expected = nodeOutputNames(node);
+    if (!sinkKinds.includes(node.kind) && !edges.length) errors.push("Every non-sink node must connect all outputs.");
+    if (node.kind === "output" && edges.length) errors.push("Output nodes must be terminal sinks.");
+    if (edges.length && expected.some(output => !edges.some(edge => edge.output === output))) {
+      errors.push("Connect every output on non-sink nodes.");
+    }
+    if (node.kind === "join" && (incoming.get(node.id) ?? []).length !== node.config.branches) {
+      errors.push("Join inputs must match the configured branch count.");
+    }
+  }
+  if (triggers.length === 1) {
+    if ((incoming.get(triggers[0].id) ?? []).length) errors.push("Trigger nodes cannot have incoming connections.");
+    const reachable = new Set();
+    const visit = id => {
+      if (reachable.has(id)) return;
+      reachable.add(id);
+      for (const edge of outgoing.get(id) ?? []) visit(edge.target);
+    };
+    visit(triggers[0].id);
+    if (reachable.size !== flow.nodes.length) errors.push("Every node must be reachable from the trigger.");
+    const indegree = new Map(flow.nodes.map(node => [node.id, 0]));
+    for (const node of flow.nodes) {
+      for (const edge of outgoing.get(node.id) ?? []) {
+        if (node.kind === "retry" && edge.output === "retry") continue;
+        indegree.set(edge.target, indegree.get(edge.target) + 1);
+      }
+    }
+    const queue = [...indegree].filter(([, degree]) => degree === 0).map(([id]) => id);
+    let visited = 0;
+    while (queue.length) {
+      const id = queue.shift();
+      visited += 1;
+      for (const edge of outgoing.get(id) ?? []) {
+        if (flowNodeByIdIn(flow, id)?.kind === "retry" && edge.output === "retry") continue;
+        indegree.set(edge.target, indegree.get(edge.target) - 1);
+        if (indegree.get(edge.target) === 0) queue.push(edge.target);
+      }
+    }
+    if (visited !== flow.nodes.length) errors.push("Cycles must pass through a bounded retry output.");
+    const sinks = flow.nodes.filter(node => sinkKinds.includes(node.kind)).map(node => node.id);
+    const canReachSink = new Set(sinks);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const edge of flow.connections) {
+        if (canReachSink.has(edge.target) && !canReachSink.has(edge.source)) {
+          canReachSink.add(edge.source);
+          added = true;
+        }
+      }
+    }
+    if (canReachSink.size !== flow.nodes.length) errors.push("Every path must reach an output, merge or publish sink.");
+    for (const node of flow.nodes.filter(item => item.kind === "lane_select")) {
+      const selected = (outgoing.get(node.id) ?? []).find(edge => edge.output === "selected");
+      const selectedTask = selected && flowNodeByIdIn(flow, selected.target);
+      if (!selectedTask || selectedTask.kind !== "task" ||
+          selectedTask.config.kind !== node.config.kind ||
+          (selectedTask.config.privacy ?? "public") !== (node.config.privacy ?? "public") ||
+          (selectedTask.config.target ?? "any") !== (node.config.target ?? "any")) {
+        errors.push("Lane selection must connect directly to a matching task node.");
+      }
+    }
+    const reachesEffectWithoutApproval = targetId => {
+      const todo = [triggers[0].id];
+      const seen = new Set();
+      while (todo.length) {
+        const id = todo.pop();
+        if (id === targetId) return true;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const edge of outgoing.get(id) ?? []) {
+          if (flowNodeByIdIn(flow, id)?.kind === "approval" && edge.output === "approved") continue;
+          todo.push(edge.target);
+        }
+      }
+      return false;
+    };
+    for (const node of flow.nodes.filter(item => ["merge", "publish"].includes(item.kind))) {
+      if (reachesEffectWithoutApproval(node.id)) {
+        errors.push("Merge and publish require the approved output on every path.");
+      }
+    }
+  }
+  return [...new Set(errors)];
+}
+
+function flowNodeByIdIn(flow, id) {
+  return flow.nodes.find(node => node.id === id);
+}
+
+function validateAndShow() {
+  if (!currentFlow) return [];
+  const errors = collectFlowErrors(currentFlow);
+  if (flowInvalidForm) errors.unshift("Correct invalid configuration input before saving.");
+  flowValidation(errors.length ? errors.join(" ") : flowImportNeedsReview
+    ? "Review imported unsupported items and save this flow again before running."
+    :
+    "Client checks pass. The server remains authoritative for full graph and policy validation.");
+  const save = document.querySelector("#flow-save");
+  const run = document.querySelector("#flow-run");
+  if (save) save.disabled = errors.length > 0 || sample.checked || flowRunInFlight;
+  if (run) run.disabled = errors.length > 0 || sample.checked || !savedFlow || flowRunInFlight || flowImportNeedsReview;
+  return errors;
+}
+
+function mutateFlow(update) {
+  if (!currentFlow || flowRunInFlight) return;
+  pendingRunKey = null;
+  pendingRunSignature = null;
+  flowUndo.push(cloneFlow(currentFlow));
+  if (flowUndo.length > 50) flowUndo.shift();
+  flowRedo = [];
+  update(currentFlow);
+  renderFlowEditor();
+}
+
+async function loadFlow(id) {
+  if (flowRunInFlight) return;
+  try {
+    const data = await flowRequest(`/v1/flows/${encodeURIComponent(id)}`);
+    const loaded = data.flow;
+    if (!loaded || typeof loaded !== "object") throw new Error("Could not load flow.");
+    currentFlow = cloneFlow(loaded);
+    fitCanvasToFlow();
+    savedFlow = true;
+    flowImportNeedsReview = false;
+    selectedNodeId = null;
+    selectedEdgeIndex = -1;
+    pendingConnection = null;
+    document.querySelector("#flow-sheet").hidden = true;
+    flowUndo = [];
+    flowRedo = [];
+    flowInvalidForm = false;
+    document.querySelector("#flow-editor").hidden = false;
+    document.querySelector("#flow-runs").replaceChildren();
+    renderFlowEditor();
+    await refreshFlowRuns();
+    flowError("Flow loaded.");
+  } catch (error) {
+    flowError(error.message.startsWith("Enter ") ? error.message : "Could not load flow.");
+  }
+}
+
+async function saveFlow() {
+  if (!currentFlow || flowRunInFlight) return;
+  if (sample.checked) {
+    flowError("Flows cannot be saved in sample mode.");
+    return;
+  }
+  const errors = validateAndShow();
+  if (errors.length) return;
+  try {
+    const flow = cloneFlow(currentFlow);
+    const data = await flowRequest(savedFlow ? `/v1/flows/${encodeURIComponent(flow.id)}` : "/v1/flows", {
+      method: savedFlow ? "PUT" : "POST", body: flow
+    });
+    currentFlow = cloneFlow(data.flow ?? flow);
+    savedFlow = true;
+    flowImportNeedsReview = false;
+    flowUndo = [];
+    flowRedo = [];
+    await refreshFlowList();
+    renderFlowEditor();
+    flowError("Flow saved.");
+  } catch (error) {
+    flowError(error.message.startsWith("Enter ") ? error.message : error.message);
+  }
+}
+
+function undoFlow(undo, redo) {
+  if (!currentFlow || !undo.length || flowRunInFlight) return;
+  redo.push(cloneFlow(currentFlow));
+  currentFlow = undo.pop();
+  flowInvalidForm = false;
+  renderFlowEditor();
+}
+
+async function deleteFlow() {
+  if (!currentFlow || !savedFlow || sample.checked || flowRunInFlight) return;
+  if (!globalThis.confirm("Delete this saved flow? This cannot be undone.")) return;
+  try {
+    await flowRequest(`/v1/flows/${encodeURIComponent(currentFlow.id)}`, {method: "DELETE"});
+    currentFlow = null;
+    savedFlow = false;
+    flowImportNeedsReview = false;
+    selectedNodeId = null;
+    selectedEdgeIndex = -1;
+    pendingConnection = null;
+    flowUndo = [];
+    flowRedo = [];
+    document.querySelector("#flow-editor").hidden = true;
+    await refreshFlowList();
+    flowError("Flow deleted.");
+  } catch (error) {
+    flowError(error.message.startsWith("Enter ") ? error.message : "Could not delete flow.");
+  }
+}
+
+async function runFlow() {
+  if (!currentFlow || !savedFlow || sample.checked || flowRunInFlight || validateAndShow().length) return;
+  flowRunInFlight = true;
+  for (const id of ["flow-save", "flow-delete", "flow-add-node", "flow-undo", "flow-redo"]) {
+    document.querySelector(`#${id}`).disabled = true;
+  }
+  validateAndShow();
+  const signature = JSON.stringify(currentFlow);
+  if (!pendingRunKey || pendingRunSignature !== signature) {
+    pendingRunKey = newFlowId();
+    pendingRunSignature = signature;
+  }
+  try {
+    await flowRequest(`/v1/flows/${encodeURIComponent(currentFlow.id)}/run`, {
+      method: "POST", body: {}, headers: {"Idempotency-Key": pendingRunKey}
+    });
+    pendingRunKey = null;
+    pendingRunSignature = null;
+    flowError("Run requested. Check recent run state below.");
+    await refreshFlowRuns();
+  } catch (error) {
+    flowError(error.message.startsWith("Enter ") ? error.message :
+      error.status === 503 ? "Execution unavailable: this server has no configured flow runner." :
+        "Flow run could not be started.");
+  } finally {
+    flowRunInFlight = false;
+    renderFlowEditor();
+  }
+}
+
+function runSummary(run) {
+  const article = element("article", undefined, "card");
+  const runId = run.id ?? run.run_id ?? "Run";
+  article.append(element("h4", String(runId)));
+  article.append(element("p", `State: ${String(run.status ?? run.state ?? "unknown")}`));
+  const time = run.created_at ?? run.started_at;
+  if (time) article.append(element("p", `Started: ${String(time)}`));
+  return article;
+}
+
+async function refreshFlowRuns() {
+  if (!currentFlow || !savedFlow || sample.checked) return;
+  try {
+    const data = await flowRequest(`/v1/flows/${encodeURIComponent(currentFlow.id)}/runs`);
+    const runs = Array.isArray(data) ? data : Array.isArray(data?.runs) ? data.runs : [];
+    const root = document.querySelector("#flow-runs");
+    root.replaceChildren();
+    if (!runs.length) root.append(element("p", "No recorded runs."));
+    for (const run of runs) root.append(runSummary(run));
+  } catch (_) {
+    document.querySelector("#flow-runs").replaceChildren(element("p", "Run state unavailable."));
+  }
+}
+
+async function importN8n() {
+  if (flowRunInFlight) return;
+  const fileInput = document.querySelector("#flow-import-file");
+  const file = fileInput.files?.[0];
+  if (!file) {
+    flowError("Choose an n8n workflow JSON file to import.");
+    return;
+  }
+  if (sample.checked) {
+    flowError("n8n import is unavailable in sample mode.");
+    return;
+  }
+  try {
+    const workflow = JSON.parse(await file.text());
+    if (!workflow || typeof workflow !== "object" || Array.isArray(workflow) ||
+        !Array.isArray(workflow.nodes) || !workflow.connections ||
+        typeof workflow.connections !== "object") throw new Error("invalid import");
+    const data = await flowRequest("/v1/flows/import-n8n", {method: "POST", body: workflow});
+    const imported = data.flow;
+    if (!imported || typeof imported !== "object") throw new Error("invalid import response");
+    currentFlow = cloneFlow(imported);
+    fitCanvasToFlow();
+    savedFlow = true;
+    flowImportNeedsReview = Array.isArray(data.unmapped) && data.unmapped.length > 0;
+    selectedNodeId = null;
+    selectedEdgeIndex = -1;
+    pendingConnection = null;
+    document.querySelector("#flow-sheet").hidden = true;
+    flowUndo = [];
+    flowRedo = [];
+    flowInvalidForm = false;
+    renderFlowEditor();
+    await refreshFlowList();
+    await refreshFlowRuns();
+    const unmapped = safeUnmappedItems(data.unmapped);
+    const details = unmapped.map(item => `${item.type}${item.id ? ` (id ${item.id})` : ""}`);
+    flowError(details.length ?
+      `Imported with unmapped node types: ${details.slice(0, 5).join(", ")}. Review before running.` :
+      "n8n workflow imported. Review and validate it before running.");
+    fileInput.value = "";
+  } catch (error) {
+    if (error.status === 422) {
+      if (error.draft) {
+        currentFlow = cloneFlow(error.draft);
+        fitCanvasToFlow();
+        savedFlow = false;
+        flowImportNeedsReview = true;
+        selectedNodeId = null;
+        selectedEdgeIndex = -1;
+        pendingConnection = null;
+        document.querySelector("#flow-sheet").hidden = true;
+        flowUndo = [];
+        flowRedo = [];
+        flowInvalidForm = false;
+        renderFlowEditor();
+        document.querySelector("#flow-runs").replaceChildren(element("p", "Partial import is an unsaved draft; inspect validation before saving."));
+      }
+      flowError(error.message);
+      fileInput.value = "";
+      return;
+    }
+    flowError(error.message.startsWith("Enter ") ? error.message :
+      "Import failed. Check the file and server validation; private workflow contents are not shown here.");
+  }
+}
+
+function exportFlow() {
+  if (!currentFlow) return;
+  try {
+    const blob = new Blob([JSON.stringify(currentFlow, null, 2)], {type: "application/json"});
+    const url = URL.createObjectURL(blob);
+    const link = document.querySelector("#flow-download");
+    const safeName = String(currentFlow.name ?? "flow").replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 80) || "flow";
+    link.href = url;
+    link.download = `${safeName}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    flowError("Flow JSON exported to your device. The download may contain sensitive settings.");
+  } catch (_) {
+    flowError("Could not export flow JSON.");
+  }
+}
+
+if (flowUI) {
+  document.querySelector("#flow-refresh").addEventListener("click", refreshFlowList);
+  document.querySelector("#flow-search").addEventListener("input", renderFlowList);
+  document.querySelector("#flow-starter").addEventListener("click", () => {
+    currentFlow = starterFlow();
+    fitCanvasToFlow();
+    savedFlow = false;
+    flowImportNeedsReview = false;
+    selectedNodeId = null;
+    selectedEdgeIndex = -1;
+    pendingConnection = null;
+    document.querySelector("#flow-sheet").hidden = true;
+    flowUndo = [];
+    flowRedo = [];
+    flowInvalidForm = false;
+    document.querySelector("#flow-runs").replaceChildren(element("p", "Save the starter before running it."));
+    renderFlowEditor();
+    flowError("Starter loaded: manual trigger → output sink. Add nodes and edit before saving or running.");
+  });
+  document.querySelector("#flow-save").addEventListener("click", saveFlow);
+  document.querySelector("#flow-run").addEventListener("click", runFlow);
+  document.querySelector("#flow-export").addEventListener("click", exportFlow);
+  document.querySelector("#flow-delete").addEventListener("click", deleteFlow);
+  document.querySelector("#flow-undo").addEventListener("click", () => undoFlow(flowUndo, flowRedo));
+  document.querySelector("#flow-redo").addEventListener("click", () => undoFlow(flowRedo, flowUndo));
+  document.querySelector("#flow-import").addEventListener("click", importN8n);
+  document.querySelector("#flow-add-node").addEventListener("click", () =>
+    addCanvasNode(document.querySelector("#flow-add-kind").value));
+  document.querySelector("#flow-remove-edge").addEventListener("click", () => {
+    if (selectedEdgeIndex < 0) return;
+    const selected = selectedEdgeIndex;
+    selectedEdgeIndex = -1;
+    mutateFlow(flow => flow.connections.splice(selected, 1));
+  });
+  document.querySelector("#flow-zoom-in").addEventListener("click", () => {
+    canvasView.w = Math.max(200, canvasView.w * .8);
+    canvasView.h = canvasView.h * .8;
+    renderFlowCanvas();
+  });
+  document.querySelector("#flow-zoom-out").addEventListener("click", () => {
+    canvasView.w = Math.min(2000, canvasView.w * 1.25);
+    canvasView.h = canvasView.h * 1.25;
+    renderFlowCanvas();
+  });
+  document.querySelector("#flow-reset-view").addEventListener("click", () => {
+    fitCanvasToFlow();
+    renderFlowCanvas();
+  });
+  document.querySelector("#flow-sheet-close").addEventListener("click", () => {
+    document.querySelector("#flow-sheet").hidden = true;
+  });
+  initializeCanvasGestures();
+  document.querySelector("#flows-tab").addEventListener("click", () => {
+    if (token.value && !sample.checked) refreshFlowList();
+  });
+  token.addEventListener?.("change", () => {
+    if (!token.value) {
+      flowMetadata = [];
+      flowLaneNames = null;
+      currentFlow = null;
+      savedFlow = false;
+      flowUndo = [];
+      flowRedo = [];
+      selectedNodeId = null;
+      pendingConnection = null;
+      document.querySelector("#flow-editor").hidden = true;
+      document.querySelector("#flow-sheet").hidden = true;
+      renderFlowList();
+      flowError("Enter the paired write token on the Approvals screen first.");
+    } else if (!document.querySelector("#flows").hidden) refreshFlowList();
+  });
+  renderFlowList();
+}
+
 const events = new EventSource("/v1/events");
 events.addEventListener("queue_changed", () => { if (!sample.checked) refresh(); });
-events.addEventListener("open", () => { if (!sample.checked) refresh(); });
-setInterval(() => { if (!sample.checked) refresh(); }, 30000);
+events.addEventListener("flow_changed", () => {
+  if (!sample.checked && flowUI) {
+    refreshFlowList();
+    refreshFlowRuns();
+  }
+});
+events.addEventListener("open", () => {
+  if (!sample.checked) {
+    refresh();
+    if (flowUI && !document.querySelector("#flows").hidden && token.value) {
+      refreshFlowList();
+      refreshFlowRuns();
+    }
+  }
+});
+setInterval(() => {
+  if (!sample.checked) {
+    refresh();
+    if (!document.getElementById("flows")?.hidden && token.value) {
+      refreshFlowList();
+      refreshFlowRuns();
+    }
+  }
+}, 30000);
 refresh();
