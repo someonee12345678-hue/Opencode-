@@ -1,0 +1,56 @@
+{
+  "id": "n8n-example",
+  "name": "Safe IF import example",
+  "nodes": [
+    {
+      "id": "n8n-manual",
+      "name": "Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "position": [80, 100],
+      "parameters": {}
+    },
+    {
+      "id": "n8n-if",
+      "name": "Check status",
+      "type": "n8n-nodes-base.if",
+      "position": [300, 100],
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{$json.status}}",
+              "rightValue": "success",
+              "operator": {"operation": "equals"}
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "n8n-ok",
+      "name": "Success result",
+      "type": "n8n-nodes-base.noOp",
+      "position": [520, 60],
+      "parameters": {}
+    },
+    {
+      "id": "n8n-other",
+      "name": "Other result",
+      "type": "n8n-nodes-base.noOp",
+      "position": [520, 180],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Manual": {
+      "main": [[{"node": "Check status", "type": "main", "index": 0}]]
+    },
+    "Check status": {
+      "main": [
+        [{"node": "Success result", "type": "main", "index": 0}],
+        [{"node": "Other result", "type": "main", "index": 0}]
+      ]
+    }
+  }
+}

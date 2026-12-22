@@ -8,7 +8,7 @@ from pathlib import Path
 
 UI = Path(__file__).resolve().parents[1] / "ui"
 SCREENS = ["nodes", "queue", "approvals", "usage", "logs", "morning-report",
-           "projects", "bots", "fix-it", "conductor", "health", "context"]
+           "projects", "bots", "fix-it", "conductor", "health", "context", "flows"]
 
 
 class Page(HTMLParser):
@@ -135,7 +135,7 @@ setImmediate(async () => {
   await actions.children[0].click();
   assert(requests.includes("/v1/queue/job%2Fexample/control"));
   const post = requests.find(item => typeof item === "object");
-  assert.equal(post.headers["X-Panel-Token"], controls.paired.value);
+  assert.equal(Boolean(post.headers["X-Panel-Token"] === controls.paired.value), true);
   assert.equal(JSON.parse(post.body).action, "pause");
   const refreshedActions = contents.queue.children[2].children[2];
   refreshedActions.children[1].value = "sample direction";
@@ -173,10 +173,11 @@ setImmediate(async () => {
   }
 });
 """
-        subprocess.run(
+        result = subprocess.run(
             ["node", "-e", script, str(UI / "app.js"), json.dumps(SCREENS)],
-            check=True, capture_output=True, text=True,
+            capture_output=True, text=True,
         )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":
