@@ -26,7 +26,7 @@ from .github_lane import GitHubLane
 from .pipeline import Pipeline
 from .publish import PublishRefused, Publisher
 from .queue import JobQueue
-from .lane_registry import LaneRegistry
+from .lane_registry import LaneAwareQueue, LaneRegistry
 from .review import ReviewChain
 from .recipes import RecipeStore, propose_setup
 from .self_audit import SelfAudit
@@ -215,30 +215,18 @@ class FactoryApp:
         self._lease_seconds = float(workers.get("lease_seconds", 60))
         if not math.isfinite(self._lease_seconds) or self._lease_seconds <= 0:
             raise ValueError("lease_seconds must be finite and positive")
-        self.queue = JobQueue(
+        self.queue = LaneAwareQueue(JobQueue(
             path=storage.get("queue", os.path.join(
                 os.path.dirname(ledger_path),
                 "queue.sqlite" if queue_backend == "sqlite" else "queue.json",
             )),
             backend=queue_backend,
             lane_caps=caps,
-        )
+        ))
         self.registry = LaneRegistry()
         lane_timeout = float(workers.get("lane_timeout_seconds", max(
             self._lease_seconds * 2, 60,
         )))
-        for name, resources in (
-            ("local", ("local",)),
-            ("github", ("github",)),
-            ("phone", ("phone",)),
-            ("browser", ("browser",)),
-        ):
-            self.registry.register(
-                name, resources, lane_timeout,
-                queue_lane=("phone", "github") if name == "phone" else (
-                    ("local", "github") if name == "browser" else name
-                ),
-            )
         self.watchdog = Watchdog(
             self.registry,
             storage.get(
@@ -249,6 +237,21 @@ class FactoryApp:
         )
         self.watchdog.restore()
         self.watchdog.check()
+        for name, resources in (
+            ("local", ("local",)),
+            ("github", ("github",)),
+            ("phone", ("phone",)),
+            ("browser", ("browser",)),
+        ):
+            self.registry.register(
+                name, resources, lane_timeout,
+                queue_lane=("phone", "github") if name == "phone" else (
+                    ("local", "github", "phone") if name == "browser" else name
+                ),
+            )
+        self._builtin_lanes = {"local", "github", "phone", "browser"}
+        self._managed_lanes = set(self._builtin_lanes)
+        self.watchdog.persist()
         self._lease_context = threading.local()
         self.controls = controls_from_environment() or JobControls()
         self._pipeline_ledger = _PipelineLedger(self.ledger)
@@ -432,9 +435,11 @@ class FactoryApp:
             name, resources,
             self._lease_seconds * 2 if timeout is None else timeout,
             queue_lane=("phone", "github") if name == "phone" else (
-                ("local", "github") if name == "browser" else name
+                ("local", "github", "phone") if name == "browser" else name
             ),
         )
+        if name not in self._builtin_lanes:
+            self._managed_lanes.discard(name)
         self.watchdog.persist()
         return lane
 
@@ -709,8 +714,6 @@ class FactoryApp:
             if "local" in resources:
                 return "local"
         target = str(job.get("target", "generic")).lower()
-        if target not in ("generic", "github", "qwen", "qwen4", "qwen-4"):
-            return "phone"
         if target in ("qwen", "qwen4", "qwen-4"):
             return "phone"
         if job.get("origin") == "github" or job.get("target") == "github":
@@ -722,6 +725,8 @@ class FactoryApp:
             if sum(self._active.values()) >= self._worker_count:
                 return None
 
+            for name in self._managed_lanes:
+                self.registry.heartbeat(name)
             self.watchdog.check()
             claim = self.registry.claim(
                 self.queue,
@@ -836,7 +841,8 @@ class FactoryApp:
         self._github_waiting = False
         taken = 0
         for job in self.github_lane.fetch_jobs(limit=limit):
-            ticket = self.queue.enqueue(job)
+            queue_lane = "phone" if self._lane(job) == "phone" else None
+            ticket = self.queue.enqueue(job, lane=queue_lane)
             self.ledger.record(
                 job["id"],
                 "queued",

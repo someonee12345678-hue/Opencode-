@@ -5,6 +5,29 @@ import threading
 import time
 
 
+class LaneAwareQueue:
+    def __init__(self, queue):
+        self._queue = queue
+
+    def enqueue(self, job, lane=None):
+        if lane is None and isinstance(job, dict):
+            resources = job.get("required_resources")
+            if isinstance(resources, list) and len(resources) == 1:
+                resource = resources[0]
+                if resource in ("local", "github", "phone"):
+                    lane = resource
+                elif resource == "browser":
+                    lane = "local"
+            elif (job.get("origin") == "github"
+                  and str(job.get("target", "")).lower()
+                  in ("qwen", "qwen4", "qwen-4")):
+                lane = "phone"
+        return self._queue.enqueue(job, lane=lane)
+
+    def __getattr__(self, name):
+        return getattr(self._queue, name)
+
+
 class LaneRegistry:
     def __init__(self):
         self._lanes = {}
@@ -33,7 +56,6 @@ class LaneRegistry:
         else:
             raise ValueError("queue lanes must be nonempty strings")
         with self._lock:
-            existing = self._lanes.get(name)
             if name in self._claims:
                 raise ValueError("lane still owns a live claim")
             self._lanes[name] = {
@@ -168,9 +190,10 @@ class LaneRegistry:
         if requirements is None:
             return None
         queue_lane = self._queue_lane(job)
+        explicit_resources = job.get("required_resources") is not None
         for name, lane in self._lanes.items():
             if (lane["dead"] or name in self._claims
-                    or queue_lane not in lane["queue_lanes"]
+                    or (not explicit_resources and queue_lane not in lane["queue_lanes"])
                     or not requirements.issubset(lane["resources"])):
                 continue
             return name

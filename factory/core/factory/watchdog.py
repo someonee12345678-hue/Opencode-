@@ -49,5 +49,10 @@ class Watchdog:
                 state = json.load(handle)
         except FileNotFoundError:
             return False
-        self.registry.restore(state)
+        except (OverflowError, TypeError, ValueError):
+            return False
+        try:
+            self.registry.restore(state)
+        except (OverflowError, TypeError, ValueError):
+            return False
         return True

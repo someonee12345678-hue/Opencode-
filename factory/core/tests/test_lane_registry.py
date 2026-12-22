@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 
-from factory.lane_registry import LaneRegistry
+from factory.lane_registry import LaneAwareQueue, LaneRegistry
 from factory.queue import JobQueue
 
 
@@ -41,7 +41,8 @@ def test_registry_state_restores_lane_resources_and_heartbeat():
 
 
 def test_two_jobs_racing_for_one_lane_claim_only_one():
-    lanes, queue = registry(), JobQueue()
+    lanes = registry()
+    queue = JobQueue(lane_caps={"local": 2})
     queue.enqueue({"id": "first"})
     queue.enqueue({"id": "second"})
     with ThreadPoolExecutor(max_workers=2) as workers:
@@ -73,3 +74,34 @@ def test_github_issue_declaring_phone_uses_phone_resource_lane():
     assert claim["job"]["id"] == "github-phone"
     assert claim["lane"] == "github"
     assert claim["registry_lane"] == "phone"
+
+
+def test_explicit_resources_override_inferred_queue_lane():
+    lanes, queue = registry(), JobQueue()
+    queue = LaneAwareQueue(queue)
+    queue.enqueue({
+        "id": "phone-resource",
+        "target": "generic",
+        "required_resources": ["phone"],
+    })
+
+    claim = lanes.claim(queue)
+
+    assert claim["job"]["id"] == "phone-resource"
+    assert claim["lane"] == "phone"
+    assert claim["registry_lane"] == "phone"
+
+
+def test_browser_resource_uses_a_durable_single_slot_lane():
+    lanes = registry()
+    queue = LaneAwareQueue(JobQueue())
+    queue.enqueue({
+        "id": "browser-resource",
+        "target": "github",
+        "required_resources": ["browser"],
+    })
+
+    claim = lanes.claim(queue)
+
+    assert claim["lane"] == "local"
+    assert claim["registry_lane"] == "browser"

@@ -6,8 +6,16 @@ import re
 _LEGAL_TEXT = re.compile(
     r"\b(?:legal|law(?:yer)?|attorney|court|contract|agreement|lawsuit|"
     r"litigation|subpoena|statute|regulation|plaintiff|defendant|"
-    r"case[-_\s]+file|counsel|litigant|courtroom|judgment|appeal|"
-    r"compliance|liability|lease|deed|constitution|criminal|civil)\b",
+    r"case[\W_]*law|case[-_\s]+file|counsel|litigant|courtroom|judgment|"
+    r"appeal|compliance|liability|lease|deed|constitution|criminal|civil|"
+    r"nda|non[-_\s]*disclosure|divorce|custody|eviction|immigration|"
+    r"asylum|citizenship|patent|trademark|copyright|sue|sued|suing|"
+    r"affidavit|indictment|legislation|ordinance|jurisdiction|tort|"
+    r"arbitration|tribunal|jurisprudence|paralegal|prosecut\w*|litigat\w*|"
+    r"self[\W_]*represented|civil[\W_]+rights|criminal[\W_]+charges|"
+    r"bankruptcy|restraining[\W_]+order|probate|child[\W_]+support|"
+    r"alimony|power[\W_]+of[\W_]+attorney|personal[\W_]+injury|"
+    r"guardianship|deportation|foreclosure)\b",
     re.IGNORECASE,
 )
 
