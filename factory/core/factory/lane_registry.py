@@ -22,18 +22,26 @@ class LaneRegistry:
         if (not isinstance(timeout, (int, float)) or not math.isfinite(timeout)
                 or timeout <= 0):
             raise ValueError("lane timeout must be finite and positive")
-        if queue_lane is not None and (not isinstance(queue_lane, str) or not queue_lane):
-            raise ValueError("queue lane must be a nonempty string")
+        if queue_lane is None:
+            queue_lanes = [name]
+        elif isinstance(queue_lane, str):
+            queue_lanes = [queue_lane]
+        elif (isinstance(queue_lane, (list, tuple, set, frozenset))
+              and queue_lane
+              and all(isinstance(item, str) and item for item in queue_lane)):
+            queue_lanes = list(queue_lane)
+        else:
+            raise ValueError("queue lanes must be nonempty strings")
         with self._lock:
             existing = self._lanes.get(name)
-            if name in self._claims and existing and existing["dead"]:
-                raise ValueError("dead lane still owns a live claim")
+            if name in self._claims:
+                raise ValueError("lane still owns a live claim")
             self._lanes[name] = {
                 "resources": sorted(set(resources)),
                 "timeout": float(timeout),
                 "heartbeat": time.time() if now is None else float(now),
                 "dead": False,
-                "queue_lane": queue_lane or name,
+                "queue_lanes": sorted(set(queue_lanes)),
             }
             return self._public_lane(self._lanes[name])
 
@@ -96,16 +104,21 @@ class LaneRegistry:
                     or not isinstance(lane.get("timeout"), (int, float))
                     or not math.isfinite(lane["timeout"])
                     or lane["timeout"] <= 0
-                    or type(lane.get("dead")) is not bool
-                    or not isinstance(lane.get("queue_lane"), str)
-                    or not lane["queue_lane"]):
+                    or type(lane.get("dead")) is not bool):
+                raise ValueError("invalid lane registry state")
+            queue_lanes = lane.get("queue_lanes", lane.get("queue_lane"))
+            if isinstance(queue_lanes, str):
+                queue_lanes = [queue_lanes]
+            if (not isinstance(queue_lanes, list) or not queue_lanes
+                    or any(not isinstance(item, str) or not item
+                           for item in queue_lanes)):
                 raise ValueError("invalid lane registry state")
             restored[name] = {
                 "resources": sorted(set(lane["resources"])),
                 "heartbeat": float(lane["heartbeat"]),
                 "timeout": float(lane["timeout"]),
                 "dead": lane["dead"],
-                "queue_lane": lane["queue_lane"],
+                "queue_lanes": sorted(set(queue_lanes)),
             }
         with self._lock:
             self._lanes = restored
@@ -157,7 +170,7 @@ class LaneRegistry:
         queue_lane = self._queue_lane(job)
         for name, lane in self._lanes.items():
             if (lane["dead"] or name in self._claims
-                    or lane["queue_lane"] != queue_lane
+                    or queue_lane not in lane["queue_lanes"]
                     or not requirements.issubset(lane["resources"])):
                 continue
             return name
@@ -172,10 +185,10 @@ class LaneRegistry:
                 return None
             return set(required)
         target = str(job.get("target", "generic")).lower()
-        if job.get("origin") == "github" or target == "github":
-            return {"github"}
         if target in ("qwen", "qwen4", "qwen-4"):
             return {"phone"}
+        if job.get("origin") == "github" or target == "github":
+            return {"github"}
         return {"local"}
 
     @staticmethod
@@ -194,5 +207,5 @@ class LaneRegistry:
             "timeout": lane["timeout"],
             "heartbeat": lane["heartbeat"],
             "dead": lane["dead"],
-            "queue_lane": lane["queue_lane"],
+            "queue_lanes": list(lane["queue_lanes"]),
         }

@@ -9,7 +9,7 @@ from factory.queue import JobQueue
 def registry():
     lanes = LaneRegistry()
     lanes.register("local", ["local"])
-    lanes.register("phone", ["phone"])
+    lanes.register("phone", ["phone"], queue_lane=["phone", "github"])
     lanes.register("github", ["github"])
     lanes.register("browser", ["browser"], queue_lane="local")
     return lanes
@@ -36,7 +36,7 @@ def test_registry_state_restores_lane_resources_and_heartbeat():
 
     assert restored.lane("browser") == {
         "resources": ["browser"], "timeout": 60.0, "heartbeat": 12.0,
-        "dead": False, "queue_lane": "local",
+        "dead": False, "queue_lanes": ["local"],
     }
 
 
@@ -57,3 +57,19 @@ def test_two_jobs_racing_for_one_lane_claim_only_one():
     assert lanes.release("local", claim["job"]["id"], claim["lease_token"])
     next_claim = lanes.claim(queue)
     assert next_claim["job"]["id"] == "second"
+
+
+def test_github_issue_declaring_phone_uses_phone_resource_lane():
+    lanes, queue = registry(), JobQueue()
+    queue.enqueue({
+        "id": "github-phone",
+        "origin": "github",
+        "target": "qwen4",
+        "required_resources": ["phone"],
+    })
+
+    claim = lanes.claim(queue)
+
+    assert claim["job"]["id"] == "github-phone"
+    assert claim["lane"] == "github"
+    assert claim["registry_lane"] == "phone"

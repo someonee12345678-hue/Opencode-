@@ -215,7 +215,9 @@ class FactoryApp:
         ):
             self.registry.register(
                 name, resources, lane_timeout,
-                queue_lane="local" if name == "browser" else name,
+                queue_lane=("phone", "github") if name == "phone" else (
+                    "local" if name == "browser" else name
+                ),
             )
         self.watchdog = Watchdog(
             self.registry,
@@ -404,7 +406,9 @@ class FactoryApp:
         lane = self.registry.register(
             name, resources,
             self._lease_seconds * 2 if timeout is None else timeout,
-            queue_lane="local" if name == "browser" else name,
+            queue_lane=("phone", "github") if name == "phone" else (
+                "local" if name == "browser" else name
+            ),
         )
         self.watchdog.persist()
         return lane
@@ -596,9 +600,21 @@ class FactoryApp:
 
     @staticmethod
     def _lane(job):
+        resources = job.get("required_resources")
+        if isinstance(resources, list):
+            if "phone" in resources:
+                return "phone"
+            if "browser" in resources:
+                return "browser"
+            if "github" in resources:
+                return "github"
+            if "local" in resources:
+                return "local"
+        target = str(job.get("target", "generic")).lower()
+        if target in ("qwen", "qwen4", "qwen-4"):
+            return "phone"
         if job.get("origin") == "github" or job.get("target") == "github":
             return "github"
-        target = str(job.get("target", "generic")).lower()
         return "phone" if target != "generic" else "local"
 
     def _claim(self):
