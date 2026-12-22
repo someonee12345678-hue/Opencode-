@@ -325,6 +325,26 @@ class PanelAPITests(unittest.TestCase):
             self.assertEqual(later["jobs_run"], [])
             self.assertEqual(later["logs"], [])
 
+    def test_nodes_reads_verified_controller_heartbeats(self):
+        with tempfile.TemporaryDirectory() as directory:
+            controller = Controller(Path(directory) / "state", lanes=[],
+                                    heartbeat_verifier=lambda _: True)
+            self.addCleanup(controller.close)
+            controller.heartbeat({
+                "node_id": "phone", "model_id": "local-model", "tier": None,
+                "queue_depth": 2, "current_job": None, "power": None, "disk": None,
+                "ram": None, "last_error": None, "allowance_state": None,
+                "sequence": 1, "progress_version": 0, "signature": "example",
+                "battery": 75, "charging": True, "wifi": True,
+            })
+            data = PanelData(controller_state_dir=controller.state_dir)
+            node = data.nodes()["nodes"][0]
+            self.assertEqual(node["node_id"], "phone")
+            self.assertEqual((node["battery"], node["charging"], node["wifi"]), (75, True, True))
+            self.assertEqual(node["queue_depth"], 2)
+            self.assertEqual(node["health"], "green")
+            self.assertNotIn("signature", node)
+
     def test_morning_report_lists_public_prs_and_scrapes_only(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.jsonl"
