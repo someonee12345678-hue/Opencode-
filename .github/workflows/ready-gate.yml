@@ -1,0 +1,58 @@
+name: Ready gate
+
+# Copilot pull requests stay red until the owner's account posts a comment
+# that starts with "Ready to merge" after the newest commit. Other pull
+# requests pass at once. Make "Ready gate" a required check on main so
+# GitHub blocks merging an unfinished Copilot job.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: ready-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    if: github.event_name == 'pull_request' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Set the Ready gate status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          pr_json=$(gh api "repos/$REPO/pulls/$PR")
+          head_sha=$(jq -r '.head.sha' <<<"$pr_json")
+          head_ref=$(jq -r '.head.ref' <<<"$pr_json")
+          post() {
+            gh api -X POST "repos/$REPO/statuses/$head_sha" \
+              -f state="$1" -f context="Ready gate" -f description="$2" >/dev/null
+          }
+          case "$head_ref" in
+            copilot/*) ;;
+            *) post success "Not a Copilot pull request"; exit 0 ;;
+          esac
+          commit_date=$(gh api "repos/$REPO/commits/$head_sha" --jq '.commit.committer.date')
+          ready=$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+            | jq -s --arg owner "$OWNER" --arg since "$commit_date" '
+                add // []
+                | map(select(.user.login == $owner
+                             and (.body | test("^\\s*Ready to merge"))
+                             and .created_at >= $since))
+                | length')
+          if [ "$ready" -gt 0 ]; then
+            post success "Checked: ready to merge"
+          else
+            post failure "Waiting for the ready-to-merge check on the newest commit"
+          fi
