@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Panel</title>
   <link rel="stylesheet" href="/theme.css">
+  <script src="/offline.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -18,6 +19,7 @@
   <nav aria-label="Panel screens">
     <button type="button" data-tab="nodes" aria-current="page"><span aria-hidden="true">◉</span>Nodes</button>
     <button type="button" data-tab="queue"><span aria-hidden="true">≡</span>Queue</button>
+    <button type="button" data-tab="swarm"><span aria-hidden="true">⬡</span>Swarm</button>
     <button type="button" data-tab="approvals"><span aria-hidden="true">✓</span>Approvals</button>
     <button type="button" data-tab="usage"><span aria-hidden="true">◔</span>Usage</button>
     <button type="button" data-tab="logs"><span aria-hidden="true">☰</span>Logs</button>
@@ -30,14 +32,40 @@
     <button type="button" data-tab="context"><span aria-hidden="true">▤</span>Context</button>
   </nav>
   <main>
+    <form id="command-form" class="command-form">
+      <label for="command">Slash command</label>
+      <div class="command-row">
+        <input id="command" type="text" list="commands" autocomplete="off" placeholder="/help" aria-describedby="command-help">
+        <button type="submit">Run</button>
+      </div>
+      <datalist id="commands">
+        <option value="/help"></option>
+        <option value="/status"></option>
+        <option value="/report"></option>
+        <option value="/run "></option>
+        <option value="/pause "></option>
+        <option value="/resume "></option>
+        <option value="/steer "></option>
+        <option value="/takeover "></option>
+        <option value="/requeue "></option>
+        <option value="/lane "></option>
+        <option value="/approve "></option>
+        <option value="/deny "></option>
+        <option value="/decline "></option>
+      </datalist>
+      <p id="command-help">Type /help for commands. Writes require the paired token and follow the same approval rules as the buttons.</p>
+      <p id="command-status" role="status"></p>
+    </form>
+    <div id="offline-status" role="status"></div>
     <section id="nodes"><h2>Nodes</h2><div class="content"></div></section>
     <section id="queue" hidden><h2>Queue</h2><div class="content"></div></section>
+    <section id="swarm" hidden><h2>Swarm</h2><p>Current jobs and the nodes reporting them. Select a destination lane to request approval for a takeover, not an immediate handoff.</p><div class="content"></div></section>
     <section id="approvals" hidden>
       <h2>Approvals</h2>
       <div class="pairing">
         <label for="paired">Paired write token</label>
         <input id="paired" type="password" autocomplete="off">
-        <p>The token stays in this page and is sent only with approval requests and decisions.</p>
+        <p>The token stays in this page and is sent only with write requests.</p>
       </div>
       <div class="content"></div>
     </section>

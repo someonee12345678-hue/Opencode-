@@ -1,12 +1,15 @@
 """Local, metadata-only HTTP API for panel interfaces."""
 
+import hashlib
 import hmac
+import io
 import json
 import math
 import os
 import queue
 import re
 import sqlite3
+import stat
 import threading
 from collections import deque
 from datetime import datetime, timedelta, timezone
@@ -23,8 +26,12 @@ except ModuleNotFoundError as exc:
     from factory.control import controls_from_environment
 from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.ledger import Ledger
-from panel.register import load_register
-from panel.usage import GitHubUsage
+from panel.register import (
+    LaneScoreStore,
+    default_lane_score_path,
+    load_register,
+)
+from panel.usage import GitHubUsage, LaneMeasurementUsage
 
 
 _PRIVACY = {"kid", "micah", "public", "unknown"}
@@ -63,7 +70,8 @@ class PanelData:
     """Thread-safe, sanitized snapshots supplied by local panel components."""
 
     def __init__(self, *, lanes=None, nodes=(), jobs=(), approvals=(), usage=None, logs=(),
-                 ledger_path=None, controller_state_dir=None, meters=None, controls=None):
+                 ledger_path=None, controller_state_dir=None, meters=None, controls=None,
+                 score_store=None):
         self._lanes = lanes if lanes is not None else load_register()
         github = GitHubUsage()
         self._meters = meters if meters is not None else {
@@ -71,9 +79,24 @@ class PanelData:
         }
         state_dir = controller_state_dir or os.environ.get("PANEL_CONTROLLER_STATE_DIR")
         self._controller_db = Path(state_dir) / "controller.sqlite3" if state_dir else None
+        self._default_action_store = not bool(state_dir)
+        self._idempotency_db = ((Path(state_dir) if state_dir
+                                 else Path.home() / ".local" / "state" / "opencode-panel")
+                                / "panel-actions.sqlite3")
+        self._instance_id = str(uuid4())
         configured_path = (ledger_path or os.environ.get("PANEL_LEDGER_PATH")
                            or (Path(state_dir) / "routing.jsonl" if state_dir else None))
         self._ledger_path = Path(configured_path) if configured_path else None
+        try:
+            self._score_store = (
+                score_store if score_store is not None
+                else LaneScoreStore(default_lane_score_path())
+            )
+        except (OSError, sqlite3.Error, ValueError):
+            self._score_store = None
+        self._measurements = LaneMeasurementUsage(
+            self._score_store, ledger_path=self._ledger_path,
+        )
         self._lock = threading.RLock()
         self._controls = controls if controls is not None else controls_from_environment()
         self._nodes = []
@@ -132,6 +155,11 @@ class PanelData:
             "status": status,
             "queued_at": queued_at,
         }
+        if "parent_id" in job and job["parent_id"] is not None:
+            parent_id = job["parent_id"]
+            if not isinstance(parent_id, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", parent_id):
+                raise ValueError("invalid parent_id")
+            result["parent_id"] = parent_id
         repo = job.get("target_repo")
         if privacy in {"public", "micah"} and isinstance(repo, str) and re.fullmatch(
                 r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) and len(repo) <= 201:
@@ -209,6 +237,21 @@ class PanelData:
                         lane["name"] == target["lane"] for lane in self._lanes):
                     raise ValueError("invalid lane")
                 privacy = "public"
+            elif kind == "takeover" and isinstance(target, dict) and set(target) == {"job_id", "lane"}:
+                jobs = [job for job in self._jobs if job["job_id"] == target["job_id"]]
+                if len(jobs) != 1 or jobs[0]["status"] not in {"running", "stalled"}:
+                    raise ValueError("job is not eligible for takeover")
+                if jobs[0]["privacy"] != "public":
+                    raise ValueError("private jobs cannot be taken over")
+                destinations = [lane for lane in self._lanes if lane["name"] == target["lane"]
+                                and lane["on"] and not lane.get("owner_only")]
+                if len(destinations) != 1 or jobs[0]["lane"] == target["lane"]:
+                    raise ValueError("invalid takeover destination")
+                if any(item.get("kind") == "takeover"
+                       and item.get("target", {}).get("job_id") == target["job_id"]
+                       and item["status"] == "pending" for item in self._approvals):
+                    raise ValueError("takeover already pending")
+                privacy = jobs[0]["privacy"]
             elif kind == "requeue" and isinstance(target, dict) and set(target) == {"job_id"}:
                 job_id = target["job_id"]
                 jobs = [job for job in self._jobs if job["job_id"] == job_id and job["status"] == "failed"]
@@ -230,21 +273,26 @@ class PanelData:
             self._changed()
             return dict(item)
 
-    def decide_approval(self, approval_id, action, actions=None):
+    def decide_approval(self, approval_id, action, actions=None, takeover=None):
         with self._lock:
             for item in self._approvals:
                 if item["id"] == approval_id:
                     if item["status"] != "pending":
                         return None, "conflict"
                     item["status"] = "approved" if action == "approve" else "declined"
-                    if "target" in item and item["kind"] in {"lane_switch", "requeue"}:
+                    if "target" in item and item["kind"] in {"lane_switch", "requeue", "takeover"}:
                         outcome = "declined"
                         if action == "approve":
-                            if actions is None:
+                            handler = takeover if item["kind"] == "takeover" else actions
+                            if item["kind"] == "takeover":
+                                # Queue snapshots omit trusted job kind and legal classification.
+                                # A handoff cannot safely be routed from this metadata.
+                                outcome = "refused"
+                            elif handler is None:
                                 outcome = "not_connected"
                             else:
                                 try:
-                                    actions(item["kind"], dict(item["target"]))
+                                    handler(item["kind"], dict(item["target"]))
                                     outcome = "completed"
                                 except Exception:
                                     outcome = "failed"
@@ -427,7 +475,7 @@ class PanelData:
                     "allowance": allowance,
                     **values,
                 })
-            return {"lanes": result}
+            return {"lanes": result, **self._measurements.readings()}
 
     def stalled(self):
         cutoff = _utc_now() - _DAY
@@ -558,6 +606,7 @@ class PanelData:
             "pull_requests_opened": self._report_activity("pull_request_opened", since, now),
             "scrape_results": self._report_activity("scrape_result", since, now),
             "failures": failures, "stalls": stalls, "logs": records,
+            "lane_measurements": self._measurements.morning_report(since, now),
         }
 
     def subscribe(self):
@@ -575,11 +624,13 @@ class PanelHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, data, write_token, webhook_adapter=None, actions=None):
+    def __init__(self, address, data, write_token, webhook_adapter=None, actions=None,
+                 takeover=None):
         self.data = data
         self.write_token = write_token
         self.webhook_adapter = webhook_adapter
         self.actions = actions
+        self.takeover = takeover
         super().__init__(address, PanelRequestHandler)
 
     def handle_error(self, _request, _client_address):
@@ -594,6 +645,12 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         return
 
     def _json(self, status, body):
+        if getattr(self, "_idempotency_key", None):
+            try:
+                self._finish_idempotency(status, body)
+            except (OSError, sqlite3.Error):
+                status, body = 503, {"error": "idempotency_uncertain"}
+            self._idempotency_key = None
         encoded = json.dumps(body, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -609,6 +666,8 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             "/": ("ui/index.html", "text/html; charset=utf-8"),
             "/theme.css": ("ui/theme.css", "text/css; charset=utf-8"),
             "/app.js": ("ui/app.js", "text/javascript; charset=utf-8"),
+            "/offline.js": ("ui/offline.js", "text/javascript; charset=utf-8"),
+            "/service-worker.js": ("ui/service-worker.js", "text/javascript; charset=utf-8"),
         }
         fixtures = {"nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"}
         if parsed.path.startswith("/fixtures/") and parsed.path.endswith(".json"):
@@ -617,7 +676,11 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 static[parsed.path] = (f"api/fixtures/{name}.json", "application/json; charset=utf-8")
         if parsed.path in static:
             path, content_type = static[parsed.path]
-            body = (Path(__file__).parent / path).read_bytes()
+            try:
+                body = (Path(__file__).parent / path).read_bytes()
+            except FileNotFoundError:
+                self._json(404, {"error": "not_found"})
+                return
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
@@ -668,7 +731,103 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             return
         self._json(200, getter())
 
+    def _idempotency_connect(self):
+        path = self.server.data._idempotency_db
+        if path is None:
+            raise OSError("durable action store not configured")
+        if self.server.data._default_action_store:
+            home = Path.home()
+            if home.resolve().is_relative_to(Path(__file__).resolve().parent.parent):
+                raise OSError("action store must be outside the repository")
+            for directory in (home, home / ".local", home / ".local" / "state", path.parent):
+                if directory != home:
+                    directory.mkdir(mode=0o700, exist_ok=True)
+                info = directory.lstat()
+                if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+                        or info.st_mode & 0o022):
+                    raise OSError("action store path must be user-owned and not writable by others")
+        directory = path.parent.resolve()
+        if (directory.is_relative_to(Path(__file__).resolve().parent.parent)
+                or directory.stat().st_mode & 0o077
+                or directory.stat().st_uid != os.getuid()):
+            raise OSError("action store directory must be private and outside the repository")
+        fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        try:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077
+                    or info.st_uid != os.getuid()):
+                raise OSError("action store must be private")
+        finally:
+            os.close(fd)
+        db = sqlite3.connect(path, timeout=10)
+        db.execute("""CREATE TABLE IF NOT EXISTS actions (
+            key TEXT PRIMARY KEY, digest TEXT NOT NULL, instance TEXT NOT NULL,
+            status INTEGER, response TEXT
+        )""")
+        return db
+
+    def _finish_idempotency(self, status, body):
+        with self._idempotency_connect() as db:
+            db.execute("UPDATE actions SET status=?, response=? WHERE key=?",
+                       (status, json.dumps(body, ensure_ascii=True), self._idempotency_key))
+
     def do_POST(self):
+        key = self.headers.get("Idempotency-Key")
+        parsed = urlsplit(self.path)
+        if key is None or parsed.path == "/v1/adapters/webhook/callback":
+            self._dispatch_post()
+            return
+        expected = self.server.write_token
+        supplied = self.headers.get("X-Panel-Token", "")
+        if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+            self._json(401, {"error": "unauthorized"})
+            return
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", key):
+            self._json(400, {"error": "invalid_idempotency_key"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > _MAX_CONTROL_BODY:
+                raise ValueError
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError
+        except ValueError:
+            self._json(400, {"error": "invalid_request"})
+            return
+        digest = hmac.new(expected.encode(), self.path.encode() + b"\0" + body,
+                          hashlib.sha256).hexdigest()
+        try:
+            with self._idempotency_connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute("SELECT digest,instance,status,response FROM actions WHERE key=?",
+                                 (key,)).fetchone()
+                if row is None:
+                    db.execute("INSERT INTO actions(key,digest,instance) VALUES(?,?,?)",
+                               (key, digest, self.server.data._instance_id))
+        except (OSError, sqlite3.Error):
+            self._json(503, {"error": "idempotency_unavailable"})
+            return
+        if row is not None:
+            old_digest, instance, status, response = row
+            if not hmac.compare_digest(old_digest, digest):
+                self._json(409, {"error": "idempotency_conflict"})
+            elif status is None or (instance != self.server.data._instance_id
+                                    and (parsed.path.startswith("/v1/approvals")
+                                         or parsed.path.endswith("/takeover"))):
+                self._json(409, {"error": "idempotency_uncertain"})
+            else:
+                self._json(status, json.loads(response))
+            return
+        self._idempotency_key = key
+        self.rfile = io.BytesIO(body)
+        try:
+            self._dispatch_post()
+        except Exception:
+            self._idempotency_key = None
+            self._json(503, {"error": "idempotency_uncertain"})
+
+    def _dispatch_post(self):
         parsed = urlsplit(self.path)
         if parsed.path == "/v1/adapters/webhook/callback" and not parsed.query:
             adapter = self.server.webhook_adapter
@@ -689,6 +848,41 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self._json(200, {"status": "accepted"})
             return
         prefix = "/v1/queue/"
+        takeover_suffix = "/takeover"
+        if parsed.path.startswith(prefix) and parsed.path.endswith(takeover_suffix):
+            raw_id = parsed.path[len(prefix):-len(takeover_suffix)]
+            if parsed.query or not raw_id or "/" in raw_id:
+                self._json(404, {"error": "not_found"})
+                return
+            expected = self.server.write_token
+            supplied = self.headers.get("X-Panel-Token", "")
+            if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+                self._json(401, {"error": "unauthorized"})
+                return
+            try:
+                if re.search(r"%(?![0-9a-fA-F]{2})", raw_id):
+                    raise ValueError
+                job_id = unquote_to_bytes(raw_id).decode("utf-8")
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > _MAX_BODY:
+                    raise ValueError
+                body = json.loads(self.rfile.read(length))
+                if (not isinstance(body, dict) or set(body) != {"lane"}
+                        or not isinstance(body["lane"], str)):
+                    raise ValueError
+                if self.server.takeover is None:
+                    self._json(503, {"error": "takeover_unavailable"})
+                    return
+                result = self.server.data.request_action(
+                    "takeover", {"job_id": job_id, "lane": body["lane"]})
+            except (ValueError, UnicodeDecodeError):
+                self._json(400, {"error": "invalid_request"})
+                return
+            except OSError:
+                self._json(503, {"error": "audit_unavailable"})
+                return
+            self._json(201, result)
+            return
         suffix = "/control"
         if parsed.path.startswith(prefix) and parsed.path.endswith(suffix):
             raw_id = parsed.path[len(prefix):-len(suffix)]
@@ -773,7 +967,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError
             if creating:
-                if set(body) != {"kind", "target"}:
+                if set(body) != {"kind", "target"} or body["kind"] == "takeover":
                     raise ValueError
                 result = self.server.data.request_action(body["kind"], body["target"])
             else:
@@ -789,7 +983,8 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         if creating:
             self._json(201, result)
             return
-        result, error = self.server.data.decide_approval(approval_id, action, self.server.actions)
+        result, error = self.server.data.decide_approval(
+            approval_id, action, self.server.actions, self.server.takeover)
         if error == "not_found":
             self._json(404, {"error": "not_found"})
         elif error == "conflict":
@@ -823,10 +1018,12 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self.server.data.unsubscribe(listener)
 
 
-def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=None, actions=None):
+def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
+                  takeover=None):
     """Create the local API server; writes require the configured paired token."""
     token = write_token if write_token is not None else os.environ.get("PANEL_WRITE_TOKEN")
-    return PanelHTTPServer(("localhost", port), data or PanelData(), token, webhook_adapter, actions)
+    return PanelHTTPServer(("localhost", port), data or PanelData(), token, webhook_adapter,
+                           actions, takeover)
 
 
 def main():

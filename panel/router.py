@@ -2,11 +2,47 @@
 
 from datetime import datetime, timezone
 from math import isfinite
+import time
 
 from research.architecture import router_math
 
 from panel.envelope import validate
 from panel.critics import critic_author
+
+
+def _reported_count(value):
+    if type(value) is int and value >= 0:
+        return value
+    return "unknown"
+
+
+def _reported_usage(result, duration_seconds, retries):
+    usage = result.get("usage") if isinstance(result, dict) else None
+    usage = usage if isinstance(usage, dict) else {}
+
+    tokens = _reported_count(usage.get("total_tokens", usage.get("tokens")))
+    if tokens == "unknown":
+        input_tokens = _reported_count(usage.get("prompt_tokens", usage.get("input_tokens")))
+        output_tokens = _reported_count(usage.get("completion_tokens", usage.get("output_tokens")))
+        if input_tokens != "unknown" and output_tokens != "unknown":
+            tokens = input_tokens + output_tokens
+
+    requests = "unknown"
+    for key in ("reported_requests", "requests", "request_count", "total_requests"):
+        if key in usage:
+            requests = _reported_count(usage[key])
+            break
+    reported_retries = _reported_count(usage.get("retries"))
+    if reported_retries == "unknown":
+        reported_retries = retries
+    else:
+        reported_retries += retries
+    return {
+        "duration_seconds": duration_seconds if isfinite(duration_seconds) else "unknown",
+        "reported_tokens": tokens,
+        "reported_requests": requests,
+        "retries": reported_retries,
+    }
 
 
 def cascade_estimate(measurements):
@@ -29,7 +65,40 @@ class Router:
     def _score(self, lane, kind):
         if self.score_store is None:
             return 0.5
-        return self.score_store.score(lane["name"], kind)
+        try:
+            return self.score_store.score(lane["name"], kind)
+        except Exception:
+            return 0.5
+
+    def _refresh_scores(self):
+        if self.score_store is None:
+            return
+        path = getattr(self.ledger, "path", None)
+        ingest = getattr(self.score_store, "ingest_ledger", None)
+        if path is not None and callable(ingest):
+            try:
+                ingest(path)
+            except Exception:
+                pass
+
+    def _record_measurement(self, lane, job, outcome, result, duration, retries, next_action):
+        measurement = _reported_usage(result, duration, retries)
+        try:
+            self.ledger.append(
+                event="lane_measurement", lane=lane["name"], kind=job["kind"],
+                privacy=job["privacy"], error=outcome, next_action=next_action,
+                reference=job["id"], measurement=measurement,
+            )
+        except Exception:
+            return
+        if self.score_store is not None and outcome in {"passed", "failed", "unknown"}:
+            try:
+                self.score_store.record_observation(
+                    lane["name"], job["kind"], outcome, job["id"],
+                    measurement=measurement,
+                )
+            except Exception:
+                pass
 
     def _eligible(self, lane, job, legal):
         if (not lane["on"] or lane.get("owner_only", False)
@@ -66,6 +135,7 @@ class Router:
         task as non-legal. Unknown allowance is not a claim of remaining budget.
         """
         validate(job)
+        self._refresh_scores()
         author = critic_author(job)
         if author is not None and author not in self.by_name:
             raise ValueError("unknown critic author lane")
@@ -124,6 +194,7 @@ class Router:
             )
         preferred = None
         attempted = False
+        retries = 0
         while candidates:
             lane = next((item for item in candidates if item["name"] == preferred), candidates[0])
             candidates.remove(lane)
@@ -183,39 +254,75 @@ class Router:
                 return {"status": "selected", "lane": name}
             self._log("decision", name, job["kind"], None, "execute",
                       privacy=job["privacy"])
+            started = time.monotonic()
             try:
                 result = execute(lane, job)
             except Exception:
+                duration = time.monotonic() - started
                 if reconcile_failures:
+                    self._record_measurement(
+                        lane, job, "unknown", None, duration, retries, "reconcile",
+                    )
                     self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
                               privacy=job["privacy"], reference=job["id"])
                     return {"status": "uncertain", "lane": name}
+                self._record_measurement(
+                    lane, job, "failed", None, duration, retries, next_lane,
+                )
                 self._log("failed_run", name, job["kind"], "execution_failed", next_lane,
                           privacy=job["privacy"], reference=job["id"])
+                retries += 1
                 continue
+            duration = time.monotonic() - started
             if isinstance(result, dict):
                 if result.get("status") == "uncertain":
+                    self._record_measurement(
+                        lane, job, "unknown", result, duration, retries, "reconcile",
+                    )
                     self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
                               privacy=job["privacy"], reference=job["id"])
                     return {"status": "uncertain", "lane": name}
                 if result.get("status") == "failed":
                     if reconcile_failures and result.get("retry_safe") is not True:
+                        self._record_measurement(
+                            lane, job, "unknown", result, duration, retries, "reconcile",
+                        )
                         self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
                                   privacy=job["privacy"], reference=job["id"])
                         return {"status": "uncertain", "lane": name}
+                    self._record_measurement(
+                        lane, job, "failed", result, duration, retries, next_lane,
+                    )
                     self._log("failed_run", name, job["kind"], "execution_failed", next_lane,
                               privacy=job["privacy"], reference=job["id"])
+                    retries += 1
                     continue
                 if result.get("passed") is False:
                     if reconcile_failures and result.get("retry_safe") is not True:
+                        self._record_measurement(
+                            lane, job, "unknown", result, duration, retries, "reconcile",
+                        )
                         self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
                                   privacy=job["privacy"], reference=job["id"])
                         return {"status": "uncertain", "lane": name}
+                    self._record_measurement(
+                        lane, job, "failed", result, duration, retries, next_lane,
+                    )
                     self._log("failed_run", name, job["kind"], "quality_check_failed", next_lane,
                               privacy=job["privacy"], reference=job["id"])
+                    retries += 1
                     continue
                 if result.get("status") == "queued":
+                    self._record_measurement(
+                        lane, job, "unknown", result, duration, retries, "queued",
+                    )
                     return {"status": "queued", "lane": name, "result": result}
+            self._record_measurement(
+                lane, job,
+                "passed" if isinstance(result, dict) and result.get("passed") is True
+                else "unknown",
+                result, duration, retries, "done",
+            )
             return {"status": "done", "lane": name, "result": result}
         self._log("decision", None, job["kind"], "no_capable_lane", "stalled",
                   privacy=job["privacy"])

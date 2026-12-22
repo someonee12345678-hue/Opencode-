@@ -16,9 +16,15 @@ import tempfile
 import threading
 import time
 from datetime import datetime, time as wall_time, timezone
+from uuid import UUID
 
 from panel.envelope import validate
+from phone.node.bridge import BridgeConflict
 from phone.node.heartbeat import battery_safe, collect_telemetry, sign_heartbeat
+
+
+class ResultConflict(RuntimeError):
+    """A locally saved result disagrees with the verified remote result."""
 
 
 def _write(path, value):
@@ -159,6 +165,7 @@ class NightWorker:
         self.current_job = None
         self.queue_depth = 0
         self._state_lock = threading.Lock()
+        self._heartbeat_lock = threading.Lock()
         self.stop_event = threading.Event()
 
     def eligible(self):
@@ -169,23 +176,33 @@ class NightWorker:
                 and in_window(self.clock(), self.config["night_start"], self.config["night_end"]))
 
     def heartbeat(self):
-        with self._state_lock:
+        with self._heartbeat_lock:
             path = self.state / "heartbeat.json"
-            state = _read(path, {"sequence": 0, "progress_version": 0})
-            state["sequence"] += 1
-            _write(path, state)
-            snapshot = {
-                "node_id": "phone", "model_id": self.config.get("model_id"),
-                "tier": None, "queue_depth": self.queue_depth,
-                "current_job": self.current_job, "power": None, "disk": None,
-                "ram": None, "last_error": self.last_error, "allowance_state": None,
-                "sequence": state["sequence"], "progress_version": state["progress_version"],
-            }
-        snapshot.update(self.telemetry())
-        if self.signer is None:
-            raise ValueError("heartbeat signer is required")
-        snapshot["signature"] = self.signer(snapshot)
-        self.bridge.heartbeat(snapshot)
+            with self._state_lock:
+                state = _read(path, {"sequence": 0, "progress_version": 0})
+                snapshot = state.get("pending")
+                if snapshot is None:
+                    snapshot = {
+                        "node_id": "phone", "model_id": self.config.get("model_id"),
+                        "tier": None, "queue_depth": self.queue_depth,
+                        "current_job": self.current_job, "power": None, "disk": None,
+                        "ram": None, "last_error": self.last_error, "allowance_state": None,
+                        "sequence": state["sequence"] + 1,
+                        "progress_version": state["progress_version"],
+                    }
+                    snapshot.update(self.telemetry())
+                    if self.signer is None:
+                        raise ValueError("heartbeat signer is required")
+                    snapshot["signature"] = self.signer(snapshot)
+                    state["sequence"] = snapshot["sequence"]
+                    state["pending"] = snapshot
+                    _write(path, state)
+            self.bridge.heartbeat(snapshot)
+            with self._state_lock:
+                state = _read(path, {})
+                if state.get("pending") == snapshot:
+                    del state["pending"]
+                    _write(path, state)
 
     def _advance(self):
         with self._state_lock:
@@ -207,6 +224,42 @@ class NightWorker:
             return self.scrape(job["payload"]["url"], sites=self.config["sites"], check=self.eligible)
         raise ValueError("unsupported job")
 
+    def _publish_saved(self, path, record):
+        if record.get("conflict"):
+            raise ResultConflict("saved result conflicts with remote result")
+        try:
+            remote = self.bridge.result(record["issue"])
+        except BridgeConflict:
+            record["conflict"] = True
+            _write(path, record)
+            raise ResultConflict("remote result is conflicting") from None
+        if remote is not None:
+            if (json.dumps(remote, sort_keys=True, separators=(",", ":"), allow_nan=False)
+                    != json.dumps(record["result"], sort_keys=True, separators=(",", ":"), allow_nan=False)):
+                record["conflict"] = True
+                _write(path, record)
+                raise ResultConflict("saved result conflicts with remote result")
+        else:
+            self.bridge.publish_result(record["issue"], record["result"])
+        record["published"] = True
+        _write(path, record)
+        return record["result"]
+
+    def replay_results(self):
+        for path in sorted(self.state.glob("*.json")):
+            try:
+                UUID(path.stem)
+            except ValueError:
+                continue
+            try:
+                record = _read(path, None)
+                if record and record.get("status") == "finished" and not record.get("published"):
+                    self._publish_saved(path, record)
+            except ResultConflict:
+                self.last_error = "result_conflict"
+            except Exception:
+                self.last_error = "result_replay_failed"
+
     def process(self, issue, job):
         validate(job)
         if job["kind"] not in ("code", "scrape") or job["target"] not in ("phone", "any"):
@@ -218,6 +271,8 @@ class NightWorker:
         record = _read(path, None)
         if record and (record["digest"] != digest or record["issue"] != issue):
             raise ValueError("conflicting job")
+        if record and record["status"] == "finished":
+            return self._publish_saved(path, record)
         result = self.bridge.result(issue)
         if result is not None:
             return result
@@ -226,8 +281,7 @@ class NightWorker:
             record["result"] = {"status": "uncertain", "error": "job_interrupted"}
             _write(path, record)
         if record and record["status"] == "finished":
-            self.bridge.publish_result(issue, record["result"])
-            return record["result"]
+            return self._publish_saved(path, record)
         if not self.eligible():
             return None
         deadline = job["deadline"]
@@ -252,17 +306,19 @@ class NightWorker:
         record = {"digest": digest, "issue": issue, "status": "finished", "result": result}
         _write(path, record)
         self._advance()
-        self.bridge.publish_result(issue, result)
-        return result
+        return self._publish_saved(path, record)
 
     def tick(self):
         try:
+            self.replay_results()
             jobs = self.bridge.pending()
             self.queue_depth = len(jobs)
             for issue, job in jobs:
                 try:
                     if self.process(issue, job) is not None:
                         self.queue_depth -= 1
+                except ResultConflict:
+                    self.last_error = "result_conflict"
                 except Exception:
                     self.last_error = "job_or_bridge_error"
         except Exception:

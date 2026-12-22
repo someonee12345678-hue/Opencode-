@@ -6,7 +6,8 @@ from uuid import uuid4
 
 import pytest
 
-from phone.node.night_jobs import NightWorker, in_window, install, load_environment, run_scrape
+from phone.node.bridge import BridgeConflict
+from phone.node.night_jobs import NightWorker, ResultConflict, in_window, install, load_environment, run_scrape
 
 
 class Bridge:
@@ -108,7 +109,7 @@ def test_uncertain_read_never_runs(worker):
     assert calls == []
 
 
-def test_uncertain_post_reconciles_before_reposting(worker):
+def test_uncertain_post_conflict_is_retained_without_reposting(worker):
     node, bridge, calls = worker
     task = job("scrape")
     bridge.fail_post = True
@@ -117,8 +118,68 @@ def test_uncertain_post_reconciles_before_reposting(worker):
     assert len(calls) == 1
     bridge.fail_post = False
     bridge.comments[1] = {"status": "done", "output": {"text": "already posted"}}
-    assert node.process(1, task) == bridge.comments[1]
+    with pytest.raises(ResultConflict):
+        node.process(1, task)
+    record = json.loads((node.state / (task["idempotency_key"] + ".json")).read_text())
+    assert record["conflict"] is True
+    bridge.comments.clear()
+    node.replay_results()
     assert len(calls) == 1 and not bridge.posts
+
+
+def test_saved_result_replays_after_restart_even_if_not_pending(worker):
+    node, bridge, calls = worker
+    task = job("scrape")
+    bridge.fail_post = True
+    with pytest.raises(OSError):
+        node.process(1, task)
+    bridge.fail_post = False
+    restarted = NightWorker(node.config, bridge, telemetry=node.telemetry, clock=node.clock,
+                            signer=node.signer, safety=node.safety)
+    restarted.tick()
+    assert len(calls) == 1
+    assert bridge.comments[1] == {"status": "done", "output": {"text": "ok"}}
+    restarted.tick()
+    assert len(bridge.posts) == 1
+
+
+def test_replay_accepts_noncanonical_valid_idempotency_key(worker):
+    node, bridge, _ = worker
+    task = job("scrape")
+    task["idempotency_key"] = task["idempotency_key"].upper()
+    bridge.fail_post = True
+    with pytest.raises(OSError):
+        node.process(1, task)
+    bridge.fail_post = False
+    node.replay_results()
+    assert bridge.comments[1]["status"] == "done"
+
+
+def test_saved_result_reconciles_matching_remote_without_reposting(worker):
+    node, bridge, calls = worker
+    task = job("scrape")
+    bridge.fail_post = True
+    with pytest.raises(OSError):
+        node.process(1, task)
+    bridge.fail_post = False
+    bridge.comments[1] = {"status": "done", "output": {"text": "ok"}}
+    node.replay_results()
+    assert len(calls) == 1 and not bridge.posts
+    assert json.loads((node.state / (task["idempotency_key"] + ".json")).read_text())["published"]
+
+
+def test_remote_conflict_quarantines_saved_result(worker):
+    node, bridge, calls = worker
+    task = job("scrape")
+    bridge.fail_post = True
+    with pytest.raises(OSError):
+        node.process(1, task)
+    bridge.result = lambda _: (_ for _ in ()).throw(BridgeConflict("conflicting"))
+    node.replay_results()
+    record = json.loads((node.state / (task["idempotency_key"] + ".json")).read_text())
+    assert record["conflict"] is True
+    assert node.last_error == "result_conflict"
+    assert len(calls) == 1
 
 
 def test_interrupted_job_is_reported_without_retry(worker):
@@ -264,6 +325,29 @@ def test_heartbeat_is_monotonic_and_has_required_fields(worker):
     node.heartbeat()
     assert [entry["sequence"] for entry in bridge.posts] == [1, 2]
     assert bridge.posts[1]["charging"] and bridge.posts[1]["wifi"]
+
+
+def test_heartbeat_replays_identical_signed_snapshot_after_restart(worker):
+    node, bridge, _ = worker
+    attempted = []
+
+    def offline(snapshot):
+        attempted.append(snapshot)
+        raise OSError("offline")
+
+    bridge.heartbeat = offline
+    with pytest.raises(OSError):
+        node.heartbeat()
+    saved = json.loads((node.state / "heartbeat.json").read_text())
+    assert saved["pending"] == attempted[0]
+    restarted = NightWorker(node.config, bridge, telemetry=lambda: {"charging": False, "wifi": False},
+                            clock=node.clock, signer=node.signer, safety=node.safety)
+    bridge.heartbeat = lambda snapshot: attempted.append(snapshot)
+    restarted.heartbeat()
+    assert attempted[1] == attempted[0]
+    restarted.heartbeat()
+    assert attempted[2]["sequence"] == 2
+    assert attempted[2]["charging"] is False
 
 
 def test_installs_android_charging_wifi_schedule(tmp_path, monkeypatch):

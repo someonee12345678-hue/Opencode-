@@ -167,7 +167,10 @@ class PanelTests(unittest.TestCase):
                                       measurements=measurements)["lane"],
                          "expensive")
         self.assertEqual(calls, ["cheap", "expensive"])
-        self.assertEqual(self.records()[1]["error"], "quality_check_failed")
+        self.assertEqual(
+            [record["error"] for record in self.records() if record["event"] == "failed_run"],
+            ["quality_check_failed"],
+        )
 
     def test_unknown_allowance_and_owner_only_fail_closed(self):
         owner = lane("owner")

@@ -16,6 +16,7 @@ from pathlib import Path
 from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate, validate_phone_heartbeat_fields
 from panel.critics import critic_author
 from panel.ledger import Ledger
+from panel.notify import StallNotifier
 from panel.register import LaneScoreStore, default_lane_score_path, load_register
 from panel.router import Router
 from panel.usage import GitHubUsage
@@ -83,7 +84,7 @@ class Controller:
         self.meters = meters if meters is not None else {
             "copilot-agent": github.copilot, "muse": github.muse,
         }
-        self.notifier = notifier
+        self.notifier = notifier if notifier is not None else StallNotifier.from_environment()
         self._notified_stalls = set()
         self.lanes = list(load_register() if lanes is None else lanes)
         self.lock = (self.state_dir / "controller.lock").open("a")
@@ -195,10 +196,20 @@ class Controller:
             self._notified_stalls.update(self._stall_key(item) for item in new_items)
 
     def _clear_job_stall_notice(self, job_id):
-        self._notified_stalls = {
-            key for key in self._notified_stalls
-            if not (key[0] in {"lane", "phone_reconciliation"} and key[2] == job_id)
-        }
+        self._clear_stall_notices(
+            lambda key: key[0] in {"lane", "phone_reconciliation"} and key[2] == job_id
+        )
+
+    def _clear_stall_notices(self, matches):
+        cleared = [key for key in self._notified_stalls if matches(key)]
+        self._notified_stalls.difference_update(cleared)
+        notify_cleared = getattr(getattr(self, "notifier", None), "cleared", None)
+        if notify_cleared is not None:
+            for stall_type, item_id, job_id in cleared:
+                item = {"type": stall_type, "id": item_id}
+                if job_id is not None:
+                    item["job_id"] = job_id
+                notify_cleared(item)
 
     def finish(self, job_id, *, succeeded, proof):
         if not isinstance(succeeded, bool):
@@ -392,7 +403,9 @@ class Controller:
                  heartbeat["progress_version"], heartbeat["sequence"]),
             )
         if previous is None or heartbeat["progress_version"] > previous[1]:
-            self._notified_stalls.discard(("node", heartbeat["node_id"], None))
+            self._clear_stall_notices(
+                lambda key: key == ("node", heartbeat["node_id"], None)
+            )
 
     def expect_node(self, node_id):
         with self.db:
@@ -461,6 +474,9 @@ class Controller:
         self.write_usage()
         stalled = self.stalled()
         self._notify_stalls(stalled)
+        flush = getattr(self.notifier, "flush", None)
+        if flush is not None:
+            flush()
         return stalled
 
 

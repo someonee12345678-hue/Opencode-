@@ -1,8 +1,10 @@
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from panel.controller import Controller, send_heartbeats
 from panel.tests.test_panel import available, job, lane
@@ -13,6 +15,12 @@ class ControllerTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name)
+        score_env = patch.dict(
+            os.environ,
+            {"PANEL_LANE_SCORE_PATH": str(self.path / "lane-scores.sqlite")},
+        )
+        score_env.start()
+        self.addCleanup(score_env.stop)
         self.now = datetime(2026, 1, 1, tzinfo=timezone.utc)
         self.lanes = [lane("laptop", target="laptop", kid_safe=True),
                       lane("phone", target="phone"), lane("cloud")]
@@ -194,6 +202,30 @@ class ControllerTests(unittest.TestCase):
         self.now += timedelta(hours=24)
         self.controller.run_once()
         self.assertEqual(alerts, [self.controller.stalled()])
+
+    def test_stall_notification_is_cleared_when_node_progress_resumes(self):
+        class Notifier:
+            def __init__(self):
+                self.stalls = []
+                self.recoveries = []
+
+            def __call__(self, items):
+                self.stalls.extend(items)
+
+            def cleared(self, item):
+                self.recoveries.append(item)
+
+        notifier = Notifier()
+        self.controller.close()
+        self.controller = self.make_controller(
+            heartbeat_verifier=lambda _: True, notifier=notifier
+        )
+        self.controller.expect_node("phone")
+        self.now += timedelta(days=1)
+        self.controller.run_once()
+        self.assertEqual(notifier.stalls, [{"type": "node", "id": "phone"}])
+        self.controller.heartbeat(self.heartbeat())
+        self.assertEqual(notifier.recoveries, [{"type": "node", "id": "phone"}])
 
     def test_queued_executor_result_remains_pending(self):
         task = job()
