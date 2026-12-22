@@ -5,6 +5,8 @@ the retry consults it.
 
 import json
 
+import pytest
+
 from factory.adapters.chatbot import MockChatbot
 
 
@@ -175,6 +177,26 @@ def test_non_linux_candidate_never_packaged(pipeline):
         result = pipeline.run({"id": platform, "text": "job", "os": platform})
         assert result["status"] == "failed"
         assert "artifact" not in result
+
+
+@pytest.mark.parametrize("platform", ["windows", "macos"])
+def test_hosted_static_success_is_not_runtime_proof(pipeline, monkeypatch, platform):
+    from factory import pipeline as pipeline_module
+    calls = []
+
+    def dispatch(config, job_id, code, platform, deadline):
+        calls.append((job_id, code, platform))
+        return {"static_ok": True, "reason": "static check passed", "run_id": 123}
+
+    monkeypatch.setattr(pipeline_module, "dispatch_static_check", dispatch)
+    monkeypatch.setattr(pipeline._sandbox, "run_checks", lambda *a, **k: {"ok": True})
+    result = pipeline.run({"id": "job", "text": "job", "os": platform})
+    assert result["status"] == "failed"
+    assert result["platform_check"]["static_ok"]
+    assert "runtime proof unavailable" in result["reason"]
+    assert "artifact" not in result
+    assert calls[0][0] == "job" and "def solved" in calls[0][1]
+    assert calls[0][2] == platform
 
 
 def test_steering_is_not_persisted_in_failure_fingerprints(pipeline):

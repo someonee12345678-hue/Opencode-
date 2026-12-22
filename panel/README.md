@@ -6,18 +6,26 @@ The Queue screen can pause, resume, or send a steering note (up to 500
 characters) to a running factory job when a control backend is connected.
 Enter the paired write token; sample-mode controls are disabled. Pause is
 cooperative: a step already running finishes before the next checkpoint. Notes
-are held in memory and consumed at the next checkpoint, not shown in queue
-metadata or written to the panel ledger. Paused time counts against the
-job's normal time budget.
+are consumed once at the next checkpoint, not shown in queue metadata or
+written to the ledger. Paused time counts against the job's normal time budget.
 
-The API defaults to no control backend and returns 503 for control requests in
-that configuration. A same-process integration must share one
-`factory.control.JobControls` instance between the running factory and
-`PanelData(controls=controls)`, register and finish each running job, and call
-`controls.checkpoint(job_id, remaining_seconds)` before each step. The method
-waits while paused, raises `TimeoutError` on budget expiry, and returns pending
-notes once. A separately launched panel does not automatically connect to an
-in-memory factory control instance.
+Set `FACTORY_CONTROL_DB` to the same absolute SQLite file path in both the
+factory and panel processes. Its existing parent directory must be owned by
+the processes' user and private (0700); keep it outside the repository on a
+local filesystem. The database is created with mode 0600. Both processes must
+run as that user on a POSIX system with file locking; SQLite controls are not
+available on Windows. The panel also needs `PANEL_WRITE_TOKEN` for authenticated
+control requests. Pending notes are stored in the private database until the
+checkpoint or job completion; do not put sensitive content in notes. Only
+local pipeline jobs are controllable, not phone or GitHub handoffs. Queue
+metadata must be supplied to the panel separately.
+
+Without `FACTORY_CONTROL_DB`, the factory uses process-local controls and the
+panel returns 503. A per-job OS lock prevents a second live worker from taking
+over controls. If the owner dies, a retry of the same job ID can acquire the
+released lock and retain its pending pause and notes. Queue lease recovery is
+responsible for deciding when to retry; an expired lease alone does not displace
+a live owner. Lock files must remain in place while either process is running.
 
 This is an offline routing core, not a transport or a model client. The owner
 has identified Codex, ChatGPT, Copilot Agent, Folder Agent, Qwen Paste and

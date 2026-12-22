@@ -1,16 +1,19 @@
 """Safe GitHub intake and reconciliation for the Copilot coding-agent lane.
 
 The lane deliberately does not execute, push, merge, or publish GitHub
-objects.  Copilot creates the branch and draft PR; this module only creates
-intake issues, observes explicitly-associated PRs, and maintains the proof
-label after checking the PR's current, exact head.
+objects. Copilot creates the branch and draft PR; this module creates intake
+issues, observes explicitly-associated PRs, maintains the proof label, and
+can comment with already-hosted screenshot links for an exact head.
 """
 
 import hashlib
 import json
 import os
+import re
 import subprocess
 import threading
+
+from .screenshot_proof import _is_panel_ui_change
 
 
 class GitHubLane:
@@ -832,10 +835,10 @@ class GitHubLane:
             return False
         return str(app.get("slug") or "").lower() == "github-actions"
 
-    def _changed_files_are_allowed(self, pr):
+    def _changed_file_names(self, pr):
         number = self._issue_number(pr)
         if number is None:
-            return False, "missing"
+            return None, "missing"
         pages = []
         for page in range(1, 11):
             batch = self._json(
@@ -848,14 +851,14 @@ class GitHubLane:
                 ]
             )
             if not isinstance(batch, list):
-                return False, "missing"
+                return None, "missing"
             pages.extend(batch)
             if len(batch) < 100:
                 break
             if page == 10:
-                return False, "incomplete"
+                return None, "incomplete"
         if not pages:
-            return False, "missing"
+            return None, "missing"
         if any(
             not isinstance(item, dict)
             or not isinstance(item.get("filename"), str)
@@ -870,19 +873,25 @@ class GitHubLane:
             )
             for item in pages
         ):
-            return False, "ambiguous"
+            return None, "ambiguous"
         if any(
             item.get("status") == "renamed"
             and not isinstance(item.get("previous_filename"), str)
             for item in pages
         ):
-            return False, "ambiguous"
+            return None, "ambiguous"
         names = [
             name
             for item in pages
             for name in (item["filename"], item.get("previous_filename"))
             if isinstance(name, str)
         ]
+        return names, "ok"
+
+    def _changed_files_are_allowed(self, pr):
+        names, reason = self._changed_file_names(pr)
+        if names is None:
+            return False, reason
         for protected in self._protected_paths:
             prefix = str(protected).rstrip("/")
             if any(
@@ -919,7 +928,7 @@ class GitHubLane:
         )
         return out is not None and out.returncode == 0
 
-    def reconcile_job(self, job, review_helper=None):
+    def reconcile_job(self, job, review_helper=None, _screenshot_supplied=False):
         """Reconcile one intake issue to an observed Copilot draft PR.
 
         ``review_helper`` is a callable supplied by the server's separate
@@ -953,7 +962,27 @@ class GitHubLane:
             self._set_proof_label(pr, False)
             return {"status": "blocked", "reason": trust_reason}
 
-        return self._reconcile_pr(job_id, number, pr, self._trusted_copilot_pr, review_helper)
+        outcome = self._reconcile_pr(
+            job_id, number, pr, self._trusted_copilot_pr, review_helper
+        )
+        if outcome.get("status") != "proof-green" or _screenshot_supplied:
+            return outcome
+        names, reason = self._changed_file_names(pr)
+        if names is None:
+            outcome["screenshot_proof"] = {
+                "status": "blocked", "reason": "changed-files-" + reason,
+            }
+        elif _is_panel_ui_change(names):
+            attachment = self._attach_screenshot_skip(
+                number, self._issue_number(pr), outcome["head"]
+            )
+            outcome["screenshot_proof"] = {
+                "status": "skipped",
+                "reason": "sandbox-snapshots-unavailable",
+                "linked_to_pull_request": attachment["status"] == "attached",
+                "attachment_status": attachment,
+            }
+        return outcome
 
     def _reconcile_pr(self, job_id, number, pr, trusted_pr, review_helper):
         head_oid = self._head_oid(pr)
@@ -1108,6 +1137,128 @@ class GitHubLane:
             }
         return {"status": "proof-green", **summary}
 
+    def _observed_copilot_draft(self, number, head):
+        issue = self._load_issue(number)
+        if (
+            not isinstance(issue, dict)
+            or self._issue_number(issue) != number
+            or issue.get("state") != "OPEN"
+            or not self._is_copilot_assignee(issue.get("assignees"))
+        ):
+            return None
+        pr, association = self._load_associated_draft_pr(issue)
+        if (
+            association != "ok"
+            or self._issue_number(pr) != self._issue_number(
+                issue["closedByPullRequestsReferences"][0]
+            )
+            or not self._trusted_copilot_pr(pr)[0]
+            or self._head_oid(pr) != head
+        ):
+            return None
+        return pr
+
+    def _attach_screenshot_skip(self, issue_number, pr_number, head):
+        if not isinstance(head, str) or not re.fullmatch(r"[0-9a-fA-F]{7,64}", head):
+            return {"status": "blocked", "reason": "invalid-head"}
+
+        def current():
+            pr = self._observed_copilot_draft(issue_number, head)
+            return pr is not None and self._issue_number(pr) == pr_number
+
+        if not current():
+            return {"status": "blocked", "reason": "stale-or-unassociated"}
+        body = (
+            "Screenshot proof skipped for head `%s`: "
+            "sandbox-snapshots-unavailable."
+        ) % head
+        found = False
+        for page in range(1, 11):
+            comments = self._json([
+                "api", "repos/%s/issues/%s/comments?per_page=100&page=%s"
+                % (self._repo, pr_number, page),
+            ])
+            if not isinstance(comments, list) or any(
+                not isinstance(comment, dict) for comment in comments
+            ):
+                return {"status": "blocked", "reason": "comments-unavailable"}
+            if any(comment.get("body") == body for comment in comments):
+                found = True
+                break
+            if len(comments) < 100:
+                break
+            if page == 10:
+                return {"status": "blocked", "reason": "comments-incomplete"}
+        pr = self._observed_copilot_draft(issue_number, head)
+        if pr is None or self._issue_number(pr) != pr_number:
+            return {"status": "blocked", "reason": "stale-or-unassociated"}
+        if not self._checks_for_head(head)[0] or not self._changed_files_are_allowed(pr)[0]:
+            return {"status": "blocked", "reason": "proof-not-green"}
+        if not current():
+            return {"status": "blocked", "reason": "stale-or-unassociated"}
+        if not found and self.create_comment(self._repo, pr_number, body) is None:
+            return {"status": "blocked", "reason": "comment-unconfirmed"}
+        if not current():
+            return {"status": "blocked", "reason": "stale-after-comment"}
+        return {"status": "attached"}
+
+    def attach_screenshot_proof(self, job, proof):
+        """Attach already-hosted GitHub user attachments to an observed draft.
+
+        Uploading is deliberately separate: the lane has no image upload
+        endpoint. The links must be supplied by a trusted proof producer.
+        """
+        if not isinstance(job, dict) or not isinstance(proof, dict):
+            return {"status": "refused", "reason": "invalid-proof"}
+        number = self._issue_number({"number": job.get("number")})
+        head = proof.get("head")
+        links = proof.get("links")
+        if (
+            number is None
+            or proof.get("status") != "captured"
+            or proof.get("files") != ["ui-before.png", "ui-after.png"]
+            or not isinstance(head, str)
+            or not re.fullmatch(r"[0-9a-fA-F]{7,64}", head)
+            or not isinstance(links, list)
+            or len(links) != 2
+            or any(
+                not isinstance(link, str)
+                or not re.fullmatch(
+                    r"https://github\.com/user-attachments/assets/"
+                    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+                    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+                    link,
+                )
+                for link in links
+            )
+            or links[0] == links[1]
+        ):
+            return {"status": "refused", "reason": "invalid-proof"}
+
+        def observed():
+            return self._observed_copilot_draft(number, head)
+
+        pr = observed()
+        if pr is None:
+            return {"status": "blocked", "reason": "stale-or-unassociated"}
+        if not self._checks_for_head(head)[0] or not self._changed_files_are_allowed(pr)[0]:
+            return {"status": "blocked", "reason": "proof-not-green"}
+        current = observed()
+        if current is None or self._issue_number(current) != self._issue_number(pr):
+            return {"status": "blocked", "reason": "stale-or-unassociated"}
+
+        body = (
+            "Screenshot proof supplied for head `%s`:\n\n"
+            "- [Before](%s)\n- [After](%s)"
+        ) % (head, links[0], links[1])
+        comment = self.create_comment(self._repo, self._issue_number(pr), body)
+        if comment is None:
+            return {"status": "blocked", "reason": "comment-unconfirmed"}
+        current = observed()
+        if current is None or self._issue_number(current) != self._issue_number(pr):
+            return {"status": "blocked", "reason": "stale-after-comment"}
+        return {"status": "attached", "comment": comment.get("url")}
+
     def open_draft_pr(self, job, result, head_branch):
         """Compatibility shim: observe a trusted draft PR; never create one.
 
@@ -1115,9 +1266,20 @@ class GitHubLane:
         """
         if not isinstance(result, dict) or not result.get("proof", {}).get("ok"):
             return None
-        outcome = self.reconcile_job(job)
+        screenshot = result.get("screenshot_proof")
+        outcome = self.reconcile_job(
+            job,
+            _screenshot_supplied=(
+                isinstance(screenshot, dict)
+                and screenshot.get("status") == "captured"
+            ),
+        )
         if outcome.get("status") != "proof-green":
             return None
         if head_branch and outcome.get("head_ref") not in (None, head_branch):
             return None
+        if isinstance(screenshot, dict) and screenshot.get("status") == "captured":
+            attachment = self.attach_screenshot_proof(job, screenshot)
+            screenshot["linked_to_pull_request"] = attachment["status"] == "attached"
+            screenshot["attachment_status"] = attachment
         return outcome.get("url") or None

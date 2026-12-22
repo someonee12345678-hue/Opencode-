@@ -40,8 +40,18 @@ review checks. Jobs with no progress for a day are reported as stalled.
 The worker pool defaults to roughly half the detected CPU cores (at least two
 workers to keep lanes independent). `workers.lane_caps` limits concurrent
 dispatches; individual bots are never double-booked. The panel factory adapter
-submits public jobs through the same queue and reads its results. Panel client
-state is in-memory and is not preserved on restart.
+submits public jobs through the same queue and reads its persisted results.
+The queue defaults to a file named `queue.json` beside the configured ledger.
+Set `storage.backend` to `sqlite` to use SQLite for both queue and ledger;
+`storage.queue_backend` and `storage.ledger_backend` can override them
+independently. `storage.queue` selects a shared queue path. Every worker
+sharing a queue must use the same path and backend. The local, GitHub and phone
+lanes each have a shared cap of one, with overrides from `workers.lane_caps`.
+`workers.lease_seconds` defaults to 60; workers renew claims while running.
+Waiting jobs retain their retry time and handoff state. Lost leases cannot
+complete or requeue work, but external side effects remain at-least-once:
+lease loss during an external call cannot undo it, so handoffs and publication
+must be idempotent and reconciled before retry.
 
 ## Swapping in real adapters (configuration only, no rewrites)
 

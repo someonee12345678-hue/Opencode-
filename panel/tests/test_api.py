@@ -1,23 +1,72 @@
 import http.client
 import ipaddress
 import json
+import multiprocessing
+import os
+import sys
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from uuid import uuid4
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from factory.core.factory.control import JobControls
-from factory.core.factory.pipeline import Pipeline
+try:
+    from factory.core.factory.control import JobControls, SQLiteJobControls
+    from factory.core.factory.pipeline import Pipeline
+except ModuleNotFoundError as exc:
+    if exc.name != "factory.core":
+        raise
+    from factory.control import JobControls, SQLiteJobControls
+    from factory.pipeline import Pipeline
 from panel.api import PanelData, create_server
 from panel.controller import Controller
 from panel.ledger import Ledger
 from panel.router import Router
 from panel.tests.test_panel import job
+
+
+def factory_control_worker(directory, entered, release, output):
+    for name in list(sys.modules):
+        if name == "factory" or name.startswith("factory."):
+            del sys.modules[name]
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "factory" / "core"))
+    from factory.server import FactoryApp
+
+    root = Path(directory)
+    config = {
+        "chatbot": {"adapter": "mock"},
+        "storage": {"ledger": str(root / "ledger"), "fingerprints": str(root / "fingerprints")},
+        "publish": {"artifacts": str(root / "artifacts")},
+        "pipeline": {"max_seconds": 5},
+        "gates": {"auto_approve": True},
+    }
+    app = FactoryApp(config)
+    prompts = []
+
+    def complete(prompt):
+        prompts.append(prompt)
+        if "Step 1:" in prompt:
+            entered.set()
+            if not release.wait(3):
+                raise RuntimeError("test timed out")
+        if "Step 2:" in prompt:
+            return "print('sample direction')"
+        return "print('ok')"
+
+    app.pipeline._chatbot.complete = complete
+    app.pipeline._sandbox.run_checks = Mock(return_value={"ok": True, "error": ""})
+    app.queue.enqueue({"id": "integration", "text": "example", "target": "generic",
+                       "steps": ["first", "second"]})
+    try:
+        result = app.drain_once()
+        output.send((result["status"], prompts))
+    finally:
+        output.close()
 
 
 def timestamp(delta=timedelta()):
@@ -258,6 +307,48 @@ class PanelAPITests(unittest.TestCase):
         self.assertEqual(controls.checkpoint("running", 1), "")
         self.assertEqual(controls.control("running", "resume")[1], "conflict")
 
+    def test_sqlite_control_lifecycle_and_private_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "control.db"
+            first = SQLiteJobControls(path)
+            second = SQLiteJobControls(path)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            first.start("job")
+            with self.assertRaises(ValueError):
+                second.start("job")
+            self.assertEqual(second.control("job", "resume")[1], "conflict")
+            self.assertIsNone(second.control("job", "pause")[1])
+            self.assertIsNone(second.control("job", "steer", "one")[1])
+            with self.assertRaises(TimeoutError):
+                first.checkpoint("job", 0.02)
+            self.assertIsNone(second.control("job", "resume")[1])
+            self.assertEqual(first.checkpoint("job", 1), "one")
+            self.assertEqual(first.checkpoint("job", 1), "")
+            second.control("job", "steer", "discarded")
+            first.finish("job")
+            first.start("job")
+            self.assertEqual(second.checkpoint("job", 1), "")
+            first.finish("job")
+            path.chmod(0o644)
+            with self.assertRaises(ValueError):
+                SQLiteJobControls(path)
+
+    def test_sqlite_control_updates_are_atomic_across_clients(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "control.db"
+            first = SQLiteJobControls(path)
+            second = SQLiteJobControls(path)
+            first.start("job")
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                errors = list(pool.map(
+                    lambda i: (first if i % 2 else second).control("job", "steer", str(i))[1],
+                    range(25),
+                ))
+            self.assertEqual(errors.count(None), 20)
+            self.assertEqual(errors.count("conflict"), 5)
+            self.assertEqual(len(first.checkpoint("job", 1).splitlines()), 20)
+            first.finish("job")
+
     def test_http_controls_reach_pipeline_next_step(self):
         controls = JobControls()
         controls.start("integration")
@@ -309,6 +400,52 @@ class PanelAPITests(unittest.TestCase):
             controls.control("integration", "resume")
             worker.join(6)
             controls.finish("integration")
+
+    def test_separate_factory_process_uses_configured_control_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = str(Path(directory) / "controls.sqlite3")
+            with patch.dict(os.environ, {"FACTORY_CONTROL_DB": db}):
+                self.server.data = PanelData(lanes=[], jobs=[{
+                    "job_id": "integration", "lane": "local", "privacy": "public",
+                    "status": "running",
+                }])
+                ctx = multiprocessing.get_context("spawn")
+                entered, release = ctx.Event(), ctx.Event()
+                receiver, sender = ctx.Pipe(duplex=False)
+                worker = ctx.Process(target=factory_control_worker,
+                                     args=(directory, entered, release, sender))
+                worker.start()
+                sender.close()
+                try:
+                    self.assertTrue(entered.wait(3))
+                    path = "/v1/queue/integration/control"
+                    self.assertEqual(request(self.server, path, method="POST",
+                                             body={"action": "pause"})[0], 401)
+                    for body in ({"action": "pause"},
+                                 {"action": "steer", "note": "sample direction"}):
+                        self.assertEqual(request(self.server, path, method="POST",
+                                                 token="paired-example", body=body)[0], 200)
+                    self.assertTrue(request(self.server, "/v1/queue")[1]["lanes"][0]
+                                    ["jobs"][0]["control"]["paused"])
+                    release.set()
+                    self.assertFalse(receiver.poll(0.15))
+                    self.assertEqual(request(self.server, path, method="POST",
+                                             token="paired-example", body={"action": "resume"})[0], 200)
+                    self.assertTrue(receiver.poll(4))
+                    status, prompts = receiver.recv()
+                    self.assertEqual(status, "packaged")
+                    self.assertIn("sample direction", next(p for p in prompts if "Step 2:" in p))
+                    worker.join(3)
+                    self.assertEqual(worker.exitcode, 0)
+                    self.assertNotIn("sample direction", (Path(directory) / "ledger").read_text())
+                    self.assertEqual(request(self.server, path, method="POST",
+                                             token="paired-example", body={"action": "pause"})[0], 404)
+                finally:
+                    release.set()
+                    if worker.is_alive():
+                        worker.terminate()
+                    worker.join(3)
+                    receiver.close()
 
     def test_control_fixtures_match_openapi(self):
         try:

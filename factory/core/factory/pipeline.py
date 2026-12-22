@@ -12,7 +12,7 @@ import time
 
 from .adapters.sandbox import Sandbox
 from .gates import PolicyGate
-from .platform_checks import requested_os
+from .platform_checks import dispatch_static_check, requested_os
 
 
 class BudgetExceeded(Exception):
@@ -59,10 +59,6 @@ class Pipeline:
         except ValueError:
             return {"id": job["id"], "status": "failed",
                     "reason": "unsupported platform", "clean": True}
-        if platform != "linux":
-            return {"id": job["id"], "status": "failed",
-                    "reason": "hosted platform checks unavailable for generated candidate",
-                    "clean": True}
         plan = self._chatbot.complete(
             "Plan only, no code: " + job["text"]
         )
@@ -152,6 +148,22 @@ class Pipeline:
                 if budget_failed():
                     return budget_result()
                 candidate_code = self._extract_code(reply)
+                if platform != "linux":
+                    # A Linux sandbox pass plus a hosted syntax check cannot
+                    # substitute for isolated execution on the requested OS.
+                    result = dispatch_static_check(
+                        self._config.get("platform_checks"), job["id"],
+                        candidate_code, platform, deadline,
+                    )
+                    self._ledger.record(job["id"], "failed", "hosted runtime proof unavailable")
+                    return {
+                        "id": job["id"], "status": "failed", "clean": True,
+                        "reason": (
+                            "hosted runtime proof unavailable: no isolated candidate "
+                            "execution on Windows/macOS; static check only"
+                        ),
+                        "platform_check": result,
+                    }
                 checks = self._sandbox.run_checks(
                     candidate_code, self._step_checks,
                     timeout=max(0, deadline - time.monotonic()),

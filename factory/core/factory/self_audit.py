@@ -24,7 +24,8 @@ class SelfAudit:
 
     def run(self):
         """Return a repair proposal after the same failure repeats."""
-        store = getattr(self._fp, "_data", {})
+        snapshot = getattr(self._fp, "snapshot", None)
+        store = snapshot() if callable(snapshot) else getattr(self._fp, "_data", {})
         counts = {}
         for key, entry in store.items():
             error = entry.get("error", "")

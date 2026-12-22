@@ -2,6 +2,7 @@
 
 import hmac
 import json
+import math
 import os
 import threading
 import time
@@ -15,6 +16,7 @@ from .adapters.storage import Fingerprints, Ledger
 from .adapters.telephony import telephony_from_config
 from .adapters.folder_watch_lane import FolderWatchLane
 from .adapters.phone_bridge import PhoneBridgeLane
+from .control import JobControls, controls_from_environment
 from .github_lane import GitHubLane
 from .pipeline import Pipeline
 from .publish import PublishRefused, Publisher
@@ -23,14 +25,58 @@ from .review import ReviewChain
 from .self_audit import SelfAudit
 
 
+class _LeaseLost(RuntimeError):
+    pass
+
+
+class _PipelineLedger:
+    """Keep model output derived from steering out of the ledger."""
+
+    def __init__(self, ledger):
+        self._ledger = ledger
+        self._steered = set()
+        self._lock = threading.Lock()
+
+    def steered(self, job_id):
+        with self._lock:
+            self._steered.add(job_id)
+
+    def finish(self, job_id):
+        with self._lock:
+            self._steered.discard(job_id)
+
+    def record(self, job_id, state, detail):
+        with self._lock:
+            if job_id in self._steered and state != "attempt-failed":
+                detail = "steered job details withheld"
+            self._ledger.record(job_id, state, detail)
+
+    def entries(self, job_id):
+        return self._ledger.entries(job_id)
+
+    def states(self, job_id):
+        return self._ledger.states(job_id)
+
+
 class FactoryApp:
     def __init__(self, config):
         self._config = config
         base = "data"
         storage = config.get("storage", {})
         publish = config.get("publish", {})
+        default_backend = storage.get("backend", "file")
+        ledger_backend = storage.get("ledger_backend", default_backend)
+        queue_backend = storage.get("queue_backend", default_backend)
+        ledger_path = storage.get(
+            "ledger",
+            os.path.join(
+                base,
+                "ledger.sqlite" if ledger_backend == "sqlite" else "ledger.jsonl",
+            ),
+        )
         self.ledger = Ledger(
-            storage.get("ledger", os.path.join(base, "ledger.jsonl"))
+            ledger_path,
+            backend=ledger_backend,
         )
         self.fingerprints = Fingerprints(
             storage.get(
@@ -40,12 +86,31 @@ class FactoryApp:
         )
         self.chatbot = chatbot_from_config(config)
         self.telephony = telephony_from_config(config)
-        self.queue = JobQueue()
+        workers = config.get("workers", {})
+        self._worker_count = max(2, int(workers.get("max_workers") or
+                                        max(1, (os.cpu_count() or 1) // 2)))
+        caps = {name: 1 for name in ("local", "github", "phone")}
+        caps.update(workers.get("lane_caps", {}))
+        self._lease_seconds = float(workers.get("lease_seconds", 60))
+        if not math.isfinite(self._lease_seconds) or self._lease_seconds <= 0:
+            raise ValueError("lease_seconds must be finite and positive")
+        self.queue = JobQueue(
+            path=storage.get("queue", os.path.join(
+                os.path.dirname(ledger_path),
+                "queue.sqlite" if queue_backend == "sqlite" else "queue.json",
+            )),
+            backend=queue_backend,
+            lane_caps=caps,
+        )
+        self._lease_context = threading.local()
+        self.controls = controls_from_environment() or JobControls()
+        self._pipeline_ledger = _PipelineLedger(self.ledger)
         self.pipeline = Pipeline(
             config,
             self.chatbot,
-            self.ledger,
+            self._pipeline_ledger,
             self.fingerprints,
+            checkpoint=self._checkpoint,
         )
         self.publisher = Publisher(
             publish.get(
@@ -101,14 +166,6 @@ class FactoryApp:
             )
         else:
             self.phone_bridge = None
-        self._events = set()
-        self._lock = threading.Lock()
-        self._panel_jobs = {}
-        self._results = {}
-        workers = config.get("workers", {})
-        self._worker_count = max(2, int(workers.get("max_workers") or
-                                        max(1, (os.cpu_count() or 1) // 2)))
-        self._lane_caps = workers.get("lane_caps", {})
         self._active = {}
         self._active_lock = threading.Lock()
         self._stop = threading.Event()
@@ -148,14 +205,14 @@ class FactoryApp:
                 "id": event_id,
                 "text": payload["text"],
                 "target": "generic",
+                "_event_marker": uuid.uuid4().hex,
             }
         except (ValueError, KeyError, UnicodeDecodeError):
             return 400, {"error": "malformed payload"}
-        with self._lock:
-            if event_id in self._events:
-                return 409, {"error": "duplicate event"}
-            self._events.add(event_id)
-        ticket = self.queue.enqueue(job)
+        try:
+            ticket = self.queue.enqueue(job)
+        except ValueError:
+            return 409, {"error": "duplicate event"}
         return 202, ticket
 
     def queue_status(self):
@@ -180,49 +237,54 @@ class FactoryApp:
             raise ValueError("unsupported panel job kind")
         fingerprint = json.dumps({"kind": kind, "payload": payload},
                                  sort_keys=True, allow_nan=False)
-        with self._lock:
-            previous = self._panel_jobs.get(key)
-            if previous:
-                if previous["payload"] != fingerprint:
-                    raise ValueError("idempotency key reused")
-                return dict(previous["ticket"])
-            job = {
-                "id": key, "text": text, "target": target,
-                "origin": "panel", "kind": "text" if kind == "chat" else kind,
-                "privacy": "public",
-            }
-            for name in ("files", "title"):
-                if name in payload:
-                    job[name] = payload[name]
-            if target != "github":
-                job["code_target"] = self._config.get("github_lane", {}).get("repo", "")
-            ticket = self.queue.enqueue(job)
-            self._panel_jobs[key] = {"payload": fingerprint, "ticket": ticket}
-            return dict(ticket)
+        job = {
+            "id": key, "text": text, "target": target,
+            "origin": "panel", "kind": "text" if kind == "chat" else kind,
+            "privacy": "public", "_panel_fingerprint": fingerprint,
+        }
+        for name in ("files", "title"):
+            if name in payload:
+                job[name] = payload[name]
+        if target != "github":
+            job["code_target"] = self._config.get("github_lane", {}).get("repo", "")
+        return self.queue.enqueue(job)
 
     def depth(self):
         return self.queue.depth()
 
     def result(self, job_id):
-        with self._lock:
-            result = self._results.get(job_id)
-            return dict(result) if result is not None else None
+        row = self.queue.get(job_id)
+        if row is None or row["job"].get("origin") != "panel":
+            return None
+        result = row["result"] if row["state"] == "completed" else row["job"].get("_last_result")
+        return dict(result) if result is not None else None
 
-    def _remember_result(self, job, result):
-        if job.get("origin") == "panel":
-            with self._lock:
-                self._results[job["id"]] = dict(result)
+    def _assert_lease(self):
+        context = getattr(self._lease_context, "value", None)
+        if context is not None:
+            claim, lost = context
+            if lost.is_set() or not self.queue.renew(
+                    claim["job"]["id"], claim["lease_token"], self._lease_seconds):
+                lost.set()
+                raise _LeaseLost("job lease lost")
+
+    def _checkpoint(self, job_id, remaining_seconds):
+        self._assert_lease()
+        note = self.controls.checkpoint(job_id, remaining_seconds)
+        self._assert_lease()
+        if note:
+            self._pipeline_ledger.steered(job_id)
+        return note
 
     def drain_once(self):
-        """Worker loop body: pop one job, run it, publish only if rules pass."""
-        job = self.queue.pop()
-        if job is None:
+        """Claim and execute one eligible job through the shared queue."""
+        claim = self._claim()
+        if claim is None:
             return None
-        result = self._run_job(job)
-        self._remember_result(job, result)
-        return result
+        return self._execute_claimed(claim, 0.5, raise_errors=True)
 
     def _run_job(self, job):
+        self._assert_lease()
         if self._lane(job) == "phone":
             if self.phone_bridge is None:
                 return self._wait(job, "phone bridge unavailable")
@@ -234,31 +296,40 @@ class FactoryApp:
                         or not self._safe_phone_files(job.get("files"))):
                     return self._wait(job, "phone code paths require owner review")
             try:
+                self._assert_lease()
                 ticket = self.phone_bridge.submit(job)
+            except _LeaseLost:
+                raise
             except Exception:
                 return self._wait(job, "phone bridge unavailable")
             if not ticket.get("queued"):
                 return self._wait(job, ticket.get("reason", "phone handoff refused"))
+            self._assert_lease()
             bridge_result = self.phone_bridge.poll_result(job, ticket.get("issue_number"))
             if bridge_result.get("status") == "stalled":
                 return self._wait(job, "phone handoff stalled for one day",
                                   issue_number=ticket.get("issue_number"), stalled=True)
             if bridge_result.get("status") == "text":
+                self._assert_lease()
                 if not self.phone_bridge.complete(job["id"], confirmed=True):
                     return self._wait(job, "phone handoff completion pending")
                 return {"id": job["id"], "status": "done",
                         "reply": bridge_result["reply"]}
             if bridge_result.get("status") == "code" and self.github_lane:
                 try:
+                    self._assert_lease()
                     proof = self.github_lane.reconcile_phone_pr(
                         job, bridge_result["number"], ticket["issue_number"],
                         review_helper=lambda pull: self.review_chain.advance(
                             self.github_lane._repo, pull["number"], author_lane="qwen4",
                         ) if self.review_chain else None,
                     )
+                except _LeaseLost:
+                    raise
                 except Exception:
                     return self._wait(job, "phone PR verification unavailable")
                 if proof.get("status") == "proof-green":
+                    self._assert_lease()
                     if not self.phone_bridge.complete(job["id"], confirmed=True):
                         return self._wait(job, "phone handoff completion pending")
                     review = proof.get("review") or {}
@@ -280,26 +351,37 @@ class FactoryApp:
                 return self._wait(job, "GitHub lane waiting for token")
             try:
                 if job.get("origin") == "github":
+                    self._assert_lease()
                     assignment = self.github_lane.assign_issue(job["number"])
                     if assignment.get("status") != "assigned":
                         return self._wait(job, "Copilot assignment pending")
                 elif not job.get("number"):
+                    self._assert_lease()
                     issue = self.github_lane.create_job_issue(job)
                     if not issue or not issue.get("number"):
                         return self._wait(job, "Copilot issue creation pending")
                     job["number"] = issue["number"]
+                self._assert_lease()
                 result = self.github_lane.reconcile_job(
                     job,
                     review_helper=lambda pull: self.review_chain.advance(
                         self.github_lane._repo, pull["number"], author_lane="copilot",
                     ) if self.review_chain else None,
                 )
+            except _LeaseLost:
+                raise
             except Exception:
                 return self._wait(job, "GitHub handoff unavailable")
             return self._wait(job, "GitHub handoff awaiting review",
                               phase=result.get("status", "waiting"),
                               pull_request=result.get("url") or result.get("pull_request"))
-        result = self.pipeline.run(job)
+        self.controls.start(job["id"])
+        try:
+            result = self.pipeline.run(job)
+        finally:
+            self.controls.finish(job["id"])
+            self._pipeline_ledger.finish(job["id"])
+        self._assert_lease()
         try:
             self.publisher.publish(job, result)
         except PublishRefused as exc:
@@ -331,11 +413,10 @@ class FactoryApp:
         return True
 
     def _wait(self, job, reason, **details):
-        job["_retry_after"] = time.monotonic() + max(1.0, self._github_interval)
+        job["_retry_after"] = time.time() + max(1.0, self._github_interval)
         if job.get("_last_wait_reason") != reason:
             self.ledger.record(job["id"], "waiting", reason)
             job["_last_wait_reason"] = reason
-        self.queue.enqueue(job)
         return {"id": job["id"], "status": "waiting", "reason": reason, **details}
 
     @staticmethod
@@ -350,36 +431,59 @@ class FactoryApp:
             if sum(self._active.values()) >= self._worker_count:
                 return None
 
-            def available(job):
-                lane = self._lane(job)
-                try:
-                    cap = max(1, int(self._lane_caps.get(lane, 1)))
-                except (TypeError, ValueError):
-                    cap = 1
-                cap = min(cap, self._worker_count - 1)
-                if lane in ("local", "github", "phone"):
-                    cap = min(cap, 1)
-                return (
-                    self._active.get(lane, 0) < cap
-                    and job.get("_retry_after", 0) <= time.monotonic()
-                )
-
-            job = self.queue.pop(available)
-            if job is not None:
-                lane = self._lane(job)
+            claim = self.queue.claim(
+                self._lease_seconds,
+                eligible=lambda job: job.get("_retry_after", 0) <= time.time(),
+            )
+            if claim is not None:
+                lane = claim["lane"]
                 self._active[lane] = self._active.get(lane, 0) + 1
-            return job
+            return claim
 
-    def _execute_claimed(self, job, interval):
-        lane = self._lane(job)
+    def _execute_claimed(self, claim, interval, raise_errors=False):
+        job = claim["job"]
+        lane = claim["lane"]
+        stop = threading.Event()
+        lost = threading.Event()
+
+        def renew():
+            while not stop.wait(self._lease_seconds / 3):
+                try:
+                    if not self.queue.renew(job["id"], claim["lease_token"], self._lease_seconds):
+                        lost.set()
+                        return
+                except Exception:
+                    lost.set()
+                    return
+
+        heartbeat = threading.Thread(target=renew, daemon=True)
+        heartbeat.start()
+        self._lease_context.value = (claim, lost)
         try:
+            self._assert_lease()
             result = self._run_job(job)
-            self._remember_result(job, result)
+            self._assert_lease()
+            if isinstance(result, dict) and result.get("status") == "waiting":
+                job["_last_result"] = result
+                accepted = self.queue.requeue(job["id"], claim["lease_token"], job=job)
+            else:
+                accepted = self.queue.complete(job["id"], claim["lease_token"], result)
+            if not accepted:
+                raise _LeaseLost("job lease lost")
+            return result
+        except _LeaseLost:
+            return None
         except Exception:
-            job["_retry_after"] = time.monotonic() + max(interval, 1)
-            self.queue.enqueue(job)
+            job["_retry_after"] = time.time() + max(interval, 1)
+            if not lost.is_set():
+                self.queue.requeue(job["id"], claim["lease_token"], job=job)
             self.ledger.record(job.get("id", "worker"), "error", "job processing failed")
+            if raise_errors:
+                raise
         finally:
+            stop.set()
+            heartbeat.join()
+            del self._lease_context.value
             with self._active_lock:
                 self._active[lane] -= 1
 

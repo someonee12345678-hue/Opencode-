@@ -1,35 +1,75 @@
-name: Factory platform checks
+name: Factory platform static check
 
-# Copy unchanged to .github/workflows/factory-platform.yml after owner review.
-# Push/dispatch runs use the exact commit, not a pull request merge commit.
+# Owner must review and copy this file to .github/workflows/factory-platform.yml
+# before GitHub can dispatch it. Inputs may be visible: submit public code only.
+# This parses code, but never executes it or constitutes runtime proof. Running
+# the same candidate in a Linux sandbox cannot prove Windows/macOS behavior.
+# Runtime checks require target-OS isolation from the runner and verifier.
+# Configure top-level platform_checks with repo, exact head, workflow_blob,
+# token_env, and allow_public_payload: true. The named environment credential
+# needs Actions write and Contents read. SHA dispatch requires API support.
+run-name: factory-${{ inputs.nonce }}-${{ inputs.job_hash }}-${{ inputs.payload_hash }}
 on:
-  push:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Target OS (windows or macos)
+        required: true
+        type: choice
+        options: [windows, macos]
+      job_hash:
+        description: SHA-256 of the UTF-8 job ID
+        required: true
+        type: string
+      payload_hash:
+        description: SHA-256 of the UTF-8 candidate
+        required: true
+        type: string
+      nonce:
+        description: Unique dispatch identifier
+        required: true
+        type: string
+      candidate:
+        description: Base64-encoded public candidate Python source
+        required: true
+        type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  checks:
-    name: Factory platform ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows
-            runner: windows-latest
-          - os: macos
-            runner: macos-latest
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+  static:
+    name: Factory static ${{ inputs.platform }}
+    runs-on: ${{ inputs.platform == 'windows' && 'windows-latest' || 'macos-latest' }}
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
-      - name: Install test dependencies
-        run: python -m pip install -r factory/core/requirements.txt
-      - name: Run factory and panel checks
-        run: python -m pytest factory/core/tests panel/tests -q
+      - name: Parse candidate without executing it
+        shell: python
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          JOB_HASH: ${{ inputs.job_hash }}
+          PAYLOAD_HASH: ${{ inputs.payload_hash }}
+          NONCE: ${{ inputs.nonce }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          import ast
+          import base64
+          import hashlib
+          import os
+          import re
+
+          try:
+              assert os.environ["PLATFORM"] in ("windows", "macos")
+              assert re.fullmatch(r"[0-9a-f]{64}", os.environ["JOB_HASH"])
+              assert re.fullmatch(r"[0-9a-f]{64}", os.environ["PAYLOAD_HASH"])
+              assert re.fullmatch(r"[0-9a-f]{32}", os.environ["NONCE"])
+              raw = base64.b64decode(os.environ["CANDIDATE"], validate=True)
+              assert 0 < len(raw) <= 16000
+              assert hashlib.sha256(raw).hexdigest() == os.environ["PAYLOAD_HASH"]
+              tree = ast.parse(raw.decode("utf-8"))
+              assert any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                         and node.name == "solved" for node in tree.body)
+          except (AssertionError, KeyError, ValueError, UnicodeError, SyntaxError):
+              raise SystemExit("Static check failed")

@@ -1,6 +1,5 @@
 """Paste-only Qwen issue handoff; no jobs are sent to the folder agent."""
 
-import fcntl
 import hashlib
 import json
 import os
@@ -8,6 +7,8 @@ import re
 import urllib.request
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
+
+from .storage import FileLock
 
 
 class _GitHubClient:
@@ -190,8 +191,7 @@ class PhoneBridgeLane:
         lock_path = os.path.join(self._running, "qwen4.lock")
         guard_path = os.path.join(self._running, ".qwen4.guard")
         try:
-            with open(guard_path, "a", encoding="utf-8") as guard:
-                fcntl.flock(guard, fcntl.LOCK_EX)
+            with FileLock(guard_path).hold():
                 record = self._read(path)
                 if record is not None and record.get("digest") != digest:
                     return dict(ticket, reason="job id already used for a different job")
@@ -304,8 +304,7 @@ class PhoneBridgeLane:
             return False
         path = self._record_path(job_id)
         try:
-            with open(os.path.join(self._running, ".qwen4.guard"), "a") as guard:
-                fcntl.flock(guard, fcntl.LOCK_EX)
+            with FileLock(os.path.join(self._running, ".qwen4.guard")).hold():
                 record = self._read(path)
                 lock_path = os.path.join(self._running, "qwen4.lock")
                 lock = self._read(lock_path)

@@ -14,6 +14,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote_to_bytes, urlsplit
 
+try:
+    from factory.core.factory.control import controls_from_environment
+except ModuleNotFoundError as exc:
+    if exc.name != "factory.core":
+        raise
+    from factory.control import controls_from_environment
 from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.register import load_register
 from panel.usage import GitHubUsage
@@ -67,7 +73,7 @@ class PanelData:
                            or (Path(state_dir) / "routing.jsonl" if state_dir else None))
         self._ledger_path = Path(configured_path) if configured_path else None
         self._lock = threading.RLock()
-        self._controls = controls
+        self._controls = controls if controls is not None else controls_from_environment()
         self._nodes = []
         self._jobs = []
         self._approvals = []
@@ -189,7 +195,10 @@ class PanelData:
     def control_job(self, job_id, action, note=None):
         if self._controls is None:
             return None, "unavailable"
-        result, error = self._controls.control(job_id, action, note)
+        try:
+            result, error = self._controls.control(job_id, action, note)
+        except (OSError, sqlite3.Error):
+            return None, "unavailable"
         if error is None:
             with self._lock:
                 self._changed()
@@ -280,7 +289,10 @@ class PanelData:
             for job in self._jobs:
                 lane = grouped.setdefault(job["lane"], [])
                 item = {key: value for key, value in job.items() if key != "lane"}
-                control = self._controls.status(job["job_id"]) if self._controls else None
+                try:
+                    control = self._controls.status(job["job_id"]) if self._controls else None
+                except (OSError, sqlite3.Error):
+                    control = None
                 if control is not None:
                     item["control"] = control
                 lane.append(item)

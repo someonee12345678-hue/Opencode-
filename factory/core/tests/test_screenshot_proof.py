@@ -1,7 +1,10 @@
+import json
+import io
 from types import SimpleNamespace
 from urllib.parse import unquote, urlparse
 
 from factory import screenshot_proof
+from factory import publish
 from factory.publish import Publisher
 
 
@@ -53,6 +56,37 @@ def _fake_browser(monkeypatch):
     return calls
 
 
+def test_publisher_persists_skip_reason_without_screenshot_files(monkeypatch):
+    files = {}
+
+    class Buffer(io.StringIO):
+        def close(self):
+            pass
+
+    def open_file(path, *args, **kwargs):
+        files[path] = Buffer()
+        return files[path]
+
+    monkeypatch.setattr(publish.os, "makedirs", lambda *args, **kwargs: None)
+    monkeypatch.setattr("builtins.open", open_file)
+    result = {
+        "status": "packaged",
+        "artifact": {"index.html": "<main>app</main>"},
+        "proof": {"ok": True},
+        "rollback_plan": {"restore": "reinstall"},
+        "changed_files": ["panel/ui/index.html"],
+    }
+
+    Publisher("/proof-artifacts").publish({"id": "example"}, result)
+
+    proof_path = "/proof-artifacts/example/screenshot-proof.json"
+    assert json.loads(files[proof_path].getvalue()) == {
+        "status": "skipped",
+        "reason": "sandbox-root-unavailable",
+    }
+    assert proof_path in result["published"]["files"]
+
+
 def test_publisher_captures_static_before_and_after_for_panel_ui(tmp_path, monkeypatch):
     calls = _fake_browser(monkeypatch)
     sandbox_root = tmp_path / "sandbox"
@@ -81,6 +115,7 @@ def test_publisher_captures_static_before_and_after_for_panel_ui(tmp_path, monke
         "linked_to_pull_request": False,
         "rendering": "static-html-javascript-disabled",
     }
+    assert json.loads((out / "screenshot-proof.json").read_text()) == result["screenshot_proof"]
     assert set(published["published"]["files"]) >= {
         str(out / "ui-before.png"),
         str(out / "ui-after.png"),
@@ -112,6 +147,8 @@ def test_publisher_records_browser_unavailable_on_panel_ui_job(
         "status": "skipped",
         "reason": "headless-browser-unavailable",
     }
+    proof_file = tmp_path / "art" / "ui-no-browser" / "screenshot-proof.json"
+    assert json.loads(proof_file.read_text()) == result["screenshot_proof"]
 
 
 def test_publisher_fails_closed_without_configured_sandbox(tmp_path):
