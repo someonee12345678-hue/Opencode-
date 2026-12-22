@@ -19,6 +19,7 @@ from .adapters.storage import Fingerprints, Ledger
 from .adapters.telephony import telephony_from_config
 from .adapters.folder_watch_lane import FolderWatchLane
 from .adapters.phone_bridge import PhoneBridgeLane
+from .adapters.browser_lane import BrowserFallbackLane
 from .control import JobControls, controls_from_environment
 from .clarification import clarify
 from .github_lane import GitHubLane
@@ -130,6 +131,25 @@ class _LeaseLost(RuntimeError):
     pass
 
 
+class _TrackedChatbot:
+    def __init__(self, chatbot):
+        self._chatbot = chatbot
+        self._failure = threading.local()
+
+    def begin_job(self):
+        self._failure.value = False
+
+    def failed(self):
+        return getattr(self._failure, "value", False)
+
+    def complete(self, prompt):
+        try:
+            return self._chatbot.complete(prompt)
+        except Exception:
+            self._failure.value = True
+            raise
+
+
 class _PipelineLedger:
     """Keep model output derived from steering out of the ledger."""
 
@@ -185,7 +205,7 @@ class FactoryApp:
                 os.path.join(base, "fingerprints.json"),
             )
         )
-        self.chatbot = chatbot_from_config(config)
+        self.chatbot = _TrackedChatbot(chatbot_from_config(config))
         self.telephony = telephony_from_config(config)
         workers = config.get("workers", {})
         self._worker_count = max(2, int(workers.get("max_workers") or
@@ -216,7 +236,7 @@ class FactoryApp:
             self.registry.register(
                 name, resources, lane_timeout,
                 queue_lane=("phone", "github") if name == "phone" else (
-                    "local" if name == "browser" else name
+                    ("local", "github") if name == "browser" else name
                 ),
             )
         self.watchdog = Watchdog(
@@ -315,6 +335,11 @@ class FactoryApp:
             )
         else:
             self.phone_bridge = None
+        self.browser_lane_enabled = config.get("browser_lane", {}).get("enabled", True) is True
+        self.browser_lane = (
+            BrowserFallbackLane(self.phone_bridge, enabled=self.browser_lane_enabled)
+            if self.phone_bridge is not None else None
+        )
         self._active = {}
         self._active_lock = threading.Lock()
         self._stop = threading.Event()
@@ -407,7 +432,7 @@ class FactoryApp:
             name, resources,
             self._lease_seconds * 2 if timeout is None else timeout,
             queue_lane=("phone", "github") if name == "phone" else (
-                "local" if name == "browser" else name
+                ("local", "github") if name == "browser" else name
             ),
         )
         self.watchdog.persist()
@@ -452,6 +477,8 @@ class FactoryApp:
 
     def _run_job(self, job):
         self._assert_lease()
+        if self._lane(job) == "browser":
+            return self._run_browser_job(job)
         if self._lane(job) == "phone":
             if self.phone_bridge is None:
                 return self._wait(job, "phone bridge unavailable")
@@ -542,6 +569,9 @@ class FactoryApp:
             except _LeaseLost:
                 raise
             except Exception:
+                if self.browser_lane_enabled and self.browser_lane is not None:
+                    job["required_resources"] = ["browser"]
+                    return self._wait(job, "web lane unavailable; browser fallback queued")
                 return self._wait(job, "GitHub handoff unavailable")
             if result.get("status") == "terminal":
                 return {
@@ -556,7 +586,17 @@ class FactoryApp:
                               pull_request=result.get("url") or result.get("pull_request"))
         self.controls.start(job["id"])
         try:
-            result = self.pipeline.run(job)
+            self.chatbot.begin_job()
+            try:
+                result = self.pipeline.run(job)
+            except _LeaseLost:
+                raise
+            except Exception:
+                if (self.chatbot.failed() and self.browser_lane_enabled
+                        and self.browser_lane is not None):
+                    job["required_resources"] = ["browser"]
+                    return self._wait(job, "chatbot unavailable; browser fallback queued")
+                raise
         finally:
             self.controls.finish(job["id"])
             self._pipeline_ledger.finish(job["id"])
@@ -574,6 +614,64 @@ class FactoryApp:
             if not self.queue.contains(proposal["id"]):
                 self.queue.enqueue(proposal)
         return result
+
+    def _run_browser_job(self, job):
+        if not self.browser_lane_enabled or self.browser_lane is None:
+            return self._wait(job, "browser lane unavailable")
+        if job.get("privacy") != "public":
+            return self._wait(job, "browser handoff requires public content")
+        if job.get("kind") == "code":
+            target_repo = self._config.get("github_lane", {}).get("repo", "")
+            if (not target_repo or job.get("code_target") != target_repo
+                    or not self._safe_phone_files(job.get("files"))):
+                return self._wait(job, "browser code paths require owner review")
+        try:
+            self._assert_lease()
+            ticket = self.browser_lane.submit(job)
+        except _LeaseLost:
+            raise
+        except Exception:
+            return self._wait(job, "browser bridge unavailable")
+        if not ticket.get("queued"):
+            return self._wait(job, ticket.get("reason", "browser handoff refused"))
+        self._assert_lease()
+        result = self.browser_lane.poll_result(job, ticket.get("issue_number"))
+        if result.get("status") == "text":
+            self._assert_lease()
+            if not self.browser_lane.complete(job["id"], confirmed=True):
+                return self._wait(job, "browser handoff completion pending")
+            return {"id": job["id"], "status": "done", "reply": result["reply"]}
+        if result.get("status") == "code" and self.github_lane:
+            try:
+                self._assert_lease()
+                proof = self.github_lane.reconcile_phone_pr(
+                    job, result["number"], ticket["issue_number"],
+                    review_helper=lambda pull: self.review_chain.advance(
+                        self.github_lane._repo, pull["number"], author_lane="deepseek",
+                    ) if self.review_chain else None,
+                )
+            except _LeaseLost:
+                raise
+            except Exception:
+                return self._wait(job, "browser PR verification unavailable")
+            if proof.get("status") == "proof-green":
+                self._assert_lease()
+                if not self.browser_lane.complete(job["id"], confirmed=True):
+                    return self._wait(job, "browser handoff completion pending")
+                review = proof.get("review") or {}
+                if review.get("status") in ("reviewed_pass", "owner_notified"):
+                    return {
+                        "id": job["id"], "status": "done",
+                        "pull_request": result["url"],
+                        "head": proof.get("head"),
+                        "review": review["status"],
+                    }
+            return self._wait(job, "browser PR awaiting review",
+                              phase=proof.get("status", "waiting"),
+                              review=(proof.get("review") or {}).get("status"),
+                              pull_request=result["url"])
+        return self._wait(job, "browser handoff awaiting result",
+                          issue_number=ticket.get("issue_number"))
 
     def _safe_phone_files(self, files):
         if not isinstance(files, list) or not files:
@@ -611,6 +709,8 @@ class FactoryApp:
             if "local" in resources:
                 return "local"
         target = str(job.get("target", "generic")).lower()
+        if target not in ("generic", "github", "qwen", "qwen4", "qwen-4"):
+            return "phone"
         if target in ("qwen", "qwen4", "qwen-4"):
             return "phone"
         if job.get("origin") == "github" or job.get("target") == "github":

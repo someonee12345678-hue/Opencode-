@@ -189,16 +189,14 @@ class LaneRegistry:
             return {"phone"}
         if job.get("origin") == "github" or target == "github":
             return {"github"}
-        return {"local"}
+        return {"local"} if target == "generic" else {"phone"}
 
     @staticmethod
     def _queue_lane(job):
         target = str(job.get("target", "generic")).lower()
         if job.get("origin") == "github" or target == "github":
             return "github"
-        if target in ("qwen", "qwen4", "qwen-4"):
-            return "phone"
-        return "local"
+        return "local" if target == "generic" else "phone"
 
     @staticmethod
     def _public_lane(lane):
