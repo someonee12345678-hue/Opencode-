@@ -1,5 +1,25 @@
 # Panel router
 
+## Run it on your phone
+
+In Termux, paste this command. It installs Git and clones the
+repository on a clean home; reruns use the existing checkout, which the
+installer fast-forward updates:
+
+```sh
+(set -e; pkg update -y; pkg install -y git; mkdir -p "$HOME/repos"; if [ ! -d "$HOME/repos/Opencode-/.git" ]; then if [ -e "$HOME/repos/Opencode-" ]; then printf '%s\n' "$HOME/repos/Opencode- exists but is not a git checkout." >&2; exit 1; fi; git clone --depth 1 https://github.com/someonee12345678-hue/Opencode-.git "$HOME/repos/Opencode-"; fi; bash "$HOME/repos/Opencode-/phone/install_panel.sh")
+```
+
+The installer installs the required Termux packages, clones or fast-forward
+updates this repository, and creates a private state directory and write token
+outside the checkout. It starts the panel and adds a Termux:Boot script so it
+starts after reboot; install the Termux:Boot and Termux:API Android apps to use
+those features. Open `http://localhost:8765/` on the phone.
+To enter the paired write token in the browser, copy it without displaying it
+with `termux-clipboard-set < "$HOME/.local/state/opencode-panel/write-token"`,
+paste it into the prompt, then clear the clipboard with
+`termux-clipboard-set </dev/null`. Do not use `cat` to display the token.
+
 ## Flows
 
 Flow definitions are configuration, not a place for secrets, case files or
@@ -8,11 +28,12 @@ the repository. A flow does not override the router's privacy rules: in
 particular, Qwen paste cannot receive legal content, even as a backup.
 
 The Flows screen and `/v1/flows` endpoints use the paired token for reads as
-well as writes. Set `PANEL_FLOW_STATE_DIR` to a private, persistent directory
-outside the repository for versioned flow storage. The normal API server does
-not connect a flow runner: run requests return 503. A trusted integration
-must provide the runner and a dispatcher that runs its callbacks on the
-controller's owner thread.
+well as writes. `python -m panel.app` connects a flow runner and dispatcher,
+using private state outside the repository. The standalone
+`python -m panel.api` server does not connect a runner, so run requests return
+503 unless a trusted integration supplies one and dispatches its callbacks on
+the controller's owner thread. Set `PANEL_FLOW_STATE_DIR` for the standalone
+API's private, persistent versioned flow storage.
 
 The current runner is incomplete: lane selection, checks, parallel execution,
 retries, HTTP, merge and publish do not execute. Non-manual triggers need
@@ -276,9 +297,10 @@ is a snapshot, not a reservation for concurrent or in-flight work.
 
 Open `http://localhost:8765/` on the same device for the six-screen interface.
 The sample-data switch uses fictional fixtures and disables approval writes.
-For live approvals, enter the paired token in the page; it is not saved by
-the interface. The page refreshes on panel events and periodically to pick up
-external ledger or controller changes.
+For live approvals, enter the paired token in the page; it is stored in this
+browser's local storage on this device. Use only on a trusted device and choose
+**Forget token** to remove it. The page refreshes on panel events and
+periodically to pick up external ledger or controller changes.
 
 Set `PANEL_CONTROLLER_STATE_DIR` to the controller's existing private state
 directory to include its completed, failed and newly stalled jobs in the

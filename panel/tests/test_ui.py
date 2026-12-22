@@ -17,9 +17,18 @@ class Page(HTMLParser):
         self.tabs = []
         self.sections = []
         self.resources = []
+        self.labels = {}
+        self.ids = set()
+        self.dialogs = {}
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if "id" in attrs:
+            self.ids.add(attrs["id"])
+        if tag == "label" and "for" in attrs:
+            self.labels[attrs["for"]] = True
+        if tag == "dialog" and attrs.get("id"):
+            self.dialogs[attrs["id"]] = attrs
         if tag == "button" and "data-tab" in attrs:
             self.tabs.append(attrs["data-tab"])
         if tag == "section":
@@ -38,8 +47,21 @@ class PanelUITests(unittest.TestCase):
         self.assertTrue(page.resources)
         for resource in page.resources:
             self.assertTrue(resource.startswith("/") and not resource.startswith("//"), resource)
+        self.assertIn("/manifest.webmanifest", page.resources)
+        self.assertIn("/icon.svg", page.resources)
+        prompt = page.dialogs["token-prompt"]
+        self.assertIn("aria-labelledby", prompt)
+        self.assertIn(prompt["aria-labelledby"], page.ids)
+        self.assertIn("token-prompt-input", page.labels)
         css = (UI / "theme.css").read_text()
         self.assertNotRegex(css, r"(?i)@import|url\s*\(")
+        manifest = json.loads((UI / "manifest.webmanifest").read_text())
+        icons = {icon["sizes"]: icon for icon in manifest["icons"]}
+        self.assertEqual(icons["192x192"]["src"], "/icon-192.png")
+        self.assertEqual(icons["512x512"]["src"], "/icon-512.png")
+        self.assertEqual(icons["any"]["src"], "/icon.svg")
+        self.assertEqual((UI / "icon-192.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual((UI / "icon-512.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
 
     @unittest.skipUnless(shutil.which("node"), "node is needed for the UI interaction test")
     def test_tabs_and_runtime_requests(self):
@@ -60,11 +82,18 @@ class Node {
   removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, callback) { this.listeners[name] = callback; }
   click() { return this.listeners.click(); }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  focus() { this.focused = true; }
+  dispatchEvent() {}
 }
 const tabs = screens.map(name => { const n = new Node("button"); n.dataset.tab = name; return n; });
 const sections = Object.fromEntries(screens.map(name => [name, new Node("section")]));
 const contents = Object.fromEntries(screens.map(name => [name, new Node("div")]));
-const controls = Object.fromEntries(["sample", "connection", "paired", "mark-read"].map(name => [name, new Node()]));
+const controls = Object.fromEntries([
+  "sample", "connection", "paired", "forget-token", "mark-read", "token-prompt",
+  "token-prompt-form", "token-prompt-input", "token-prompt-error", "token-prompt-cancel"
+].map(name => [name, new Node()]));
 const document = {
   createElement: tag => new Node(tag),
   querySelector: selector => {
@@ -95,8 +124,13 @@ function local(path) {
   assert(path.startsWith("/") && !path.startsWith("//"), `outside request: ${path}`);
   requests.push(path);
 }
+const storage = new Map();
 const context = {
-  document, localStorage: {getItem: () => null, setItem: () => {}},
+  document, localStorage: {
+    getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key)
+  },
   fetch: async (path, options) => {
     local(path);
     if (options && options.method === "POST") {
@@ -108,10 +142,26 @@ const context = {
     return {ok: true, json: async () => fixture[name]};
   },
   EventSource: class { constructor(path) { local(path); } addEventListener() {} },
+  Event: class {},
   setInterval: () => {}
 };
 vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), context);
 setImmediate(async () => {
+  const prompt = controls["token-prompt"];
+  const promptInput = controls["token-prompt-input"];
+  const promptError = controls["token-prompt-error"];
+  assert.equal(prompt.open, true);
+  let prevented = false;
+  controls["token-prompt-form"].listeners.submit({preventDefault() { prevented = true; }});
+  assert.equal(prevented, true);
+  assert.equal(promptError.textContent, "Enter a token, or continue without one.");
+  assert.equal(promptInput.attributes["aria-invalid"], "true");
+  assert.equal(promptInput.focused, true);
+  assert.equal(prompt.open, true);
+  controls["token-prompt-cancel"].click();
+  assert.equal(prompt.open, false);
+  assert.equal(storage.has("panel-write-token"), false);
+  assert.match(controls.connection.textContent, /read-only/);
   for (const [index, tab] of tabs.entries()) {
     tab.click();
     assert.equal(tab.attributes["aria-current"], "page");
@@ -137,6 +187,15 @@ setImmediate(async () => {
   const post = requests.find(item => typeof item === "object");
   assert.equal(Boolean(post.headers["X-Panel-Token"] === controls.paired.value), true);
   assert.equal(JSON.parse(post.body).action, "pause");
+  controls.paired.listeners.input();
+  assert.equal(storage.get("panel-write-token"), controls.paired.value);
+  controls.paired.value = "persisted-token";
+  controls.paired.listeners.input();
+  assert.equal(storage.get("panel-write-token"), "persisted-token");
+  controls["forget-token"].click();
+  assert.equal(controls.paired.value, "");
+  assert.equal(storage.has("panel-write-token"), false);
+  controls.paired.value = "paired-example";
   const refreshedActions = contents.queue.children[2].children[2];
   refreshedActions.children[1].value = "sample direction";
   refreshedActions.children[1].listeners.input();
@@ -171,6 +230,45 @@ setImmediate(async () => {
     assert(requests.includes(`/v1/${name}`));
     assert(requests.includes(`/fixtures/${name}.json`));
   }
+  storage.set("panel-write-token", "restored-token");
+  prompt.open = false;
+  vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), {...context});
+  assert.equal(controls.paired.value, "restored-token");
+  assert.equal(prompt.open, false);
+
+  storage.delete("panel-write-token");
+  controls.paired.value = "";
+  vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), {...context});
+  assert.equal(prompt.open, true);
+  promptInput.value = "saved-from-prompt";
+  controls["token-prompt-form"].listeners.submit({preventDefault() {}});
+  assert.equal(controls.paired.value, "saved-from-prompt");
+  assert.equal(storage.get("panel-write-token"), "saved-from-prompt");
+  assert.equal(prompt.open, false);
+  assert.equal(promptInput.value, "");
+  controls["forget-token"].click();
+  assert.equal(controls.paired.value, "");
+  assert.equal(promptInput.value, "");
+  assert.equal(storage.has("panel-write-token"), false);
+
+  controls.paired.value = "";
+  prompt.open = false;
+  const blockedStorageContext = {
+    ...context,
+    localStorage: {
+      getItem() { throw new Error("storage disabled"); },
+      setItem() { throw new Error("storage disabled"); },
+      removeItem() { throw new Error("storage disabled"); }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), blockedStorageContext);
+  assert.equal(prompt.open, true);
+  assert.match(controls.connection.textContent, /only be used for this visit/);
+  promptInput.value = "session-only-token";
+  controls["token-prompt-form"].listeners.submit({preventDefault() {}});
+  assert.equal(controls.paired.value, "session-only-token");
+  assert.equal(prompt.open, false);
+  assert.match(controls.connection.textContent, /will not persist/);
 });
 """
         result = subprocess.run(
