@@ -1,8 +1,108 @@
 import threading
+import time
 from uuid import uuid4
 
 import pytest
 from factory.server import FactoryApp
+
+
+@pytest.mark.parametrize("backend", ["file", "sqlite"])
+def test_restart_preserves_panel_results_and_submission_identity(config, tmp_path, backend):
+    config["storage"]["queue"] = str(tmp_path / "jobs")
+    config["storage"]["backend"] = backend
+    app = FactoryApp(config)
+    key = str(uuid4())
+    task = {"idempotency_key": key, "privacy": "public", "payload_ref": None,
+            "kind": "chat", "payload": {"text": "hello", "target": "qwen"}}
+    app.submit(task)
+    app._run_job = lambda job: {"id": job["id"], "status": "done", "reply": "ok"}
+    assert app.drain_once()["status"] == "done"
+    app.ledger.record(key, "test", "persisted")
+    restarted = FactoryApp(config)
+    restarted.submit(task)
+    assert restarted.result(key)["reply"] == "ok"
+    assert restarted.ledger.entries(key)[0]["detail"] == "persisted"
+    with pytest.raises(ValueError):
+        restarted.submit({**task, "payload": {"text": "different", "target": "qwen"}})
+
+
+def test_waiting_job_state_is_persisted_for_retry(config):
+    app = FactoryApp(config)
+    app.phone_bridge = None
+    key = str(uuid4())
+    task = {"idempotency_key": key, "privacy": "public", "payload_ref": None,
+            "kind": "chat", "payload": {"text": "hello", "target": "qwen"}}
+    app.submit(task)
+    assert app.drain_once()["status"] == "waiting"
+    restarted = FactoryApp(config)
+    row = restarted.queue.get(key)
+    assert row["state"] == "queued"
+    assert row["job"]["_retry_after"] > time.time()
+    assert restarted.result(key)["status"] == "waiting"
+    assert restarted._claim() is None
+
+
+def test_shared_workers_respect_lane_caps_and_renew_leases(config):
+    config["workers"] = {"max_workers": 2, "lease_seconds": 0.15}
+    first = FactoryApp(config)
+    second = FactoryApp(config)
+    first.queue.enqueue({"id": "local-1", "target": "generic"})
+    first.queue.enqueue({"id": "local-2", "target": "generic"})
+    first.queue.enqueue({"id": "other", "target": "github"})
+    claim = first._claim()
+    started, release = threading.Event(), threading.Event()
+
+    def run(job):
+        started.set()
+        assert release.wait(3)
+        return {"id": job["id"], "status": "done"}
+
+    first._run_job = run
+    worker = threading.Thread(target=first._execute_claimed, args=(claim, 0.01))
+    worker.start()
+    try:
+        assert started.wait(2)
+        time.sleep(0.35)
+        other = second._claim()
+        assert other["job"]["id"] == "other"
+        second._run_job = lambda job: {"id": job["id"], "status": "done"}
+        second._execute_claimed(other, 0.01)
+        assert second._claim() is None
+    finally:
+        release.set()
+        worker.join(3)
+    assert not worker.is_alive()
+    assert first.queue.get("local-1")["state"] == "completed"
+    last = second._claim()
+    assert last["job"]["id"] == "local-2"
+    second._execute_claimed(last, 0.01)
+
+
+def test_lost_lease_cannot_complete_or_requeue(config, monkeypatch):
+    config["workers"] = {"lease_seconds": 0.12}
+    app = FactoryApp(config)
+    app.queue.enqueue({"id": "lost", "target": "generic"})
+    claim = app._claim()
+    started, release = threading.Event(), threading.Event()
+
+    def run(job):
+        started.set()
+        assert release.wait(3)
+        return {"id": job["id"], "status": "done"}
+
+    app._run_job = run
+    worker = threading.Thread(target=app._execute_claimed, args=(claim, 0.01))
+    worker.start()
+    try:
+        assert started.wait(2)
+        monkeypatch.setattr(app.queue, "renew", lambda *_: False)
+        time.sleep(0.2)
+    finally:
+        release.set()
+        worker.join(3)
+    assert not worker.is_alive()
+    assert app.queue.get("lost")["state"] == "queued"
+    assert app.queue.get("lost")["result"] is None
 
 
 def test_slow_lane_does_not_block_another_lane(config):

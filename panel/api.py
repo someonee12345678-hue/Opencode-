@@ -15,6 +15,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote_to_bytes, urlsplit
 from uuid import uuid4
 
+try:
+    from factory.core.factory.control import controls_from_environment
+except ModuleNotFoundError as exc:
+    if exc.name != "factory.core":
+        raise
+    from factory.control import controls_from_environment
 from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.ledger import Ledger
 from panel.register import load_register
@@ -24,6 +30,7 @@ from panel.usage import GitHubUsage
 _PRIVACY = {"kid", "micah", "public", "unknown"}
 _STATUSES = {"queued", "running", "waiting", "done", "failed", "stalled"}
 _MAX_BODY = 1024
+_MAX_CONTROL_BODY = 8192
 _MAX_CALLBACK_BODY = 1024 * 1024
 _DAY = timedelta(days=1)
 
@@ -56,7 +63,7 @@ class PanelData:
     """Thread-safe, sanitized snapshots supplied by local panel components."""
 
     def __init__(self, *, lanes=None, nodes=(), jobs=(), approvals=(), usage=None, logs=(),
-                 ledger_path=None, controller_state_dir=None, meters=None):
+                 ledger_path=None, controller_state_dir=None, meters=None, controls=None):
         self._lanes = lanes if lanes is not None else load_register()
         github = GitHubUsage()
         self._meters = meters if meters is not None else {
@@ -68,6 +75,7 @@ class PanelData:
                            or (Path(state_dir) / "routing.jsonl" if state_dir else None))
         self._ledger_path = Path(configured_path) if configured_path else None
         self._lock = threading.RLock()
+        self._controls = controls if controls is not None else controls_from_environment()
         self._nodes = []
         self._jobs = []
         self._approvals = []
@@ -252,6 +260,18 @@ class PanelData:
                     return result, None
         return None, "not_found"
 
+    def control_job(self, job_id, action, note=None):
+        if self._controls is None:
+            return None, "unavailable"
+        try:
+            result, error = self._controls.control(job_id, action, note)
+        except (OSError, sqlite3.Error):
+            return None, "unavailable"
+        if error is None:
+            with self._lock:
+                self._changed()
+        return result, error
+
     def set_usage(self, lane, used="unknown", left="unknown"):
         if not isinstance(lane, str) or not lane:
             raise ValueError("lane must be a non-empty string")
@@ -359,7 +379,14 @@ class PanelData:
             grouped = {lane["name"]: [] for lane in self._lanes}
             for job in self._jobs:
                 lane = grouped.setdefault(job["lane"], [])
-                lane.append({key: value for key, value in job.items() if key != "lane"})
+                item = {key: value for key, value in job.items() if key != "lane"}
+                try:
+                    control = self._controls.status(job["job_id"]) if self._controls else None
+                except (OSError, sqlite3.Error):
+                    control = None
+                if control is not None:
+                    item["control"] = control
+                lane.append(item)
             return {"lanes": [{"lane": name, "jobs": jobs} for name, jobs in grouped.items()]}
 
     def lanes(self):
@@ -660,6 +687,60 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "invalid_request"})
                 return
             self._json(200, {"status": "accepted"})
+            return
+        prefix = "/v1/queue/"
+        suffix = "/control"
+        if parsed.path.startswith(prefix) and parsed.path.endswith(suffix):
+            raw_id = parsed.path[len(prefix):-len(suffix)]
+            if parsed.query or not raw_id or "/" in raw_id:
+                self._json(404, {"error": "not_found"})
+                return
+            if re.search(r"%(?![0-9a-fA-F]{2})", raw_id):
+                self._json(400, {"error": "invalid_request"})
+                return
+            try:
+                job_id = unquote_to_bytes(raw_id).decode("utf-8")
+            except UnicodeDecodeError:
+                self._json(400, {"error": "invalid_request"})
+                return
+            expected = self.server.write_token
+            supplied = self.headers.get("X-Panel-Token", "")
+            if (not expected or not hmac.compare_digest(
+                    supplied.encode("utf-8"), expected.encode("utf-8"))):
+                self._json(401, {"error": "unauthorized"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > _MAX_CONTROL_BODY:
+                    raise ValueError
+                body = json.loads(self.rfile.read(length))
+                if not isinstance(body, dict):
+                    raise ValueError
+                action = body.get("action")
+                if action == "steer":
+                    note = body.get("note")
+                    if (set(body) != {"action", "note"} or not isinstance(note, str)
+                            or not note.strip() or len(note) > 500):
+                        raise ValueError
+                elif action in ("pause", "resume"):
+                    if set(body) != {"action"}:
+                        raise ValueError
+                    note = None
+                else:
+                    raise ValueError
+            except (ValueError, UnicodeDecodeError):
+                self._json(400, {"error": "invalid_request"})
+                return
+            result, error = self.server.data.control_job(job_id, action, note)
+            errors = {"not_found": (404, "not_found"),
+                      "conflict": (409, "control_conflict"),
+                      "invalid_request": (400, "invalid_request"),
+                      "unavailable": (503, "control_unavailable")}
+            if error is not None:
+                status, code = errors[error]
+                self._json(status, {"error": code})
+            else:
+                self._json(200, result)
             return
         prefix = "/v1/approvals/"
         creating = parsed.path == "/v1/approvals" and not parsed.query

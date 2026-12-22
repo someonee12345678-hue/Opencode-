@@ -10,6 +10,7 @@ const markRead = document.querySelector("#mark-read");
 let reportTime = null;
 let generation = 0;
 let checkpoint = null;
+const steeringDrafts = new Map();
 try {
   checkpoint = localStorage.getItem("panel-report-checkpoint");
 } catch (_) {
@@ -81,6 +82,37 @@ async function decide(id, action) {
   }
 }
 
+async function controlJob(id, action, input) {
+  if (sample.checked) return;
+  if (!token.value) {
+    connection.textContent = "Enter the paired write token before controlling a job.";
+    return;
+  }
+  const body = {action};
+  if (action === "steer") {
+    if (!input.value.trim() || input.value.length > 500) {
+      connection.textContent = "Enter a steering note of 1–500 characters.";
+      return;
+    }
+    body.note = input.value;
+  }
+  try {
+    const response = await fetch(`/v1/queue/${encodeURIComponent(id)}/control`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
+      body: JSON.stringify(body)
+    });
+    if (!response.ok) throw new Error(`Job control failed (${response.status}).`);
+    if (input) {
+      input.value = "";
+      steeringDrafts.delete(id);
+    }
+    await refresh();
+  } catch (error) {
+    connection.textContent = error.message;
+  }
+}
+
 async function requestAction(kind, target) {
   if (sample.checked) return;
   if (!token.value) {
@@ -137,7 +169,33 @@ function render(name, data) {
     for (const lane of [...data.lanes].sort((a, b) =>
       Math.min(3, ...a.jobs.map(priority)) - Math.min(3, ...b.jobs.map(priority)))) {
       content.append(element("h3", lane.lane));
-      showItems(content, lane.jobs, "Job");
+      if (!lane.jobs.length) content.append(element("p", "No items."));
+      for (const job of [...lane.jobs].sort((a, b) => priority(a) - priority(b))) {
+        const {control, ...values} = job;
+        const container = card("Job", {...values, ...(control ? {paused: control.paused} : {})});
+        if (control) {
+          const actions = element("div", undefined, "actions");
+          const action = control.paused ? "resume" : "pause";
+          const button = element("button", control.paused ? "Resume" : "Pause");
+          button.type = "button";
+          button.disabled = sample.checked;
+          button.addEventListener("click", () => controlJob(job.job_id, action));
+          const note = element("textarea");
+          note.maxLength = 500;
+          note.placeholder = "Short steering note";
+          note.setAttribute("aria-label", `Steering note for ${job.job_id}`);
+          note.disabled = sample.checked;
+          note.value = sample.checked ? "" : (steeringDrafts.get(job.job_id) ?? "");
+          note.addEventListener("input", () => steeringDrafts.set(job.job_id, note.value));
+          const steer = element("button", "Steer");
+          steer.type = "button";
+          steer.disabled = sample.checked;
+          steer.addEventListener("click", () => controlJob(job.job_id, "steer", note));
+          actions.append(button, note, steer);
+          container.append(actions);
+        }
+        content.append(container);
+      }
     }
   }
   if (name === "approvals") {
@@ -340,7 +398,7 @@ async function refresh() {
       document.querySelector(`#${name} .content`).replaceChildren(element("p", "Source unavailable.", "error"));
     } else renderMission(name, data);
   }
-  connection.textContent = isSample ? "Sample data — approval buttons are disabled." :
+  connection.textContent = isSample ? "Sample data — write controls are disabled." :
     failed ? "Some data could not be loaded." : "Live data";
 }
 
@@ -351,7 +409,10 @@ for (const button of document.querySelectorAll("nav button")) {
     for (const name of screens) document.getElementById(name).hidden = name !== button.dataset.tab;
   });
 }
-sample.addEventListener("change", refresh);
+sample.addEventListener("change", () => {
+  if (sample.checked) steeringDrafts.clear();
+  return refresh();
+});
 markRead.addEventListener("click", () => {
   if (!reportTime || sample.checked) return;
   try {

@@ -74,6 +74,13 @@ def test_webhook_deduplicates_events(app):
     assert "duplicate" in payload["error"]
 
 
+def test_webhook_deduplicates_across_factory_restarts(config):
+    first = FactoryApp(config)
+    second = FactoryApp(config)
+    assert first.webhook(headers(), b'{"text": "a"}')[0] == 202
+    assert second.webhook(headers(), b'{"text": "a"}')[0] == 409
+
+
 def test_queue_status_reports_depth(app):
     app.webhook(
         headers("e1"),

@@ -1,4 +1,5 @@
 import json
+import time
 
 from factory.clarification import clarify
 from factory.github_lane import GitHubLane
@@ -30,6 +31,8 @@ class Lane:
 
 def test_missing_details_wait_for_new_owner_comment(config, monkeypatch):
     monkeypatch.setenv("FACTORY_GITHUB_TOKEN", "example")
+    now = [time.time()]
+    monkeypatch.setattr(time, "time", lambda: now[0])
     config["github_lane"]["repo"] = "owner/project"
     app = FactoryApp(config)
     lane = Lane(app.ledger)
@@ -40,10 +43,12 @@ def test_missing_details_wait_for_new_owner_comment(config, monkeypatch):
     assert lane.assignments == 0
     lane.comments.append({"id": 11, "author_association": "CONTRIBUTOR",
                           "body": "Files: src/a.py\nAcceptance test: pytest"})
+    now[0] += max(1.0, app._github_interval) + 1
     assert app.drain_once()["reason"] == "awaiting owner clarification"
     assert len(lane.comments) == 2
     lane.comments.append({"id": 12, "author_association": "OWNER",
                           "body": "Files: src/a.py\nAcceptance test: pytest"})
+    now[0] += max(1.0, app._github_interval) + 1
     assert app.drain_once()["reason"] == "GitHub handoff awaiting review"
     assert lane.assignments == 1
 

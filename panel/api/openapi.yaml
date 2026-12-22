@@ -41,6 +41,54 @@ paths:
               examples:
                 sample:
                   externalValue: ./fixtures/queue.json
+  /v1/queue/{job_id}/control:
+    post:
+      operationId: controlQueueJob
+      summary: Cooperatively pause, resume, or steer a running factory job
+      description: >-
+        Controls apply at the next pipeline checkpoint, not during an executing
+        step. Steering notes are consumed by the next step and are not returned.
+      security:
+        - PanelWriteToken: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobControlAction"
+            examples:
+              pause:
+                externalValue: ./fixtures/control-pause.json
+              resume:
+                externalValue: ./fixtures/control-resume.json
+              steer:
+                externalValue: ./fixtures/control-steer.json
+      responses:
+        "200":
+          description: Control accepted; paused indicates the requested state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobControlResult"
+              examples:
+                paused:
+                  externalValue: ./fixtures/control-paused.json
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Job is not running.
+        "409":
+          description: Job is already in that pause state, or its note buffer is full.
+        "503":
+          description: No factory control backend is connected.
   /v1/lanes:
     get:
       operationId: getLanes
@@ -239,7 +287,7 @@ components:
       type: apiKey
       in: header
       name: X-Panel-Token
-      description: Paired token required for approval writes; never sent on reads.
+      description: Paired token required for writes; never sent on reads.
   responses:
     BadRequest:
       description: Request is malformed or has invalid parameters.
@@ -382,6 +430,43 @@ components:
           format: date-time
         target_repo:
           type: string
+        control:
+          $ref: "#/components/schemas/JobControlState"
+    JobControlState:
+      type: object
+      additionalProperties: false
+      required: [paused]
+      properties:
+        paused:
+          type: boolean
+    JobControlAction:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties:
+            action:
+              enum: [pause, resume]
+        - type: object
+          additionalProperties: false
+          required: [action, note]
+          properties:
+            action:
+              const: steer
+            note:
+              type: string
+              minLength: 1
+              maxLength: 500
+              pattern: '\S'
+    JobControlResult:
+      type: object
+      additionalProperties: false
+      required: [job_id, paused]
+      properties:
+        job_id:
+          type: string
+        paused:
+          type: boolean
     LanesResponse:
       type: object
       additionalProperties: false

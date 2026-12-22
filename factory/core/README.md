@@ -44,8 +44,18 @@ review checks. Jobs with no progress for a day are reported as stalled.
 The worker pool defaults to roughly half the detected CPU cores (at least two
 workers to keep lanes independent). `workers.lane_caps` limits concurrent
 dispatches; individual bots are never double-booked. The panel factory adapter
-submits public jobs through the same queue and reads its results. Panel client
-state is in-memory and is not preserved on restart.
+submits public jobs through the same queue and reads its persisted results.
+The queue defaults to a file named `queue.json` beside the configured ledger.
+Set `storage.backend` to `sqlite` to use SQLite for both queue and ledger;
+`storage.queue_backend` and `storage.ledger_backend` can override them
+independently. `storage.queue` selects a shared queue path. Every worker
+sharing a queue must use the same path and backend. The local, GitHub and phone
+lanes each have a shared cap of one, with overrides from `workers.lane_caps`.
+`workers.lease_seconds` defaults to 60; workers renew claims while running.
+Waiting jobs retain their retry time and handoff state. Lost leases cannot
+complete or requeue work, but external side effects remain at-least-once:
+lease loss during an external call cannot undo it, so handoffs and publication
+must be idempotent and reconciled before retry.
 
 ## Swapping in real adapters (configuration only, no rewrites)
 
@@ -106,6 +116,18 @@ policy gate auto-approves and packages the artifact. The mock demo shows the
 primary lane fall back to the fingerprint-aware retry lane when a real check
 fails.
 
+For multi-step work, `job["steps"]` is an ordered list of descriptions. Each
+step asks for the complete updated Python artifact, checks it, and repairs a
+failure before advancing. `pipeline.step_checks` is an optional list of
+trusted argument arrays, for example
+`[["python", "-c", "import ast,sys; ast.parse(sys.stdin.read())"]]`;
+each command receives the candidate source on stdin. Commands are not shell
+strings and run after the candidate. A nonzero exit stops that step. They run
+for every candidate, including best-of-N candidates. The retry cap applies to
+failed rounds across the whole job. With no configured commands, existing
+candidate checks remain unchanged. Mock mode cannot execute configured
+commands and fails closed rather than reporting them green.
+
 ## Trust boundaries and limitations
 
 - Phone integration: the phone is a worker node, not the factory. There is no
@@ -114,11 +136,41 @@ fails.
   phone bridge sends an issue handoff; it cannot prove a CI pass.
 - Code-execution sandbox: mock mode never executes generated code on the host.
   Real execution requires `"sandbox": {"allow_host_exec": true, ...}` and runs
-  subprocesses with a wall-clock cap and resource limits (RLIMIT_CPU/AS).
-  Network isolation is not implemented in this MVP: keep host execution disabled
-  for network-sensitive jobs, and do not treat the host adapter as a network
-  sandbox. The demo makes persisted ledger/fingerprint resets opt-in via
+  subprocesses with a wall-clock cap and resource limits (RLIMIT_CPU/AS). Linux
+  host checks require `unshare` user and network namespaces and libseccomp;
+  they fail closed if isolation cannot be installed. The network namespace
+  and seccomp filter deny network sockets, including Unix sockets. A nonempty
+  `sandbox.network_allowlist` uses Docker only when `allow_host_exec` is true,
+  `docker` and its daemon are reachable, and `sandbox.docker_image` is a
+  configured immutable image reference (`name@sha256:<digest>`). Candidate
+  checks run in read-only containers on an internal bridge with Docker's
+  isolated IPv4 gateway mode; only the restricted CONNECT/GET proxy container
+  has an external interface. Daemons without that network mode fail closed. Host
+  network checks receive only `PATH`; proxy-enabled candidate containers
+  receive only proxy settings. Docker setup failures fail closed, with no host
+  execution fallback. Do not mount the Docker socket or host files into a
+  candidate container. Docker isolation still depends on the host daemon and
+  is not a substitute for a separately isolated machine. Mock checks are
+  static and are not execution proof. A model call itself is not interrupted
+  by the pipeline deadline. The demo makes
+  persisted ledger/fingerprint resets opt-in via
   `python -m factory.demo --reset`.
+- Platform jobs: `runner/factory-platform.yml` needs owner review and copying
+  into `.github/workflows/factory-platform.yml` before GitHub runs it.
+  `platform_checks` must name the repository, a trusted workflow branch
+  (`workflow_ref`), the exact 40-character candidate/workflow-helper commit
+  SHA, workflow and runner-script Git blob IDs, set
+  `allow_public_payload: true`, and name a factory-only credential environment
+  variable with Actions write and Contents read. This explicit opt-in permits
+  public candidate source and check argv to appear in the workflow run. The
+  factory dispatches that SHA as an input along with public candidate source
+  and check argv; its
+  credential is never passed to the workflow. The workflow itself has
+  `contents: read`, no secrets or deployment environment, a timeout, and
+  uploads a small result artifact. The factory verifies the exact SHA, unique
+  dispatch/run, platform job conclusion, and artifact contents before the
+  pipeline can package a Windows/macOS result. GitHub-hosted runs are bounded
+  and do not receive the factory credential.
 
 ## Where the policy gates are ENFORCED in code (not just documented)
 

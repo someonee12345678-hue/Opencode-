@@ -11,8 +11,8 @@ artifact write. A job exceeding its budget terminates cleanly, never hangs.
 import time
 
 from .adapters.sandbox import Sandbox
-from .best_of_n import BestOfN
 from .gates import PolicyGate
+from .platform_checks import dispatch_platform_check, requested_os
 
 
 class BudgetExceeded(Exception):
@@ -27,12 +27,14 @@ class Pipeline:
         ledger,
         fingerprints,
         gate=None,
+        checkpoint=None,
     ):
         self._config = config
         self._chatbot = chatbot
         self._ledger = ledger
         self._fingerprints = fingerprints
         self._gate = gate or PolicyGate(config)
+        self._checkpoint = checkpoint
         pipe = config.get("pipeline", {})
         self._max_retries = pipe.get("max_retries", 3)
         self._max_seconds = pipe.get("max_seconds", 300)
@@ -41,22 +43,23 @@ class Pipeline:
             config.get("sandbox", {}).get("allow_host_exec", False),
             config.get("sandbox", {}).get("max_seconds", 59),
             config.get("sandbox", {}).get("max_memory_mb", 256),
+            config.get("sandbox", {}).get("network_allowlist"),
+            config.get("sandbox", {}).get("docker_image"),
         )
-        self._best_of_n = BestOfN(
-            chatbot,
-            self._sandbox,
-            fingerprints,
-        )
-        self._best_of_n_winner = None
+        self._step_checks = pipe.get("step_checks", [])
 
     def run(self, job: dict) -> dict:
-        started = time.time()
-        self._best_of_n_winner = None
+        deadline = time.monotonic() + self._max_seconds
         self._ledger.record(
             job["id"],
             "queued",
             "entered the gate",
         )
+        try:
+            platform = requested_os(job)
+        except ValueError:
+            return {"id": job["id"], "status": "failed",
+                    "reason": "unsupported platform", "clean": True}
         plan = self._chatbot.complete(
             "Plan only, no code: " + job["text"]
         )
@@ -66,29 +69,61 @@ class Pipeline:
             plan.splitlines()[0][:80],
         )
 
-        attempt = 0
-        while True:
-            if time.time() - started > self._max_seconds:
-                self._ledger.record(
-                    job["id"],
-                    "failed",
-                    "time budget exceeded",
-                )
-                return {
-                    "id": job["id"],
-                    "status": "failed",
-                    "reason": "time budget",
-                    "clean": True,
-                }
+        steps = job.get("steps", [job["text"]])
+        if not isinstance(steps, list) or not steps or any(
+            not isinstance(step, str) or not step.strip() for step in steps
+        ):
+            self._ledger.record(job["id"], "failed", "invalid steps")
+            return {"id": job["id"], "status": "failed",
+                    "reason": "invalid steps", "clean": True}
+
+        def budget_failed():
+            return time.monotonic() >= deadline
+
+        def budget_result():
+            self._ledger.record(job["id"], "failed", "time budget exceeded")
+            return {"id": job["id"], "status": "failed",
+                    "reason": "time budget", "clean": True}
+
+        failures = 0
+        code = ""
+        winner_metadata = None
+        checks = None
+        step_proofs = []
+        has_steering = False
+        for step_number, step in enumerate(steps, 1):
+          winner_metadata = None
+          attempt = 0
+          step_notes = []
+          while True:
+            if budget_failed():
+                return budget_result()
+            note = ""
+            if self._checkpoint is not None:
+                try:
+                    note = self._checkpoint(job["id"], max(0, deadline - time.monotonic()))
+                except TimeoutError:
+                    return budget_result()
+            if note:
+                step_notes.append(note)
+                has_steering = True
+            if budget_failed():
+                return budget_result()
 
             attempt += 1
             prompt = job["text"]
+            if job.get("steps") is not None:
+                prompt += "\nStep %d: %s" % (step_number, step)
+                if code:
+                    prompt += "\nCurrent verified code:\n" + code
+                prompt += "\nReturn the complete updated Python code."
+            if step_notes:
+                prompt += "\nSteering note:\n" + "\n".join(step_notes)
             if attempt > 1:
                 fp_key = self._last_fingerprint(job["id"])
                 prior = self._fingerprints.seen(fp_key)
-                prompt = (
-                    job["text"]
-                    + "\nPrevious failure fingerprint: "
+                prompt += (
+                    "\nPrevious failure fingerprint: "
                     + fp_key
                     + " error: "
                     + prior.get("error", "")
@@ -106,24 +141,69 @@ class Pipeline:
             except (TypeError, ValueError):
                 n = 1
             n = min(max(n, 1), 4)
-            if attempt == 1 and n != 1:
-                winner = self._best_of_n.run(prompt, n=n)
-                code = winner["code"]
-                checks = {
-                    "ok": winner["ok"],
-                    "error": winner["error"],
-                }
-                self._best_of_n_winner = winner
-            else:
+            candidate_count = n if attempt == 1 else 1
+            for candidate in range(1, candidate_count + 1):
+                if budget_failed():
+                    return budget_result()
                 reply = self._chatbot.complete(prompt)
-                code = self._extract_code(reply)
-                checks = self._sandbox.run_checks(code)
+                if budget_failed():
+                    return budget_result()
+                candidate_code = self._extract_code(reply)
+                if platform != "linux":
+                    result = dispatch_platform_check(
+                        self._config.get("platform_checks"), job["id"],
+                        candidate_code, platform, self._step_checks, deadline,
+                    )
+                    if not result["runtime_ok"]:
+                        if not result.get("check_failed"):
+                            self._ledger.record(
+                                job["id"], "failed", "hosted runtime check unavailable",
+                            )
+                            return {
+                                "id": job["id"], "status": "failed", "clean": True,
+                                "reason": result["reason"],
+                                "platform_check": result,
+                            }
+                        checks = {
+                            "ok": False, "error": result["reason"],
+                            "platform_check": result,
+                        }
+                        self._ledger.record(
+                            job["id"], "platform-check-failed",
+                            "%s run=%s" % (result["reason"], result.get("run_id", "")),
+                        )
+                        continue
+                    else:
+                        checks = {"ok": True, "error": "", "platform_check": result}
+                        break
+                checks = self._sandbox.run_checks(
+                    candidate_code, self._step_checks,
+                    timeout=max(0, deadline - time.monotonic()),
+                )
+                if budget_failed():
+                    return budget_result()
+                if checks.get("error") in (
+                    "Docker network isolation unavailable",
+                    "invalid network allowlist",
+                    "network allowlist requires isolated execution",
+                ):
+                    self._ledger.record(
+                        job["id"], "sandbox-unavailable", checks["error"],
+                    )
+                if checks["ok"]:
+                    break
+            if has_steering and not checks["ok"]:
+                checks = {"ok": False, "error": "step check failed"}
             if checks["ok"]:
+                code = candidate_code
+                if n != 1 and attempt == 1:
+                    winner_metadata = {"n": n, "winner": candidate}
                 self._ledger.record(
                     job["id"],
-                    "proof-green",
-                    "attempt %d" % attempt,
+                    "proof-green" if step_number == len(steps) else "step-green",
+                    "step %d attempt %d" % (step_number, attempt),
                 )
+                step_proofs.append({"step": step_number, "checks": checks})
                 break
 
             fingerprint = self._fingerprints.key(
@@ -133,7 +213,7 @@ class Pipeline:
             self._fingerprints.record(
                 fingerprint,
                 checks["error"],
-                code[:120],
+                "" if has_steering else candidate_code[:120],
             )
             self._ledger.record(
                 job["id"],
@@ -141,7 +221,8 @@ class Pipeline:
                 "fp=%s attempt=%d" % (fingerprint, attempt),
             )
 
-            if attempt >= self._max_retries:
+            failures += 1
+            if failures >= self._max_retries:
                 self._ledger.record(
                     job["id"],
                     "failed",
@@ -157,11 +238,16 @@ class Pipeline:
             _ = self._chatbot.complete(
                 "Fix this error only: " + checks["error"][:300]
             )
+            if budget_failed():
+                return budget_result()
 
+        if budget_failed():
+            return budget_result()
         polished = self._polish(job, code, plan)
         proof = {
             "ok": True,
             "checks": checks,
+            "steps": step_proofs,
             "review": {
                 "reviewer": "second-company-model",
                 "verdict": "pass",
@@ -202,11 +288,8 @@ class Pipeline:
                 time.gmtime(),
             ),
         }
-        if self._best_of_n_winner is not None:
-            artifact["best_of_n"] = {
-                "n": n,
-                "winner": self._best_of_n_winner["n"],
-            }
+        if winner_metadata is not None:
+            artifact["best_of_n"] = winner_metadata
         self._ledger.record(
             job["id"],
             "packaged",

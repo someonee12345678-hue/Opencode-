@@ -63,6 +63,32 @@ class ScriptedGH:
         raise AssertionError("unexpected command: %r" % (args,))
 
 
+class ScreenshotGH(ScriptedGH):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.files = [{"filename": "panel/ui/index.html", "status": "modified"}]
+        self.comments = []
+
+    def __call__(self, args, **kwargs):
+        if args[1:3] == ["api", "repos/o/r/issues/31/comments?per_page=100&page=1"]:
+            self.calls.append((args, kwargs))
+            return Result(self.comments)
+        if args[1:5] == ["api", "--method", "POST", "repos/o/r/issues/31/comments"]:
+            self.calls.append((args, kwargs))
+            comment = {
+                "id": len(self.comments) + 1,
+                "body": json.loads(kwargs["input"])["body"],
+                "user": {"login": "factory-bot"},
+                "html_url": "https://github.example/comment",
+            }
+            self.comments.append(comment)
+            return Result(comment)
+        if args[1:3] == ["api", "repos/o/r/issues/comments/1"]:
+            self.calls.append((args, kwargs))
+            return Result(self.comments[0])
+        return super().__call__(args, **kwargs)
+
+
 def _objects(head="abc123", proof_label=False):
     labels = [{"name": "proof-green"}] if proof_label else []
     issue = {
@@ -107,6 +133,165 @@ def _objects(head="abc123", proof_label=False):
         ]
     }
     return issue, pr, status, checks
+
+
+def _screenshot_proof():
+    return {
+        "status": "captured",
+        "head": "abc1234",
+        "files": ["ui-before.png", "ui-after.png"],
+        "links": [
+            "https://github.com/user-attachments/assets/00000000-0000-0000-0000-000000000001",
+            "https://github.com/user-attachments/assets/00000000-0000-0000-0000-000000000002",
+        ],
+    }
+
+
+def test_screenshot_attachment_rechecks_draft_and_posts_confirmed_comment():
+    issue, pr, status, checks = _objects(head="abc1234")
+    runner = ScriptedGH(issue, pr, status, checks)
+    lane = GitHubLane("o/r", MemoryLedger(), runner=runner)
+    comments = []
+    lane.create_comment = lambda repo, number, body: (
+        comments.append((repo, number, body)) or {"url": "https://github.example/comment"}
+    )
+    outcome = lane.attach_screenshot_proof({"number": 7}, _screenshot_proof())
+    assert outcome["status"] == "attached"
+    assert comments[0][:2] == ("o/r", 31)
+    assert "`abc1234`" in comments[0][2]
+    assert _screenshot_proof()["links"][0] in comments[0][2]
+    assert sum(args[1:3] == ["pr", "view"] for args, _ in runner.calls) == 3
+
+
+def test_screenshot_attachment_rejects_stale_untrusted_and_unsafe_links():
+    issue, pr, status, checks = _objects(head="abc1234")
+    runner = ScriptedGH(issue, pr, status, checks)
+    lane = GitHubLane("o/r", MemoryLedger(), runner=runner)
+    comments = []
+    lane.create_comment = lambda *args: comments.append(args)
+    proof = _screenshot_proof()
+    proof["links"][0] += "?credential=bad"
+    assert lane.attach_screenshot_proof({"number": 7}, proof)["reason"] == "invalid-proof"
+    assert not runner.calls
+    pr["headRefOid"] = "def456"
+    assert lane.attach_screenshot_proof({"number": 7}, _screenshot_proof())["reason"] == "stale-or-unassociated"
+    pr["headRefOid"] = "abc1234"
+    pr["isDraft"] = False
+    assert lane.attach_screenshot_proof({"number": 7}, _screenshot_proof())["reason"] == "stale-or-unassociated"
+    assert not comments
+
+
+def test_screenshot_attachment_reports_head_change_after_post():
+    issue, pr, status, checks = _objects(head="abc1234")
+    runner = ScriptedGH(issue, pr, status, checks)
+    lane = GitHubLane("o/r", MemoryLedger(), runner=runner)
+
+    def post(*args):
+        pr["headRefOid"] = "def456"
+        return {"url": "https://github.example/comment"}
+
+    lane.create_comment = post
+    assert lane.attach_screenshot_proof({"number": 7}, _screenshot_proof()) == {
+        "status": "blocked", "reason": "stale-after-comment",
+    }
+
+
+def test_observed_draft_shim_attempts_screenshot_attachment():
+    issue, pr, status, checks = _objects(head="abc1234")
+    lane = GitHubLane("o/r", MemoryLedger(), runner=ScriptedGH(issue, pr, status, checks))
+    lane.create_comment = lambda *args: {"url": "https://github.example/comment"}
+    result = {"proof": {"ok": True}, "screenshot_proof": _screenshot_proof()}
+
+    assert lane.open_draft_pr({"number": 7}, result, "copilot/fix") == pr["url"]
+    assert result["screenshot_proof"]["linked_to_pull_request"] is True
+
+
+def test_github_reconciliation_posts_skip_once_for_exact_ui_head():
+    issue, pr, status, checks = _objects(head="abc1234")
+    runner = ScreenshotGH(issue, pr, status, checks)
+    lane = GitHubLane("o/r", MemoryLedger(), runner=runner)
+
+    first = lane.reconcile_job({"number": 7})
+    second = lane.reconcile_job({"number": 7})
+
+    assert first["screenshot_proof"]["linked_to_pull_request"] is True
+    assert second["screenshot_proof"]["linked_to_pull_request"] is True
+    assert len(runner.comments) == 1
+    assert runner.comments[0]["body"] == (
+        "Screenshot proof skipped for head `abc1234`: "
+        "sandbox-snapshots-unavailable."
+    )
+
+
+def test_github_reconciliation_does_not_post_skip_after_head_changes():
+    issue, pr, status, checks = _objects(head="abc1234")
+
+    class HeadChanges(ScreenshotGH):
+        def __init__(self, *args):
+            super().__init__(*args)
+            self.issue_reads = 0
+
+        def __call__(self, args, **kwargs):
+            if args[1:3] == ["issue", "view"]:
+                self.issue_reads += 1
+                if self.issue_reads == 3:
+                    self.pr["headRefOid"] = "def5678"
+            return super().__call__(args, **kwargs)
+
+    runner = HeadChanges(issue, pr, status, checks)
+    outcome = GitHubLane("o/r", MemoryLedger(), runner=runner).reconcile_job({"number": 7})
+    assert outcome["screenshot_proof"]["attachment_status"]["reason"] == "stale-or-unassociated"
+    assert runner.comments == []
+
+
+def test_github_reconciliation_does_not_post_skip_without_green_allowed_proof():
+    for case in ("red", "stale-check", "protected"):
+        issue, pr, status, checks = _objects(head="abc1234")
+        runner = ScreenshotGH(issue, pr, status, checks)
+        if case == "red":
+            checks["check_runs"][0]["conclusion"] = "failure"
+        elif case == "stale-check":
+            checks["check_runs"][0]["head_sha"] = "def5678"
+        else:
+            runner.files.append({"filename": "infra/config", "status": "modified"})
+        lane = GitHubLane("o/r", MemoryLedger(), runner=runner, protected_paths=["infra/"])
+        outcome = lane.reconcile_job({"number": 7})
+        assert outcome["status"] == "blocked"
+        assert "screenshot_proof" not in outcome
+        assert runner.comments == []
+
+
+def test_github_rechecks_proof_before_posting_skip():
+    issue, pr, status, checks = _objects(head="abc1234")
+
+    class ProofRevoked(ScreenshotGH):
+        def __init__(self, *args):
+            super().__init__(*args)
+            self.status_reads = 0
+
+        def __call__(self, args, **kwargs):
+            if args[1] == "api" and args[2].endswith("/status"):
+                self.status_reads += 1
+                if self.status_reads == 2:
+                    self.status["statuses"][0]["state"] = "failure"
+            return super().__call__(args, **kwargs)
+
+    runner = ProofRevoked(issue, pr, status, checks)
+    outcome = GitHubLane("o/r", MemoryLedger(), runner=runner).reconcile_job({"number": 7})
+    assert outcome["screenshot_proof"]["attachment_status"]["reason"] == "proof-not-green"
+    assert runner.comments == []
+
+
+def test_screenshot_links_do_not_also_post_skip():
+    issue, pr, status, checks = _objects(head="abc1234")
+    runner = ScreenshotGH(issue, pr, status, checks)
+    lane = GitHubLane("o/r", MemoryLedger(), runner=runner)
+    result = {"proof": {"ok": True}, "screenshot_proof": _screenshot_proof()}
+
+    assert lane.open_draft_pr({"number": 7}, result, "copilot/fix") == pr["url"]
+    assert result["screenshot_proof"]["linked_to_pull_request"] is True
+    assert len(runner.comments) == 1
+    assert "Screenshot proof supplied" in runner.comments[0]["body"]
 
 
 def test_phone_pr_proof_requires_expected_branch_and_green_checks():
