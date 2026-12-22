@@ -151,11 +151,13 @@ class Controller:
                 if self.shared_job_store is not None and job.get("privacy") == "public"
                 else self.job_store
             )
+            existing = target.get(job_id)
             target.create(job)
-            target.update(
-                job_id, status=state, lane=lane,
-                result={"reason": result} if result else None,
-            )
+            if existing is None:
+                target.update(
+                    job_id, status=state, lane=lane,
+                    result={"reason": result} if result else None,
+                )
             if target is self.shared_job_store:
                 self.job_store.delete(job_id)
 

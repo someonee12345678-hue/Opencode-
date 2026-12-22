@@ -242,6 +242,9 @@ class FactoryApp:
                     canonical_job["id"], status=status, lane=record.get("lane"),
                     result=record.get("result"),
                 )
+                self.job_store.import_queue_events(
+                    canonical_job["id"], self.queue.events(canonical_job["id"]),
+                )
             self.queue = LaneAwareQueue(
                 CanonicalQueueView(self.queue, self.job_store, lane_caps=caps)
             )

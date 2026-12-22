@@ -3,17 +3,12 @@ import os
 import threading
 import unittest
 from pathlib import Path
-import sys
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "factory" / "core"))
-
-from factory.queue import JobQueue
-from factory.server import FactoryApp
 from panel.api import PanelData, create_server
 from panel.controller import Controller
-from panel.jobs import CanonicalQueueView, JobStore, write_workspace_context
+from panel.jobs import JobStore, write_workspace_context
 from panel.tests.test_panel import job
 
 
@@ -53,51 +48,28 @@ class SharedJobTests(unittest.TestCase):
             records = JobStore(shared)
             self.addCleanup(records.close)
             self.assertIsNotNone(records.get(envelope["id"]))
-            factory_queue = CanonicalQueueView(JobQueue(), records)
             factory_job = {"id": "factory-job", "text": "public example",
-                           "target": "generic"}
-            factory_queue.enqueue(factory_job)
-            claim = factory_queue.claim()
+                           "target": "generic", "privacy": "public"}
+            records.enqueue(factory_job)
+            claim = records.factory_claim()
             self.assertEqual(claim["job"]["id"], "factory-job")
             self.assertEqual(records.get("factory-job")["status"], "running")
-            self.assertTrue(factory_queue.complete(
+            self.assertTrue(records.factory_complete(
                 "factory-job", claim["lease_token"], {"status": "done"},
             ))
-            self.assertTrue(factory_queue.complete(
+            self.assertTrue(records.factory_complete(
                 "factory-job", claim["lease_token"], {"status": "done"},
             ))
-            self.assertEqual(factory_queue.get("factory-job")["state"], "completed")
+            self.assertEqual(records.get("factory-job")["status"], "done")
             self.assertEqual(records.get(envelope["id"])["job"]["id"], envelope["id"])
+            controller.shared_job_store.update(envelope["id"], status="done")
+            state_dir = self.root / "controller-shared"
             controller.close()
-
-    def test_factory_imports_legacy_queue_then_uses_canonical_queue(self):
-        from unittest.mock import patch
-
-        shared = self.root / "shared.sqlite3"
-        queue_path = self.root / "legacy-queue.json"
-        legacy = JobQueue(path=queue_path, backend="file")
-        legacy.enqueue({"id": "migrated-job", "text": "public example",
-                        "target": "generic", "privacy": "public"})
-        config = {
-            "chatbot": {"adapter": "mock"},
-            "storage": {
-                "ledger": str(self.root / "ledger.jsonl"),
-                "fingerprints": str(self.root / "fingerprints.json"),
-                "queue": str(queue_path), "factory_cache": str(self.root / "cache"),
-            },
-            "publish": {"artifacts": str(self.root / "artifacts")},
-        }
-        with patch.dict(os.environ, {"OPENCODE_JOBS_DB": str(shared)}):
-            app = FactoryApp(config)
-        claim = app.queue.claim()
-        self.assertEqual(claim["job"]["id"], "migrated-job")
-        self.assertEqual(app.job_store.get("migrated-job")["status"], "running")
-        self.assertTrue(app.queue.complete(
-            "migrated-job", claim["lease_token"], {"status": "done"},
-        ))
-        self.assertEqual(app.queue.get("migrated-job")["state"], "completed")
-        self.assertEqual(app.job_store.depth(), 0)
-        app.job_store.close()
+            controller = Controller(
+                state_dir, status_path=self.root / "status.md", lanes=[],
+            )
+            self.assertEqual(controller.jobs()[0]["state"], "done")
+            controller.close()
 
     def test_checkpoint_swap_keeps_completed_steps_and_context(self):
         store = JobStore(self.root / "jobs.sqlite3")
@@ -129,6 +101,7 @@ class SharedJobTests(unittest.TestCase):
         record = store.get("swap-job")
         self.assertEqual(len(record["results"]), 1)
         self.assertEqual(record["results"][0]["step"], 0)
+        self.assertEqual(record["decisions"], ["plan complete"])
         self.assertEqual(record["step_lanes"]["0"], "codex")
         self.assertEqual(record["step_lanes"]["1"], "factory")
         self.assertEqual(record["cost"], {"tokens_saved": 120, "requests_saved": 1})

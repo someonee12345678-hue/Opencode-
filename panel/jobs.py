@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 from panel.envelope import KINDS, validate
+from panel.critics import critic_author
 from panel.register import LaneScoreStore, default_lane_score_path, load_register
 from panel.router import Router
 
@@ -138,6 +139,8 @@ class JobStore:
                 raise ValueError("invalid step name")
             if not isinstance(lane, str) or not lane:
                 raise ValueError("step lane must be a nonempty string")
+            if lane.lower() == "router picks":
+                lane = "router picks"
             steps.append({"name": name})
             lanes[str(index)] = lane
         return steps, lanes
@@ -245,19 +248,31 @@ class JobStore:
                 and target in {"panel", "laptop", "phone", "any"} else "any"
             )
             routed["privacy"] = routed.get("privacy", "public")
+        author = critic_author(routed) if routed.get("version") == "adapter/1" else None
+        author_provider = lane_map.get(author, {}).get("provider") if author else None
+
+        def independent(candidate):
+            provider = candidate.get("provider")
+            return author is None or (
+                author_provider not in {None, "", "unknown"}
+                and provider not in {None, "", "unknown", author_provider}
+                and candidate["name"] != author
+            )
+
         if requested != "router picks":
             requested = _LANE_ALIASES.get(requested, requested)
             lane = lane_map.get(requested)
             if lane is None:
                 raise ValueError("unknown step lane")
             router = Router(lanes, _NullLedger())
-            if not router._eligible(lane, routed, legal):
+            if not independent(lane) or not router._eligible(lane, routed, legal):
                 raise PermissionError("step lane is not eligible")
             return requested
         router = Router(lanes, _NullLedger())
         candidates = [
             item for item in lanes
             if router._eligible(item, routed, legal)
+            and independent(item)
             and item.get("capabilities", {}).get(routed["kind"]) in {"ok", "strong"}
         ]
         if not candidates:
@@ -438,6 +453,10 @@ class JobStore:
                 "at": now, "context": context,
                 "saved_tokens": saved_tokens, "saved_requests": saved_requests,
             })
+            decisions = record["decisions"]
+            decisions.extend(
+                item for item in context.get("decisions", []) if item not in decisions
+            )
             step_lanes = record["step_lanes"]
             if next_lane is not None:
                 step_lanes[str(record["active_step"])] = next_lane
@@ -446,12 +465,12 @@ class JobStore:
             cost["requests_saved"] = cost.get("requests_saved", 0) + saved_requests
             self.db.execute(
                 "UPDATE job_records SET context=?,checkpoints=?,lease_lane=?,lease_token=?,"
-                "lease_until=?,step_lanes=?,cost=?,updated=? WHERE id=?",
+                "lease_until=?,step_lanes=?,cost=?,decisions=?,updated=? WHERE id=?",
                 (_encoded(context), _encoded(checkpoints),
                  None if release else record["lease_lane"],
                  None if release else stored_token,
                  None if release else record["lease_until"], _encoded(step_lanes),
-                 _encoded(cost), now, job_id),
+                 _encoded(cost), _encoded(decisions), now, job_id),
             )
             return True
 
@@ -850,6 +869,28 @@ class JobStore:
                         "SELECT job_id,state,at FROM job_queue_events WHERE job_id=? "
                         "ORDER BY sequence", (job_id,)
                     )]
+
+    def import_queue_events(self, job_id, events):
+        if not isinstance(events, list):
+            raise ValueError("queue events must be a list")
+        with self._lock, self.db:
+            existing = self.db.execute(
+                "SELECT 1 FROM job_queue_events WHERE job_id=? LIMIT 1", (job_id,)
+            ).fetchone()
+            if existing:
+                return False
+            for event in events:
+                if (not isinstance(event, dict) or event.get("job") != job_id
+                        or not isinstance(event.get("state"), str)
+                        or not isinstance(event.get("at"), (int, float))
+                        or isinstance(event.get("at"), bool)
+                        or not math.isfinite(event["at"])):
+                    raise ValueError("invalid queue event")
+                self.db.execute(
+                    "INSERT INTO job_queue_events(job_id,state,at) VALUES(?,?,?)",
+                    (job_id, event["state"], event["at"]),
+                )
+            return True
 
 
 class _NullLedger:
