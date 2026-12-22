@@ -69,6 +69,36 @@ paths:
               examples:
                 sample:
                   externalValue: ./fixtures/approvals.json
+    post:
+      operationId: requestActionApproval
+      summary: Request approval for a lane switch or failed job re-queue
+      security:
+        - PanelWriteToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+            examples:
+              sample:
+                externalValue: ./fixtures/action-request.json
+      responses:
+        "201":
+          description: Pending approval, not an executed action.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+              examples:
+                sample:
+                  externalValue: ./fixtures/action-pending.json
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          description: The configured audit ledger could not be written; no request was created.
   /v1/approvals/{approval_id}:
     post:
       operationId: decideApproval
@@ -350,6 +380,8 @@ components:
         queued_at:
           type: [string, "null"]
           format: date-time
+        target_repo:
+          type: string
     LanesResponse:
       type: object
       additionalProperties: false
@@ -409,6 +441,52 @@ components:
         requested_at:
           type: string
           format: date-time
+        target:
+          $ref: "#/components/schemas/ActionTarget"
+        action_status:
+          type: string
+          enum: [completed, not_connected, failed, declined]
+        audit_status:
+          type: string
+          const: failed
+    ActionTarget:
+      oneOf:
+        - $ref: "#/components/schemas/LaneSwitchTarget"
+        - $ref: "#/components/schemas/RequeueTarget"
+    LaneSwitchTarget:
+      type: object
+      additionalProperties: false
+      required: [lane, "on"]
+      properties:
+        lane:
+          type: string
+        "on":
+          type: boolean
+    RequeueTarget:
+      type: object
+      additionalProperties: false
+      required: [job_id]
+      properties:
+        job_id:
+          type: string
+    ActionRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, target]
+          properties:
+            kind:
+              const: lane_switch
+            target:
+              $ref: "#/components/schemas/LaneSwitchTarget"
+        - type: object
+          additionalProperties: false
+          required: [kind, target]
+          properties:
+            kind:
+              const: requeue
+            target:
+              $ref: "#/components/schemas/RequeueTarget"
     ApprovalAction:
       type: object
       additionalProperties: false
@@ -427,6 +505,9 @@ components:
         status:
           type: string
           enum: [approved, declined]
+        action_status:
+          type: string
+          enum: [completed, not_connected, failed, declined]
     UsageResponse:
       type: object
       additionalProperties: false
@@ -521,6 +602,10 @@ components:
           type: [string, "null"]
         next:
           type: [string, "null"]
+        reference:
+          type: string
+        target_repo:
+          type: string
     PrivacyClass:
       type: string
       enum: [kid, micah, public, unknown]

@@ -1,6 +1,8 @@
 "use strict";
 
-const screens = ["nodes", "queue", "approvals", "usage", "logs", "morning-report"];
+const screens = ["nodes", "queue", "approvals", "usage", "logs", "morning-report",
+  "projects", "bots", "fix-it", "conductor", "health", "context"];
+const sources = ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"];
 const sample = document.querySelector("#sample");
 const connection = document.querySelector("#connection");
 const token = document.querySelector("#paired");
@@ -79,6 +81,53 @@ async function decide(id, action) {
   }
 }
 
+async function requestAction(kind, target) {
+  if (sample.checked) return;
+  if (!token.value) {
+    connection.textContent = "Enter the paired write token on the Approvals screen first.";
+    return;
+  }
+  try {
+    const response = await fetch("/v1/approvals", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
+      body: JSON.stringify({kind, target})
+    });
+    if (!response.ok) throw new Error(`Approval request failed (${response.status}).`);
+    await refresh();
+    connection.textContent = "Approval requested — no action has run.";
+  } catch (error) {
+    connection.textContent = error.message;
+  }
+}
+
+function approvalItems(content, items) {
+  if (!items.length) content.append(element("p", "No approvals."));
+  for (const item of [...items].sort((a, b) => priority(a) - priority(b))) {
+    const container = card("Approval", {
+      what: item.kind ?? "unknown",
+      "who asked": item.requested_by ?? "unknown — not provided",
+      "approving does": item.approval_effect ?? "unknown — not provided",
+      ...item
+    });
+    if (item.action_status === "not_connected") container.append(element("p", "Not connected yet — action did not run.", "status-attention"));
+    if (item.action_status === "failed") container.append(element("p", "Action failed or outcome unknown; check before retrying.", "status-problem"));
+    if (item.audit_status === "failed") container.append(element("p", "Audit record could not be written.", "status-problem"));
+    if (item.status === "pending") {
+      const actions = element("div", undefined, "actions");
+      for (const action of ["approve", "decline"]) {
+        const button = element("button", action === "approve" ? "Approve" : "Decline");
+        button.type = "button";
+        button.disabled = sample.checked;
+        button.addEventListener("click", () => decide(item.id, action));
+        actions.append(button);
+      }
+      container.append(actions);
+    }
+    content.append(container);
+  }
+}
+
 function render(name, data) {
   const content = document.querySelector(`#${name} .content`);
   content.replaceChildren();
@@ -92,27 +141,7 @@ function render(name, data) {
     }
   }
   if (name === "approvals") {
-    if (!data.approvals.length) content.append(element("p", "No approvals."));
-    for (const item of [...data.approvals].sort((a, b) => priority(a) - priority(b))) {
-      const container = card("Approval", {
-        what: item.kind ?? "unknown",
-        "who asked": item.requested_by ?? "unknown — not provided",
-        "approving does": item.approval_effect ?? "unknown — not provided",
-        ...item
-      });
-      if (item.status === "pending") {
-        const actions = element("div", undefined, "actions");
-        for (const action of ["approve", "decline"]) {
-          const button = element("button", action === "approve" ? "Approve" : "Decline");
-          button.type = "button";
-          button.disabled = sample.checked;
-          button.addEventListener("click", () => decide(item.id, action));
-          actions.append(button);
-        }
-        container.append(actions);
-      }
-      content.append(container);
-    }
+    approvalItems(content, data.approvals);
   }
   if (name === "usage") {
     if (!data.lanes.length) content.append(element("p", "No metered lanes available."));
@@ -176,11 +205,109 @@ function render(name, data) {
   }
 }
 
+function renderMission(name, data) {
+  const content = document.querySelector(`#${name} .content`);
+  content.replaceChildren();
+  if (name === "projects") {
+    const groups = new Map();
+    for (const lane of data.queue.lanes) for (const job of lane.jobs) {
+      const repo = job.target_repo ?? "Unknown repository";
+      if (!groups.has(repo)) groups.set(repo, {counts: {}, jobs: []});
+      const group = groups.get(repo);
+      group.counts[job.status] = (group.counts[job.status] ?? 0) + 1;
+      group.jobs.push({...job, lane: lane.lane});
+    }
+    if (!groups.size) content.append(element("p", "No project jobs available."));
+    for (const [repo, group] of groups) {
+      content.append(card(repo, group.counts));
+      for (const job of group.jobs) {
+        const events = data.logs.logs.filter(log => log.reference === job.job_id);
+        content.append(card("Job", {...job, ledger_events: events.length}));
+      }
+    }
+    content.append(element("h3", "Ledger activity by repository"));
+    const ledgerGroups = new Map();
+    const reposByJob = new Map([...groups].flatMap(([repo, group]) =>
+      group.jobs.map(job => [job.job_id, repo])));
+    for (const log of data.logs.logs) {
+      if (log.event === "redacted") continue;
+      const repo = log.target_repo ?? reposByJob.get(log.reference) ?? "Unknown repository";
+      if (!ledgerGroups.has(repo)) ledgerGroups.set(repo, Object.create(null));
+      const counts = ledgerGroups.get(repo);
+      const state = log.next ?? "unknown";
+      counts[state] = (counts[state] ?? 0) + 1;
+    }
+    if (!ledgerGroups.size) content.append(element("p", "No ledger activity available."));
+    for (const [repo, counts] of ledgerGroups) content.append(card(repo, counts));
+    content.append(element("p", "Repository and ledger-to-job links not recorded are unknown; project activity outside this panel is not fed."));
+  }
+  if (name === "bots") {
+    content.append(element("h3", "Nodes"));
+    showItems(content, data.nodes.nodes, "Node");
+    content.append(element("h3", "Lanes, capabilities and limitations"));
+    if (!data.lanes.lanes.length) content.append(element("p", "No lanes."));
+    for (const lane of data.lanes.lanes) {
+      const container = card(lane.name, lane);
+      const button = element("button", lane.on ? "Request switch off" : "Request switch on");
+      button.type = "button";
+      button.disabled = sample.checked;
+      button.addEventListener("click", () => requestAction("lane_switch", {lane: lane.name, on: !lane.on}));
+      container.append(button);
+      content.append(container);
+    }
+    content.append(element("p", "Builder, research, phone and model activity not recorded by this panel is not fed."));
+  }
+  if (name === "fix-it") {
+    content.append(element("h3", "Stalled nodes and lanes"));
+    showItems(content, data.stalled.items, "Stalled");
+    content.append(element("h3", "Failed runs"));
+    const failures = data.logs.logs.filter(log => log.event === "failed_run");
+    if (!failures.length) content.append(element("p", "No failed runs."));
+    for (const failure of failures) {
+      const container = card("Failed run", failure);
+      if (failure.reference && ["execution_failed", "quality_check_failed"].includes(failure.error)) {
+        const button = element("button", "Request re-queue");
+        button.type = "button";
+        button.disabled = sample.checked;
+        button.addEventListener("click", () => requestAction("requeue", {job_id: failure.reference}));
+        container.append(button);
+      } else {
+        container.append(element("p", "Re-queue unavailable: job reference or safe outcome not recorded."));
+      }
+      content.append(container);
+    }
+    content.append(element("h3", "Failed queued jobs"));
+    const jobs = data.queue.lanes.flatMap(lane => lane.jobs.filter(job => job.status === "failed"));
+    if (!jobs.length) content.append(element("p", "No failed jobs."));
+    for (const job of jobs) {
+      const container = card("Failed job", job);
+      const button = element("button", "Request re-queue");
+      button.type = "button";
+      button.disabled = sample.checked;
+      button.addEventListener("click", () => requestAction("requeue", {job_id: job.job_id}));
+      container.append(button);
+      content.append(container);
+    }
+    content.append(element("p", "Repair attempts and external CI details are not fed."));
+  }
+  if (name === "conductor") {
+    content.append(element("h3", "Routing decisions"));
+    showItems(content, data.logs.logs.filter(log => log.event === "decision"), "Decision");
+    content.append(element("h3", "Pending approvals"));
+    approvalItems(content, data.approvals.approvals.filter(item => item.status === "pending"));
+    content.append(element("h3", "Action outcomes"));
+    approvalItems(content, data.approvals.approvals.filter(item => item.action_status));
+    content.append(element("p", "Agent handoffs and external orchestration status are not fed."));
+  }
+  if (name === "health") content.append(element("p", "Worker probes, pass rates and cooldowns are not fed. Node heartbeat health is available on Nodes."));
+  if (name === "context") content.append(element("p", "Context usage, savings and task splits are not fed."));
+}
+
 async function refresh() {
   const current = ++generation;
   const isSample = sample.checked;
   markRead.disabled = isSample;
-  const results = await Promise.all(screens.map(async name => {
+  const results = await Promise.all(sources.map(async name => {
     let path = isSample ? `/fixtures/${name}.json` : `/v1/${name}`;
     if (!isSample && name === "morning-report" && checkpoint) {
       path += `?since=${encodeURIComponent(checkpoint)}`;
@@ -199,11 +326,19 @@ async function refresh() {
     if (result.error) {
       failed = true;
       const content = document.querySelector(`#${result.name} .content`);
-      content.replaceChildren(element("p", result.error.message, "error"));
+      if (content) content.replaceChildren(element("p", result.error.message, "error"));
       if (result.name === "morning-report") reportTime = null;
     } else {
-      render(result.name, result.data);
+      if (screens.includes(result.name)) render(result.name, result.data);
     }
+  }
+  const data = Object.fromEntries(results.filter(result => !result.error).map(result => [result.name, result.data]));
+  for (const name of ["projects", "bots", "fix-it", "conductor", "health", "context"]) {
+    const needed = {projects: ["queue", "logs"], bots: ["nodes", "lanes"],
+      "fix-it": ["queue", "logs", "stalled"], conductor: ["logs", "approvals"], health: [], context: []}[name];
+    if (needed.some(source => !data[source])) {
+      document.querySelector(`#${name} .content`).replaceChildren(element("p", "Source unavailable.", "error"));
+    } else renderMission(name, data);
   }
   connection.textContent = isSample ? "Sample data — approval buttons are disabled." :
     failed ? "Some data could not be loaded." : "Live data";

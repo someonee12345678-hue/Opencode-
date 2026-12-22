@@ -1,0 +1,4 @@
+{
+  "kind": "lane_switch",
+  "target": {"lane": "sample-lane", "on": true}
+}
