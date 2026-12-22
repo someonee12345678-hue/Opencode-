@@ -25,10 +25,12 @@ from .github_lane import GitHubLane
 from .pipeline import Pipeline
 from .publish import PublishRefused, Publisher
 from .queue import JobQueue
+from .lane_registry import LaneRegistry
 from .review import ReviewChain
 from .recipes import RecipeStore, propose_setup
 from .self_audit import SelfAudit
 from .test_manifest import ManifestError, collect_manifest, compare_manifests
+from .watchdog import Watchdog
 from .workspace import WorkspaceError, WorkspaceManager
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -201,6 +203,30 @@ class FactoryApp:
             backend=queue_backend,
             lane_caps=caps,
         )
+        self.registry = LaneRegistry()
+        lane_timeout = float(workers.get("lane_timeout_seconds", max(
+            self._lease_seconds * 2, 60,
+        )))
+        for name, resources in (
+            ("local", ("local",)),
+            ("github", ("github",)),
+            ("phone", ("phone",)),
+            ("browser", ("browser",)),
+        ):
+            self.registry.register(
+                name, resources, lane_timeout,
+                queue_lane="local" if name == "browser" else name,
+            )
+        self.watchdog = Watchdog(
+            self.registry,
+            storage.get(
+                "lane_registry",
+                os.path.join(os.path.dirname(ledger_path), "lane-registry.json"),
+            ),
+            self.queue,
+        )
+        self.watchdog.restore()
+        self.watchdog.check()
         self._lease_context = threading.local()
         self.controls = controls_from_environment() or JobControls()
         self._pipeline_ledger = _PipelineLedger(self.ledger)
@@ -372,6 +398,22 @@ class FactoryApp:
 
     def depth(self):
         return self.queue.depth()
+
+    def register_lane(self, name, resources, timeout=None):
+        """Register or reconnect a resource lane and persist its heartbeat."""
+        lane = self.registry.register(
+            name, resources,
+            self._lease_seconds * 2 if timeout is None else timeout,
+            queue_lane="local" if name == "browser" else name,
+        )
+        self.watchdog.persist()
+        return lane
+
+    def heartbeat_lane(self, name):
+        if not self.registry.heartbeat(name):
+            return False
+        self.watchdog.persist()
+        return True
 
     def result(self, job_id):
         row = self.queue.get(job_id)
@@ -564,7 +606,9 @@ class FactoryApp:
             if sum(self._active.values()) >= self._worker_count:
                 return None
 
-            claim = self.queue.claim(
+            self.watchdog.check()
+            claim = self.registry.claim(
+                self.queue,
                 self._lease_seconds,
                 eligible=lambda job: job.get("_retry_after", 0) <= time.time(),
             )
@@ -583,6 +627,9 @@ class FactoryApp:
             while not stop.wait(self._lease_seconds / 3):
                 try:
                     if not self.queue.renew(job["id"], claim["lease_token"], self._lease_seconds):
+                        lost.set()
+                        return
+                    if not self.registry.heartbeat(claim["registry_lane"]):
                         lost.set()
                         return
                 except Exception:
@@ -616,6 +663,9 @@ class FactoryApp:
         finally:
             stop.set()
             heartbeat.join()
+            self.registry.release(
+                claim["registry_lane"], job["id"], claim["lease_token"],
+            )
             del self._lease_context.value
             with self._active_lock:
                 self._active[lane] -= 1

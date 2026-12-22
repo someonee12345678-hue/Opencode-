@@ -1,0 +1,59 @@
+"""Resource routing and single-claim lane registry tests."""
+
+from concurrent.futures import ThreadPoolExecutor
+
+from factory.lane_registry import LaneRegistry
+from factory.queue import JobQueue
+
+
+def registry():
+    lanes = LaneRegistry()
+    lanes.register("local", ["local"])
+    lanes.register("phone", ["phone"])
+    lanes.register("github", ["github"])
+    lanes.register("browser", ["browser"], queue_lane="local")
+    return lanes
+
+
+def test_claim_routes_to_the_lane_declaring_job_resource():
+    lanes, queue = registry(), JobQueue()
+    queue.enqueue({"id": "phone-1", "target": "qwen4"})
+    queue.enqueue({"id": "github-1", "origin": "github"})
+
+    phone = lanes.claim(queue)
+    github = lanes.claim(queue)
+
+    assert (phone["job"]["id"], phone["registry_lane"]) == ("phone-1", "phone")
+    assert (github["job"]["id"], github["registry_lane"]) == ("github-1", "github")
+
+
+def test_registry_state_restores_lane_resources_and_heartbeat():
+    lanes = registry()
+    lanes.heartbeat("browser", now=12)
+    restored = LaneRegistry()
+
+    restored.restore(lanes.snapshot())
+
+    assert restored.lane("browser") == {
+        "resources": ["browser"], "timeout": 60.0, "heartbeat": 12.0,
+        "dead": False, "queue_lane": "local",
+    }
+
+
+def test_two_jobs_racing_for_one_lane_claim_only_one():
+    lanes, queue = registry(), JobQueue()
+    queue.enqueue({"id": "first"})
+    queue.enqueue({"id": "second"})
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        claims = list(workers.map(lambda _: lanes.claim(queue), range(2)))
+
+    held = [claim for claim in claims if claim is not None]
+    assert len(held) == 1
+    assert held[0]["job"]["id"] == "first"
+    assert queue.depth() == 1
+
+    claim = held[0]
+    assert queue.complete(claim["job"]["id"], claim["lease_token"], {"ok": True})
+    assert lanes.release("local", claim["job"]["id"], claim["lease_token"])
+    next_claim = lanes.claim(queue)
+    assert next_claim["job"]["id"] == "second"
