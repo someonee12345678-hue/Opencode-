@@ -17,6 +17,17 @@ try {
   // The report still works for the default window without browser storage.
 }
 
+function isFlowDocument(flow) {
+  return Boolean(flow && typeof flow === "object" && !Array.isArray(flow) &&
+    flow.version === "flow/1" && Array.isArray(flow.nodes) && Array.isArray(flow.connections) &&
+    flow.nodes.every(node => node && typeof node === "object" && !Array.isArray(node) &&
+      typeof node.id === "string" && typeof node.kind === "string" &&
+      node.config && typeof node.config === "object" && !Array.isArray(node.config)) &&
+    flow.connections.every(edge => edge && typeof edge === "object" && !Array.isArray(edge) &&
+      typeof edge.source === "string" && typeof edge.target === "string" &&
+      typeof edge.output === "string"));
+}
+
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -67,6 +78,10 @@ async function decide(id, action) {
   if (sample.checked) return;
   if (!token.value) {
     connection.textContent = "Enter the paired write token before deciding.";
+    return;
+  }
+  if (Number.isFinite(file.size) && file.size > 512 * 1024) {
+    flowError("Import file is too large (maximum 512 KiB).");
     return;
   }
   try {
@@ -497,6 +512,9 @@ let flowRunInFlight = false;
 let flowImportNeedsReview = false;
 let pendingRunKey = null;
 let pendingRunSignature = null;
+let currentFlowRuns = [];
+let selectedFlowRunId = null;
+let selectedFlowRun = null;
 
 function cloneFlow(flow) {
   return JSON.parse(JSON.stringify(flow));
@@ -531,8 +549,7 @@ async function flowRequest(path, {method = "GET", body, headers = {}} = {}) {
     const error = new Error(`Flow request failed (${response.status}).`);
     error.status = response.status;
     if (path === "/v1/flows/import-n8n" && response.status === 422) {
-      error.draft = data?.draft && typeof data.draft === "object" &&
-        Array.isArray(data.draft.nodes) && Array.isArray(data.draft.connections) ? data.draft : null;
+      error.draft = isFlowDocument(data?.draft) ? data.draft : null;
       error.unmapped = safeUnmappedItems(data?.unmapped);
       const details = error.unmapped.map(item => `${item.type}${item.id ? ` (id ${item.id})` : ""}`);
       error.message = details.length
@@ -914,13 +931,26 @@ function renderFlowCanvas() {
     const p = positions.get(node.id);
     const outputs = nodeOutputNames(node);
     const height = Math.max(82, 55 + outputs.length * 16);
-    const group = svgElement("g", {class: `flow-canvas-node${selectedNodeId === node.id ? " selected" : ""}`,
+    const runNode = selectedFlowRun?.nodes?.find(item => item.node_id === node.id);
+    const needsApproval = runNode?.output === "needs_approval" ||
+      (selectedFlowRun?.status === "needs_approval" &&
+        (selectedFlowRun.node_id === node.id || selectedFlowRun.waiting_node === node.id)) ||
+      (node.kind === "approval" && runNode?.state === "waiting");
+    const stateClass = needsApproval ? " run-approval" :
+      runNode?.state ? ` run-${runNode.state}` : "";
+    const group = svgElement("g", {class: `flow-canvas-node${selectedNodeId === node.id ? " selected" : ""}${stateClass}`,
       transform: `translate(${p.x} ${p.y})`, tabindex: 0, role: "button",
-      "aria-label": `${node.kind}: ${node.id}; drag to move, tap to edit`});
+      "aria-label": `${node.kind}: ${node.id}${runNode ? `; run state ${needsApproval ? "approval required" : runNode.state}` : ""}; drag to move, tap to edit`});
     group.dataset.nodeId = node.id;
     group.append(svgElement("rect", {class: "flow-node-box", width: 190, height}));
     group.append(svgElement("text", {class: "flow-node-id", x: 12, y: 27}, String(node.id)));
     group.append(svgElement("text", {class: "flow-node-kind", x: 12, y: 46}, String(node.kind)));
+    if (runNode) {
+      const stateText = needsApproval ? "Approval required" :
+        `${runNode.state}${runNode.output ? ` · ${runNode.output}` : ""}`;
+      group.append(svgElement("text", {class: `flow-run-state${needsApproval ? " approval" : ""}`,
+        x: 12, y: height - 8}, stateText));
+    }
     group.append(svgElement("circle", {class: "flow-port flow-input", cx: 0, cy: height / 2, r: 7}));
     outputs.forEach((output, index) => {
       const y = 60 + index * 16;
@@ -1476,6 +1506,9 @@ async function loadFlow(id) {
     const loaded = data.flow;
     if (!loaded || typeof loaded !== "object") throw new Error("Could not load flow.");
     currentFlow = cloneFlow(loaded);
+    currentFlowRuns = [];
+    selectedFlowRun = null;
+    selectedFlowRunId = null;
     fitCanvasToFlow();
     savedFlow = true;
     flowImportNeedsReview = false;
@@ -1536,6 +1569,9 @@ async function deleteFlow() {
   try {
     await flowRequest(`/v1/flows/${encodeURIComponent(currentFlow.id)}`, {method: "DELETE"});
     currentFlow = null;
+    currentFlowRuns = [];
+    selectedFlowRun = null;
+    selectedFlowRunId = null;
     savedFlow = false;
     flowImportNeedsReview = false;
     selectedNodeId = null;
@@ -1581,14 +1617,54 @@ async function runFlow() {
   }
 }
 
-function runSummary(run) {
-  const article = element("article", undefined, "card");
-  const runId = run.id ?? run.run_id ?? "Run";
-  article.append(element("h4", String(runId)));
-  article.append(element("p", `State: ${String(run.status ?? run.state ?? "unknown")}`));
-  const time = run.created_at ?? run.started_at;
-  if (time) article.append(element("p", `Started: ${String(time)}`));
-  return article;
+function renderFlowRuns() {
+  const root = document.querySelector("#flow-runs");
+  root.replaceChildren();
+  if (!currentFlowRuns.length) {
+    root.append(element("p", "No recorded runs."));
+    selectedFlowRun = null;
+    renderFlowCanvas();
+    return;
+  }
+  const list = element("div", undefined, "flow-run-list");
+  for (const run of currentFlowRuns) {
+    const button = element("button", `${run.run_id} — ${run.status ?? "unknown"}`,
+      "flow-run-select");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(run.run_id === selectedFlowRunId));
+    button.addEventListener("click", () => {
+      selectedFlowRunId = run.run_id;
+      selectedFlowRun = run;
+      renderFlowRuns();
+    });
+    list.append(button);
+  }
+  root.append(list);
+  selectedFlowRun = currentFlowRuns.find(run => run.run_id === selectedFlowRunId) ??
+    currentFlowRuns[0];
+  selectedFlowRunId = selectedFlowRun.run_id;
+  const details = element("section", undefined, "flow-run-details");
+  details.append(element("h4", `Run ${selectedFlowRun.run_id}`));
+  details.append(element("p", `State: ${selectedFlowRun.status ?? "unknown"}`));
+  const currentNode = selectedFlowRun.waiting_node ?? selectedFlowRun.node_id;
+  if (currentNode) details.append(element("p", `Current node: ${currentNode}`));
+  if (selectedFlowRun.updated) details.append(element("p", `Updated: ${selectedFlowRun.updated}`));
+  const nodes = Array.isArray(selectedFlowRun.nodes) ? selectedFlowRun.nodes : [];
+  for (const node of nodes) {
+    details.append(element("p",
+      `${node.node_id} (${node.kind}): ${node.output === "needs_approval" ? "approval required" :
+        `${node.state}${node.output ? ` — ${node.output}` : ""}`}`));
+  }
+  const approvalPending = selectedFlowRun.status === "needs_approval" ||
+    nodes.some(node => node.output === "needs_approval" ||
+      (node.kind === "approval" && node.state === "waiting"));
+  if (approvalPending) {
+    details.append(element("p",
+      "Approval is required. This server does not expose a flow-run approval decision action.",
+      "flow-run-approval status-attention"));
+  }
+  root.append(details);
+  renderFlowCanvas();
 }
 
 async function refreshFlowRuns() {
@@ -1596,12 +1672,15 @@ async function refreshFlowRuns() {
   try {
     const data = await flowRequest(`/v1/flows/${encodeURIComponent(currentFlow.id)}/runs`);
     const runs = Array.isArray(data) ? data : Array.isArray(data?.runs) ? data.runs : [];
-    const root = document.querySelector("#flow-runs");
-    root.replaceChildren();
-    if (!runs.length) root.append(element("p", "No recorded runs."));
-    for (const run of runs) root.append(runSummary(run));
+    currentFlowRuns = runs.filter(run => run && typeof run === "object" &&
+      typeof run.run_id === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(run.run_id));
+    renderFlowRuns();
   } catch (_) {
+    currentFlowRuns = [];
+    selectedFlowRun = null;
+    selectedFlowRunId = null;
     document.querySelector("#flow-runs").replaceChildren(element("p", "Run state unavailable."));
+    renderFlowCanvas();
   }
 }
 
@@ -1624,8 +1703,11 @@ async function importN8n() {
         typeof workflow.connections !== "object") throw new Error("invalid import");
     const data = await flowRequest("/v1/flows/import-n8n", {method: "POST", body: workflow});
     const imported = data.flow;
-    if (!imported || typeof imported !== "object") throw new Error("invalid import response");
+    if (!data.saved || !isFlowDocument(imported)) throw new Error("invalid import response");
     currentFlow = cloneFlow(imported);
+    currentFlowRuns = [];
+    selectedFlowRun = null;
+    selectedFlowRunId = null;
     fitCanvasToFlow();
     savedFlow = true;
     flowImportNeedsReview = Array.isArray(data.unmapped) && data.unmapped.length > 0;
@@ -1649,6 +1731,9 @@ async function importN8n() {
     if (error.status === 422) {
       if (error.draft) {
         currentFlow = cloneFlow(error.draft);
+        currentFlowRuns = [];
+        selectedFlowRun = null;
+        selectedFlowRunId = null;
         fitCanvasToFlow();
         savedFlow = false;
         flowImportNeedsReview = true;
@@ -1693,6 +1778,9 @@ if (flowUI) {
   document.querySelector("#flow-search").addEventListener("input", renderFlowList);
   document.querySelector("#flow-starter").addEventListener("click", () => {
     currentFlow = starterFlow();
+    currentFlowRuns = [];
+    selectedFlowRun = null;
+    selectedFlowRunId = null;
     fitCanvasToFlow();
     savedFlow = false;
     flowImportNeedsReview = false;
@@ -1788,4 +1876,11 @@ setInterval(() => {
     }
   }
 }, 30000);
+setInterval(() => {
+  const activeRunStatuses = ["running", "waiting", "needs_approval"];
+  if (!sample.checked && flowUI && !document.getElementById("flows")?.hidden && token.value &&
+      currentFlowRuns.some(run => activeRunStatuses.includes(run.status))) {
+    refreshFlowRuns();
+  }
+}, 5000);
 refresh();

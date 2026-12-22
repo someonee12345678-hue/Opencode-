@@ -109,8 +109,9 @@
           </header>
           <div id="flow-sheet-content"></div>
         </div>
-        <h3>Recent runs</h3>
-        <div id="flow-runs"></div>
+        <h3>Live run view</h3>
+        <p>Active run state refreshes every five seconds. Approval-required nodes are highlighted; this server does not expose a flow-run approval decision action.</p>
+        <div id="flow-runs" aria-live="polite"></div>
       </div>
       <div id="flow-status" role="status" aria-live="polite"></div>
       <a id="flow-download" hidden></a>
