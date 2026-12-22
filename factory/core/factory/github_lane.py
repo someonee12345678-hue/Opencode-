@@ -33,6 +33,9 @@ class GitHubLane:
         agent_assignment=None,
         protected_paths=None,
         runner=None,
+        score_store=None,
+        lane_name="copilot-agent",
+        test_manifest_check=None,
     ):
         self._repo = repo
         self._ledger = ledger
@@ -44,6 +47,9 @@ class GitHubLane:
         self._agent_assignment = agent_assignment
         self._protected_paths = tuple(protected_paths or ())
         self._runner = runner
+        self._score_store = score_store
+        self._lane_name = lane_name
+        self._test_manifest_check = test_manifest_check
         self._seen_issue_numbers = set()
         self._created_markers = set()
         self._attempted_markers = set()
@@ -272,16 +278,16 @@ class GitHubLane:
         digest = hashlib.sha256(job_id.encode("utf-8")).hexdigest()
         return "<!-- factory-job-id:%s -->" % digest
 
-    def create_job_issue(self, job):
-        """Create one labeled Copilot-assigned issue for a non-GitHub job.
+    def create_job_issue(self, job, assign=True):
+        """Create one labeled issue, optionally deferring Copilot assignment.
 
         Reconciliation is based on the stable marker in the body, never on a
         title.  Multiple matches are refused rather than guessed.
         """
         with self._issue_lock:
-            return self._create_job_issue_locked(job)
+            return self._create_job_issue_locked(job, assign)
 
-    def _create_job_issue_locked(self, job):
+    def _create_job_issue_locked(self, job, assign=True):
         if not isinstance(job, dict) or not str(job.get("id", "")):
             return None
         marker = self._job_marker(job)
@@ -290,6 +296,16 @@ class GitHubLane:
             marker,
             str(job.get("text") or "")[:6000],
         )
+        files = job.get("files")
+        if isinstance(files, list) and files and all(
+            isinstance(path, str) and path.strip() and "\n" not in path and "\r" not in path
+            for path in files
+        ):
+            expected_body += "\n\nFiles: " + ", ".join(files)
+        acceptance = job.get("acceptance_test")
+        if (isinstance(acceptance, str) and acceptance.strip()
+                and "\n" not in acceptance and "\r" not in acceptance):
+            expected_body += "\n\nAcceptance test: " + acceptance
         inflight = self._copilot_inflight_issues(marker)
         if inflight is None:
             self._record(str(job["id"]), "issue-blocked", "inflight reconciliation unavailable")
@@ -305,8 +321,13 @@ class GitHubLane:
             )
             if issues is None or len(issues) != 1:
                 return None
+            if assign and not self._is_copilot_assignee(issues[0].get("assignees")):
+                if self.assign_issue(issues[0]).get("status") != "assigned":
+                    return None
             result = self._issue_result(issues[0], duplicate=True)
             result["id"] = str(job["id"])
+            if not assign and not self._is_copilot_assignee(issues[0].get("assignees")):
+                result["assigned_to"] = None
             return result
 
         issues = self._json(
@@ -363,12 +384,15 @@ class GitHubLane:
             number = self._issue_number(issue)
             if number is None or issue.get("state", "").upper() == "CLOSED":
                 return None
-            if not self._is_copilot_assignee(issue.get("assignees")):
+            if assign and not self._is_copilot_assignee(issue.get("assignees")):
                 assigned = self.assign_issue(issue)
                 if assigned.get("status") != "assigned":
                     return None
             self._created_markers.add(marker)
-            return self._issue_result(issue, duplicate=True)
+            result = self._issue_result(issue, duplicate=True)
+            if not assign and not self._is_copilot_assignee(issue.get("assignees")):
+                result["assigned_to"] = None
+            return result
         if (
             marker in self._attempted_markers
             or self._durable_recorded(
@@ -391,16 +415,17 @@ class GitHubLane:
             )
             return None
 
-        assignment = self._agent_assignment_body()
-        if assignment is None:
-            return None
         create_body = {
             "title": expected_title,
             "body": expected_body,
             "labels": [self._label],
-            "assignees": [self._copilot_login],
-            "agent_assignment": assignment,
         }
+        if assign:
+            assignment = self._agent_assignment_body()
+            if assignment is None:
+                return None
+            create_body["assignees"] = [self._copilot_login]
+            create_body["agent_assignment"] = assignment
         self._attempted_markers.add(marker)
         self._record(
             str(job["id"]),
@@ -431,7 +456,7 @@ class GitHubLane:
             "number": number,
             "url": url,
             "duplicate": False,
-            "assigned_to": self._copilot_login,
+            "assigned_to": self._copilot_login if assign else None,
         }
         self._record(str(job["id"]), "issue-created", "GitHub issue created")
         return result
@@ -661,8 +686,8 @@ class GitHubLane:
                     "--json",
                     (
                         "number,url,isDraft,state,headRefName,headRefOid,"
-                        "closingIssuesReferences,labels,author,headRepository,"
-                        "headRepositoryOwner"
+                        "baseRefOid,mergedAt,mergeCommit,closingIssuesReferences,"
+                        "labels,author,headRepository,headRepositoryOwner"
                     ),
                 ]
             )
@@ -693,6 +718,45 @@ class GitHubLane:
     def _head_oid(pr):
         value = pr.get("headRefOid") if isinstance(pr, dict) else None
         return value if isinstance(value, str) and value else None
+
+    def _terminal_outcome(self, issue, job_id, kind):
+        if self._score_store is None or not isinstance(issue, dict):
+            return None
+        kind = {"text": "chat"}.get(kind, kind)
+        if kind not in {"chat", "code", "scrape", "health", "control", "report"}:
+            kind = "code"
+        issue_number = self._issue_number(issue)
+        pr, association = self._load_associated_draft_pr(issue)
+        if pr is None or association != "closed":
+            return None
+        pr_number = self._issue_number(pr)
+        if pr_number is None:
+            return None
+        trusted, reason = self._trusted_copilot_pr(pr)
+        if not trusted:
+            return {"status": "blocked", "reason": reason}
+        merged = (pr.get("state") == "MERGED" or bool(pr.get("mergedAt"))
+                  or bool((pr.get("mergeCommit") or {}).get("oid")))
+        if merged:
+            baseline = self._score_store.baseline(
+                self._lane_name, kind, "%s#pr-%s" % (self._repo, pr_number),
+            )
+            if baseline is None:
+                return {"status": "blocked", "reason": "missing-proof-baseline"}
+            outcome = "merged_as_is" if self._head_oid(pr) == baseline else "merged_after_changes"
+        else:
+            outcome = "closed"
+        score = self._score_store.record(
+            self._lane_name, kind, outcome,
+            "%s#pr-%s" % (self._repo, pr_number),
+        )
+        self._record(job_id, "merge-ready-" + outcome, "score=%.4f" % score["score"])
+        return {
+            "status": "terminal",
+            "outcome": outcome,
+            "score": score["score"],
+            "pull_request": str(pr.get("url") or ""),
+        }
 
     def _trusted_copilot_pr(self, pr):
         if not isinstance(pr, dict):
@@ -750,7 +814,7 @@ class GitHubLane:
         if not trusted(pr)[0]:
             self._set_proof_label(pr, False)
             return {"status": "blocked", "reason": "untrusted-phone-pr"}
-        return self._reconcile_pr(job["id"], issue_number, pr, trusted, review_helper)
+        return self._reconcile_pr(job["id"], issue_number, pr, trusted, review_helper, job=job)
 
     def _checks_for_head(self, head_oid):
         status = self._json(
@@ -946,6 +1010,10 @@ class GitHubLane:
         issue = self._load_issue(number)
         if issue is None:
             return {"status": "refused", "reason": "missing-issue"}
+        kind = str(job.get("kind") or "code") if isinstance(job, dict) else "code"
+        terminal = self._terminal_outcome(issue, job_id, kind)
+        if terminal is not None:
+            return terminal
         if issue.get("state") != "OPEN":
             return {"status": "refused", "reason": "closed-issue"}
         if not self._is_copilot_assignee(issue.get("assignees")):
@@ -963,7 +1031,8 @@ class GitHubLane:
             return {"status": "blocked", "reason": trust_reason}
 
         outcome = self._reconcile_pr(
-            job_id, number, pr, self._trusted_copilot_pr, review_helper
+            job_id, number, pr, self._trusted_copilot_pr, review_helper, kind=kind,
+            job=job if isinstance(job, dict) else None,
         )
         if outcome.get("status") != "proof-green" or _screenshot_supplied:
             return outcome
@@ -984,7 +1053,12 @@ class GitHubLane:
             }
         return outcome
 
-    def _reconcile_pr(self, job_id, number, pr, trusted_pr, review_helper):
+    def _reconcile_pr(
+        self, job_id, number, pr, trusted_pr, review_helper, kind="code", job=None,
+    ):
+        kind = {"text": "chat"}.get(kind, kind)
+        if kind not in {"chat", "code", "scrape", "health", "control", "report"}:
+            kind = "code"
         head_oid = self._head_oid(pr)
         if head_oid is None:
             self._set_proof_label(pr, False)
@@ -1013,6 +1087,29 @@ class GitHubLane:
                 "head": head_oid,
                 "pull_request": str(pr.get("url") or ""),
             }
+
+        if self._test_manifest_check is not None:
+            try:
+                manifest = self._test_manifest_check(
+                    job if isinstance(job, dict) else {"id": job_id},
+                    dict(pr),
+                )
+            except Exception:
+                manifest = None
+            if not isinstance(manifest, dict) or manifest.get("ok") is not True:
+                reason = (
+                    manifest.get("reason", "test manifest check failed")
+                    if isinstance(manifest, dict)
+                    else "test manifest check failed"
+                )
+                self._record(job_id, "test-manifest-blocked", reason[:160])
+                self._set_proof_label(pr, False)
+                return {
+                    "status": "blocked",
+                    "reason": "test-manifest: " + reason[:160],
+                    "head": head_oid,
+                    "pull_request": str(pr.get("url") or ""),
+                }
 
         current = self._json(
             [
@@ -1083,6 +1180,11 @@ class GitHubLane:
                 "head": head_oid,
                 "pull_request": str(pr.get("url") or ""),
             }
+        if self._score_store is not None:
+            self._score_store.set_baseline(
+                self._lane_name, kind,
+                "%s#pr-%s" % (self._repo, summary["number"]), head_oid,
+            )
         self._record(job_id, "proof-green", "Factory and Tests green at exact head")
         if review_helper is not None:
             if not callable(review_helper):

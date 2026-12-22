@@ -16,7 +16,7 @@ from pathlib import Path
 from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate, validate_phone_heartbeat_fields
 from panel.critics import critic_author
 from panel.ledger import Ledger
-from panel.register import load_register
+from panel.register import LaneScoreStore, default_lane_score_path, load_register
 from panel.router import Router
 from panel.usage import GitHubUsage
 
@@ -112,7 +112,12 @@ class Controller:
             );
         """)
         self.db.commit()
-        self.router = Router(self.lanes, Ledger(self.state_dir / "routing.jsonl"))
+        self.score_store = LaneScoreStore(default_lane_score_path())
+        self.router = Router(
+            self.lanes,
+            Ledger(self.state_dir / "routing.jsonl"),
+            score_store=self.score_store,
+        )
         # A crash while executing has an unknown outcome; never replay a write silently.
         with self.db:
             self.db.execute("UPDATE jobs SET state='uncertain' WHERE state='running'")
@@ -192,7 +197,7 @@ class Controller:
     def _clear_job_stall_notice(self, job_id):
         self._notified_stalls = {
             key for key in self._notified_stalls
-            if not (key[0] == "lane" and key[2] == job_id)
+            if not (key[0] in {"lane", "phone_reconciliation"} and key[2] == job_id)
         }
 
     def finish(self, job_id, *, succeeded, proof):
@@ -222,9 +227,10 @@ class Controller:
             raise ValueError("job is not awaiting completion")
         self._clear_job_stall_notice(job_id)
 
-    def run_queue(self, *, execute=None, allowance=None, verify_signature=None, legal=True):
+    def run_queue(self, *, execute=None, allowance=None, verify_signature=None, legal=True,
+                  reconcile=None):
         rows = self.db.execute(
-            "SELECT id,envelope,approved FROM jobs WHERE state IN ('queued','blocked') "
+            "SELECT id,envelope,approved,lane,result FROM jobs WHERE state IN ('queued','blocked') "
             "ORDER BY json_extract(envelope,'$.priority') DESC, created, id"
         ).fetchall()
         readings = {}
@@ -237,7 +243,7 @@ class Controller:
                     readings[name] = "unknown"
             return readings.get(name, "unknown")
 
-        for job_id, encoded, approved in rows:
+        for job_id, encoded, approved, previous_lane, previous_reason in rows:
             nodes = self.nodes()
             job = json.loads(encoded)
             author = critic_author(job)
@@ -247,7 +253,11 @@ class Controller:
                 or nodes.get(lane.get("node_id", lane["target"]), {}).get("status") in {"green", "amber"}
                 or lane["name"] == author
             ]
-            router = Router(available_lanes, self.router.ledger)
+            router = Router(
+                available_lanes,
+                self.router.ledger,
+                score_store=self.score_store,
+            )
             with self.db:
                 cursor = self.db.execute(
                     "UPDATE jobs SET state='running' WHERE id=? AND state IN ('queued','blocked')",
@@ -255,21 +265,60 @@ class Controller:
                 )
             if cursor.rowcount != 1:
                 continue
+            pinned = (previous_lane == "phone" or any(
+                lane["name"] == previous_lane and lane.get("provider") == "phone-node"
+                for lane in self.lanes
+            ))
             try:
-                result = router.route(
-                    job, execute=execute, allowance=allowance, legal=legal,
-                    approved_by=job["approval"] if approved else None,
-                    verify_signature=verify_signature, reconcile_failures=True, meter=meter,
-                )
+                reconciled = None
+                if pinned:
+                    reconciled = ({"status": "queued", "error": "bridge_reconciliation_unavailable"}
+                                  if reconcile is None
+                                  else reconcile(previous_lane, job))
+                    if not isinstance(reconciled, dict):
+                        raise ValueError("invalid reconciliation")
+                    status = reconciled.get("status")
+                    if status not in {"queued", "done", "failed", "uncertain"}:
+                        raise ValueError("invalid reconciliation")
+                    if status == "failed" and reconciled.get("retry_safe") is True:
+                        available_lanes = [lane for lane in available_lanes
+                                           if lane["name"] != previous_lane]
+                        router = Router(available_lanes, self.router.ledger)
+                    else:
+                        if status == "failed":
+                            status = "uncertain"
+                        result = {"status": status, "lane": previous_lane}
+                        if status == "uncertain":
+                            result["reason"] = "phone_reconciliation_uncertain"
+                        elif (status == "queued"
+                              and reconciled.get("error") == "bridge_reconciliation_unavailable"):
+                            result["reason"] = "bridge_reconciliation_unavailable"
+                if not pinned or (reconciled.get("status") == "failed"
+                                  and reconciled.get("retry_safe") is True):
+                    result = router.route(
+                        job, execute=execute, allowance=allowance, legal=legal,
+                        approved_by=job["approval"] if approved else None,
+                        verify_signature=verify_signature, reconcile_failures=True, meter=meter,
+                    )
             except Exception:
                 # The executor may have run before an error: require explicit reconciliation.
-                with self.db:
-                    self.db.execute("UPDATE jobs SET state='uncertain' WHERE id=?", (job_id,))
-                continue
+                if pinned:
+                    result = {"status": "uncertain", "lane": previous_lane,
+                              "reason": "phone_reconciliation_uncertain"}
+                else:
+                    with self.db:
+                        self.db.execute("UPDATE jobs SET state='uncertain' WHERE id=?", (job_id,))
+                    continue
             status = result["status"]
             state = {"stalled": "blocked", "needs_approval": "approval"}.get(status, status)
             if status == "selected" and execute is None:
                 state = "queued"
+                selected_lane = result.get("lane")
+                if selected_lane == "phone" or any(
+                    lane["name"] == selected_lane and lane.get("provider") == "phone-node"
+                    for lane in self.lanes
+                ):
+                    result["lane"] = None
             # Do not persist executor output; it may contain private content.
             with self.db:
                 self.db.execute(
@@ -284,7 +333,18 @@ class Controller:
                     privacy=job["privacy"], error=None, next_action="recorded",
                     reference=job_id,
                 )
-            if status == "stalled":
+            reason = result.get("reason")
+            if reason in {"phone_reconciliation_uncertain", "bridge_reconciliation_unavailable"}:
+                if reason != previous_reason:
+                    self._clear_job_stall_notice(job_id)
+                    self.router.ledger.append(
+                        event="phone_reconciliation", lane=previous_lane, kind=job["kind"],
+                        privacy=job["privacy"], error=reason, next_action="reconcile",
+                        reference=job_id,
+                    )
+                    self._notify_stalls([{"type": "phone_reconciliation", "id": previous_lane,
+                                          "job_id": job_id, "error": reason}])
+            elif status == "stalled":
                 self._notify_stalls([{
                     "type": "lane",
                     "id": result.get("lane") or job_id,

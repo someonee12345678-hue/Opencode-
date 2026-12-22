@@ -50,13 +50,16 @@ class PanelTests(unittest.TestCase):
         by_name = {item["name"]: item for item in lanes}
         self.assertEqual({name for name, item in by_name.items() if item["on"]},
                          {"codex", "chatgpt", "copilot-agent", "factory", "folder-agent",
-                          "qwen-paste", "muse", "glm-5.3"})
+                          "qwen-paste", "muse", "glm-5.3", "phone"})
         for item in lanes:
             if item["on"] and item["backup"] is not None:
                 self.assertIn(item["backup"], by_name)
                 self.assertTrue(by_name[item["backup"]]["on"])
                 self.assertNotEqual(item["name"], item["backup"])
         self.assertEqual(by_name["codex"]["backup"], "chatgpt")
+        self.assertEqual(by_name["phone"]["target"], "phone")
+        self.assertEqual(by_name["phone"]["backup"], "codex")
+        self.assertEqual(by_name["phone"]["capabilities"]["scrape"], "ok")
         self.assertEqual(by_name["chatgpt"]["backup"], "muse")
         for name in ("folder-agent", "deepseek-web", "qwen-web", "phone-qwen3"):
             self.assertEqual(by_name[name]["capabilities"]["code"], "unknown")

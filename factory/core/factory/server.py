@@ -4,9 +4,12 @@ import hmac
 import json
 import math
 import os
+import subprocess
 import threading
 import time
 import uuid
+from pathlib import Path
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import PurePosixPath
@@ -17,12 +20,108 @@ from .adapters.telephony import telephony_from_config
 from .adapters.folder_watch_lane import FolderWatchLane
 from .adapters.phone_bridge import PhoneBridgeLane
 from .control import JobControls, controls_from_environment
+from .clarification import clarify
 from .github_lane import GitHubLane
 from .pipeline import Pipeline
 from .publish import PublishRefused, Publisher
 from .queue import JobQueue
 from .review import ReviewChain
+from .recipes import RecipeStore, propose_setup
 from .self_audit import SelfAudit
+from .test_manifest import ManifestError, collect_manifest, compare_manifests
+from .workspace import WorkspaceError, WorkspaceManager
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from panel.register import LaneScoreStore, default_lane_score_path
+
+
+def verify_pr_test_manifest(workspace_manager, recipe_store, repository, job, pr,
+                            *, team=None):
+    """Compare protected pytest structure from isolated base and PR worktrees."""
+    number = pr.get("number")
+    base_sha = pr.get("baseRefOid")
+    head_sha = pr.get("headRefOid")
+    try:
+        if (type(number) is not int or number < 1
+                or not isinstance(base_sha, str)
+                or not isinstance(head_sha, str)):
+            raise WorkspaceError("pull request revisions are unavailable")
+        owner, repo = repository.split("/", 1)
+        workspace = workspace_manager.prepare(
+            owner, repo, base_sha, number, expected_head_sha=head_sha, job=job,
+        )
+        try:
+            if not workspace.docker_available:
+                raise WorkspaceError(
+                    workspace.docker_reason or "Docker backend unavailable"
+                )
+            if not workspace_manager.docker_image:
+                raise WorkspaceError("Docker image not configured")
+            recipe = recipe_store.resolve_setup(team=team, repo=repository)
+            if recipe is None:
+                proposal = propose_setup(workspace.base)
+                if proposal is not None:
+                    saved = recipe_store.save_setup(
+                        proposal,
+                        layer="repo",
+                        team=team,
+                        repo=repository,
+                        sandbox_test=lambda commands: (
+                            workspace_manager.execute(
+                                workspace, "base", commands, job=job,
+                            ).returncode == 0
+                        ),
+                    )
+                    job["setup_recipe"] = saved
+                    recipe = recipe_store.resolve_setup(
+                        team=team, repo=repository,
+                    )
+
+            def runner(command, cwd):
+                tree = "base" if Path(cwd).resolve() == workspace.base.resolve() else "head"
+                if Path(cwd).resolve() not in {
+                    workspace.base.resolve(), workspace.head.resolve(),
+                }:
+                    raise WorkspaceError("test collection worktree mismatch")
+                commands = list(recipe["install"]) if recipe else []
+                commands.append(tuple(command))
+                result = workspace_manager.execute(
+                    workspace, tree, commands, job=job, capture_output=True,
+                )
+                return subprocess.CompletedProcess(
+                    args=command,
+                    returncode=result.returncode if result.returncode is not None else 1,
+                    stdout=result.stdout or "",
+                )
+
+            command = (
+                "env", "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1",
+                "pytest", "--collect-only", "-q",
+            )
+            base_manifest = collect_manifest(
+                runner=runner, workdir=workspace.base, command=command,
+            )
+            head_manifest = collect_manifest(
+                runner=runner, workdir=workspace.head, command=command,
+            )
+            reasons = compare_manifests(base_manifest, head_manifest)
+            result = {
+                "ok": not reasons,
+                "base": base_manifest,
+                "head": head_manifest,
+                "base_sha": base_sha,
+                "head_sha": head_sha,
+                "reasons": reasons,
+            }
+            job["test_manifest"] = result
+            return result
+        finally:
+            workspace_manager.cleanup(workspace)
+    except (ManifestError, WorkspaceError, ValueError) as error:
+        reason = str(error) or "test manifest verification failed"
+        result = {"ok": False, "reason": reason[:200]}
+        job["test_manifest"] = result
+        return result
 
 
 class _LeaseLost(RuntimeError):
@@ -124,7 +223,19 @@ class FactoryApp:
             self.ledger,
         )
         github = config.get("github_lane", config.get("github", {}))
+        score_path = github.get("score_path") or default_lane_score_path()
+        self.score_store = LaneScoreStore(score_path)
         repo = github.get("repo", "")
+        cache_root = Path(
+            os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")
+        ).expanduser() / "opencode" / "factory"
+        cache_root = Path(storage.get("factory_cache", cache_root)).expanduser()
+        sandbox_config = config.get("sandbox", {})
+        self.workspace_manager = WorkspaceManager(
+            cache_root,
+            docker_image=sandbox_config.get("docker_image", "python:3.12-slim"),
+        )
+        self.recipe_store = RecipeStore(cache_root / "recipes.sqlite3")
         if repo:
             self.github_lane = GitHubLane(
                 repo,
@@ -132,6 +243,16 @@ class FactoryApp:
                 github.get("label", "factory-job"),
                 github.get("token_env", "FACTORY_GITHUB_TOKEN"),
                 protected_paths=config.get("gates", {}).get("protected_paths", []),
+                score_store=self.score_store,
+                lane_name=github.get("score_lane", "copilot-agent"),
+                test_manifest_check=lambda job, pr: verify_pr_test_manifest(
+                    self.workspace_manager,
+                    self.recipe_store,
+                    repo,
+                    job,
+                    pr,
+                    team=github.get("team"),
+                ),
             )
         else:
             self.github_lane = None
@@ -242,7 +363,7 @@ class FactoryApp:
             "origin": "panel", "kind": "text" if kind == "chat" else kind,
             "privacy": "public", "_panel_fingerprint": fingerprint,
         }
-        for name in ("files", "title"):
+        for name in ("files", "title", "acceptance_test"):
             if name in payload:
                 job[name] = payload[name]
         if target != "github":
@@ -350,17 +471,21 @@ class FactoryApp:
             if self.github_lane is None or not os.environ.get(self._github_token_env):
                 return self._wait(job, "GitHub lane waiting for token")
             try:
-                if job.get("origin") == "github":
+                if not job.get("number"):
                     self._assert_lease()
-                    assignment = self.github_lane.assign_issue(job["number"])
-                    if assignment.get("status") != "assigned":
-                        return self._wait(job, "Copilot assignment pending")
-                elif not job.get("number"):
-                    self._assert_lease()
-                    issue = self.github_lane.create_job_issue(job)
+                    issue = self.github_lane.create_job_issue(job, assign=False)
                     if not issue or not issue.get("number"):
                         return self._wait(job, "Copilot issue creation pending")
                     job["number"] = issue["number"]
+                self._assert_lease()
+                job.setdefault("code_target", self._config.get("github_lane", {}).get("repo", ""))
+                reason = clarify(self.github_lane, job)
+                if reason:
+                    return self._wait(job, reason)
+                self._assert_lease()
+                assignment = self.github_lane.assign_issue(job["number"])
+                if assignment.get("status") != "assigned":
+                    return self._wait(job, "Copilot assignment pending")
                 self._assert_lease()
                 result = self.github_lane.reconcile_job(
                     job,
@@ -372,6 +497,14 @@ class FactoryApp:
                 raise
             except Exception:
                 return self._wait(job, "GitHub handoff unavailable")
+            if result.get("status") == "terminal":
+                return {
+                    "id": job["id"],
+                    "status": "done",
+                    "outcome": result["outcome"],
+                    "score": result.get("score"),
+                    "pull_request": result.get("pull_request"),
+                }
             return self._wait(job, "GitHub handoff awaiting review",
                               phase=result.get("status", "waiting"),
                               pull_request=result.get("url") or result.get("pull_request"))

@@ -20,10 +20,16 @@ def cascade_estimate(measurements):
 
 
 class Router:
-    def __init__(self, lanes, ledger):
+    def __init__(self, lanes, ledger, score_store=None):
         self.lanes = list(lanes)
         self.by_name = {lane["name"]: lane for lane in self.lanes}
         self.ledger = ledger
+        self.score_store = score_store
+
+    def _score(self, lane, kind):
+        if self.score_store is None:
+            return 0.5
+        return self.score_store.score(lane["name"], kind)
 
     def _eligible(self, lane, job, legal):
         if (not lane["on"] or lane.get("owner_only", False)
@@ -45,10 +51,10 @@ class Router:
             return False
         return True
 
-    def _log(self, event, lane, kind, error=None, next_action=None, *, privacy):
+    def _log(self, event, lane, kind, error=None, next_action=None, *, privacy, reference=None):
         self.ledger.append(
             event=event, lane=lane, kind=kind, privacy=privacy,
-            error=error, next_action=next_action,
+            error=error, next_action=next_action, reference=reference,
         )
 
     def route(self, job, *, execute=None, allowance=None, legal=True,
@@ -111,6 +117,11 @@ class Router:
                     raise ValueError("cascade measurements must be finite numbers")
             cascade_estimate(estimates)
             candidates.sort(key=lambda item: measurements[item["name"]]["cost"])
+        elif candidates:
+            order = {lane["name"]: index for index, lane in enumerate(self.lanes)}
+            candidates.sort(
+                key=lambda lane: (-self._score(lane, job["kind"]), order[lane["name"]])
+            )
         preferred = None
         attempted = False
         while candidates:
@@ -177,31 +188,31 @@ class Router:
             except Exception:
                 if reconcile_failures:
                     self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
-                              privacy=job["privacy"])
+                              privacy=job["privacy"], reference=job["id"])
                     return {"status": "uncertain", "lane": name}
                 self._log("failed_run", name, job["kind"], "execution_failed", next_lane,
-                          privacy=job["privacy"])
+                          privacy=job["privacy"], reference=job["id"])
                 continue
             if isinstance(result, dict):
                 if result.get("status") == "uncertain":
                     self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
-                              privacy=job["privacy"])
+                              privacy=job["privacy"], reference=job["id"])
                     return {"status": "uncertain", "lane": name}
                 if result.get("status") == "failed":
                     if reconcile_failures and result.get("retry_safe") is not True:
                         self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
-                                  privacy=job["privacy"])
+                                  privacy=job["privacy"], reference=job["id"])
                         return {"status": "uncertain", "lane": name}
                     self._log("failed_run", name, job["kind"], "execution_failed", next_lane,
-                              privacy=job["privacy"])
+                              privacy=job["privacy"], reference=job["id"])
                     continue
                 if result.get("passed") is False:
                     if reconcile_failures and result.get("retry_safe") is not True:
                         self._log("failed_run", name, job["kind"], "execution_uncertain", "reconcile",
-                                  privacy=job["privacy"])
+                                  privacy=job["privacy"], reference=job["id"])
                         return {"status": "uncertain", "lane": name}
                     self._log("failed_run", name, job["kind"], "quality_check_failed", next_lane,
-                              privacy=job["privacy"])
+                              privacy=job["privacy"], reference=job["id"])
                     continue
                 if result.get("status") == "queued":
                     return {"status": "queued", "lane": name, "result": result}

@@ -2,7 +2,10 @@
 
 import json
 
+import pytest
+
 from factory.github_lane import GitHubLane
+from panel.register import LaneScoreStore
 
 
 class Result:
@@ -466,6 +469,57 @@ def test_reconcile_revokes_proof_for_red_current_head():
     assert result["reason"] == "red"
     edit = next(call for call in runner.calls if call[0][1:3] == ["pr", "edit"])
     assert "--remove-label" in edit[0]
+
+
+def test_reconcile_blocks_when_test_manifest_reports_regression():
+    issue, pr, status, checks = _objects()
+    runner = ScriptedGH(issue, pr, status, checks)
+    observed = []
+
+    def manifest_check(job, pull):
+        observed.append((job["id"], pull["number"]))
+        return {"ok": False, "reason": "test removed"}
+
+    lane = GitHubLane(
+        "o/r", None, runner=runner, test_manifest_check=manifest_check,
+    )
+    result = lane.reconcile_job({"id": "job-7", "number": 7})
+
+    assert result["status"] == "blocked"
+    assert result["reason"] == "test-manifest: test removed"
+    assert observed == [("job-7", 31)]
+    assert not any(
+        item.get("name") == "proof-green" for item in pr["labels"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("state", "baseline", "expected", "score"),
+    [
+        ("MERGED", "abc123", "merged_as_is", 1.0),
+        ("MERGED", "old-head", "merged_after_changes", 0.5),
+        ("CLOSED", "abc123", "closed", 0.0),
+    ],
+)
+def test_closed_pull_request_outcome_updates_per_lane_kind_score(
+    tmp_path, state, baseline, expected, score,
+):
+    issue, pr, status, checks = _objects()
+    score_store = LaneScoreStore(tmp_path / "scores.sqlite")
+    score_store.set_baseline("copilot-agent", "code", "o/r#pr-31", baseline)
+    pr["state"] = state
+    runner = ScriptedGH(issue, pr, status, checks)
+    lane = GitHubLane(
+        "o/r", MemoryLedger(), runner=runner, score_store=score_store,
+    )
+
+    outcome = lane.reconcile_job({"id": "job-7", "number": 7, "kind": "code"})
+
+    assert outcome["status"] == "terminal"
+    assert outcome["outcome"] == expected
+    assert outcome["score"] == score
+    assert score_store.score("copilot-agent", "code") == score
+    assert score_store.score("copilot-agent", "chat") == 0.5
 
 
 def test_reconcile_rejects_stale_tests_and_ambiguous_factory_status():

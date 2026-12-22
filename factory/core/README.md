@@ -20,8 +20,12 @@ interaction. No frameworks: Python stdlib plus pytest only.
 GitHub polling is enabled for labeled issues in `config.json`. Set the
 environment variable named by `github_lane.token_env` to enable it; without
 that variable the server reports `GitHub lane waiting for token` and continues
-serving other lanes. A labeled issue enters the queue and is assigned to the
-Copilot coding agent. Copilot, not the factory, creates its own draft PR. The
+serving other lanes. A labeled issue enters the queue; before assignment the
+factory asks for missing files or an acceptance test and waits for an owner
+comment. Use `Files:` and `Acceptance test:` lines in the issue or reply; the
+configured repository is the target. An unconfirmed comment leaves the job
+waiting for manual reconciliation. The queue is not preserved on restart.
+Copilot, not the factory, creates its own draft PR. The
 factory looks for a uniquely linked draft and checks the `Factory` status and
 `Tests` check on its exact head before applying `proof-green`. It requests an
 independent review; only the owner can make a draft ready or merge it. Local

@@ -7,7 +7,8 @@ from pathlib import Path
 
 
 UI = Path(__file__).resolve().parents[1] / "ui"
-SCREENS = ["nodes", "queue", "approvals", "usage", "logs", "morning-report"]
+SCREENS = ["nodes", "queue", "approvals", "usage", "logs", "morning-report",
+           "projects", "bots", "fix-it", "conductor", "health", "context"]
 
 
 class Page(HTMLParser):
@@ -76,12 +77,16 @@ const document = {
 const fixture = {
   nodes: {nodes: [{node_id: "ok", health: "green"}, {node_id: "unseen", health: "grey"}]},
   queue: {lanes: [{lane: "example", jobs: [
-    {job_id: "job/example", status: "running", control: {paused: false}}
+    {job_id: "job/example", status: "running", target_repo: "example/project", control: {paused: false}},
+    {job_id: "job-example", privacy: "public", status: "failed", target_repo: "example/project"}
   ]}]},
   approvals: {approvals: [{id: "example", kind: "example", status: "pending"}]},
   usage: {lanes: [{lane: "unknown", used: "unknown", left: "unknown"},
                   {lane: "low", used: 9, left: 1, warning: "80 percent", tokens_today: 4}]},
-  logs: {logs: []},
+  logs: {logs: [{event: "failed_run", reference: "job-example", error: "execution_failed"},
+    {event: "decision", lane: "example"}]},
+  lanes: {lanes: [{name: "example", on: false, abilities: {}, limits: {}}]},
+  stalled: {items: []},
   "morning-report": {since: "example", generated_at: "example", jobs_run: [],
     pull_requests_opened: null, scrape_results: null, failures: [], stalls: [], logs: []}
 };
@@ -96,7 +101,8 @@ const context = {
     local(path);
     if (options && options.method === "POST") {
       requests.push(options);
-      return {ok: true};
+      requests.push(JSON.parse(options.body));
+      return {ok: true, json: async () => ({})};
     }
     const name = path.split("/").pop().replace(".json", "").split("?")[0];
     return {ok: true, json: async () => fixture[name]};
@@ -121,7 +127,7 @@ setImmediate(async () => {
   assert(contents.usage.children[0].children[1].children.some(child => child.textContent === "4"));
   assert.equal(contents.usage.children[1].children[2].attributes["aria-label"], "unknown usage unknown");
   assert.equal(contents["morning-report"].children[0].children.length, 4);
-  const actions = contents.queue.children[1].children[2];
+  const actions = contents.queue.children[2].children[2];
   assert.equal(actions.children[0].textContent, "Pause");
   await actions.children[0].click();
   assert.equal(controls.connection.textContent, "Enter the paired write token before controlling a job.");
@@ -131,26 +137,37 @@ setImmediate(async () => {
   const post = requests.find(item => typeof item === "object");
   assert.equal(post.headers["X-Panel-Token"], controls.paired.value);
   assert.equal(JSON.parse(post.body).action, "pause");
-  const refreshedActions = contents.queue.children[1].children[2];
+  const refreshedActions = contents.queue.children[2].children[2];
   refreshedActions.children[1].value = "sample direction";
   refreshedActions.children[1].listeners.input();
   await context.refresh();
-  assert.equal(contents.queue.children[1].children[2].children[1].value, "sample direction");
-  const savedActions = contents.queue.children[1].children[2];
+  assert.equal(contents.queue.children[2].children[2].children[1].value, "sample direction");
+  const savedActions = contents.queue.children[2].children[2];
   await savedActions.children[2].click();
-  assert(requests.some(item => typeof item === "object" &&
+  assert(requests.some(item => typeof item === "object" && item.body &&
     JSON.parse(item.body).note === "sample direction"));
   fixture.queue.lanes[0].jobs[0].control.paused = true;
   await context.refresh();
-  assert.equal(contents.queue.children[1].children[2].children[0].textContent, "Resume");
+  assert.equal(contents.queue.children[2].children[2].children[0].textContent, "Resume");
+  assert.equal(contents.projects.children[0].children[0].textContent, "example/project");
+  assert(contents.conductor.children.some(child => child.textContent === "Routing decisions"));
+  controls.paired.value = "paired-example";
+  const laneCard = contents.bots.children.find(child => child.children.some(
+    nested => nested.textContent === "Request switch on"));
+  await laneCard.children.find(child => child.textContent === "Request switch on").listeners.click();
+  assert(requests.some(item => item.kind === "lane_switch" && item.target.on === true));
+  const failedCard = contents["fix-it"].children.find(child => child.children.some(
+    nested => nested.textContent === "Request re-queue"));
+  await failedCard.children.find(child => child.textContent === "Request re-queue").listeners.click();
+  assert(requests.some(item => item.kind === "requeue" && item.target.job_id === "job-example"));
   controls.sample.checked = true;
   await controls.sample.listeners.change();
-  const sampleActions = contents.queue.children[1].children[2];
+  const sampleActions = contents.queue.children[2].children[2];
   assert(sampleActions.children[0].disabled);
   assert(sampleActions.children[1].disabled);
   assert(sampleActions.children[2].disabled);
   assert(requests.includes("/v1/events"));
-  for (const name of screens) {
+  for (const name of ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"]) {
     assert(requests.includes(`/v1/${name}`));
     assert(requests.includes(`/fixtures/${name}.json`));
   }

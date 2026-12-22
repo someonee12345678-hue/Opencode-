@@ -1,0 +1,8 @@
+{
+  "id": "approval-example",
+  "kind": "lane_switch",
+  "target": {"lane": "sample-lane", "on": true},
+  "privacy": "public",
+  "status": "pending",
+  "requested_at": "2026-12-20T06:00:00Z"
+}
