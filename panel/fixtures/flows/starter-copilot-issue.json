@@ -1,0 +1,166 @@
+{
+  "id": "starter-copilot-issue",
+  "name": "Copilot issue build, tests, critic, approval, merge",
+  "version": "flow/1",
+  "nodes": [
+    {
+      "id": "manual",
+      "kind": "trigger_manual",
+      "config": {},
+      "position": {"x": 40, "y": 180}
+    },
+    {
+      "id": "copilot-build-route",
+      "kind": "lane_select",
+      "config": {
+        "lane": "copilot-agent",
+        "kind": "code",
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 220, "y": 180}
+    },
+    {
+      "id": "build-issue",
+      "kind": "task",
+      "config": {
+        "kind": "code",
+        "payload": {
+          "prompt": "Implement the supplied public GitHub issue. Keep the change scoped, do not access private repositories or personal data, and report files changed without claiming tests passed."
+        },
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 420, "y": 180}
+    },
+    {
+      "id": "tests-route",
+      "kind": "lane_select",
+      "config": {
+        "lane": "codex",
+        "kind": "code",
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 620, "y": 80}
+    },
+    {
+      "id": "run-tests",
+      "kind": "task",
+      "config": {
+        "kind": "code",
+        "payload": {
+          "prompt": "Run the focused tests for the issue change and report the exact commands and results. Do not infer success from a queued or stubbed job."
+        },
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 820, "y": 80}
+    },
+    {
+      "id": "critic-route",
+      "kind": "lane_select",
+      "config": {
+        "lane": "codex",
+        "kind": "code",
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 1020, "y": 80}
+    },
+    {
+      "id": "critic-review",
+      "kind": "task",
+      "config": {
+        "kind": "code",
+        "payload": {
+          "prompt": "Independently review the public issue diff for correctness and regressions, distinct from the Copilot author. Return concrete findings or an explicit no-findings result; do not approve or merge."
+        },
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 1220, "y": 80}
+    },
+    {
+      "id": "approval-route",
+      "kind": "lane_select",
+      "config": {
+        "lane": "codex",
+        "kind": "code",
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 1420, "y": 80}
+    },
+    {
+      "id": "request-merge-approval",
+      "kind": "task",
+      "config": {
+        "kind": "code",
+        "payload": {
+          "prompt": "Present the tested change and independent critic result for owner review. Do not merge; wait for explicit owner approval."
+        },
+        "privacy": "public",
+        "target": "panel",
+        "approval": "micah"
+      },
+      "position": {"x": 1620, "y": 80}
+    },
+    {
+      "id": "owner-approval",
+      "kind": "approval",
+      "config": {"approval": "micah"},
+      "position": {"x": 1820, "y": 80}
+    },
+    {
+      "id": "merge",
+      "kind": "merge",
+      "config": {},
+      "position": {"x": 2020, "y": 80}
+    },
+    {
+      "id": "result",
+      "kind": "output",
+      "config": {"kind": "code"},
+      "position": {"x": 2220, "y": 180}
+    }
+  ],
+  "connections": [
+    {"source": "manual", "target": "copilot-build-route", "output": "triggered"},
+    {"source": "copilot-build-route", "target": "build-issue", "output": "selected"},
+    {"source": "copilot-build-route", "target": "result", "output": "manual"},
+    {"source": "copilot-build-route", "target": "result", "output": "stalled"},
+    {"source": "build-issue", "target": "tests-route", "output": "success"},
+    {"source": "build-issue", "target": "result", "output": "failed"},
+    {"source": "build-issue", "target": "result", "output": "needs_approval"},
+    {"source": "build-issue", "target": "result", "output": "stalled"},
+    {"source": "tests-route", "target": "run-tests", "output": "selected"},
+    {"source": "tests-route", "target": "result", "output": "manual"},
+    {"source": "tests-route", "target": "result", "output": "stalled"},
+    {"source": "run-tests", "target": "critic-route", "output": "success"},
+    {"source": "run-tests", "target": "result", "output": "failed"},
+    {"source": "run-tests", "target": "result", "output": "needs_approval"},
+    {"source": "run-tests", "target": "result", "output": "stalled"},
+    {"source": "critic-route", "target": "critic-review", "output": "selected"},
+    {"source": "critic-route", "target": "result", "output": "manual"},
+    {"source": "critic-route", "target": "result", "output": "stalled"},
+    {"source": "critic-review", "target": "approval-route", "output": "success"},
+    {"source": "critic-review", "target": "result", "output": "failed"},
+    {"source": "critic-review", "target": "result", "output": "needs_approval"},
+    {"source": "critic-review", "target": "result", "output": "stalled"},
+    {"source": "approval-route", "target": "request-merge-approval", "output": "selected"},
+    {"source": "approval-route", "target": "result", "output": "manual"},
+    {"source": "approval-route", "target": "result", "output": "stalled"},
+    {"source": "request-merge-approval", "target": "owner-approval", "output": "success"},
+    {"source": "request-merge-approval", "target": "result", "output": "failed"},
+    {"source": "request-merge-approval", "target": "result", "output": "needs_approval"},
+    {"source": "request-merge-approval", "target": "result", "output": "stalled"},
+    {"source": "owner-approval", "target": "merge", "output": "approved"},
+    {"source": "owner-approval", "target": "result", "output": "rejected"},
+    {"source": "owner-approval", "target": "result", "output": "stalled"},
+    {"source": "merge", "target": "result", "output": "success"},
+    {"source": "merge", "target": "result", "output": "failed"},
+    {"source": "merge", "target": "result", "output": "needs_approval"},
+    {"source": "merge", "target": "result", "output": "stalled"}
+  ]
+}

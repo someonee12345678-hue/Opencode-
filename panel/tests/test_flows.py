@@ -10,6 +10,7 @@ from panel.flows import (
     import_n8n,
     validate_flow,
 )
+from panel.register import load_register
 
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "flows"
@@ -40,9 +41,120 @@ def edge(source, target, output):
 
 class FlowTests(unittest.TestCase):
     def test_starter_fixtures_validate(self):
+        expected = {
+            "starter-copilot-issue.json",
+            "starter-phone-coding-scraping-report.json",
+            "starter-legal-engine-build.json",
+        }
+        self.assertEqual({path.name for path in FIXTURES.glob("starter-*.json")}, expected)
         for path in FIXTURES.glob("starter-*.json"):
             with self.subTest(path=path.name):
-                validate_flow(json.loads(path.read_text(encoding="utf-8")))
+                validate_flow(
+                    json.loads(path.read_text(encoding="utf-8")),
+                    lanes=load_register(),
+                )
+
+    def test_starter_task_routes_match_their_lane_task_privacy_and_target(self):
+        for path in FIXTURES.glob("starter-*.json"):
+            flow = json.loads(path.read_text(encoding="utf-8"))
+            nodes = {item["id"]: item for item in flow["nodes"]}
+            incoming = {
+                edge["target"]: (nodes[edge["source"]], edge["output"])
+                for edge in flow["connections"]
+            }
+            defaults = {"privacy": "public", "target": "any"}
+            for task in (item for item in flow["nodes"] if item["kind"] == "task"):
+                with self.subTest(fixture=path.name, task=task["id"]):
+                    route, output = incoming[task["id"]]
+                    self.assertEqual(route["kind"], "lane_select")
+                    self.assertEqual(output, "selected")
+                    for field in ("kind", "privacy", "target"):
+                        self.assertEqual(
+                            route["config"].get(field, defaults.get(field)),
+                            task["config"].get(field, defaults.get(field)),
+                        )
+
+    def test_copilot_issue_starter_orders_build_tests_critic_approval_and_merge(self):
+        flow = json.loads((FIXTURES / "starter-copilot-issue.json").read_text(encoding="utf-8"))
+        nodes = {item["id"]: item for item in flow["nodes"]}
+        tasks = [item["id"] for item in flow["nodes"] if item["kind"] == "task"]
+        self.assertEqual(
+            tasks,
+            ["build-issue", "run-tests", "critic-review", "request-merge-approval"],
+        )
+        self.assertEqual(
+            [nodes[edge["source"]]["config"]["lane"]
+             for edge in flow["connections"]
+             if edge["target"] in tasks and edge["output"] == "selected"],
+            ["copilot-agent", "codex", "codex", "codex"],
+        )
+        self.assertEqual(nodes["request-merge-approval"]["config"]["approval"], "micah")
+        self.assertEqual(nodes["owner-approval"]["config"]["approval"], "micah")
+        edges = {
+            (edge["source"], edge["output"]): edge["target"]
+            for edge in flow["connections"]
+        }
+        self.assertEqual(edges[("owner-approval", "approved")], "merge")
+        self.assertEqual(edges[("owner-approval", "rejected")], "result")
+        self.assertEqual(edges[("owner-approval", "stalled")], "result")
+        self.assertTrue(all(edges[("merge", output)] == "result" for output in NODE_OUTPUTS["merge"]))
+
+    def test_phone_starter_is_public_and_orders_phone_code_scrape_then_report(self):
+        flow = json.loads(
+            (FIXTURES / "starter-phone-coding-scraping-report.json").read_text(encoding="utf-8")
+        )
+        nodes = {item["id"]: item for item in flow["nodes"]}
+        self.assertEqual(nodes["phone-ready"]["config"], {"charging": True, "wifi": True})
+        tasks = [item for item in flow["nodes"] if item["kind"] == "task"]
+        self.assertEqual([task["config"]["kind"] for task in tasks], ["code", "scrape", "report"])
+        self.assertEqual([task["config"]["target"] for task in tasks], ["phone", "phone", "panel"])
+        self.assertTrue(all(task["config"]["privacy"] == "public" for task in tasks))
+        prompts = " ".join(task["config"]["payload"]["prompt"].casefold() for task in tasks)
+        self.assertIn("public", prompts)
+        self.assertIn("personal data", prompts)
+        self.assertIn("without evidence", prompts)
+
+    def test_legal_engine_qwen_backup_is_classifier_guarded_and_fails_closed(self):
+        from panel.router import Router
+
+        flow = json.loads(
+            (FIXTURES / "starter-legal-engine-build.json").read_text(encoding="utf-8")
+        )
+        nodes = {item["id"]: item for item in flow["nodes"]}
+        edges = {
+            (edge["source"], edge["output"]): edge["target"]
+            for edge in flow["connections"]
+        }
+        self.assertEqual(flow["engine"], "legal-engine")
+        self.assertEqual(nodes["codex-route"]["config"]["lane"], "codex")
+        self.assertEqual(nodes["qwen-paste-route"]["config"]["lane"], "qwen-paste")
+        self.assertEqual(nodes["qwen-paste-route"]["config"]["kind"], "code")
+        self.assertEqual(nodes["qwen-paste-route"]["config"]["privacy"], "public")
+        self.assertEqual(nodes["qwen-paste-route"]["config"]["target"], "panel")
+        self.assertEqual(edges[("backup", "fallback")], "qwen-paste-route")
+        self.assertEqual(edges[("backup", "stalled")], "result")
+        qwen_prompt = nodes["qwen-paste-backup"]["config"]["payload"]["prompt"].casefold()
+        self.assertIn("trusted runtime content classifier", qwen_prompt)
+        self.assertIn("legal_engine_build", qwen_prompt)
+        self.assertNotIn("public_code_only", qwen_prompt)
+        self.assertIn("if classification is unavailable", qwen_prompt)
+        self.assertIn("stop without sending", qwen_prompt)
+        self.assertNotIn("case", qwen_prompt)
+        self.assertNotIn("legal", nodes["qwen-paste-backup"]["config"])
+        from factory.core.factory.adapters.browser_lane import BrowserFallbackLane
+        for task_id in ("codex-build", "qwen-paste-backup"):
+            task = nodes[task_id]
+            self.assertFalse(BrowserFallbackLane.refuses_legal({
+                "kind": task["config"]["kind"],
+                "privacy": task["config"]["privacy"],
+                "target": task["config"]["target"],
+                "payload": task["config"]["payload"],
+            }))
+        qwen_lane = next(lane for lane in load_register() if lane["name"] == "qwen-paste")
+        code_job = {"kind": "code", "privacy": "public", "target": "panel"}
+        self.assertFalse(qwen_lane["automatic"])
+        self.assertTrue(Router._eligible(None, qwen_lane, code_job, legal=False))
+        self.assertFalse(Router._eligible(None, qwen_lane, code_job, legal=True))
 
     def test_six_triggers_have_strict_configs_and_common_output(self):
         configurations = {
@@ -118,7 +230,9 @@ class FlowTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             validate_flow(make_flow(nodes, outputs))
-        unsafe = dict(lane, provider="deepseek")
+        # Legal classification is a trusted runtime decision, not a flow field.
+        validate_flow(make_flow(nodes, outputs), lanes=[dict(lane, provider="deepseek")])
+        unsafe = dict(lane, on=False)
         with self.assertRaises(ValueError):
             validate_flow(make_flow(nodes, outputs), lanes=[unsafe])
         with self.assertRaises(ValueError):
@@ -128,20 +242,23 @@ class FlowTests(unittest.TestCase):
             validate_flow(make_flow(nodes, outputs), lanes=[lane])
 
     def test_task_payload_cannot_encode_side_effect_or_legal_override(self):
-        base = json.loads((FIXTURES / "starter-report.json").read_text(encoding="utf-8"))
-        base["nodes"][1]["config"]["payload"]["prompt"] = "x" * 300
-        validate_flow(base)
-        base["nodes"][1]["config"]["legal"] = False
+        base = json.loads(
+            (FIXTURES / "starter-phone-coding-scraping-report.json").read_text(encoding="utf-8")
+        )
+        task = next(item for item in base["nodes"] if item["kind"] == "task")
+        task["config"]["payload"]["prompt"] = "x" * 300
+        validate_flow(base, lanes=load_register())
+        task["config"]["legal"] = False
         with self.assertRaises(ValueError):
-            validate_flow(base)
-        base["nodes"][1]["config"].pop("legal")
-        base["nodes"][1]["config"]["payload"]["action"] = "publish"
+            validate_flow(base, lanes=load_register())
+        task["config"].pop("legal")
+        task["config"]["payload"]["action"] = "publish"
         with self.assertRaises(ValueError):
-            validate_flow(base)
-        base["nodes"][1]["config"]["payload"] = {"prompt": "Prepare a report."}
-        base["nodes"][1]["config"]["merge"] = True
+            validate_flow(base, lanes=load_register())
+        task["config"]["payload"] = {"prompt": "Prepare a report."}
+        task["config"]["merge"] = True
         with self.assertRaises(ValueError):
-            validate_flow(base)
+            validate_flow(base, lanes=load_register())
 
     def test_check_and_output_are_typed(self):
         nodes = [
@@ -180,6 +297,50 @@ class FlowTests(unittest.TestCase):
         ]
         with self.assertRaises(ValueError):
             validate_flow(make_flow(nodes, connections))
+
+    def test_owner_approval_is_required_and_later_rejection_revokes_it(self):
+        nodes = [
+            node("start", "trigger_manual"),
+            node("first", "approval", {"approval": "micah"}),
+            node("second", "approval", {"approval": "micah"}),
+            node("publish", "publish"),
+            node("result", "output", {"kind": "code"}),
+        ]
+        connections = [
+            edge("start", "first", "triggered"),
+            edge("first", "second", "approved"),
+            edge("first", "result", "rejected"),
+            edge("first", "result", "stalled"),
+            edge("second", "publish", "approved"),
+            edge("second", "result", "rejected"),
+            edge("second", "result", "stalled"),
+            *[edge("publish", "result", output)
+              for output in ("success", "failed", "needs_approval", "stalled")],
+        ]
+        validate_flow(make_flow(nodes, connections))
+        connections[5] = edge("second", "publish", "rejected")
+        with self.assertRaises(ValueError):
+            validate_flow(make_flow(nodes, connections))
+        connections[5] = edge("second", "result", "rejected")
+        nodes[2]["config"]["approval"] = "panel"
+        with self.assertRaises(ValueError):
+            validate_flow(make_flow(nodes, connections))
+
+    def test_flow_identity_and_size_limits_match_persistence(self):
+        valid = make_flow(
+            [node("start", "trigger_manual"), node("result", "output", {"kind": "report"})],
+            [edge("start", "result", "triggered")],
+        )
+        for field, value in (("id", "../bad"), ("id", "x" * 65),
+                             ("name", " "), ("name", "x" * 121)):
+            invalid = dict(valid, **{field: value})
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(ValueError):
+                    validate_flow(invalid)
+        with self.assertRaises(ValueError):
+            validate_flow(dict(valid, nodes=valid["nodes"] * 251))
+        with self.assertRaises(ValueError):
+            validate_flow(dict(valid, connections=valid["connections"] * 2001))
 
     def test_only_bounded_retry_cycles_are_allowed_and_exhaustion_exits(self):
         nodes = [

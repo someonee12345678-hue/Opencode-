@@ -1036,8 +1036,17 @@ components:
         version:
           type: string
           const: flow/1
+        engine:
+          type: string
+          const: legal-engine
+          description: Restrictive declaration; does not classify the payload as safe.
+        job:
+          type: string
+          const: legal
+          description: Declares legal content; never grants permission to route it.
         nodes:
           type: array
+          minItems: 1
           maxItems: 500
           items:
             $ref: "#/components/schemas/FlowNode"
@@ -1053,8 +1062,7 @@ components:
       properties:
         id:
           type: string
-          minLength: 1
-          maxLength: 128
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'
         kind:
           type: string
           enum: [trigger_manual, trigger_schedule, trigger_webhook, trigger_github_label, trigger_folder_drop, trigger_phone_state, lane_select, task, http_request, check, if, fallback, parallel, join, approval, merge, publish, retry, output]
@@ -1271,6 +1279,14 @@ components:
         approval:
           type: string
           enum: [none, panel, micah]
+        engine:
+          type: string
+          const: legal-engine
+          description: Restrictive declaration; does not classify the payload as safe.
+        job:
+          type: string
+          const: legal
+          description: Declares legal content; never grants permission to route it.
     HttpRequestConfig:
       type: object
       additionalProperties: false

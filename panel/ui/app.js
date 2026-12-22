@@ -17,6 +17,13 @@ try {
   // The report still works for the default window without browser storage.
 }
 
+function flowRunNodeNeedsApproval(run, node) {
+  return Boolean(node.output === "needs_approval" ||
+    (run?.status === "needs_approval" &&
+      (run.node_id === node.node_id || run.waiting_node === node.node_id)) ||
+    (node.kind === "approval" && node.state === "waiting"));
+}
+
 function isFlowDocument(flow) {
   return Boolean(flow && typeof flow === "object" && !Array.isArray(flow) &&
     flow.version === "flow/1" && Array.isArray(flow.nodes) && Array.isArray(flow.connections) &&
@@ -78,10 +85,6 @@ async function decide(id, action) {
   if (sample.checked) return;
   if (!token.value) {
     connection.textContent = "Enter the paired write token before deciding.";
-    return;
-  }
-  if (Number.isFinite(file.size) && file.size > 512 * 1024) {
-    flowError("Import file is too large (maximum 512 KiB).");
     return;
   }
   try {
@@ -488,7 +491,7 @@ const flowConfigKeys = {
   trigger_folder_drop: ["folder"],
   trigger_phone_state: ["charging", "wifi"],
   lane_select: ["lane", "kind", "privacy", "target"],
-  task: ["kind", "payload", "privacy", "target", "approval"],
+  task: ["kind", "payload", "privacy", "target", "approval", "engine", "job"],
   http_request: ["method", "url"],
   check: ["kind", "field", "operator", "value"],
   if: ["field", "equals"],
@@ -515,6 +518,8 @@ let pendingRunSignature = null;
 let currentFlowRuns = [];
 let selectedFlowRunId = null;
 let selectedFlowRun = null;
+let flowDecisionInFlight = false;
+const decidedFlowJobs = new Set();
 
 function cloneFlow(flow) {
   return JSON.parse(JSON.stringify(flow));
@@ -789,6 +794,11 @@ function appendNodeConfig(card, node) {
     field("Privacy", makeSelect(privacyOptions, config.privacy ?? "public", `${node.id} privacy`), value => value);
     field("Target", makeSelect(targetOptions, config.target ?? "any", `${node.id} target`), value => value);
   } else if (node.kind === "task") {
+    if (Object.hasOwn(config, "engine") || Object.hasOwn(config, "job")) {
+      card.append(element("p", `Restrictive declarations: ${[
+        config.engine && `engine=${config.engine}`, config.job && `job=${config.job}`
+      ].filter(Boolean).join(", ")}. These are preserved and do not authorize non-legal routing.`));
+    }
     field("Envelope kind", makeSelect(envelopeKinds, config.kind, `${node.id} envelope kind`), value => value);
     field("Prompt (single-line; may be sensitive; no secrets or personal case files)",
       makeTextInput(config.payload?.prompt, `${node.id} prompt`, {maxLength: 65536}),
@@ -932,10 +942,7 @@ function renderFlowCanvas() {
     const outputs = nodeOutputNames(node);
     const height = Math.max(82, 55 + outputs.length * 16);
     const runNode = selectedFlowRun?.nodes?.find(item => item.node_id === node.id);
-    const needsApproval = runNode?.output === "needs_approval" ||
-      (selectedFlowRun?.status === "needs_approval" &&
-        (selectedFlowRun.node_id === node.id || selectedFlowRun.waiting_node === node.id)) ||
-      (node.kind === "approval" && runNode?.state === "waiting");
+    const needsApproval = runNode && flowRunNodeNeedsApproval(selectedFlowRun, runNode);
     const stateClass = needsApproval ? " run-approval" :
       runNode?.state ? ` run-${runNode.state}` : "";
     const group = svgElement("g", {class: `flow-canvas-node${selectedNodeId === node.id ? " selected" : ""}${stateClass}`,
@@ -1033,6 +1040,12 @@ function renderFlowEditor() {
   document.querySelector("#flow-editor").hidden = false;
   document.querySelector("#flow-name").value = currentFlow.name ?? "";
   document.querySelector("#flow-name").onchange = () => mutateFlow(flow => { flow.name = document.querySelector("#flow-name").value.trim(); });
+  document.querySelector("#flow-declarations").textContent =
+    Object.hasOwn(currentFlow, "engine") || Object.hasOwn(currentFlow, "job")
+      ? `Restrictive declarations: ${[
+        currentFlow.engine && `engine=${currentFlow.engine}`, currentFlow.job && `job=${currentFlow.job}`
+      ].filter(Boolean).join(", ")}. These do not authorize non-legal routing.`
+      : "No flow-level declarations. Absence of declarations does not authorize non-legal routing.";
   const addKind = document.querySelector("#flow-add-kind");
   const previousKind = addKind.value;
   const available = flowKinds.filter(kind => !kind.startsWith("trigger_") ||
@@ -1240,8 +1253,14 @@ function validPublicHttpsUrl(value) {
 function collectFlowErrors(flow) {
   const errors = [];
   if (!flow || !Array.isArray(flow.nodes) || !Array.isArray(flow.connections)) return ["Flow document is incomplete."];
-  if (Object.keys(flow).sort().join(",") !== "connections,id,name,nodes,version") {
+  const requiredKeys = ["connections", "id", "name", "nodes", "version"];
+  if (requiredKeys.some(key => !Object.hasOwn(flow, key)) ||
+      Object.keys(flow).some(key => ![...requiredKeys, "engine", "job"].includes(key))) {
     errors.push("Flow document has unsupported fields.");
+  }
+  if ((Object.hasOwn(flow, "engine") && flow.engine !== "legal-engine") ||
+      (Object.hasOwn(flow, "job") && flow.job !== "legal")) {
+    errors.push("Flow declarations must be legal-engine or legal when present.");
   }
   if (typeof flow.id !== "string" || !flow.id.trim() || flow.id.length > 128 ||
       /[\u0000-\u001f\u007f]/.test(flow.id)) errors.push("Flow ID is invalid.");
@@ -1314,6 +1333,11 @@ function collectFlowErrors(flow) {
         ((config.privacy ?? "public") === "kid" && (config.target ?? "any") !== "laptop") ||
         !["none", "panel", "micah"].includes(config.approval ?? "none"))) {
       errors.push("Task settings are incomplete or unsupported.");
+    }
+    if (node.kind === "task" &&
+        ((Object.hasOwn(config, "engine") && config.engine !== "legal-engine") ||
+         (Object.hasOwn(config, "job") && config.job !== "legal"))) {
+      errors.push("Task declarations must be legal-engine or legal when present.");
     }
     if (node.kind === "http_request") {
       if (config.method !== "GET" || !validPublicHttpsUrl(config.url)) {
@@ -1652,19 +1676,76 @@ function renderFlowRuns() {
   const nodes = Array.isArray(selectedFlowRun.nodes) ? selectedFlowRun.nodes : [];
   for (const node of nodes) {
     details.append(element("p",
-      `${node.node_id} (${node.kind}): ${node.output === "needs_approval" ? "approval required" :
+      `${node.node_id} (${node.kind}): ${flowRunNodeNeedsApproval(selectedFlowRun, node) ? "approval required" :
         `${node.state}${node.output ? ` — ${node.output}` : ""}`}`));
   }
   const approvalPending = selectedFlowRun.status === "needs_approval" ||
-    nodes.some(node => node.output === "needs_approval" ||
-      (node.kind === "approval" && node.state === "waiting"));
+    nodes.some(node => flowRunNodeNeedsApproval(selectedFlowRun, node));
   if (approvalPending) {
-    details.append(element("p",
-      "Approval is required. This server does not expose a flow-run approval decision action.",
-      "flow-run-approval status-attention"));
+    const approvalNode = nodes.find(node => selectedFlowRun.status === "needs_approval" &&
+      node.state === "waiting" && node.node_id === currentNode &&
+      typeof node.job_id === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(node.job_id));
+    const approval = element("div", undefined, "flow-run-approval");
+    approval.append(element("p", approvalNode && decidedFlowJobs.has(approvalNode.job_id) ?
+      "A decision was recorded for this job; waiting for updated run state." : approvalNode ?
+      `Approval is required for node ${approvalNode.node_id}. Verification is required; a decision does not mean execution completed.` :
+      "Approval is required, but no current controller job is available for a decision.", "status-attention"));
+    if (approvalNode && !decidedFlowJobs.has(approvalNode.job_id)) {
+      const actions = element("div", undefined, "actions");
+      const runId = selectedFlowRun.run_id;
+      for (const action of ["approve", "decline"]) {
+        const button = element("button", action === "approve" ? "Approve" : "Decline");
+        button.type = "button";
+        button.disabled = sample.checked || flowDecisionInFlight;
+        button.addEventListener("click", () => decideFlowApproval(
+          runId, approvalNode.node_id, approvalNode.job_id, action));
+        actions.append(button);
+      }
+      approval.append(actions);
+    }
+    details.append(approval);
   }
   root.append(details);
   renderFlowCanvas();
+}
+
+async function decideFlowApproval(runId, nodeId, jobId, action) {
+  if (sample.checked || flowDecisionInFlight || decidedFlowJobs.has(jobId) ||
+      !["approve", "decline"].includes(action)) return;
+  const active = selectedFlowRun;
+  if (active?.run_id !== runId || active.status !== "needs_approval" ||
+      (active.waiting_node ?? active.node_id) !== nodeId ||
+      !active.nodes?.some(node => node.node_id === nodeId && node.state === "waiting" &&
+        node.job_id === jobId)) return;
+  if (!token.value) {
+    flowError("Enter the paired write token on the Approvals screen first.");
+    return;
+  }
+  flowDecisionInFlight = true;
+  renderFlowRuns();
+  try {
+    const response = await fetch(`/v1/approvals/${encodeURIComponent(jobId)}`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
+      body: JSON.stringify({action})
+    });
+    if (response.status === 403) {
+      flowError("Approval was not verified. No decision was recorded.");
+    } else if (!response.ok) {
+      flowError("Approval decision failed or is no longer pending. Check run state before retrying.");
+    } else {
+      decidedFlowJobs.add(jobId);
+      flowError("Decision recorded. Execution has not been confirmed; check run state.");
+    }
+    await refreshFlowRuns();
+  } catch (_) {
+    flowError("Approval outcome is unknown. Check run state before retrying.");
+    await refreshFlowRuns();
+  } finally {
+    flowDecisionInFlight = false;
+    renderFlowRuns();
+  }
 }
 
 async function refreshFlowRuns() {
@@ -1694,6 +1775,10 @@ async function importN8n() {
   }
   if (sample.checked) {
     flowError("n8n import is unavailable in sample mode.");
+    return;
+  }
+  if (Number.isFinite(file.size) && file.size > 512 * 1024) {
+    flowError("Import file is too large (maximum 512 KiB).");
     return;
   }
   try {
@@ -1773,28 +1858,75 @@ function exportFlow() {
   }
 }
 
+function loadStarterDraft(flow) {
+  currentFlow = flow;
+  currentFlowRuns = [];
+  selectedFlowRun = null;
+  selectedFlowRunId = null;
+  fitCanvasToFlow();
+  savedFlow = false;
+  flowImportNeedsReview = false;
+  selectedNodeId = null;
+  selectedEdgeIndex = -1;
+  pendingConnection = null;
+  document.querySelector("#flow-sheet").hidden = true;
+  flowUndo = [];
+  flowRedo = [];
+  flowInvalidForm = false;
+  document.querySelector("#flow-runs").replaceChildren(element("p", "Save the starter before running it."));
+  renderFlowEditor();
+}
+
+async function loadStarterFile() {
+  if (flowRunInFlight) return;
+  const input = document.querySelector("#flow-starter-file");
+  const file = input.files?.[0];
+  if (!file) {
+    flowError("Choose a Flow/1 starter JSON file.");
+    return;
+  }
+  if (Number.isFinite(file.size) && file.size > 512 * 1024) {
+    flowError("Starter file is too large (maximum 512 KiB).");
+    return;
+  }
+  const previous = currentFlow;
+  const signature = previous && JSON.stringify(previous);
+  try {
+    const flow = JSON.parse(await file.text());
+    if (flowRunInFlight || currentFlow !== previous ||
+        (previous && JSON.stringify(previous) !== signature)) {
+      flowError("Editor changed while the starter was loading; no draft was replaced.");
+      return;
+    }
+    if (!isFlowDocument(flow) || flow.nodes.length < 1 || flow.nodes.length > 100 ||
+        flow.connections.length > 2000 ||
+        flow.nodes.some(node => !node.position || !Number.isFinite(node.position.x) ||
+          !Number.isFinite(node.position.y))) throw new Error("invalid starter");
+    if (["starter-copilot-issue", "starter-legal-engine-build",
+      "starter-phone-coding-scraping-report"].includes(flow.id)) {
+      for (const node of flow.nodes) {
+        node.position.x /= 220;
+        node.position.y /= 150;
+      }
+    }
+    flow.id = newFlowId();
+    loadStarterDraft(flow);
+    flowError("Starter loaded as an unsaved draft. Review and save it; nothing has run.");
+    input.value = "";
+  } catch (_) {
+    flowError("Could not load starter JSON. The current editor was not changed.");
+  }
+}
+
 if (flowUI) {
   document.querySelector("#flow-refresh").addEventListener("click", refreshFlowList);
   document.querySelector("#flow-search").addEventListener("input", renderFlowList);
   document.querySelector("#flow-starter").addEventListener("click", () => {
-    currentFlow = starterFlow();
-    currentFlowRuns = [];
-    selectedFlowRun = null;
-    selectedFlowRunId = null;
-    fitCanvasToFlow();
-    savedFlow = false;
-    flowImportNeedsReview = false;
-    selectedNodeId = null;
-    selectedEdgeIndex = -1;
-    pendingConnection = null;
-    document.querySelector("#flow-sheet").hidden = true;
-    flowUndo = [];
-    flowRedo = [];
-    flowInvalidForm = false;
-    document.querySelector("#flow-runs").replaceChildren(element("p", "Save the starter before running it."));
-    renderFlowEditor();
+    if (flowRunInFlight) return;
+    loadStarterDraft(starterFlow());
     flowError("Starter loaded: manual trigger → output sink. Add nodes and edit before saving or running.");
   });
+  document.querySelector("#flow-starter-file-load").addEventListener("click", loadStarterFile);
   document.querySelector("#flow-save").addEventListener("click", saveFlow);
   document.querySelector("#flow-run").addEventListener("click", runFlow);
   document.querySelector("#flow-export").addEventListener("click", exportFlow);
@@ -1851,7 +1983,17 @@ if (flowUI) {
 }
 
 const events = new EventSource("/v1/events");
-events.addEventListener("queue_changed", () => { if (!sample.checked) refresh(); });
+events.addEventListener("queue_changed", () => {
+  if (!sample.checked) {
+    refresh();
+    if (flowUI && !document.querySelector("#flows").hidden && token.value) refreshFlowRuns();
+  }
+});
+events.addEventListener("flow_run_changed", () => {
+  if (!sample.checked && flowUI && !document.querySelector("#flows").hidden && token.value) {
+    return refreshFlowRuns();
+  }
+});
 events.addEventListener("flow_changed", () => {
   if (!sample.checked && flowUI) {
     refreshFlowList();
