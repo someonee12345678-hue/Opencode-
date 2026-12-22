@@ -4,16 +4,21 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import selectors
+import shlex
 import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from typing import Callable, MutableMapping, Optional
+import uuid
 
 
 _OWNER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 _REPO_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 _SHA_RE = re.compile(r"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")
+_IMAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,254}$")
 
 
 class WorkspaceError(RuntimeError):
@@ -30,6 +35,15 @@ class Workspace:
     docker_reason: str
 
 
+@dataclass(frozen=True)
+class ExecutionResult:
+    """Command outcome without stdout, stderr, or exception details."""
+
+    returncode: Optional[int]
+    reason: str = ""
+    stdout: Optional[str] = None
+
+
 class WorkspaceManager:
     """Maintain one bare clone per repository and detached worktrees per job."""
 
@@ -39,12 +53,19 @@ class WorkspaceManager:
         jobs_dir=None,
         runner: Optional[Callable] = None,
         docker_timeout: float = 3.0,
+        docker_image: Optional[str] = None,
     ):
+        if docker_image is not None and (
+            not isinstance(docker_image, str)
+            or not _IMAGE_RE.fullmatch(docker_image)
+        ):
+            raise ValueError("invalid Docker image")
         self.cache_dir = Path(cache_dir).resolve()
         self.jobs_dir = Path(jobs_dir or self.cache_dir / "jobs").resolve()
         self.repositories_dir = self.cache_dir / "repositories"
         self._runner = runner or subprocess.run
         self._docker_timeout = docker_timeout
+        self.docker_image = docker_image
         self._locks = {}
         self._locks_guard = threading.Lock()
         self._home = self.cache_dir / "empty-home"
@@ -85,7 +106,7 @@ class WorkspaceManager:
 
     def _environment(self):
         # Deliberately do not inherit credential, proxy, Git, or Docker settings.
-        path = os.environ.get("PATH", os.defpath)
+        path = "/usr/local/bin:/usr/bin:/bin"
         return {
             "PATH": path,
             "HOME": str(self._home),
@@ -166,8 +187,8 @@ class WorkspaceManager:
                 ["docker", "info", "--format", "{{.ServerVersion}}"],
                 env=self._environment(),
                 stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 timeout=self._docker_timeout,
                 check=False,
                 text=True,
@@ -182,6 +203,198 @@ class WorkspaceManager:
             return False, "docker daemon unavailable"
         return True, ""
 
+    def _docker_command(self, args, timeout, *, capture_output=False):
+        argv = ["docker", *args]
+        env = {
+            "PATH": "/usr/local/bin:/usr/bin:/bin",
+            "HOME": str(self._home),
+            "LANG": "C",
+            "LC_ALL": "C",
+        }
+        if not capture_output or self._runner is not subprocess.run:
+            result = self._runner(
+                argv,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE if capture_output else subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=timeout,
+                check=False,
+                text=capture_output,
+            )
+            output = getattr(result, "stdout", None) if capture_output else None
+            if isinstance(output, str) and len(output.encode("utf-8")) > 2_000_000:
+                return subprocess.CompletedProcess(argv, 1, stdout=None)
+            result.stdout = output
+            return result
+
+        process = subprocess.Popen(
+            argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, close_fds=True,
+        )
+        output = bytearray()
+        selector = selectors.DefaultSelector()
+        selector.register(process.stdout, selectors.EVENT_READ)
+        deadline = time.monotonic() + timeout
+        oversized = False
+        timed_out = False
+        eof = False
+        while process.poll() is None or not eof:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                timed_out = True
+                break
+            for key, _ in selector.select(min(0.05, remaining)):
+                chunk = os.read(key.fd, 65_536)
+                if not chunk:
+                    eof = True
+                    selector.unregister(key.fileobj)
+                    continue
+                if len(output) + len(chunk) > 2_000_000:
+                    oversized = True
+                    break
+                output.extend(chunk)
+            if oversized:
+                break
+        selector.close()
+        process.stdout.close()
+        if oversized or timed_out:
+            if oversized or process.poll() is None:
+                name = None
+                if "--name" in args:
+                    index = args.index("--name")
+                    if index + 1 < len(args):
+                        name = args[index + 1]
+                if name:
+                    try:
+                        self._runner(
+                            ["docker", "rm", "--force", name], env=env,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, timeout=5, check=False,
+                        )
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            return subprocess.CompletedProcess(argv, 1, stdout=None)
+        returncode = process.wait()
+        return subprocess.CompletedProcess(
+            argv, returncode, stdout=output.decode("utf-8", errors="replace"),
+        )
+
+    def execute(
+        self,
+        workspace: Workspace,
+        tree: str,
+        argv,
+        *,
+        job: Optional[MutableMapping] = None,
+        timeout: float = 60,
+        capture_output=False,
+    ) -> ExecutionResult:
+        """Run argv in Docker on the selected read-only worktree, never on host.
+
+        The configured image must contain /usr/bin/env. Output is discarded; this
+        API reports only the exit status, not collection contents. Network
+        isolation is outside this API's scope.
+        """
+        if tree not in ("base", "head"):
+            raise ValueError("tree must be base or head")
+        if not isinstance(argv, (list, tuple)) or not argv:
+            raise ValueError("commands must be non-empty argv sequences")
+        if isinstance(argv[0], str):
+            commands = [argv]
+        else:
+            commands = argv
+        if any(
+            not isinstance(command, (list, tuple))
+            or not command
+            or any(not isinstance(arg, str) or "\x00" in arg for arg in command)
+            or not command[0]
+            for command in commands
+        ):
+            raise ValueError("commands must be non-empty argv sequences")
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not 0 < timeout <= 3600
+        ):
+            raise ValueError("timeout must be between 0 and 3600 seconds")
+        source = getattr(workspace, tree)
+        if (
+            source.is_symlink()
+            or not source.is_dir()
+            or source.resolve().parent != workspace.job_dir.resolve()
+            or any(char in str(source) for char in (",", "\n", "\r"))
+        ):
+            raise ValueError("invalid worktree path")
+
+        def finish(returncode, reason, stdout=None):
+            if job is not None:
+                job.setdefault("sandbox", {})["execution_reason"] = reason
+            return ExecutionResult(returncode, reason, stdout)
+
+        if self.docker_image is None:
+            return finish(None, "docker image not configured")
+        try:
+            if self._docker_command(["info"], self._docker_timeout).returncode:
+                return finish(None, "docker daemon unavailable")
+            if self._docker_command(
+                ["image", "inspect", self.docker_image], self._docker_timeout
+            ).returncode:
+                return finish(None, "docker image unavailable locally")
+        except FileNotFoundError:
+            return finish(None, "docker executable unavailable")
+        except subprocess.TimeoutExpired:
+            return finish(None, "docker probe timed out")
+        except (OSError, subprocess.SubprocessError):
+            return finish(None, "docker probe failed")
+
+        name = "factory-" + uuid.uuid4().hex
+        args = [
+            "run", "--rm", "--name", name,
+            "--pull", "never",
+            "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges",
+            "--pids-limit", "128",
+            "--memory", "512m",
+            "--user", "65534:65534",
+            "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=64m",
+            "--env", "HOME=/tmp/factory-home",
+            "--mount", f"type=bind,src={source.resolve()},dst=/workspace,readonly",
+            "--workdir", "/workspace",
+            "--entrypoint", "/bin/sh",
+            self.docker_image,
+            "-c", (
+                "set -e; mkdir -p /tmp/factory-home; "
+                "export HOME=/tmp/factory-home; "
+                + " && ".join(shlex.join(command) for command in commands)
+            ),
+        ]
+        try:
+            result = self._docker_command(args, timeout, capture_output=capture_output)
+        except subprocess.TimeoutExpired:
+            try:
+                cleanup = self._docker_command(
+                    ["rm", "--force", name], self._docker_timeout
+                )
+            except (OSError, subprocess.SubprocessError):
+                return finish(None, "docker execution timed out; cleanup unconfirmed")
+            if cleanup.returncode:
+                return finish(None, "docker execution timed out; cleanup unconfirmed")
+            return finish(None, "docker execution timed out")
+        except (OSError, subprocess.SubprocessError):
+            return finish(None, "docker execution failed")
+        if result.returncode:
+            return finish(result.returncode, "docker command failed")
+        output = getattr(result, "stdout", None)
+        if capture_output and not isinstance(output, str):
+            return finish(None, "docker output unavailable")
+        return finish(0, "", output)
+
     def prepare(
         self,
         owner,
@@ -189,11 +402,17 @@ class WorkspaceManager:
         base_sha,
         pull_number,
         *,
+        expected_head_sha,
         job_dir=None,
         job: Optional[MutableMapping] = None,
     ) -> Workspace:
         owner, repo = self.validate_repository(owner, repo)
         self._validate_revision(base_sha, pull_number)
+        if (
+            not isinstance(expected_head_sha, str)
+            or not _SHA_RE.fullmatch(expected_head_sha)
+        ):
+            raise ValueError("expected_head_sha must be a full Git object ID")
         cached_repo = self._ensure_clone(owner, repo)
         work_dir = (
             Path(job_dir).resolve()
@@ -225,6 +444,11 @@ class WorkspaceManager:
                     ["worktree", "add", "--detach", str(head), pull_ref],
                     cwd=cached_repo,
                 )
+                actual_head = self._run_git(
+                    ["rev-parse", "--verify", "HEAD^{commit}"], cwd=head
+                ).stdout.strip()
+                if actual_head.lower() != expected_head_sha.lower():
+                    raise WorkspaceError("pull request head changed")
         except Exception:
             for path in (base, head):
                 try:

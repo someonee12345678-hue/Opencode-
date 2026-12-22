@@ -1,6 +1,5 @@
 import copy
 import os
-from pathlib import Path
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -90,6 +89,16 @@ def test_missing_and_new_markers(tmp_path):
     assert compare_manifests(head, head) == []
 
 
+def test_changed_conditional_marker_is_refused(tmp_path):
+    template = (
+        "import pytest\n@pytest.mark.skipif({}, reason='later')\n"
+        "def test_value():\n    assert True\n"
+    )
+    base = make_tree(tmp_path / "base", template.format("False"))
+    head = make_tree(tmp_path / "head", template.format("True"))
+    assert any("newly skipped or xfailed" in reason for reason in compare_manifests(base, head))
+
+
 @pytest.mark.parametrize("output,code", [
     ("test_sample.py::test_value\n1 test collected in 0.01s\n", 1),
     ("test_sample.py::test_value\n", 0),
@@ -112,6 +121,7 @@ def test_failed_or_ambiguous_collection_is_refused(tmp_path, output, code):
     "@decorate\ndef test_value():\n    assert True\n",
     "import pytest\n@pytest.mark.parametrize('x', make_values())\ndef test_value(x):\n    assert x\n",
     "import pytest\npytestmark = make_marker()\ndef test_value():\n    assert True\n",
+    "import pytest\n@pytest.mark.skipif(FLAG)\ndef test_value():\n    assert True\n",
     "def pytest_collection_modifyitems(items):\n    pass\ndef test_value():\n    assert True\n",
     "def test_value():\n    assert True\ntest_value = other\n",
 ])

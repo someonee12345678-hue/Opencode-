@@ -32,6 +32,7 @@ class GitHubLane:
         runner=None,
         score_store=None,
         lane_name="copilot-agent",
+        test_manifest_check=None,
     ):
         self._repo = repo
         self._ledger = ledger
@@ -45,6 +46,7 @@ class GitHubLane:
         self._runner = runner
         self._score_store = score_store
         self._lane_name = lane_name
+        self._test_manifest_check = test_manifest_check
         self._seen_issue_numbers = set()
         self._created_markers = set()
         self._attempted_markers = set()
@@ -809,7 +811,7 @@ class GitHubLane:
         if not trusted(pr)[0]:
             self._set_proof_label(pr, False)
             return {"status": "blocked", "reason": "untrusted-phone-pr"}
-        return self._reconcile_pr(job["id"], issue_number, pr, trusted, review_helper)
+        return self._reconcile_pr(job["id"], issue_number, pr, trusted, review_helper, job=job)
 
     def _checks_for_head(self, head_oid):
         status = self._json(
@@ -1021,9 +1023,12 @@ class GitHubLane:
 
         return self._reconcile_pr(
             job_id, number, pr, self._trusted_copilot_pr, review_helper, kind=kind,
+            job=job if isinstance(job, dict) else None,
         )
 
-    def _reconcile_pr(self, job_id, number, pr, trusted_pr, review_helper, kind="code"):
+    def _reconcile_pr(
+        self, job_id, number, pr, trusted_pr, review_helper, kind="code", job=None,
+    ):
         kind = {"text": "chat"}.get(kind, kind)
         if kind not in {"chat", "code", "scrape", "health", "control", "report"}:
             kind = "code"
@@ -1055,6 +1060,29 @@ class GitHubLane:
                 "head": head_oid,
                 "pull_request": str(pr.get("url") or ""),
             }
+
+        if self._test_manifest_check is not None:
+            try:
+                manifest = self._test_manifest_check(
+                    job if isinstance(job, dict) else {"id": job_id},
+                    dict(pr),
+                )
+            except Exception:
+                manifest = None
+            if not isinstance(manifest, dict) or manifest.get("ok") is not True:
+                reason = (
+                    manifest.get("reason", "test manifest check failed")
+                    if isinstance(manifest, dict)
+                    else "test manifest check failed"
+                )
+                self._record(job_id, "test-manifest-blocked", reason[:160])
+                self._set_proof_label(pr, False)
+                return {
+                    "status": "blocked",
+                    "reason": "test-manifest: " + reason[:160],
+                    "head": head_oid,
+                    "pull_request": str(pr.get("url") or ""),
+                }
 
         current = self._json(
             [

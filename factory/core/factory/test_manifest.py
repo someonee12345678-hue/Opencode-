@@ -63,7 +63,17 @@ def _marks(node, *, parametrize=False):
         return set()
     if name not in _MARKS:
         raise ManifestError("unsupported marker or decorator")
-    return {"skip" if name in {"skip", "skipif"} else "xfail"}
+    if isinstance(node, ast.Call):
+        try:
+            for arg in node.args:
+                ast.literal_eval(arg)
+            for keyword in node.keywords:
+                if keyword.arg is None:
+                    raise ValueError()
+                ast.literal_eval(keyword.value)
+        except (ValueError, TypeError):
+            raise ManifestError("dynamic marker condition is unsupported") from None
+    return {("skip" if name in {"skip", "skipif"} else "xfail", _node_hash(node))}
 
 
 def _body_marks(body):
@@ -73,6 +83,8 @@ def _body_marks(body):
         if isinstance(item, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
             targets = item.targets if isinstance(item, ast.Assign) else [item.target]
             names = [target.id for target in targets if isinstance(target, ast.Name)]
+            if "pytest_plugins" in names:
+                raise ManifestError("pytest plugins are unsupported")
             if "pytestmark" in names:
                 if seen or not isinstance(item, (ast.Assign, ast.AnnAssign)) or len(targets) != 1:
                     raise ManifestError("dynamic pytestmark is unsupported")
@@ -89,6 +101,11 @@ def _body_marks(body):
                     raise ManifestError("dynamic assignment is unsupported") from None
         elif isinstance(item, (ast.Import, ast.ImportFrom, ast.FunctionDef,
                                ast.AsyncFunctionDef, ast.ClassDef, ast.Pass)):
+            if isinstance(item, (ast.Import, ast.ImportFrom)):
+                names = [alias.asname or alias.name.split(".")[0] for alias in item.names]
+                if any(name.startswith(("test_", "Test")) or name in {"pytestmark", "pytest_plugins"}
+                       or name == "*" for name in names):
+                    raise ManifestError("dynamic test or marker import is unsupported")
             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("pytest_"):
                 raise ManifestError("pytest hooks are unsupported")
         elif not (isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant)
@@ -157,7 +174,9 @@ def _extract(root, nodeid):
     if not assertions:
         raise ManifestError("tests without static assertions are unsupported")
     return {"assertions": len(assertions), "assertion_hashes": assertions,
-            "comparison_hashes": comparisons, "markers": sorted(marks)}
+            "comparison_hashes": comparisons,
+            "markers": sorted({name for name, _ in marks}),
+            "marker_hashes": sorted({digest for _, digest in marks})}
 
 
 def collect_manifest(*, runner, workdir, command=_DEFAULT_COMMAND):
@@ -212,11 +231,11 @@ def serialize_manifest(manifest):
     if not isinstance(tests, dict) or not tests:
         raise ManifestError("manifest must contain tests")
     for nodeid, entry in tests.items():
-        if not isinstance(nodeid, str) or not nodeid or not isinstance(entry, dict) or set(entry) != {"assertions", "assertion_hashes", "comparison_hashes", "markers"}:
+        if not isinstance(nodeid, str) or not nodeid or not isinstance(entry, dict) or set(entry) != {"assertions", "assertion_hashes", "comparison_hashes", "markers", "marker_hashes"}:
             raise ManifestError("invalid test record")
         if type(entry["assertions"]) is not int or entry["assertions"] < 1:
             raise ManifestError("invalid assertion count")
-        for key in ("assertion_hashes", "comparison_hashes"):
+        for key in ("assertion_hashes", "comparison_hashes", "marker_hashes"):
             if not isinstance(entry[key], list) or any(not isinstance(v, str) or not _HASH.fullmatch(v) for v in entry[key]):
                 raise ManifestError("invalid hash list")
         if len(entry["assertion_hashes"]) != entry["assertions"]:
@@ -225,6 +244,9 @@ def serialize_manifest(manifest):
                 or any(not isinstance(v, str) or v not in {"skip", "xfail"} for v in entry["markers"])
                 or entry["markers"] != sorted(set(entry["markers"]))):
             raise ManifestError("invalid markers")
+        if (entry["marker_hashes"] != sorted(set(entry["marker_hashes"]))
+                or bool(entry["marker_hashes"]) != bool(entry["markers"])):
+            raise ManifestError("invalid marker hashes")
     return json.dumps(manifest, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
@@ -238,7 +260,8 @@ def compare_manifests(base, head):
         if new is None:
             reasons.append(f"{nodeid}: missing test")
             continue
-        if set(new["markers"]) - set(old["markers"]):
+        if (set(new["markers"]) - set(old["markers"])
+                or set(new["marker_hashes"]) - set(old["marker_hashes"])):
             reasons.append(f"{nodeid}: newly skipped or xfailed")
         if new["assertions"] < old["assertions"]:
             reasons.append(f"{nodeid}: fewer assertions")

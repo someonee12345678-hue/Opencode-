@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from factory.recipes import RecipeStore, RecipeTestFailed
-from factory.workspace import WorkspaceError, WorkspaceManager
+from factory.recipes import RecipeStore, RecipeTestFailed, propose_setup
+from factory.workspace import Workspace, WorkspaceError, WorkspaceManager
 
 
 class GitRunner:
@@ -18,7 +18,10 @@ class GitRunner:
         if "worktree" in args:
             index = args.index("worktree")
             Path(args[index + 3]).mkdir(parents=True)
-        output = "true\n" if "rev-parse" in args else ""
+        if "rev-parse" in args:
+            output = "true\n" if "--is-bare-repository" in args else "b" * 40 + "\n"
+        else:
+            output = ""
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
 
@@ -28,10 +31,11 @@ def test_workspace_caches_clone_fetches_revisions_and_falls_back_to_git(tmp_path
     job = {}
 
     first = manager.prepare(
-        "owner", "repo", "a" * 40, 17, job=job
+        "owner", "repo", "a" * 40, 17, expected_head_sha="b" * 40, job=job
     )
     second = manager.prepare(
-        "owner", "repo", "b" * 40, 18, job_dir=tmp_path / "job-two"
+        "owner", "repo", "b" * 40, 18, expected_head_sha="b" * 40,
+        job_dir=tmp_path / "job-two"
     )
 
     assert first.repository == second.repository
@@ -80,7 +84,7 @@ def test_workspace_rejects_untrusted_repository_inputs(
     manager = WorkspaceManager(tmp_path / "cache", runner=runner)
 
     with pytest.raises(ValueError):
-        manager.prepare(owner, repo, sha, pull)
+        manager.prepare(owner, repo, sha, pull, expected_head_sha="b" * 40)
 
     assert runner.calls == []
 
@@ -95,9 +99,47 @@ def test_workspace_does_not_expose_subprocess_output(tmp_path):
 
     manager = WorkspaceManager(tmp_path / "cache", runner=failing_runner)
     with pytest.raises(WorkspaceError) as error:
-        manager.prepare("owner", "repo", "a" * 40, 1)
+        manager.prepare(
+            "owner", "repo", "a" * 40, 1, expected_head_sha="b" * 40,
+        )
 
     assert "private-output-marker" not in str(error.value)
+
+
+def test_docker_executes_all_commands_and_bounds_manifest_output(tmp_path):
+    calls = []
+
+    def runner(args, **kwargs):
+        calls.append((args, kwargs))
+        output = "test_sample.py::test_value\n" if kwargs.get("stdout") is not None else None
+        return SimpleNamespace(returncode=0, stdout=output, stderr="")
+
+    manager = WorkspaceManager(
+        tmp_path / "cache", runner=runner, docker_image="python:test",
+    )
+    job_dir = tmp_path / "job"
+    base = job_dir / "base"
+    head = job_dir / "head"
+    base.mkdir(parents=True)
+    head.mkdir()
+    workspace = Workspace(
+        job_dir, base, head, tmp_path / "cache/repository.git", True, "",
+    )
+
+    result = manager.execute(
+        workspace,
+        "base",
+        [("python", "-m", "pip", "--version"), ("pytest", "--collect-only", "-q")],
+        capture_output=True,
+    )
+
+    assert result.returncode == 0
+    assert result.stdout == "test_sample.py::test_value\n"
+    docker_run = next(args for args, _ in calls if args[:2] == ["docker", "run"])
+    shell_script = docker_run[docker_run.index("-c") + 1]
+    assert "set -e;" in shell_script
+    assert "pip --version && pytest --collect-only -q" in shell_script
+    assert "exec " not in shell_script
 
 
 def test_recipe_layers_override_in_order_and_have_stable_cache_key(tmp_path):
@@ -125,9 +167,79 @@ def test_recipe_layers_override_in_order_and_have_stable_cache_key(tmp_path):
     assert resolved.argv == ("pytest", "tests/unit")
     assert resolved.version == 1
     assert resolved.layers == (("base", 1), ("team", 1), ("repo", 1))
+    assert resolved.commands == (
+        ("python", "-m", "pytest"),
+        ("pytest", "-q"),
+        ("pytest", "tests/unit"),
+    )
     assert resolved.cache_key == repeated.cache_key
     assert store.resolve("test", team="quality").argv == ("pytest", "-q")
     assert store.resolve("test").argv == ("python", "-m", "pytest")
+
+
+def test_setup_proposal_is_sandboxed_before_layered_save(tmp_path):
+    root = tmp_path / "repository"
+    root.mkdir()
+    (root / "requirements.txt").write_text("pytest\n")
+    (root / "tests").mkdir()
+    store = RecipeStore(tmp_path / "recipes.sqlite")
+    proposal = propose_setup(root)
+    assert proposal == {
+        "install": [["python", "-m", "pip", "install", "--user", "-r",
+                     "requirements.txt"]],
+        "test": [["python", "-m", "pytest", "-q"]],
+    }
+
+    calls = []
+    saved = store.save_setup(
+        proposal,
+        layer="repo",
+        repo="owner/project",
+        sandbox_test=lambda commands: calls.append(commands) or True,
+    )
+    assert calls == [(
+        ("python", "-m", "pip", "install", "--user", "-r", "requirements.txt"),
+        ("python", "-m", "pytest", "-q"),
+    )]
+    assert saved["versions"] == {"install": 1, "test": 1}
+    assert store.resolve_setup(repo="owner/project")["commands"] == calls[0]
+    with pytest.raises(RecipeTestFailed):
+        store.save_setup(
+            proposal,
+            layer="repo",
+            repo="owner/project",
+            sandbox_test=lambda _commands: False,
+        )
+    assert store.resolve("test", repo="owner/project").version == 1
+
+
+def test_layered_setup_trial_flattens_existing_commands(tmp_path):
+    store = RecipeStore(tmp_path / "recipes.sqlite")
+    base = {
+        "install": [["python", "-m", "pip", "install", "base-package"]],
+        "test": [["python", "-m", "pytest", "base-tests"]],
+    }
+    repo = {
+        "install": [["python", "-m", "pip", "install", "repo-package"]],
+        "test": [["python", "-m", "pytest", "repo-tests"]],
+    }
+    store.save_setup(base, layer="base", sandbox_test=lambda _commands: True)
+    calls = []
+
+    store.save_setup(
+        repo,
+        layer="repo",
+        team="quality",
+        repo="owner/project",
+        sandbox_test=lambda commands: calls.append(commands) or True,
+    )
+
+    assert calls == [(
+        ("python", "-m", "pip", "install", "base-package"),
+        ("python", "-m", "pip", "install", "repo-package"),
+        ("python", "-m", "pytest", "base-tests"),
+        ("python", "-m", "pytest", "repo-tests"),
+    )]
 
 
 def test_recipe_is_tested_before_any_database_write(tmp_path):
