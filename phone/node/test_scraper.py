@@ -71,6 +71,10 @@ def fast_clock():
     return 10_000.0
 
 
+def test_default_user_agent_is_neutral():
+    assert scraper.DEFAULT_USER_AGENT == "PhoneNodeScraper/1.0 (+public allowlisted access)"
+
+
 def test_allowlist_https_credentials_ports_and_redirects():
     client = FakeClient([FakeResponse(404)])
     with pytest.raises(scraper.ScrapeError) as exc:

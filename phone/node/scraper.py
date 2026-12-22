@@ -20,7 +20,7 @@ from urllib.robotparser import RobotFileParser
 
 DEFAULT_TIMEOUT_S = 10.0
 DEFAULT_MAX_BYTES = 2_000_000
-DEFAULT_USER_AGENT = "MicahPhoneScraper/1.0 (+public allowlisted access)"
+DEFAULT_USER_AGENT = "PhoneNodeScraper/1.0 (+public allowlisted access)"
 DEFAULT_DELAY_S = 2.0
 SUCCESS_MAX_UTF8_BYTES = 24_000
 
