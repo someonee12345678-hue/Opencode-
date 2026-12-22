@@ -114,6 +114,30 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(calls, ["cloud"])
         self.assertEqual(self.controller.jobs()[0]["state"], "done")
 
+    def test_stalled_takeover_resumes_on_validated_lane_with_ledger_note(self):
+        self.controller.meters = {"cloud": lambda: {"warning": "exhausted"}}
+        task = job()
+        self.controller.submit(task)
+        self.controller.run_queue(execute=lambda *_: self.fail("exhausted lane executed"),
+                                  allowance=available)
+        self.assertEqual(self.controller.jobs()[0]["state"], "blocked")
+        self.controller.router.ledger.append(
+            event="decision", lane="cloud", kind="code", privacy="public",
+            error="allowance_exhausted", next_action="stalled", reference=task["id"],
+        )
+        self.assertTrue(self.controller.takeover(task["id"], "cloud"))
+        self.controller.meters = {}
+        handoffs = []
+        self.controller.run_queue(
+            execute=lambda lane_info, resumed: handoffs.append(
+                (lane_info["name"], resumed["payload"].get("handoff_note"))
+            ) or "complete",
+            allowance=available,
+        )
+        self.assertEqual(self.controller.jobs()[0]["state"], "done")
+        self.assertEqual(handoffs[0][0], "cloud")
+        self.assertIn("allowance_exhausted", handoffs[0][1])
+
     def test_unrun_job_stays_in_stalled_list_after_a_day(self):
         self.controller.submit(job())
         self.now += timedelta(days=1)

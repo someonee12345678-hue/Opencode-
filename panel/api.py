@@ -1189,7 +1189,8 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         key = self.headers.get("Idempotency-Key")
         parsed = urlsplit(self.path)
-        if key is None or parsed.path == "/v1/adapters/webhook/callback":
+        if (key is None or parsed.path == "/v1/adapters/webhook/callback"
+                or re.fullmatch(r"/v1/flows/[^/]+/run", parsed.path)):
             self._dispatch_post()
             return
         expected = self.server.write_token

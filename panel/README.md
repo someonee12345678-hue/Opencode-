@@ -252,12 +252,12 @@ only when work advances, not on every heartbeat. Health fields are short,
 redacted labels, never logs. Unseen nodes and nodes silent for 90 seconds are
 grey; a fresh error is amber. Jobs and nodes without progress for 24 hours
 appear in `stalled()`. An optional `notifier` callback receives newly stalled
-items; repeated maintenance cycles do not repeat an active alert. The default
-notifier comments on the configured pinned panel-alerts issue, mentioning the
-repository owner. Set `PANEL_ALERTS_ISSUE` to that issue number and provide
-`PANEL_GITHUB_TOKEN` (or `GH_TOKEN`/`GITHUB_TOKEN`) with issue-comment write
-permission. Configure the issue number to the pinned panel-alerts issue; the
-notifier does not verify GitHub's pin state. `PANEL_GITHUB_REPOSITORY` selects
+items; repeated maintenance cycles do not repeat an active alert. Alerts are
+off by default. To enable the default notifier, set the single configuration
+line `PANEL_ALERTS_ISSUE=<pinned-issue-number>` and make
+`PANEL_GITHUB_TOKEN` (or `GH_TOKEN`/`GITHUB_TOKEN`) available to the controller
+with issue-comment write permission. The notifier mentions the repository
+owner; it does not verify GitHub's pin state. `PANEL_GITHUB_REPOSITORY` selects
 the repository and defaults to
 `someonee12345678-hue/Opencode-`. GitHub comments contain fixed stall or
 recovery text only; identifiers and job content are never included.

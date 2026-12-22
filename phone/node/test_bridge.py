@@ -415,6 +415,16 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.client.update_calls, 1)
         self.assertEqual(controller.db.execute("SELECT id FROM nodes").fetchone()[0], "phone")
         self.assertFalse(self.adapter.receive_heartbeat(controller))
+        original_body = self.client.comments[100][0]["body"]
+        conflicting = dict(snapshot, power="battery")
+        del conflicting["signature"]
+        conflicting["signature"] = sign_heartbeat(conflicting, key)
+        self.client.comments[100][0]["body"] = (
+            bridge_module._json(conflicting) + "\n" + bridge_module.HEARTBEAT
+        )
+        with self.assertRaises(BridgeError):
+            self.adapter.receive_heartbeat(controller, skip_duplicate=True)
+        self.client.comments[100][0]["body"] = original_body
         self.client.comments[100][0]["user"]["login"] = "stranger"
         with self.assertRaises(BridgeError):
             self.adapter.receive_heartbeat(controller, skip_duplicate=True)
