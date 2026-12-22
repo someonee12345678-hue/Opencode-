@@ -31,6 +31,28 @@ CONTROL_ACTIONS = DESTRUCTIVE | frozenset({
     "cap_context", "cap_threads", "switch_model_slot",
 })
 SAFE_LABEL = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+_FLOW_REQUESTER = re.compile(r"Flow ([A-Za-z0-9][A-Za-z0-9_-]{0,63})\Z")
+_UNKNOWN = "unknown — not recorded"
+
+
+def _approval_requester(value, privacy):
+    if privacy == "kid":
+        return _UNKNOWN
+    if value == "Panel API":
+        return value
+    if isinstance(value, str) and _FLOW_REQUESTER.fullmatch(value):
+        return value
+    return _UNKNOWN
+
+
+def _approval_effect(kind, privacy, action, requester):
+    if privacy == "kid":
+        return "Run the approved job."
+    if action in CONTROL_ACTIONS:
+        return f"Run the {action} control action."
+    if requester.startswith("Flow "):
+        return "Run the approved flow task."
+    return f"Run the approved {kind} job."
 
 
 def _now():
@@ -100,7 +122,8 @@ class Controller:
                 id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL,
                 envelope TEXT NOT NULL, state TEXT NOT NULL, lane TEXT,
                 created TEXT NOT NULL, progress TEXT NOT NULL,
-                approved INTEGER NOT NULL DEFAULT 0, result TEXT
+                approved INTEGER NOT NULL DEFAULT 0, result TEXT,
+                requested_by TEXT, approval_effect TEXT
             );
             CREATE TABLE IF NOT EXISTS nodes (
                 id TEXT PRIMARY KEY, heartbeat TEXT NOT NULL, seen TEXT NOT NULL,
@@ -111,6 +134,11 @@ class Controller:
                 id TEXT PRIMARY KEY, registered TEXT NOT NULL
             );
         """)
+        job_columns = {row[1] for row in self.db.execute("PRAGMA table_info(jobs)")}
+        if "requested_by" not in job_columns:
+            self.db.execute("ALTER TABLE jobs ADD COLUMN requested_by TEXT")
+        if "approval_effect" not in job_columns:
+            self.db.execute("ALTER TABLE jobs ADD COLUMN approval_effect TEXT")
         self.db.commit()
         self.score_store = LaneScoreStore(default_lane_score_path())
         self.router = Router(
@@ -127,7 +155,7 @@ class Controller:
         self.db.close()
         self.lock.close()
 
-    def submit(self, job):
+    def submit(self, job, *, requested_by=None):
         validate(job)
         author = critic_author(job)
         if author is not None and author not in self.router.by_name:
@@ -146,14 +174,16 @@ class Controller:
         if action in DESTRUCTIVE and job["kind"] != "control":
             raise ValueError("destructive actions must be signed control jobs")
         hold = action in DESTRUCTIVE or job["approval"] != "none"
+        requester = _approval_requester(requested_by, job["privacy"]) if hold else None
+        effect = _approval_effect(job["kind"], job["privacy"], action, requester) if hold else None
         now = _stamp(self.clock())
         with self.db:
             try:
                 self.db.execute(
-                    "INSERT INTO jobs(id,idempotency_key,envelope,state,created,progress) "
-                    "VALUES(?,?,?,?,?,?)",
+                    "INSERT INTO jobs(id,idempotency_key,envelope,state,created,progress,"
+                    "requested_by,approval_effect) VALUES(?,?,?,?,?,?,?,?)",
                     (job["id"], job["idempotency_key"], json.dumps(job, allow_nan=False),
-                     "approval" if hold else "queued", now, now),
+                     "approval" if hold else "queued", now, now, requester, effect),
                 )
             except sqlite3.IntegrityError as exc:
                 raise ValueError("duplicate job or idempotency key") from exc
@@ -163,6 +193,44 @@ class Controller:
         return [row[0] for row in self.db.execute(
             "SELECT id FROM jobs WHERE state='approval' ORDER BY created, id"
         )]
+
+    def approval_items(self):
+        """Return approval metadata without exposing job payloads."""
+        rows = self.db.execute(
+            "SELECT id,envelope,created,requested_by,approval_effect "
+            "FROM jobs WHERE state='approval' ORDER BY created,id"
+        ).fetchall()
+        return self.approval_items_from_rows(rows)
+
+    @staticmethod
+    def approval_items_from_rows(rows):
+        """Normalize persisted approval rows for read-only API display."""
+        items = []
+        for job_id, encoded, created, requested_by, approval_effect in rows:
+            try:
+                envelope = json.loads(encoded)
+                privacy = envelope["privacy"]
+                payload = envelope.get("payload")
+                action = payload.get("action") if isinstance(payload, dict) else None
+                if privacy not in {"kid", "micah", "public"}:
+                    continue
+                requester = _approval_requester(requested_by, privacy)
+                effect = _approval_effect(envelope["kind"], privacy, action, requester)
+                if approval_effect != effect:
+                    effect = _UNKNOWN
+            except (TypeError, ValueError, KeyError, AttributeError):
+                continue
+            items.append({
+                "id": job_id,
+                "kind": envelope["kind"],
+                "privacy": privacy,
+                "status": "pending",
+                "requested_at": created,
+                "requested_by": requester,
+                "approval_effect": effect,
+                "approval_source": "controller",
+            })
+        return items
 
     def decide(self, job_id, *, approve, proof):
         if not isinstance(approve, bool):

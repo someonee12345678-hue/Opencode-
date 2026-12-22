@@ -804,7 +804,7 @@ components:
     Approval:
       type: object
       additionalProperties: false
-      required: [id, kind, privacy, status, requested_at]
+      required: [id, kind, privacy, status, requested_at, requested_by, approval_effect, approval_source]
       properties:
         id:
           type: string
@@ -818,6 +818,18 @@ components:
         requested_at:
           type: string
           format: date-time
+        requested_by:
+          type: string
+          minLength: 1
+          description: Identifies the person or system that requested this approval.
+        approval_effect:
+          type: string
+          minLength: 1
+          description: Describes the action that approval will authorize.
+        approval_source:
+          type: string
+          enum: [panel_action, controller]
+          description: Controller approvals are read-only here and require owner verification.
         target:
           $ref: "#/components/schemas/ActionTarget"
         action_status:

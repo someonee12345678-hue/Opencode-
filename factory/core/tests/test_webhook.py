@@ -37,6 +37,20 @@ def test_webhook_rejects_bad_signature(app):
     assert code == 401
 
 
+def test_webhook_uses_configured_environment_secret(app, config, monkeypatch):
+    config["telephony"]["secret_env"] = "FACTORY_TEST_WEBHOOK_SECRET"
+    monkeypatch.delenv("FACTORY_TEST_WEBHOOK_SECRET", raising=False)
+    assert app.webhook(
+        headers(secret="test-secret"),
+        b'{"text": "x"}',
+    )[0] == 401
+    monkeypatch.setenv("FACTORY_TEST_WEBHOOK_SECRET", "test-secret")
+    assert app.webhook(
+        headers(event="env-secret"),
+        b'{"text": "x"}',
+    )[0] == 202
+
+
 def test_webhook_rejects_missing_event_id(app):
     code, _ = app.webhook(
         {"X-Factory-Signature": "test-secret"},

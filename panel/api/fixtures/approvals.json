@@ -5,7 +5,10 @@
       "kind": "outbound_send",
       "privacy": "public",
       "status": "pending",
-      "requested_at": "2026-12-20T06:00:00Z"
+      "requested_at": "2026-12-20T06:00:00Z",
+      "requested_by": "unknown — not recorded",
+      "approval_effect": "Effect details are not recorded.",
+      "approval_source": "panel_action"
     }
   ]
 }

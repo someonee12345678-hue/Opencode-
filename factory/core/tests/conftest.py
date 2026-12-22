@@ -30,12 +30,13 @@ def workspace(tmp_path):
 
 
 @pytest.fixture
-def config(tmp_path):
+def config(tmp_path, monkeypatch):
+    monkeypatch.setenv("FACTORY_WEBHOOK_SECRET", "test-secret")
     return {
         "chatbot": {"adapter": "mock"},
         "telephony": {
             "adapter": "mock",
-            "webhook_secret": "test-secret",
+            "secret_env": "FACTORY_WEBHOOK_SECRET",
         },
         "storage": {
             "ledger": str(tmp_path / "ledger.jsonl"),

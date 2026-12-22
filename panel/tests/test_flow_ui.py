@@ -28,11 +28,12 @@ class FlowPage(HTMLParser):
 
 
 class FlowUITests(unittest.TestCase):
-    def test_flows_tab_has_local_canvas_and_import_controls(self):
+    def test_flows_is_not_a_bottom_tab_but_keeps_local_canvas_and_import_controls(self):
         page = FlowPage()
         page.feed((UI / "index.html").read_text())
-        self.assertIsNotNone(page.flow_tab)
+        self.assertIsNone(page.flow_tab)
         self.assertTrue(page.flow_section)
+        self.assertIn('id="flows-tab"', (UI / "index.html").read_text())
         self.assertTrue((UI / "app.js").is_file())
         self.assertTrue((UI / "theme.css").is_file())
         self.assertIn('id="flow-canvas"', (UI / "index.html").read_text())

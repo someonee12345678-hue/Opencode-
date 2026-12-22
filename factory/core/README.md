@@ -17,19 +17,36 @@ python -m factory.server
 Runs and passes with zero external credentials, zero paid accounts, zero human
 interaction. No frameworks: Python stdlib plus pytest only.
 
-GitHub polling is enabled for labeled issues in `config.json`. Set the
-environment variable named by `github_lane.token_env` to enable it; without
+GitHub polling is enabled for open, labeled issues in `config.json`. Set the
+environment variable named by `github_lane.token_env` to enable polling; without
 that variable the server reports `GitHub lane waiting for token` and continues
-serving other lanes. A labeled issue enters the queue; before assignment the
-factory asks for missing files or an acceptance test and waits for an owner
-comment. Use `Files:` and `Acceptance test:` lines in the issue or reply; the
-configured repository is the target. An unconfirmed comment leaves the job
-waiting for manual reconciliation. The queue is not preserved on restart.
-Copilot, not the factory, creates its own draft PR. The
-factory looks for a uniquely linked draft and checks the `Factory` status and
-`Tests` check on its exact head before applying `proof-green`. It requests an
-independent review; only the owner can make a draft ready or merge it. Local
-mock checks are not GitHub proof.
+serving other lanes. GitHub is only an intake and reconciliation lane: the
+queue is shared with webhook and folder jobs, it is not preserved on restart,
+and one issue lane job may be in flight.
+
+When an issue is eligible, the factory creates or reconciles it by a stable
+hidden job marker in the issue body, never by title. The expected issue title
+is only a convenience for creation. It assigns the existing issue to Copilot
+with explicit target-repository and base-branch agent metadata, while refusing
+or waiting if another Copilot issue is already in flight or assignment remains
+unconfirmed. Before assignment or reconciliation, missing `Files:` or
+`Acceptance test:` information is treated as clarification work and waits for
+an owner comment. The lines may be on the issue or in a confirmed reply; an
+unconfirmed comment stays manual reconciliation, not proof.
+
+Copilot, not the factory, creates and updates the branch and draft PR. The
+factory never turns a local mock result into a pull request. It observes only
+a unique open draft that closes the exact issue, belongs to the configured
+repository, and is authored/associated as the trusted Copilot implementation.
+It rechecks that association and the PR's exact `headRefOid` before proof:
+the `Factory` commit status and `Tests` check must both succeed at that same
+head, changed files must pass protected/high-risk path policy, and the test
+manifest check must agree with the job and PR when configured. The result is
+marked `proof-green` only after a last stale-state check confirms the PR is
+still open and draft at the exact head. A proof label is revoked if the head
+changes or current proof is lost. The factory requests an independent review
+for a reconciled proof-green draft; only the repository owner can make a draft
+ready or merge it. Local mock checks are not GitHub proof.
 
 The private phone-bridge repository is configured separately under
 `phone_bridge.repo`; its token is read from the named environment variable.
@@ -84,8 +101,9 @@ a vendor.
 ## API examples
 
 ```bash
+export FACTORY_WEBHOOK_SECRET="<webhook signing secret>"
 curl -X POST localhost:8085/webhook \
-  -H "X-Factory-Signature: test-secret" \
+  -H "X-Factory-Signature: $FACTORY_WEBHOOK_SECRET" \
   -H "X-Event-Id: evt-1" \
   -d '{"text": "build a quote checker"}'
 
