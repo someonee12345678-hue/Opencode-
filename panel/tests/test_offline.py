@@ -49,10 +49,10 @@ vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), context);
   assert.equal(context.panelOffline.pending().length, 0);
   assert.equal(sent.at(-1).headers["Idempotency-Key"], "id-2");
   online = false;
-  await assert.rejects(() => context.panelOffline.request("/v1/queue/job/control", {
+  assert.equal((await context.panelOffline.request("/v1/queue/job/control", {
     ...options, body: JSON.stringify({action: "steer", note: "sample note"})
-  }), /cannot be queued offline/);
-  assert(!stored.includes("sample note"));
+  })).queued, true);
+  assert(stored.includes("sample note"));
   await assert.rejects(() => context.panelOffline.request("//elsewhere", options));
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """

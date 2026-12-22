@@ -128,7 +128,7 @@ class Router:
 
     def route(self, job, *, execute=None, allowance=None, legal=True,
               approved_by=None, verify_signature=None, measurements=None, policy=None,
-              reconcile_failures=False, meter=None):
+              reconcile_failures=False, meter=None, preferred_lane=None):
         """Route and optionally execute a job, retrying eligible lanes on failure.
 
         legal defaults to True: callers may pass False only after classifying the
@@ -192,6 +192,14 @@ class Router:
             candidates.sort(
                 key=lambda lane: (-self._score(lane, job["kind"]), order[lane["name"]])
             )
+        if preferred_lane is not None:
+            preferred = next((lane for lane in candidates if lane["name"] == preferred_lane), None)
+            if preferred is None:
+                self._log("decision", None, job["kind"], "preferred_lane_unavailable", "stalled",
+                          privacy=job["privacy"], reference=job["id"])
+                return {"status": "stalled", "reason": "preferred_lane_unavailable"}
+            candidates.remove(preferred)
+            candidates.insert(0, preferred)
         preferred = None
         attempted = False
         retries = 0

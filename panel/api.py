@@ -1,4 +1,4 @@
-"""Local, metadata-only HTTP API for panel interfaces."""
+"""Local HTTP API for panel interfaces."""
 
 import hashlib
 import hmac
@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote_to_bytes, urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 try:
     from factory.core.factory.control import controls_from_environment
@@ -24,7 +24,8 @@ except ModuleNotFoundError as exc:
     if exc.name != "factory.core":
         raise
     from factory.control import controls_from_environment
-from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
+from panel.envelope import KINDS, PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
+from panel.flow_store import FlowConflict, FlowNotFound, FlowStore, FlowStoreError
 from panel.ledger import Ledger
 from panel.register import (
     LaneScoreStore,
@@ -39,7 +40,21 @@ _STATUSES = {"queued", "running", "waiting", "done", "failed", "stalled"}
 _MAX_BODY = 1024
 _MAX_CONTROL_BODY = 8192
 _MAX_CALLBACK_BODY = 1024 * 1024
+_MAX_FLOW_BODY = 512 * 1024
+_FLOW_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 _DAY = timedelta(days=1)
+
+
+class _UnsafeLegalRoute(ValueError):
+    pass
+
+
+class _UntrustedLegalClassification(ValueError):
+    pass
+
+
+class _InvalidStoredFlow(Exception):
+    pass
 
 
 def _parse_time(value):
@@ -108,6 +123,8 @@ class PanelData:
         self._lane_progress = {}
         self._revision = 0
         self._listeners = set()
+        self._controller_jobs = None
+        self._controller_listener = None
         self.set_nodes(nodes)
         self._jobs = [self._clean_job(item) for item in jobs]
         self._approvals = [self._clean_approval(item) for item in approvals]
@@ -116,6 +133,13 @@ class PanelData:
                 self.set_usage(item["lane"], item.get("used", "unknown"),
                                item.get("left", "unknown"))
         self.set_logs(logs)
+
+    def bind_controller(self, jobs_provider, subscribe=None):
+        if not callable(jobs_provider):
+            raise ValueError("controller jobs provider must be callable")
+        self._controller_jobs = jobs_provider
+        if subscribe is not None:
+            self._controller_listener = subscribe(lambda: self._changed("queue_changed"))
 
     @staticmethod
     def _clean_node(node):
@@ -160,6 +184,10 @@ class PanelData:
             if not isinstance(parent_id, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", parent_id):
                 raise ValueError("invalid parent_id")
             result["parent_id"] = parent_id
+        if "kind" in job:
+            if job["kind"] not in KINDS:
+                raise ValueError("invalid job kind")
+            result["kind"] = job["kind"]
         repo = job.get("target_repo")
         if privacy in {"public", "micah"} and isinstance(repo, str) and re.fullmatch(
                 r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) and len(repo) <= 201:
@@ -191,9 +219,9 @@ class PanelData:
             self._nodes = cleaned
             self._changed()
 
-    def _changed(self):
+    def _changed(self, event_type="queue_changed"):
         self._revision += 1
-        event = {"type": "queue_changed", "revision": self._revision}
+        event = {"type": event_type, "revision": self._revision}
         for listener in tuple(self._listeners):
             try:
                 listener.put_nowait(event)
@@ -231,6 +259,7 @@ class PanelData:
             }]))
 
     def request_action(self, kind, target):
+        controller_jobs = self._load_controller_jobs() or []
         with self._lock:
             if kind == "lane_switch" and isinstance(target, dict) and set(target) == {"lane", "on"}:
                 if not isinstance(target["on"], bool) or not any(
@@ -238,7 +267,8 @@ class PanelData:
                     raise ValueError("invalid lane")
                 privacy = "public"
             elif kind == "takeover" and isinstance(target, dict) and set(target) == {"job_id", "lane"}:
-                jobs = [job for job in self._jobs if job["job_id"] == target["job_id"]]
+                jobs = [job for job in [*self._jobs, *controller_jobs]
+                        if job["job_id"] == target["job_id"]]
                 if len(jobs) != 1 or jobs[0]["status"] not in {"running", "stalled"}:
                     raise ValueError("job is not eligible for takeover")
                 if jobs[0]["privacy"] != "public":
@@ -254,8 +284,9 @@ class PanelData:
                 privacy = jobs[0]["privacy"]
             elif kind == "requeue" and isinstance(target, dict) and set(target) == {"job_id"}:
                 job_id = target["job_id"]
-                jobs = [job for job in self._jobs if job["job_id"] == job_id and job["status"] == "failed"]
-                matching_jobs = [job for job in self._jobs if job["job_id"] == job_id]
+                all_jobs = [*self._jobs, *controller_jobs]
+                jobs = [job for job in all_jobs if job["job_id"] == job_id and job["status"] == "failed"]
+                matching_jobs = [job for job in all_jobs if job["job_id"] == job_id]
                 failures = [log for log in self.logs(1000)["logs"]
                             if log["event"] == "failed_run" and log.get("reference") == job_id
                             and log["error"] in {"execution_failed", "quality_check_failed"}]
@@ -423,9 +454,13 @@ class PanelData:
             return {"nodes": result}
 
     def queue(self):
+        controller_jobs = self._load_controller_jobs()
         with self._lock:
             grouped = {lane["name"]: [] for lane in self._lanes}
-            for job in self._jobs:
+            authoritative = {job["job_id"]: job for job in self._jobs}
+            for job in controller_jobs or []:
+                authoritative[job["job_id"]] = job
+            for job in authoritative.values():
                 lane = grouped.setdefault(job["lane"], [])
                 item = {key: value for key, value in job.items() if key != "lane"}
                 try:
@@ -435,7 +470,21 @@ class PanelData:
                 if control is not None:
                     item["control"] = control
                 lane.append(item)
-            return {"lanes": [{"lane": name, "jobs": jobs} for name, jobs in grouped.items()]}
+            result = {"lanes": [{"lane": name, "jobs": jobs} for name, jobs in grouped.items()]}
+            if self._controller_jobs is not None:
+                result["controller_available"] = controller_jobs is not None
+            return result
+
+    def _load_controller_jobs(self):
+        if self._controller_jobs is None:
+            return []
+        try:
+            jobs = self._controller_jobs()
+            if not isinstance(jobs, list):
+                return None
+            return [self._clean_job(item) for item in jobs]
+        except Exception:
+            return None
 
     def lanes(self):
         with self._lock:
@@ -619,19 +668,38 @@ class PanelData:
         with self._lock:
             self._listeners.discard(listener)
 
+    def flow_changed(self):
+        """Publish only a monotonically increasing revision, never flow data."""
+        with self._lock:
+            self._changed("flow_changed")
+
 
 class PanelHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
     def __init__(self, address, data, write_token, webhook_adapter=None, actions=None,
-                 takeover=None):
+                 takeover=None, flow_store=None, flow_runner=None, flow_state_dir=None,
+                 flow_dispatcher=None):
         self.data = data
         self.write_token = write_token
         self.webhook_adapter = webhook_adapter
         self.actions = actions
         self.takeover = takeover
+        self.flow_store = flow_store
+        self.flow_runner = flow_runner
+        self.flow_state_dir = flow_state_dir
+        self.flow_dispatcher = flow_dispatcher
+        self._flow_store_lock = threading.Lock()
         super().__init__(address, PanelRequestHandler)
+
+    def get_flow_store(self):
+        if self.flow_store is False:
+            return False
+        with self._flow_store_lock:
+            if self.flow_store is None:
+                self.flow_store = FlowStore(self.flow_state_dir)
+            return self.flow_store
 
     def handle_error(self, _request, _client_address):
         return
@@ -660,8 +728,355 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(encoded)
 
+    def _flow_authorized(self):
+        expected = self.server.write_token
+        supplied = self.headers.get("X-Panel-Token", "")
+        return bool(expected and hmac.compare_digest(
+            supplied.encode("utf-8"), expected.encode("utf-8")))
+
+    def _flow_body(self, *, optional=False):
+        if self.headers.get("Transfer-Encoding"):
+            raise ValueError
+        raw_length = self.headers.get("Content-Length")
+        if raw_length is None and optional:
+            return {}
+        if raw_length is None or not raw_length.isdecimal():
+            raise ValueError
+        length = int(raw_length)
+        if (length == 0 and optional) or not 0 < length <= _MAX_FLOW_BODY:
+            if optional and length == 0:
+                return {}
+            raise ValueError
+        if self.headers.get_content_type() != "application/json":
+            raise ValueError
+        encoded = self.rfile.read(length)
+        if len(encoded) != length:
+            raise ValueError
+        body = json.loads(encoded)
+        if not isinstance(body, dict):
+            raise ValueError
+        return body
+
+    @staticmethod
+    def _decode_flow_id(raw_id):
+        if not raw_id or re.search(r"%(?![0-9a-fA-F]{2})", raw_id):
+            raise ValueError
+        try:
+            flow_id = unquote_to_bytes(raw_id).decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError from exc
+        if not _FLOW_ID.fullmatch(flow_id):
+            raise ValueError
+        return flow_id
+
+    @staticmethod
+    def _validate_flow(flow):
+        if not isinstance(flow, dict) or flow.get("version") != "flow/1":
+            raise ValueError
+        for node in flow.get("nodes", []):
+            if (isinstance(node, dict) and node.get("kind") == "task"
+                    and isinstance(node.get("config"), dict)
+                    and "legal" in node["config"]):
+                raise _UntrustedLegalClassification
+        try:
+            from panel.flows import validate_flow
+        except ImportError as exc:
+            raise ValueError("flow validation is unavailable") from exc
+        lanes = load_register()
+        for node in flow.get("nodes", []):
+            if not isinstance(node, dict) or node.get("kind") != "lane_select":
+                continue
+            config = node.get("config", {})
+            lane_name = config.get("lane") if isinstance(config, dict) else None
+            lane = next((item for item in lanes if item.get("name") == lane_name), None)
+            if lane is not None and (
+                str(lane.get("provider", "")).lower() in {"deepseek", "qwen"}
+                or lane_name in {"qwen-web", "qwen-paste"}
+            ):
+                raise _UnsafeLegalRoute
+        validate_flow(flow, lanes=lanes)
+
+    @staticmethod
+    def _safe_run(value):
+        if not isinstance(value, dict):
+            raise ValueError("invalid runner response")
+        identifier = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
+        statuses = {
+            "queued", "running", "waiting", "completed", "done", "failed",
+            "stalled", "uncertain", "needs_approval", "manual", "paused",
+            "blocked", "approved", "rejected", "cancelled",
+        }
+        safe = {}
+        run_id = value.get("run_id")
+        status = value.get("status")
+        if not isinstance(run_id, str) or not identifier.fullmatch(run_id):
+            raise ValueError("invalid runner response")
+        if not isinstance(status, str) or status not in statuses:
+            raise ValueError("invalid runner response")
+        safe.update(run_id=run_id, status=status)
+        for key in ("flow_id", "node_id", "waiting_node"):
+            item = value.get(key)
+            if isinstance(item, str) and identifier.fullmatch(item):
+                safe[key] = item
+        for key in ("created", "updated"):
+            item = value.get(key)
+            if isinstance(item, str) and _parse_time(item) is not None:
+                safe[key] = item
+        completed = value.get("completed_nodes")
+        if isinstance(completed, list) and len(completed) <= 500 and all(
+                isinstance(node, str) and identifier.fullmatch(node) for node in completed):
+            safe["completed_nodes"] = completed
+        node_kinds = {
+            "trigger_manual", "trigger_schedule", "trigger_webhook",
+            "trigger_github_label", "trigger_folder_drop", "trigger_phone_state",
+            "lane_select", "task", "http_request", "check", "if", "fallback",
+            "parallel", "join", "approval", "merge", "publish", "retry", "output",
+        }
+        node_states = {
+            "pending", "started", "running", "waiting", "done", "completed",
+            "failed", "stalled", "uncertain", "skipped",
+        }
+        node_outputs = {
+            "triggered", "selected", "manual", "success", "failed", "needs_approval",
+            "stalled", "passed", "true", "false", "primary", "fallback", "approved",
+            "rejected", "retry", "exhausted", "uncertain",
+        }
+        nodes = value.get("nodes")
+        if isinstance(nodes, list) and len(nodes) <= 500:
+            safe_nodes = []
+            for node in nodes:
+                if not isinstance(node, dict):
+                    continue
+                item = {}
+                node_id, kind, state = node.get("node_id"), node.get("kind"), node.get("state")
+                if not isinstance(node_id, str) or not identifier.fullmatch(node_id):
+                    continue
+                if kind not in node_kinds or state not in node_states:
+                    continue
+                item.update(node_id=node_id, kind=kind, state=state)
+                output = node.get("output")
+                if output in node_outputs or (
+                    isinstance(output, str) and re.fullmatch(r"branch_[A-Za-z0-9_-]{1,32}", output)
+                ):
+                    item["output"] = output
+                job_id = node.get("job_id")
+                if isinstance(job_id, str) and re.fullmatch(
+                        r"[0-9a-fA-F-]{36}", job_id):
+                    item["job_id"] = job_id
+                attempts = node.get("attempts")
+                if type(attempts) is int and 0 <= attempts <= 5:
+                    item["attempts"] = attempts
+                safe_nodes.append(item)
+            safe["nodes"] = safe_nodes
+        return safe
+
+    @staticmethod
+    def _safe_unmapped(unmapped):
+        safe = []
+        if not isinstance(unmapped, list):
+            return safe
+        for item in unmapped[:100]:
+            if isinstance(item, dict):
+                node_id = item.get("id")
+                node_type = item.get("type")
+            else:
+                node_id = None
+                node_type = item
+            safe_id = (node_id if isinstance(node_id, str)
+                       and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", node_id) else None)
+            safe_type = (node_type if isinstance(node_type, str)
+                         and re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", node_type)
+                         else "unsupported")
+            safe.append({"id": safe_id, "type": safe_type})
+        return safe
+
+    def _flow_route(self, method, parsed):
+        path = parsed.path
+        if path != "/v1/flows" and not path.startswith("/v1/flows/"):
+            return False
+        if not self._flow_authorized():
+            self._json(401, {"error": "unauthorized"})
+            return True
+        if parsed.query:
+            self._json(400, {"error": "invalid_request"})
+            return True
+        try:
+            store = self.server.get_flow_store()
+        except (OSError, ValueError, sqlite3.Error):
+            self._json(503, {"error": "flow_store_unavailable"})
+            return True
+        if store is False:
+            self._json(503, {"error": "flow_store_unavailable"})
+            return True
+
+        try:
+            if method == "GET" and path == "/v1/flows":
+                self._json(200, {"flows": store.list_flows()})
+                return True
+
+            import_path = "/v1/flows/import-n8n"
+            if method == "POST" and path == import_path:
+                body = self._flow_body()
+                try:
+                    from panel.flows import import_n8n
+                except ImportError:
+                    self._json(503, {"error": "flow_import_unavailable"})
+                    return True
+                flow, unmapped = import_n8n(body)
+                if not isinstance(flow, dict):
+                    raise ValueError
+                flow = dict(flow)
+                flow["id"] = str(uuid4())
+                safe_unmapped = self._safe_unmapped(unmapped)
+                try:
+                    self._validate_flow(flow)
+                except _UnsafeLegalRoute:
+                    self._json(422, {"error": "invalid_import", "draft": flow,
+                                     "unmapped": safe_unmapped, "saved": False})
+                    return True
+                except ValueError:
+                    self._json(422, {"error": "invalid_import", "draft": flow,
+                                     "unmapped": safe_unmapped, "saved": False})
+                    return True
+                stored = store.create(flow)
+                self.server.data.flow_changed()
+                self._json(201, {"flow": stored, "unmapped": safe_unmapped, "saved": True})
+                return True
+
+            if method == "POST" and path == "/v1/flows":
+                flow = self._flow_body()
+                flow = dict(flow)
+                flow.setdefault("id", str(uuid4()))
+                self._validate_flow(flow)
+                result = store.create(flow)
+                self.server.data.flow_changed()
+                self._json(201, {"flow": result})
+                return True
+
+            prefix = "/v1/flows/"
+            remainder = path[len(prefix):]
+            parts = remainder.split("/")
+            flow_id = self._decode_flow_id(parts[0])
+            if len(parts) == 1:
+                if method == "GET":
+                    self._json(200, {"flow": store.get_flow(flow_id)})
+                    return True
+                if method == "PUT":
+                    flow = self._flow_body()
+                    flow = dict(flow)
+                    flow.setdefault("id", flow_id)
+                    self._validate_flow(flow)
+                    result = store.update(flow_id, flow)
+                    self.server.data.flow_changed()
+                    self._json(200, {"flow": result})
+                    return True
+                if method == "DELETE":
+                    store.delete(flow_id)
+                    self.server.data.flow_changed()
+                    self._json(200, {"id": flow_id, "deleted": True})
+                    return True
+
+            if len(parts) == 2 and parts[1] == "history" and method == "GET":
+                self._json(200, {"versions": store.history(flow_id)})
+                return True
+
+            if len(parts) == 2 and parts[1] == "runs":
+                store.get_flow(flow_id)
+                runner = self.server.flow_runner
+                if runner is None:
+                    self._json(503, {"error": "runner_unavailable"})
+                    return True
+                runs = runner.list_runs(flow_id=flow_id)
+                if not isinstance(runs, (list, tuple)):
+                    raise ValueError("invalid runner response")
+                self._json(200, {"runs": [self._safe_run(item) for item in runs[:100]]})
+                return True
+
+            if len(parts) == 2 and parts[1] == "run" and method == "POST":
+                body = self._flow_body(optional=True)
+                if body and body != {"trigger": "manual"}:
+                    raise ValueError
+                flow = store.get_flow(flow_id)
+                self._validate_flow(flow)
+                runner = self.server.flow_runner
+                if runner is None:
+                    self._json(503, {"error": "runner_unavailable"})
+                    return True
+                dispatcher = self.server.flow_dispatcher
+                if dispatcher is None:
+                    self._json(503, {"error": "flow_dispatcher_unavailable"})
+                    return True
+                request_key = self.headers.get("Idempotency-Key")
+                if request_key is None:
+                    request_key = str(uuid4())
+                elif len(request_key) > 64:
+                    raise ValueError
+                try:
+                    request_key = str(UUID(request_key))
+                except (ValueError, AttributeError) as exc:
+                    raise ValueError from exc
+                run_id, _reused = store.reserve_run(flow_id, request_key, flow)
+                result = dispatcher(lambda: runner.start(
+                    flow, run_id=run_id, trigger="manual"
+                ))
+                self._json(202, {"run": self._safe_run(result)})
+                return True
+
+            if len(parts) == 3 and parts[1] == "restore" and method == "POST":
+                if not parts[2].isdecimal():
+                    raise ValueError
+                version = int(parts[2])
+                if version < 1:
+                    raise ValueError
+                historical = store.get_version(flow_id, version)
+                try:
+                    self._validate_flow(historical)
+                except ValueError as exc:
+                    if str(exc) == "flow validation is unavailable":
+                        raise
+                    raise _InvalidStoredFlow from None
+                result = store.restore(flow_id, version)
+                self.server.data.flow_changed()
+                self._json(200, {"flow": result})
+                return True
+        except _UnsafeLegalRoute:
+            self._json(400, {"error": "legal_route_forbidden"})
+            return True
+        except _UntrustedLegalClassification:
+            self._json(400, {"error": "legal_classification_requires_trusted_source"})
+            return True
+        except _InvalidStoredFlow:
+            self._json(422, {"error": "invalid_flow_version"})
+            return True
+        except FlowNotFound:
+            self._json(404, {"error": "not_found"})
+            return True
+        except FlowConflict:
+            self._json(409, {"error": "flow_conflict"})
+            return True
+        except FlowStoreError:
+            self._json(503, {"error": "flow_store_unavailable"})
+            return True
+        except json.JSONDecodeError:
+            self._json(400, {"error": "invalid_request"})
+            return True
+        except ValueError as exc:
+            if str(exc) == "flow validation is unavailable":
+                self._json(503, {"error": "flow_validation_unavailable"})
+            else:
+                self._json(400, {"error": "invalid_flow"})
+            return True
+        except Exception:
+            self._json(503, {"error": "flow_operation_unavailable"})
+            return True
+
+        self._json(404, {"error": "not_found"})
+        return True
+
     def do_GET(self):
         parsed = urlsplit(self.path)
+        if self._flow_route("GET", parsed):
+            return
         static = {
             "/": ("ui/index.html", "text/html; charset=utf-8"),
             "/theme.css": ("ui/theme.css", "text/css; charset=utf-8"),
@@ -829,6 +1244,8 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
     def _dispatch_post(self):
         parsed = urlsplit(self.path)
+        if self._flow_route("POST", parsed):
+            return
         if parsed.path == "/v1/adapters/webhook/callback" and not parsed.query:
             adapter = self.server.webhook_adapter
             if adapter is None:
@@ -936,6 +1353,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             else:
                 self._json(200, result)
             return
+
         prefix = "/v1/approvals/"
         creating = parsed.path == "/v1/approvals" and not parsed.query
         if not creating and (not parsed.path.startswith(prefix) or not parsed.path[len(prefix):]):
@@ -992,6 +1410,16 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         else:
             self._json(200, result)
 
+    def do_PUT(self):
+        if self._flow_route("PUT", urlsplit(self.path)):
+            return
+        self._json(404, {"error": "not_found"})
+
+    def do_DELETE(self):
+        if self._flow_route("DELETE", urlsplit(self.path)):
+            return
+        self._json(404, {"error": "not_found"})
+
     def _events(self):
         listener = self.server.data.subscribe()
         self.send_response(200)
@@ -1019,11 +1447,36 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
 
 def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
-                  takeover=None):
-    """Create the local API server; writes require the configured paired token."""
+                  takeover=None, flow_store=None, flow_state_dir=None, flow_runner=None,
+                  flow_dispatcher=None, controller=None, controller_dispatcher=None):
+    """Create a local API server.
+
+    Flow runner mutations are unavailable unless ``flow_dispatcher`` is injected.
+    It must synchronously marshal the callback onto the runner/controller owner thread.
+    Controller-backed swarm data and takeover require ``controller_dispatcher`` to
+    synchronously marshal access onto the controller's owner thread.
+    All write endpoints require the configured paired token.
+    """
     token = write_token if write_token is not None else os.environ.get("PANEL_WRITE_TOKEN")
-    return PanelHTTPServer(("localhost", port), data or PanelData(), token, webhook_adapter,
-                           actions, takeover)
+    panel_data = data or PanelData()
+    if controller is not None:
+        if controller_dispatcher is None:
+            raise ValueError("controller_dispatcher is required for controller integration")
+        dispatch = controller_dispatcher
+        if panel_data._ledger_path is None:
+            panel_data._ledger_path = controller.state_dir / "routing.jsonl"
+            panel_data._measurements.ledger_path = panel_data._ledger_path
+        panel_data.bind_controller(
+            lambda: dispatch(controller.panel_jobs),
+            controller.subscribe_panel,
+        )
+        if takeover is None:
+            takeover = lambda target: dispatch(
+                lambda: controller.takeover(target["job_id"], target["lane"])
+            )
+    return PanelHTTPServer(("localhost", port), panel_data, token, webhook_adapter,
+                           actions, takeover, flow_store, flow_runner, flow_state_dir,
+                           flow_dispatcher)
 
 
 def main():

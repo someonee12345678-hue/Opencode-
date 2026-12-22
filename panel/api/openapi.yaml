@@ -9,7 +9,8 @@ info:
     directory by default and may be configured explicitly. Reused
     keys with different request bytes return 409. Interrupted actions and
     approval retries after restart return 409 idempotency_uncertain rather than
-    repeating a possibly completed effect.
+    repeating a possibly completed effect. Flow definitions may contain private
+    configuration and content; every flow endpoint requires the paired panel token.
 servers:
   - url: http://localhost:{port}
     description: Local-only default
@@ -288,7 +289,8 @@ paths:
         "200":
           description: >-
             Event-stream frames. A queue update emits event
-            `queue_changed` with a JSON `QueueChangedEvent` in its data field.
+            `queue_changed` with a JSON `QueueChangedEvent`; a flow update emits
+            only `flow_changed` and an opaque revision, never a flow ID or data.
           content:
             text/event-stream:
               schema:
@@ -296,6 +298,287 @@ paths:
               examples:
                 queueChanged:
                   externalValue: ./fixtures/events.txt
+  /v1/flows:
+    get:
+      operationId: listFlows
+      summary: List flow metadata
+      security:
+        - PanelWriteToken: []
+      responses:
+        "200":
+          description: Flow names and version metadata; no flow configuration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          description: Private flow storage is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: createFlow
+      summary: Create a validated flow
+      security:
+        - PanelWriteToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Flow"
+      responses:
+        "201":
+          description: The created flow.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: A flow with that ID already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Private storage or graph validation is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/flows/import-n8n:
+    post:
+      operationId: importN8nFlow
+      summary: Convert and validate an n8n export
+      description: >-
+        Import returns only a validated flow or a non-persisted draft. Unmapped
+        entries contain safe node identifiers/types only, never credentials or
+        source parameters. Invalid partial conversions are not saved.
+      security:
+        - PanelWriteToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "201":
+          description: Valid, persisted converted flow.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: Conversion is partial or invalid; draft was not saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowImportDraft"
+        "503":
+          description: Import conversion, private storage, or validation is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/flows/{flow_id}:
+    parameters:
+      - $ref: "#/components/parameters/FlowId"
+    get:
+      operationId: getFlow
+      summary: Get an authenticated flow definition
+      security:
+        - PanelWriteToken: []
+      responses:
+        "200":
+          description: Complete flow definition; may contain private configuration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateFlow
+      summary: Save a new flow version
+      security:
+        - PanelWriteToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Flow"
+      responses:
+        "200":
+          description: Updated flow.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteFlow
+      summary: Delete a flow and its versions
+      security:
+        - PanelWriteToken: []
+      responses:
+        "200":
+          description: Flow was deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, deleted]
+                properties:
+                  id:
+                    type: string
+                  deleted:
+                    type: boolean
+                    const: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/flows/{flow_id}/history:
+    get:
+      operationId: getFlowHistory
+      summary: List saved flow versions
+      security:
+        - PanelWriteToken: []
+      parameters:
+        - $ref: "#/components/parameters/FlowId"
+      responses:
+        "200":
+          description: Version numbers and creation timestamps.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowHistory"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/flows/{flow_id}/restore/{version}:
+    post:
+      operationId: restoreFlowVersion
+      summary: Restore a saved flow version as a new version
+      security:
+        - PanelWriteToken: []
+      parameters:
+        - $ref: "#/components/parameters/FlowId"
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Restored and revalidated flow.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: Stored version no longer satisfies the current flow policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/flows/{flow_id}/run:
+    post:
+      operationId: runFlow
+      summary: Start a manual flow run through the injected runner
+      security:
+        - PanelWriteToken: []
+      parameters:
+        - $ref: "#/components/parameters/FlowId"
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: UUID reused for retries of the same flow run request.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                trigger:
+                  type: string
+                  const: manual
+      responses:
+        "202":
+          description: Run metadata only; no node configuration or result content.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowRunResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: No runner or owner-thread dispatcher is connected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/flows/{flow_id}/runs:
+    get:
+      operationId: getFlowRuns
+      summary: List flow run metadata
+      security:
+        - PanelWriteToken: []
+      parameters:
+        - $ref: "#/components/parameters/FlowId"
+      responses:
+        "200":
+          description: Bounded runner metadata only; never configuration or results.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlowRunsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: No runner is connected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/morning-report:
     get:
       operationId: getMorningReport
@@ -328,7 +611,17 @@ components:
       type: apiKey
       in: header
       name: X-Panel-Token
-      description: Paired token required for writes; never sent on reads.
+      description: >-
+        Paired token required for writes and every flow read; never sent on
+        unauthenticated event streams.
+  parameters:
+    FlowId:
+      name: flow_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'
   responses:
     BadRequest:
       description: Request is malformed or has invalid parameters.
@@ -343,7 +636,7 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
     NotFound:
-      description: Approval does not exist.
+      description: The requested resource does not exist.
       content:
         application/json:
           schema:
@@ -864,6 +1157,560 @@ components:
         revision:
           type: integer
           minimum: 1
+    FlowMetadata:
+      type: object
+      additionalProperties: false
+      required: [id, name, version, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+          const: flow/1
+        updated_at:
+          type: string
+          format: date-time
+    FlowList:
+      type: object
+      additionalProperties: false
+      required: [flows]
+      properties:
+        flows:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlowMetadata"
+    Flow:
+      type: object
+      additionalProperties: false
+      required: [id, name, version, nodes, connections]
+      properties:
+        id:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        version:
+          type: string
+          const: flow/1
+        nodes:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/FlowNode"
+        connections:
+          type: array
+          maxItems: 2000
+          items:
+            $ref: "#/components/schemas/FlowConnection"
+    FlowNode:
+      type: object
+      additionalProperties: false
+      required: [id, kind, config, position]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        kind:
+          type: string
+          enum: [trigger_manual, trigger_schedule, trigger_webhook, trigger_github_label, trigger_folder_drop, trigger_phone_state, lane_select, task, http_request, check, if, fallback, parallel, join, approval, merge, publish, retry, output]
+        config:
+          type: object
+          additionalProperties: true
+        position:
+          type: object
+          additionalProperties: false
+          required: [x, y]
+          properties:
+            x:
+              type: number
+            y:
+              type: number
+      allOf:
+        - if:
+            properties: {kind: {const: trigger_manual}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/EmptyFlowConfig"}}
+        - if:
+            properties: {kind: {const: trigger_schedule}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/ScheduleTriggerConfig"}}
+        - if:
+            properties: {kind: {const: trigger_webhook}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/WebhookTriggerConfig"}}
+        - if:
+            properties: {kind: {const: trigger_github_label}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/GitHubLabelTriggerConfig"}}
+        - if:
+            properties: {kind: {const: trigger_folder_drop}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/FolderDropTriggerConfig"}}
+        - if:
+            properties: {kind: {const: trigger_phone_state}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/PhoneStateTriggerConfig"}}
+        - if:
+            properties: {kind: {const: lane_select}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/LaneSelectConfig"}}
+        - if:
+            properties: {kind: {const: task}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/TaskConfig"}}
+        - if:
+            properties: {kind: {const: http_request}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/HttpRequestConfig"}}
+        - if:
+            properties: {kind: {const: check}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/CheckConfig"}}
+        - if:
+            properties: {kind: {const: if}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/IfConfig"}}
+        - if:
+            properties: {kind: {const: fallback}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/EmptyFlowConfig"}}
+        - if:
+            properties: {kind: {const: parallel}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/ParallelConfig"}}
+        - if:
+            properties: {kind: {const: join}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/JoinConfig"}}
+        - if:
+            properties: {kind: {const: approval}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/ApprovalConfig"}}
+        - if:
+            properties: {kind: {const: merge}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/EmptyFlowConfig"}}
+        - if:
+            properties: {kind: {const: publish}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/EmptyFlowConfig"}}
+        - if:
+            properties: {kind: {const: retry}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/RetryConfig"}}
+        - if:
+            properties: {kind: {const: output}}
+            required: [kind]
+          then:
+            properties: {config: {$ref: "#/components/schemas/OutputConfig"}}
+    FlowConnection:
+      type: object
+      additionalProperties: false
+      required: [source, target, output]
+      properties:
+        source:
+          type: string
+        target:
+          type: string
+        output:
+          type: string
+    EmptyFlowConfig:
+      type: object
+      additionalProperties: false
+    ScheduleTriggerConfig:
+      type: object
+      additionalProperties: false
+      required: [cron, timezone]
+      properties:
+        cron:
+          type: string
+          pattern: '^\S+( \S+){4}$'
+        timezone:
+          type: string
+          const: UTC
+    WebhookTriggerConfig:
+      type: object
+      additionalProperties: false
+      required: [path, method]
+      properties:
+        path:
+          type: string
+          pattern: '^/[A-Za-z0-9/_-]{1,99}$'
+        method:
+          type: string
+          enum: [GET, POST]
+    GitHubLabelTriggerConfig:
+      type: object
+      additionalProperties: false
+      required: [repository, label]
+      properties:
+        repository:
+          type: string
+          pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+    FolderDropTriggerConfig:
+      type: object
+      additionalProperties: false
+      required: [folder]
+      properties:
+        folder:
+          type: string
+          enum: [inbox, uploads]
+    PhoneStateTriggerConfig:
+      type: object
+      additionalProperties: false
+      required: [charging, wifi]
+      properties:
+        charging:
+          type: boolean
+          const: true
+        wifi:
+          type: boolean
+          const: true
+    LaneSelectConfig:
+      type: object
+      additionalProperties: false
+      required: [lane, kind]
+      properties:
+        lane:
+          type: string
+          minLength: 1
+          maxLength: 128
+        kind:
+          $ref: "#/components/schemas/FlowTaskKind"
+        privacy:
+          $ref: "#/components/schemas/FlowPrivacy"
+        target:
+          $ref: "#/components/schemas/FlowTarget"
+    TaskConfig:
+      type: object
+      additionalProperties: false
+      required: [kind, payload]
+      properties:
+        kind:
+          $ref: "#/components/schemas/FlowTaskKind"
+        payload:
+          type: object
+          additionalProperties: false
+          required: [prompt]
+          properties:
+            prompt:
+              type: string
+              minLength: 1
+              maxLength: 65536
+        privacy:
+          $ref: "#/components/schemas/FlowPrivacy"
+        target:
+          $ref: "#/components/schemas/FlowTarget"
+        approval:
+          type: string
+          enum: [none, panel, micah]
+    HttpRequestConfig:
+      type: object
+      additionalProperties: false
+      required: [method, url]
+      properties:
+        method:
+          type: string
+          const: GET
+        url:
+          type: string
+          format: uri
+          pattern: '^https://'
+          maxLength: 2048
+    CheckConfig:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, field, operator]
+          properties:
+            kind:
+              $ref: "#/components/schemas/FlowTaskKind"
+            field:
+              type: string
+              const: status
+            operator:
+              type: string
+              const: exists
+        - type: object
+          additionalProperties: false
+          required: [kind, field, operator, value]
+          properties:
+            kind:
+              $ref: "#/components/schemas/FlowTaskKind"
+            field:
+              type: string
+              const: status
+            operator:
+              type: string
+              const: equals
+            value:
+              type: string
+              enum: [success, failed]
+        - type: object
+          additionalProperties: false
+          required: [kind, field, operator]
+          properties:
+            kind:
+              $ref: "#/components/schemas/FlowTaskKind"
+            field:
+              type: string
+              const: passed
+            operator:
+              type: string
+              const: exists
+        - type: object
+          additionalProperties: false
+          required: [kind, field, operator, value]
+          properties:
+            kind:
+              $ref: "#/components/schemas/FlowTaskKind"
+            field:
+              type: string
+              const: passed
+            operator:
+              type: string
+              const: equals
+            value:
+              type: boolean
+    IfConfig:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [field, equals]
+          properties:
+            field:
+              type: string
+              const: status
+            equals:
+              type: string
+              enum: [success, failed]
+        - type: object
+          additionalProperties: false
+          required: [field, equals]
+          properties:
+            field:
+              type: string
+              const: passed
+            equals:
+              type: boolean
+    ParallelConfig:
+      type: object
+      additionalProperties: false
+      required: [branches]
+      properties:
+        branches:
+          type: array
+          minItems: 2
+          maxItems: 8
+          uniqueItems: true
+          items:
+            type: string
+            pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$'
+    JoinConfig:
+      type: object
+      additionalProperties: false
+      required: [branches]
+      properties:
+        branches:
+          type: integer
+          minimum: 2
+          maximum: 8
+    ApprovalConfig:
+      type: object
+      additionalProperties: false
+      required: [approval]
+      properties:
+        approval:
+          type: string
+          enum: [panel, micah]
+    RetryConfig:
+      type: object
+      additionalProperties: false
+      required: [max_attempts]
+      properties:
+        max_attempts:
+          type: integer
+          minimum: 1
+          maximum: 5
+    OutputConfig:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          $ref: "#/components/schemas/FlowTaskKind"
+    FlowTaskKind:
+      type: string
+      enum: [chat, code, scrape, health, report]
+    FlowPrivacy:
+      type: string
+      enum: [public, kid, micah]
+    FlowTarget:
+      type: string
+      enum: [any, panel, phone, laptop]
+    FlowResponse:
+      type: object
+      additionalProperties: false
+      required: [flow]
+      properties:
+        flow:
+          $ref: "#/components/schemas/Flow"
+    UnmappedFlowNode:
+      type: object
+      additionalProperties: false
+      required: [id, type]
+      properties:
+        id:
+          type: [string, "null"]
+          maxLength: 64
+        type:
+          type: string
+          maxLength: 200
+    FlowImportResponse:
+      type: object
+      additionalProperties: false
+      required: [flow, unmapped, saved]
+      properties:
+        flow:
+          $ref: "#/components/schemas/Flow"
+        unmapped:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnmappedFlowNode"
+        saved:
+          type: boolean
+          const: true
+    FlowImportDraft:
+      type: object
+      additionalProperties: false
+      required: [error, draft, unmapped, saved]
+      properties:
+        error:
+          type: string
+          const: invalid_import
+        draft:
+          $ref: "#/components/schemas/Flow"
+        unmapped:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnmappedFlowNode"
+        saved:
+          type: boolean
+          const: false
+    FlowVersion:
+      type: object
+      additionalProperties: false
+      required: [version, created_at]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+    FlowHistory:
+      type: object
+      additionalProperties: false
+      required: [versions]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlowVersion"
+    FlowRun:
+      type: object
+      additionalProperties: false
+      required: [run_id, status]
+      properties:
+        run_id:
+          type: string
+        flow_id:
+          type: string
+        status:
+          type: string
+          enum: [running, waiting, needs_approval, completed, failed, stalled, uncertain]
+        node_id:
+          type: string
+        waiting_node:
+          type: string
+        created:
+          type: string
+        updated:
+          type: string
+        completed_nodes:
+          type: array
+          items:
+            type: string
+        nodes:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/FlowRunNode"
+    FlowRunNode:
+      type: object
+      additionalProperties: false
+      required: [node_id, kind, state]
+      properties:
+        node_id:
+          type: string
+        kind:
+          type: string
+          enum: [trigger_manual, trigger_schedule, trigger_webhook, trigger_github_label, trigger_folder_drop, trigger_phone_state, lane_select, task, http_request, check, if, fallback, parallel, join, approval, merge, publish, retry, output]
+        state:
+          type: string
+          enum: [started, waiting, done]
+        output:
+          type: string
+        job_id:
+          type: string
+          format: uuid
+        attempts:
+          type: integer
+          minimum: 0
+          maximum: 5
+    FlowRunResponse:
+      type: object
+      additionalProperties: false
+      required: [run]
+      properties:
+        run:
+          $ref: "#/components/schemas/FlowRun"
+    FlowRunsResponse:
+      type: object
+      additionalProperties: false
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlowRun"
     ErrorResponse:
       type: object
       additionalProperties: false

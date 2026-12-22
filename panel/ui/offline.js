@@ -29,7 +29,7 @@
   }
 
   async function request(path, options) {
-    if (!/^\/v1\/(?:approvals(?:\/[^/?]+)?|queue\/[^/?]+\/(?:control|takeover))$/.test(path) ||
+    if (!/^\/v1\/(?:approvals(?:\/[^/?]+)?|queue\/[^/?]+\/(?:control|takeover)|flows\/[^/?]+\/run)$/.test(path) ||
         options.method !== "POST" || typeof options.body !== "string") {
       throw new Error("This action cannot be queued offline.");
     }
@@ -37,22 +37,6 @@
     const item = {id, path, body: options.body, conflict: false};
     const token = options.headers["X-Panel-Token"];
     const items = load();
-    if (path.endsWith("/control") && JSON.parse(options.body).action === "steer") {
-      if (items.length || sending || replaying) {
-        throw new Error("Steering cannot be queued; resolve pending actions first.");
-      }
-      sending = true;
-      let response;
-      try {
-        response = await fetch(path, {...options, headers: {...options.headers, ...headers(token, id)}});
-      } catch (_) {
-        throw new Error("Steering cannot be queued offline; retry when connected.");
-      } finally {
-        sending = false;
-      }
-      if (response.ok) await replay(token);
-      return response;
-    }
     if (items.length >= 100) throw new Error("Offline action queue is full.");
     items.push(item);
     save(items);

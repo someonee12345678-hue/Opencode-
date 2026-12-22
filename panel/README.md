@@ -1,5 +1,26 @@
 # Panel router
 
+## Flows
+
+Flow definitions are configuration, not a place for secrets, case files or
+personal data. Keep any persistent flow state in a private directory outside
+the repository. A flow does not override the router's privacy rules: in
+particular, Qwen paste cannot receive legal content, even as a backup.
+
+The Flows screen and `/v1/flows` endpoints use the paired token for reads as
+well as writes. Set `PANEL_FLOW_STATE_DIR` to a private, persistent directory
+outside the repository for versioned flow storage. The normal API server does
+not connect a flow runner: run requests return 503. A trusted integration
+must provide the runner and a dispatcher that runs its callbacks on the
+controller's owner thread.
+
+The current runner is incomplete: lane selection, checks, parallel execution,
+retries, HTTP, merge and publish do not execute. Non-manual triggers need
+trusted integrations, waiting runs need an explicit resume, and approval
+nodes do not create independent approval requests. These paths stop rather
+than report success; the sample flows are not the three requested end-to-end
+starter workflows.
+
 ## Running-job controls
 
 The Queue screen can pause, resume, or send a steering note (up to 500

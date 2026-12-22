@@ -414,8 +414,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.client.comment_calls, 1)
         self.assertEqual(self.client.update_calls, 1)
         self.assertEqual(controller.db.execute("SELECT id FROM nodes").fetchone()[0], "phone")
-        with self.assertRaises(BridgeError):
-            self.adapter.receive_heartbeat(controller)
+        self.assertFalse(self.adapter.receive_heartbeat(controller))
         self.client.comments[100][0]["user"]["login"] = "stranger"
         with self.assertRaises(BridgeError):
             self.adapter.receive_heartbeat(controller, skip_duplicate=True)

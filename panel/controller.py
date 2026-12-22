@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -86,6 +87,7 @@ class Controller:
         }
         self.notifier = notifier if notifier is not None else StallNotifier.from_environment()
         self._notified_stalls = set()
+        self._panel_listeners = set()
         self.lanes = list(load_register() if lanes is None else lanes)
         self.lock = (self.state_dir / "controller.lock").open("a")
         try:
@@ -101,7 +103,8 @@ class Controller:
                 id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL,
                 envelope TEXT NOT NULL, state TEXT NOT NULL, lane TEXT,
                 created TEXT NOT NULL, progress TEXT NOT NULL,
-                approved INTEGER NOT NULL DEFAULT 0, result TEXT
+                approved INTEGER NOT NULL DEFAULT 0, result TEXT,
+                takeover_lane TEXT, handoff_note TEXT
             );
             CREATE TABLE IF NOT EXISTS nodes (
                 id TEXT PRIMARY KEY, heartbeat TEXT NOT NULL, seen TEXT NOT NULL,
@@ -112,6 +115,10 @@ class Controller:
                 id TEXT PRIMARY KEY, registered TEXT NOT NULL
             );
         """)
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(jobs)")}
+        for name in ("takeover_lane", "handoff_note"):
+            if name not in columns:
+                self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT")
         self.db.commit()
         self.score_store = LaneScoreStore(default_lane_score_path())
         self.router = Router(
@@ -158,6 +165,7 @@ class Controller:
                 )
             except sqlite3.IntegrityError as exc:
                 raise ValueError("duplicate job or idempotency key") from exc
+        self._panel_changed()
         return "approval" if hold else "queued"
 
     def approvals(self):
@@ -177,11 +185,117 @@ class Controller:
             )
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting approval")
+        self._panel_changed()
 
     def jobs(self):
-        return [dict(zip(("id", "state", "lane", "progress"), row)) for row in self.db.execute(
-            "SELECT id,state,lane,progress FROM jobs ORDER BY created,id"
-        )]
+        result = []
+        for job_id, envelope, state, lane, progress in self.db.execute(
+            "SELECT id,envelope,state,lane,progress FROM jobs ORDER BY created,id"
+        ):
+            job = json.loads(envelope)
+            result.append({
+                "id": job_id, "state": state, "lane": lane, "progress": progress,
+                "parent_id": job.get("parent_id"), "kind": job["kind"],
+                "privacy": job["privacy"],
+            })
+        return result
+
+    def panel_jobs(self):
+        """Return queue metadata for the panel without exposing envelopes or payloads."""
+        states = {
+            "approval": "waiting", "blocked": "stalled", "uncertain": "stalled",
+            "denied": "failed", "manual": "waiting", "selected": "queued",
+        }
+        return [{
+            "job_id": item["id"],
+            "lane": item["lane"] or "unassigned",
+            "privacy": item["privacy"],
+            "status": states.get(item["state"], item["state"]),
+            "queued_at": item["progress"],
+            "parent_id": item["parent_id"],
+            "kind": item["kind"],
+        } for item in self.jobs()]
+
+    def subscribe_panel(self, listener):
+        self._panel_listeners.add(listener)
+        return listener
+
+    def unsubscribe_panel(self, listener):
+        self._panel_listeners.discard(listener)
+
+    def _panel_changed(self):
+        for listener in tuple(getattr(self, "_panel_listeners", ())):
+            try:
+                listener()
+            except Exception:
+                pass
+
+    def takeover(self, job_id, lane_name):
+        """Atomically queue a stalled public job for a router-validated lane."""
+        row = self.db.execute(
+            "SELECT envelope,state,approved FROM jobs WHERE id=?", (job_id,),
+        ).fetchone()
+        if row is None:
+            return False
+        encoded, state, approved = row
+        job = json.loads(encoded)
+        if (state != "blocked" or job["privacy"] != "public"
+                or job["kind"] == "control" or not isinstance(lane_name, str)):
+            return False
+        lane = next((item for item in self.lanes if item["name"] == lane_name), None)
+        if lane is None or lane.get("provider") == "deepseek":
+            return False
+        candidate_router = Router([lane], self.router.ledger, score_store=self.score_store)
+        decision = candidate_router.route(
+            job, legal=True, approved_by=job["approval"] if approved else None,
+        )
+        if decision.get("status") not in {"selected", "manual"}:
+            return False
+        if decision.get("lane") != lane_name:
+            return False
+        note = self._handoff_note(job_id)
+        try:
+            if len(json.dumps(job["payload"], ensure_ascii=False).encode("utf-8")) + len(
+                    note.encode("utf-8")) + 32 > 64 * 1024:
+                return False
+        except (TypeError, UnicodeError):
+            return False
+        with self.db:
+            cursor = self.db.execute(
+                "UPDATE jobs SET state='queued',takeover_lane=?,handoff_note=?,progress=? "
+                "WHERE id=? AND state='blocked'",
+                (lane_name, note, _stamp(self.clock()), job_id),
+            )
+        if cursor.rowcount != 1:
+            return False
+        self._panel_changed()
+        return True
+
+    def _handoff_note(self, job_id):
+        path = self.router.ledger.path
+        events = deque(maxlen=8)
+        try:
+            with path.open(encoding="utf-8") as source:
+                for line in source:
+                    try:
+                        record = json.loads(line)
+                    except (ValueError, json.JSONDecodeError):
+                        continue
+                    if record.get("reference") == job_id:
+                        events.append(record)
+        except OSError:
+            return "Handoff: no prior routing events are available."
+        safe = []
+        for event in events:
+            fields = [
+                event.get("event"), event.get("lane"), event.get("kind"),
+                event.get("error"), event.get("next"),
+            ]
+            safe.append(" / ".join(
+                value for value in fields
+                if isinstance(value, str) and SAFE_LABEL.fullmatch(value)
+            ))
+        return ("Handoff history (routing metadata only): " + "; ".join(safe))[:1000]
 
     @staticmethod
     def _stall_key(item):
@@ -225,6 +339,7 @@ class Controller:
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting completion")
         self._clear_job_stall_notice(job_id)
+        self._panel_changed()
 
     def progress(self, job_id, *, proof):
         if self.completion_verifier is None or self.completion_verifier(job_id, proof) is not True:
@@ -237,11 +352,13 @@ class Controller:
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting completion")
         self._clear_job_stall_notice(job_id)
+        self._panel_changed()
 
     def run_queue(self, *, execute=None, allowance=None, verify_signature=None, legal=True,
                   reconcile=None):
         rows = self.db.execute(
-            "SELECT id,envelope,approved,lane,result FROM jobs WHERE state IN ('queued','blocked') "
+            "SELECT id,envelope,approved,lane,result,takeover_lane,handoff_note "
+            "FROM jobs WHERE state IN ('queued','blocked') "
             "ORDER BY json_extract(envelope,'$.priority') DESC, created, id"
         ).fetchall()
         readings = {}
@@ -254,7 +371,7 @@ class Controller:
                     readings[name] = "unknown"
             return readings.get(name, "unknown")
 
-        for job_id, encoded, approved, previous_lane, previous_reason in rows:
+        for job_id, encoded, approved, previous_lane, previous_reason, takeover_lane, handoff_note in rows:
             nodes = self.nodes()
             job = json.loads(encoded)
             author = critic_author(job)
@@ -306,10 +423,16 @@ class Controller:
                             result["reason"] = "bridge_reconciliation_unavailable"
                 if not pinned or (reconciled.get("status") == "failed"
                                   and reconciled.get("retry_safe") is True):
+                    route_job = job
+                    if handoff_note:
+                        route_job = dict(job)
+                        route_job["payload"] = dict(job["payload"])
+                        route_job["payload"]["handoff_note"] = handoff_note
                     result = router.route(
-                        job, execute=execute, allowance=allowance, legal=legal,
+                        route_job, execute=execute, allowance=allowance, legal=legal,
                         approved_by=job["approval"] if approved else None,
                         verify_signature=verify_signature, reconcile_failures=True, meter=meter,
+                        preferred_lane=takeover_lane,
                     )
             except Exception:
                 # The executor may have run before an error: require explicit reconciliation.
@@ -334,9 +457,11 @@ class Controller:
             with self.db:
                 self.db.execute(
                     "UPDATE jobs SET state=?,lane=?,progress=CASE WHEN ? IN ('blocked','queued') "
-                    "THEN progress ELSE ? END,result=? WHERE id=?",
+                    "THEN progress ELSE ? END,result=?,"
+                    "takeover_lane=CASE WHEN ?='blocked' THEN takeover_lane ELSE NULL END,"
+                    "handoff_note=CASE WHEN ?='blocked' THEN handoff_note ELSE NULL END WHERE id=?",
                     (state, result.get("lane"), state, _stamp(self.clock()),
-                     result.get("reason"), job_id),
+                     result.get("reason"), state, state, job_id),
                 )
             if status == "done" and job["kind"] == "scrape":
                 self.router.ledger.append(
@@ -363,6 +488,7 @@ class Controller:
                 }])
             else:
                 self._clear_job_stall_notice(job_id)
+        self._panel_changed()
 
     def heartbeat(self, heartbeat):
         """Accept only a verified, monotonic heartbeat; receipt time determines freshness."""
@@ -406,6 +532,7 @@ class Controller:
             self._clear_stall_notices(
                 lambda key: key == ("node", heartbeat["node_id"], None)
             )
+        self._panel_changed()
 
     def expect_node(self, node_id):
         with self.db:

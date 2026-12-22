@@ -8,7 +8,7 @@ from pathlib import Path
 
 UI = Path(__file__).resolve().parents[1] / "ui"
 SCREENS = ["nodes", "queue", "swarm", "approvals", "usage", "logs", "morning-report",
-           "projects", "bots", "fix-it", "conductor", "health", "context"]
+           "projects", "bots", "fix-it", "conductor", "health", "context", "flows"]
 
 
 class Page(HTMLParser):
@@ -65,7 +65,7 @@ const tabs = screens.map(name => { const n = new Node("button"); n.dataset.tab =
 const sections = Object.fromEntries(screens.map(name => [name, new Node("section")]));
 const contents = Object.fromEntries(screens.map(name => [name, new Node("div")]));
 const controls = Object.fromEntries(["sample", "connection", "paired", "mark-read",
-  "command-form", "command", "command-status", "offline-status"].map(name => [name, new Node()]));
+  "command-form", "command", "command-status", "offline-status", "commands"].map(name => [name, new Node()]));
 let postError = null;
 const document = {
   createElement: tag => new Node(tag),
@@ -96,6 +96,7 @@ const fixture = {
   stalled: {items: []},
   "morning-report": {since: "example", generated_at: "example", jobs_run: [],
     pull_requests_opened: null, scrape_results: null, failures: [], stalls: [], logs: []}
+  ,flows: {flows: [{id: "flow-demo", name: "Daily report"}]}
 };
 function local(path) {
   assert.equal(typeof path, "string");
@@ -182,7 +183,7 @@ setImmediate(async () => {
   await actions.children[0].click();
   assert(requests.includes("/v1/queue/job%2Fexample/control"));
   const post = requests.find(item => typeof item === "object");
-  assert.equal(post.headers["X-Panel-Token"], controls.paired.value);
+  assert.equal(Boolean(post.headers["X-Panel-Token"] === controls.paired.value), true);
   assert.equal(JSON.parse(post.body).action, "pause");
   const refreshedActions = contents.queue.children[2].children[2];
   refreshedActions.children[1].value = "sample direction";
@@ -224,7 +225,9 @@ setImmediate(async () => {
   assert.equal(await command("/status"), "Live data");
   assert.equal(await command("/report"), "Morning report opened.");
   assert.equal(sections["morning-report"].hidden, false);
-  assert((await command("/run unknown")).includes("unavailable"));
+  assert((await command("/run unknown")).includes("not found"));
+  assert((await command("/run Daily report")).includes("Flow run requested"));
+  assert(requests.includes("/v1/flows/flow-demo/run"));
   assert((await command("/nonsense")).includes("Unknown command"));
   assert((await command("/steer job/example")).includes("Unknown command"));
   const count = requests.length;
