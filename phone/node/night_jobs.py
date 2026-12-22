@@ -6,10 +6,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import datetime, time as wall_time, timezone
@@ -59,6 +62,84 @@ def _private_state(config):
             or state.resolve().is_relative_to(Path(__file__).resolve().parents[2])):
         raise ValueError("state directory must be private and outside the repository")
     return state
+
+
+def load_environment(config, *, required=False):
+    """Load only named runtime credentials from a private file outside the checkout."""
+    filename = config.get("environment_file")
+    if filename is None and not required:
+        return
+    if not isinstance(filename, str) or not filename:
+        raise ValueError("private environment file required")
+    path = Path(filename).expanduser().absolute()
+    if path.resolve() != path or path.is_relative_to(Path(__file__).resolve().parents[2]):
+        raise ValueError("invalid environment file")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, encoding="utf-8") as handle:
+        info = os.fstat(handle.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_mode & 0o077 or info.st_size > 65536):
+            raise ValueError("environment file must be private")
+        values = json.load(handle)
+    if not isinstance(values, dict):
+        raise ValueError("invalid environment file")
+    names = [config["heartbeat_key_env"], config["bridge"]["token_env"]]
+    model_key = config.get("coding", {}).get("api_key_env")
+    if model_key is not None:
+        names.append(model_key)
+    for name in names:
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name)
+                or not isinstance(values.get(name), str) or not values[name]):
+            raise ValueError("missing environment value")
+    if len(set(names)) != len(names):
+        raise ValueError("environment variable names must be distinct")
+    for name in names:
+        os.environ[name] = values[name]
+
+
+def run_scrape(url, sites, state, check, timeout=120):
+    """Supervise a separate scraper process so even a slow server cannot hang the worker."""
+    if type(timeout) not in (int, float) or not 1 <= timeout <= 300:
+        raise ValueError("invalid scrape timeout")
+    request = json.dumps({"url": url, "sites": sites}, allow_nan=False).encode()
+    if len(request) > 65536 or not check():
+        raise ValueError("scrape not eligible")
+    root = Path(__file__).resolve().parents[2]
+    with tempfile.TemporaryFile(dir=state) as source, tempfile.TemporaryFile(dir=state) as output:
+        source.write(request)
+        source.seek(0)
+        process = subprocess.Popen(
+            [sys.executable, "-m", "phone.node.scrape_unit"], cwd=root,
+            env={"PATH": os.defpath, "HOME": str(state)}, stdin=source, stdout=output,
+            stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+        deadline = time.monotonic() + timeout
+        try:
+            while True:
+                if not check() or time.monotonic() >= deadline:
+                    raise TimeoutError("scrape stopped")
+                try:
+                    status = process.wait(timeout=min(5, max(0.01, deadline - time.monotonic())))
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
+            if status != 0 or not check():
+                raise ValueError("scrape failed")
+            output.seek(0)
+            data = output.read(48001)
+            if len(data) > 48000:
+                raise ValueError("scrape result too large")
+            result = json.loads(data)
+            if not isinstance(result, dict):
+                raise ValueError("invalid scrape result")
+            return result
+        finally:
+            if process.poll() is None:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            process.wait()
 
 
 class NightWorker:
@@ -121,8 +202,8 @@ class NightWorker:
             return self.code(job["payload"], self.config["coding"], self.eligible)
         if job["kind"] == "scrape":
             if self.scrape is None:
-                from phone.node.scraper import scrape
-                self.scrape = scrape
+                return run_scrape(job["payload"]["url"], self.config["sites"], self.state,
+                                  self.eligible, self.config.get("scrape_timeout", 120))
             return self.scrape(job["payload"]["url"], sites=self.config["sites"], check=self.eligible)
         raise ValueError("unsupported job")
 
@@ -159,7 +240,7 @@ class NightWorker:
             try:
                 output = self._execute(job)
                 result = {"status": "done", "output": output}
-                if len(json.dumps(result, ensure_ascii=True).encode()) > 48000:
+                if len(json.dumps(result, ensure_ascii=True, allow_nan=False).encode()) > 48000:
                     raise ValueError("result too large for bridge")
                 self.last_error = None
             except Exception:
@@ -191,13 +272,16 @@ class NightWorker:
 
 def install(config_path, config):
     state = _private_state(config)
+    job_id = config.get("scheduler_job_id", 41)
+    if type(job_id) is not int or not 1 <= job_id <= 2147483647:
+        raise ValueError("invalid scheduler job id")
     script = state / "night-gate.sh"
     root = Path(__file__).resolve().parents[2]
     script.write_text("#!/bin/sh\ncd " + shlex.quote(str(root)) + "\nexec "
                       + shlex.quote(sys.executable) + " -m phone.node.night_jobs --config "
                       + shlex.quote(str(Path(config_path).resolve())) + " run\n", encoding="utf-8")
     script.chmod(0o700)
-    subprocess.run(["termux-job-scheduler", "-s", str(script), "--job-id", "41",
+    subprocess.run(["termux-job-scheduler", "-s", str(script), "--job-id", str(job_id),
                     "--period-ms", "900000", "--network", "unmetered", "--charging", "true",
                     "--battery-not-low", "true", "--persisted", "true"],
                    check=True, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -255,6 +339,7 @@ def main():
     args = parser.parse_args()
     with open(args.config, encoding="utf-8") as handle:
         config = json.load(handle)
+    load_environment(config, required=args.action == "install")
     if args.action == "install":
         install(args.config, config)
     else:

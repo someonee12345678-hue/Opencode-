@@ -12,6 +12,8 @@ construct its PhoneNodeAdapter, and call PhoneService.tick() periodically.
 Pass both fallback_executor(lane, job) and fallback_allowance(lane) to enable
 explicitly configured other lanes on that Controller. Without both, other
 executors fail closed. The caller must supply live allowances for those lanes.
+Previously queued phone jobs are reconciled read-only before any fallback,
+regardless of heartbeat freshness or current allowance.
 
 Configuration JSON:
   bridge: {repo, owner, token_env, state_dir, heartbeat_issue}
@@ -115,7 +117,12 @@ class PhoneService:
         controller.db.commit()
 
     def tick(self):
-        self.adapter.receive_heartbeat(self.controller, skip_duplicate=True)
+        heartbeat_ok = True
+        try:
+            self.adapter.receive_heartbeat(self.controller, skip_duplicate=True)
+        except Exception:
+            heartbeat_ok = False
+            print("phone service: heartbeat unavailable", file=sys.stderr)
         reading = read_allowance(self.allowance_file, self.clock())
         used = False
 
@@ -125,7 +132,7 @@ class PhoneService:
                 if self.fallback_executor is None or self.fallback_allowance is None:
                     return None
                 return self.fallback_allowance(lane)
-            if reading is None or used:
+            if reading is None or used or not heartbeat_ok:
                 return None
             used = True
             return dict(reading[1])
@@ -160,13 +167,23 @@ class PhoneService:
                         "SELECT job_digest FROM phone_budget_claims WHERE observation=?",
                         (reading[0],)).fetchone()
                 if existing is None or existing[0] != digest:
-                    return {"status": "uncertain", "error": "allowance_already_used"}
+                    return {"status": "failed", "error": "allowance_already_used",
+                            "retry_safe": True}
                 return self.adapter.run(job)
             except Exception:
                 return {"status": "uncertain", "error": "phone_executor_unavailable"}
 
-        self.controller.run_once(execute=execute, allowance=allowance, legal=True)
-        return reading is not None
+        def reconcile(lane, job):
+            if lane != "phone":
+                return {"status": "uncertain", "error": "executor_unavailable"}
+            try:
+                return self.adapter.reconcile(job)
+            except Exception:
+                return {"status": "uncertain", "error": "bridge_unavailable_or_uncertain"}
+
+        self.controller.run_once(execute=execute, allowance=allowance, legal=True,
+                                 reconcile=reconcile)
+        return reading is not None and heartbeat_ok
 
 
 def _config(path):
@@ -215,7 +232,7 @@ def main(argv=None):
             try:
                 available = service.tick()
                 if not available:
-                    print("phone service: current allowance unavailable", file=sys.stderr)
+                    print("phone service: heartbeat or allowance unavailable", file=sys.stderr)
             except Exception:
                 print("phone service: cycle failed", file=sys.stderr)
                 if args.once:

@@ -3,7 +3,8 @@
 The client interface is is_private(repo), authenticated_user(), list_issues(repo),
 get_issue(repo, number), get_comments(repo, number), create_issue(repo, title,
 body), create_comment(repo, number, body), and close_issue(repo, number).
-List methods must be exhaustive.
+Heartbeat transport also uses get_comment(repo, id) and
+update_comment(repo, id, body). List methods must be exhaustive.
 All writers sharing a repository must share the same local state directory.
 """
 
@@ -32,6 +33,10 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 class BridgeError(RuntimeError):
     """Transport failure, conflict, or an outcome that needs reconciliation."""
+
+
+class BridgeConflict(BridgeError):
+    """Verified bridge data conflicts with the expected owner, issue, or result."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -111,6 +116,21 @@ def _heartbeat(snapshot):
     return snapshot
 
 
+def _heartbeat_comment(comment, repo, number, owner):
+    if not isinstance(comment, dict) or not _author(comment, owner):
+        raise BridgeError("heartbeat author not verified")
+    if (not _number(comment.get("id")) or not isinstance(comment.get("issue_url"), str)
+            or comment["issue_url"].casefold()
+            != ("https://api.github.com/repos/%s/issues/%d" % (repo, number)).casefold()):
+        raise BridgeError("heartbeat issue not verified")
+    body = comment.get("body")
+    if not isinstance(body, str) or not body.endswith("\n" + HEARTBEAT):
+        raise BridgeError("invalid heartbeat marker")
+    snapshot = json.loads(body[:-len("\n" + HEARTBEAT)])
+    _heartbeat(snapshot)
+    return body
+
+
 class GitHubClient:
     """Small GitHub REST client; credentials are never included in errors."""
 
@@ -169,6 +189,13 @@ class GitHubClient:
 
     def create_comment(self, repo, number, body):
         return self._request("/repos/%s/issues/%d/comments" % (repo, number), {"body": body})
+
+    def get_comment(self, repo, comment_id):
+        return self._request("/repos/%s/issues/comments/%d" % (repo, comment_id))
+
+    def update_comment(self, repo, comment_id, body):
+        return self._request("/repos/%s/issues/comments/%d" % (repo, comment_id),
+                             {"body": body}, method="PATCH")
 
     def close_issue(self, repo, number):
         return self._request("/repos/%s/issues/%d" % (repo, number), {"state": "closed"},
@@ -252,29 +279,32 @@ class Bridge:
 
     def _verify(self):
         if self.client.is_private(self.repo) is not True:
-            raise BridgeError("private repository not verified")
+            raise BridgeConflict("private repository not verified")
         user = self.client.authenticated_user()
         if not isinstance(user, str) or user.casefold() != self.owner.casefold():
-            raise BridgeError("owner identity not verified")
+            raise BridgeConflict("owner identity not verified")
 
     def _issue(self, number):
         if not _number(number):
-            raise BridgeError("invalid issue")
+            raise BridgeConflict("invalid issue")
         issue = self.client.get_issue(self.repo, number)
         if (not isinstance(issue, dict) or issue.get("number") != number
                 or "pull_request" in issue or not _author(issue, self.owner)):
-            raise BridgeError("issue not verified")
+            raise BridgeConflict("issue not verified")
         return issue
 
     def _job_issue(self, number):
         issue = self._issue(number)
-        decode_job(issue.get("body"))
+        try:
+            decode_job(issue.get("body"))
+        except (ValueError, TypeError):
+            raise BridgeConflict("invalid job issue") from None
         return issue
 
     def _comments(self, number):
         comments = self.client.get_comments(self.repo, number)
         if not isinstance(comments, list) or any(not isinstance(c, dict) for c in comments):
-            raise BridgeError("invalid comments")
+            raise BridgeConflict("invalid comments")
         return comments
 
     def pending(self):
@@ -314,12 +344,12 @@ class Bridge:
                 continue
             body = comment.get("body")
             if not isinstance(body, str):
-                raise BridgeError("invalid owner comment")
+                raise BridgeConflict("invalid owner comment")
             if "deepseek-phone-bridge-result:" not in body:
                 continue
             match = _MARKER.search(body)
             if not match or int(match.group(1)) != number:
-                raise BridgeError("invalid result marker")
+                raise BridgeConflict("invalid result marker")
             try:
                 content = body[:match.start()].strip()
                 heading = "Chatbot reply for request #%d:" % number
@@ -327,14 +357,18 @@ class Bridge:
                     raise ValueError("missing result heading")
                 value = json.loads(content[len(heading):].strip())
             except (ValueError, TypeError):
-                raise BridgeError("invalid result") from None
-            if (not isinstance(value, dict) or value.get("status") not in {"done", "failed", "uncertain"}
-                    or not isinstance(value.get("output", {}), dict)):
-                raise BridgeError("invalid result")
-            _json(value)
+                raise BridgeConflict("invalid result") from None
+            try:
+                if (not isinstance(value, dict)
+                        or value.get("status") not in {"done", "failed", "uncertain"}
+                        or not isinstance(value.get("output", {}), dict)):
+                    raise ValueError
+                _json(value)
+            except (TypeError, ValueError):
+                raise BridgeConflict("invalid result") from None
             matches.append(value)
         if len(matches) > 1:
-            raise BridgeError("conflicting results")
+            raise BridgeConflict("conflicting results")
         return matches[0] if matches else None
 
     def result(self, issue_number):
@@ -345,6 +379,8 @@ class Bridge:
             if result is not None:
                 self._close_confirmed(issue_number)
             return result
+        except BridgeConflict:
+            raise BridgeConflict("result conflicting") from None
         except Exception:
             raise BridgeError("result unavailable or conflicting") from None
 
@@ -400,12 +436,84 @@ class Bridge:
 
     def heartbeat(self, snapshot):
         try:
-            if self.heartbeat_issue is None:
+            if self.heartbeat_issue is None or self.state is None:
                 raise BridgeError("invalid heartbeat")
             _heartbeat(snapshot)
             body = _json(snapshot) + "\n" + HEARTBEAT
-            self._verify()
-            self._issue(self.heartbeat_issue)
-            self.client.create_comment(self.repo, self.heartbeat_issue, body)
+            desired = hashlib.sha256(body.encode()).hexdigest()
+            key = "heartbeat:" + self.repo.casefold() + ":" + str(self.heartbeat_issue)
+            with self.state.locked() as db:
+                self._verify()
+                self._issue(self.heartbeat_issue)
+                record = db.execute("SELECT digest,number FROM intents WHERE key=?", (key,)).fetchone()
+
+                def find():
+                    matches = []
+                    for comment in self._comments(self.heartbeat_issue):
+                        if not _author(comment, self.owner):
+                            continue
+                        text = comment.get("body")
+                        if isinstance(text, str) and HEARTBEAT in text:
+                            _heartbeat_comment(comment, self.repo, self.heartbeat_issue, self.owner)
+                            matches.append(comment)
+                    if len(matches) > 1:
+                        raise BridgeError("conflicting heartbeats")
+                    return matches[0] if matches else None
+
+                if record is None:
+                    found = find()
+                    if found is None:
+                        db.execute("INSERT INTO intents(key,digest) VALUES(?,?)",
+                                   (key, "pending:" + desired))
+                        db.commit()
+                        try:
+                            self.client.create_comment(self.repo, self.heartbeat_issue, body)
+                        except Exception:
+                            pass
+                        record = ("pending:" + desired, None)
+                    else:
+                        db.execute("INSERT INTO intents(key,digest,number) VALUES(?,?,?)",
+                                   (key, "ready", found["id"]))
+                        db.commit()
+                        record = ("ready", found["id"])
+                if record[1] is None:
+                    found = find()
+                    if (found is None or not record[0].startswith("pending:")
+                            or hashlib.sha256(found["body"].encode()).hexdigest() != record[0][8:]):
+                        raise BridgeError("heartbeat creation uncertain")
+                    db.execute("UPDATE intents SET digest='ready',number=? WHERE key=?",
+                               (found["id"], key))
+                    db.commit()
+                    record = ("ready", found["id"])
+                comment = self.client.get_comment(self.repo, record[1])
+                if comment.get("id") != record[1]:
+                    raise BridgeError("heartbeat comment not verified")
+                previous = _heartbeat_comment(comment, self.repo, self.heartbeat_issue, self.owner)
+                if record[0] != "ready":
+                    if (not record[0].startswith("pending:")
+                            or hashlib.sha256(previous.encode()).hexdigest() != record[0][8:]):
+                        raise BridgeError("heartbeat update uncertain")
+                    db.execute("UPDATE intents SET digest='ready' WHERE key=?", (key,))
+                    db.commit()
+                if previous == body:
+                    return
+                old_snapshot = json.loads(previous[:-len("\n" + HEARTBEAT)])
+                if (old_snapshot["node_id"] != snapshot["node_id"]
+                        or snapshot["sequence"] <= old_snapshot["sequence"]
+                        or snapshot["progress_version"] < old_snapshot["progress_version"]):
+                    raise BridgeError("stale heartbeat")
+                db.execute("UPDATE intents SET digest=? WHERE key=?", ("pending:" + desired, key))
+                db.commit()
+                try:
+                    self.client.update_comment(self.repo, record[1], body)
+                except Exception:
+                    pass
+                updated = self.client.get_comment(self.repo, record[1])
+                if updated.get("id") != record[1]:
+                    raise BridgeError("heartbeat comment not verified")
+                if _heartbeat_comment(updated, self.repo, self.heartbeat_issue, self.owner) != body:
+                    raise BridgeError("heartbeat update uncertain")
+                db.execute("UPDATE intents SET digest='ready' WHERE key=?", (key,))
+                db.commit()
         except Exception:
             raise BridgeError("heartbeat unavailable or uncertain") from None

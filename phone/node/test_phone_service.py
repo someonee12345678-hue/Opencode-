@@ -17,6 +17,7 @@ from panel.controller import Controller
 from panel.phone_service import PhoneService, main, read_allowance
 from panel.router import Router
 from phone.node.bridge import BridgeError, HEARTBEAT
+from phone.node import bridge as bridge_module
 from phone.node.heartbeat import sign_heartbeat, verify_heartbeat
 
 
@@ -41,8 +42,11 @@ def snapshot():
 
 
 class Ledger:
+    def __init__(self):
+        self.records = []
+
     def append(self, **kwargs):
-        pass
+        self.records.append(kwargs)
 
 
 class FakeController:
@@ -54,7 +58,7 @@ class FakeController:
         self.last = None
         self.called = 0
 
-    def run_once(self, *, execute, allowance, legal):
+    def run_once(self, *, execute, allowance, legal, reconcile):
         self.called += 1
         self.execute = execute
         if self.state in {"queued", "blocked"}:
@@ -69,6 +73,8 @@ class FakeAdapter:
         self.calls = 0
         self.status = "queued"
         self.heartbeat_error = False
+        self.reconciled = {"status": "queued"}
+        self.reconcile_calls = 0
 
     def receive_heartbeat(self, controller, *, skip_duplicate):
         if not skip_duplicate or self.heartbeat_error:
@@ -77,6 +83,12 @@ class FakeAdapter:
     def run(self, value):
         self.calls += 1
         return {"status": self.status, "retry_safe": self.status == "failed"}
+
+    def reconcile(self, value):
+        self.reconcile_calls += 1
+        if isinstance(self.reconciled, Exception):
+            raise self.reconciled
+        return self.reconciled
 
 
 class PhoneServiceTests(unittest.TestCase):
@@ -138,7 +150,7 @@ class PhoneServiceTests(unittest.TestCase):
         self.service = PhoneService(self.controller, self.adapter, self.allowance, clock=lambda: NOW)
         self.service.tick()
         self.assertEqual(self.adapter.calls, 1)
-        self.assertEqual(self.controller.state, "uncertain")
+        self.assertEqual(self.controller.state, "blocked")
         self.controller.state = "queued"
         self.controller.task = first
         self.service.tick()
@@ -182,9 +194,8 @@ class PhoneServiceTests(unittest.TestCase):
         self.service.tick()
         self.assertEqual(self.adapter.calls, 0)
         self.adapter.heartbeat_error = True
-        with self.assertRaises(BridgeError):
-            self.service.tick()
-        self.assertEqual(self.controller.called, 1)
+        self.assertFalse(self.service.tick())
+        self.assertEqual(self.controller.called, 2)
 
     def test_duplicate_heartbeat_does_not_refresh_and_invalid_is_not_suppressed(self):
         key = b"x" * 32
@@ -194,13 +205,18 @@ class PhoneServiceTests(unittest.TestCase):
                      "progress_version": 1}
         heartbeat["signature"] = sign_heartbeat(heartbeat, key)
         comments = [{"id": 1, "user": {"login": "owner"},
+                     "issue_url": "https://api.github.com/repos/owner/private/issues/1",
                      "body": json.dumps(heartbeat) + "\n" + HEARTBEAT}]
+        client = type("Client", (), {"get_comment": lambda self, repo, number: comments[0]})()
         bridge = type("Bridge", (), {
-            "heartbeat_issue": 1, "owner": "owner", "_verify": lambda self: None,
+            "heartbeat_issue": 1, "owner": "owner", "repo": "owner/private", "client": client,
+            "_verify": lambda self: None,
             "_issue": lambda self, number: None, "_comments": lambda self, number: comments,
         })()
         adapter = PhoneNodeAdapter.__new__(PhoneNodeAdapter)
         adapter.bridge = bridge
+        with patch.object(bridge_module, "_REPO_ROOT", self.path.resolve() / "checkout"):
+            adapter.state = bridge_module.State(self.path / "receiver")
         controller = Controller.__new__(Controller)
         controller.db = sqlite3.connect(":memory:")
         self.addCleanup(controller.db.close)
@@ -209,21 +225,22 @@ class PhoneServiceTests(unittest.TestCase):
         controller.heartbeat_verifier = lambda value: verify_heartbeat(value, key)
         controller.clock = lambda: NOW
         controller._notified_stalls = set()
-        self.assertTrue(adapter.receive_heartbeat(controller, skip_duplicate=True))
-        before = controller.db.execute("SELECT seen FROM nodes").fetchone()
-        controller.clock = lambda: NOW + timedelta(minutes=2)
-        self.assertFalse(adapter.receive_heartbeat(controller, skip_duplicate=True))
-        self.assertEqual(controller.db.execute("SELECT seen FROM nodes").fetchone(), before)
-        changed = dict(heartbeat, signature="invalid")
-        comments[0]["body"] = json.dumps(changed) + "\n" + HEARTBEAT
-        with self.assertRaises(BridgeError):
-            adapter.receive_heartbeat(controller, skip_duplicate=True)
-        del changed["signature"]
-        changed["queue_depth"] = 1
-        changed["signature"] = sign_heartbeat(changed, key)
-        comments[0]["body"] = json.dumps(changed) + "\n" + HEARTBEAT
-        with self.assertRaises(BridgeError):
-            adapter.receive_heartbeat(controller, skip_duplicate=True)
+        with patch.object(bridge_module, "_REPO_ROOT", self.path.resolve() / "checkout"):
+            self.assertTrue(adapter.receive_heartbeat(controller, skip_duplicate=True))
+            before = controller.db.execute("SELECT seen FROM nodes").fetchone()
+            controller.clock = lambda: NOW + timedelta(minutes=2)
+            self.assertFalse(adapter.receive_heartbeat(controller, skip_duplicate=True))
+            self.assertEqual(controller.db.execute("SELECT seen FROM nodes").fetchone(), before)
+            changed = dict(heartbeat, signature="invalid")
+            comments[0]["body"] = json.dumps(changed) + "\n" + HEARTBEAT
+            with self.assertRaises(BridgeError):
+                adapter.receive_heartbeat(controller, skip_duplicate=True)
+            del changed["signature"]
+            changed["queue_depth"] = 1
+            changed["signature"] = sign_heartbeat(changed, key)
+            comments[0]["body"] = json.dumps(changed) + "\n" + HEARTBEAT
+            with self.assertRaises(BridgeError):
+                adapter.receive_heartbeat(controller, skip_duplicate=True)
 
     def test_cli_wires_controller_bridge_and_key(self):
         config = {"bridge": {"repo": "owner/private", "owner": "owner",
@@ -285,6 +302,155 @@ class PhoneServiceTests(unittest.TestCase):
             sleep.assert_not_called()
             self.assertNotIn("sensitive content", errors.getvalue())
             controller.return_value.close.assert_called_once()
+
+
+class PinnedPhoneTests(unittest.TestCase):
+    def setUp(self):
+        self.path = Path(".phone-pin-test-" + uuid4().hex)
+        self.path.mkdir()
+        self.addCleanup(shutil.rmtree, self.path)
+        self.allowance = self.path / "allowance.json"
+        self.allowance.write_text(json.dumps(snapshot()), encoding="utf-8")
+        self.controller = Controller.__new__(Controller)
+        self.controller.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.controller.db.close)
+        self.controller.db.execute(
+            "CREATE TABLE jobs (id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE, envelope TEXT, "
+            "state TEXT, lane TEXT, created TEXT, progress TEXT, approved INTEGER DEFAULT 0, result TEXT)"
+        )
+        self.backup = dict(PHONE, name="backup", provider="other", target="panel")
+        self.controller.lanes = [PHONE, self.backup]
+        self.controller.router = Router(self.controller.lanes, Ledger())
+        self.controller.meters = {}
+        self.controller.clock = lambda: NOW
+        self.controller.notifier = None
+        self.controller._notified_stalls = set()
+        self.node_status = "green"
+        self.controller.nodes = lambda: {"phone": {"status": self.node_status}}
+        self.controller.run_once = lambda **kwargs: self.controller.run_queue(**kwargs)
+        self.adapter = FakeAdapter()
+        self.backup_calls = []
+        self.service = PhoneService(
+            self.controller, self.adapter, self.allowance, clock=lambda: NOW,
+            fallback_executor=lambda lane, value: self.backup_calls.append(lane["name"])
+            or {"status": "done"},
+            fallback_allowance=lambda lane: dict(BUDGET))
+        value = job()
+        value["target"] = "any"
+        self.controller.submit(value)
+        self.service.tick()
+        self.assertEqual(self.state(), ("queued", "phone"))
+        self.assertEqual(self.adapter.calls, 1)
+
+    def state(self):
+        return self.controller.db.execute("SELECT state,lane FROM jobs").fetchone()
+
+    def test_stale_heartbeat_and_unknown_allowance_still_reconcile(self):
+        self.node_status = "grey"
+        self.allowance.unlink()
+        self.service.tick()
+        self.assertEqual(self.state(), ("queued", "phone"))
+        self.assertEqual(self.adapter.reconcile_calls, 1)
+        self.assertEqual(self.adapter.calls, 1)
+        self.assertEqual(self.backup_calls, [])
+        self.adapter.reconciled = {"status": "done"}
+        self.service.tick()
+        self.assertEqual(self.state(), ("done", "phone"))
+        self.assertEqual(self.adapter.calls, 1)
+        self.assertEqual(self.backup_calls, [])
+
+    def test_unknown_allowance_does_not_bypass_healthy_phone(self):
+        self.allowance.unlink()
+        self.service.tick()
+        self.assertEqual(self.state(), ("queued", "phone"))
+        self.assertEqual(self.backup_calls, [])
+        self.assertEqual(self.adapter.reconcile_calls, 1)
+
+    def test_verified_safe_failure_allows_policy_checked_fallback_once(self):
+        self.node_status = "grey"
+        self.allowance.unlink()
+        self.adapter.reconciled = {"status": "failed", "retry_safe": True}
+        self.service.tick()
+        self.assertEqual(self.state(), ("done", "backup"))
+        self.assertEqual(self.backup_calls, ["backup"])
+        self.assertEqual(self.adapter.calls, 1)
+        self.service.tick()
+        self.assertEqual(self.backup_calls, ["backup"])
+
+    def test_unavailable_or_unsafe_reconciliation_never_falls_back(self):
+        self.node_status = "grey"
+        alerts = []
+        self.controller.notifier = alerts.extend
+        self.adapter.reconciled = RuntimeError("unavailable")
+        self.service.tick()
+        self.assertEqual(self.state(), ("uncertain", "phone"))
+        self.assertEqual(self.backup_calls, [])
+        self.assertEqual(alerts[0]["error"], "phone_reconciliation_uncertain")
+        self.assertEqual(self.controller.db.execute("SELECT result FROM jobs").fetchone()[0],
+                         "phone_reconciliation_uncertain")
+        self.service.tick()
+        self.assertEqual(self.adapter.reconcile_calls, 1)
+
+    def test_transient_reconciliation_is_reported_then_retried_read_only(self):
+        self.node_status = "grey"
+        self.allowance.unlink()
+        alerts = []
+        self.controller.notifier = alerts.extend
+        self.adapter.reconciled = {"status": "queued", "error": "bridge_reconciliation_unavailable"}
+        self.service.tick()
+        self.service.tick()
+        self.assertEqual(self.state(), ("queued", "phone"))
+        self.assertEqual(self.controller.db.execute("SELECT result FROM jobs").fetchone()[0],
+                         "bridge_reconciliation_unavailable")
+        self.assertEqual([alert["error"] for alert in alerts], ["bridge_reconciliation_unavailable"])
+        self.assertEqual(self.adapter.calls, 1)
+        self.assertEqual(self.adapter.reconcile_calls, 2)
+        self.assertEqual(self.backup_calls, [])
+        self.adapter.reconciled = {"status": "done"}
+        self.service.tick()
+        self.assertEqual(self.state(), ("done", "phone"))
+        self.assertEqual(self.adapter.calls, 1)
+
+    def test_heartbeat_error_still_reconciles_and_allows_safe_backup(self):
+        self.node_status = "grey"
+        self.adapter.heartbeat_error = True
+        self.adapter.reconciled = {"status": "failed", "retry_safe": True}
+        self.assertFalse(self.service.tick())
+        self.assertEqual(self.adapter.reconcile_calls, 1)
+        self.assertEqual(self.state(), ("done", "backup"))
+        self.assertEqual(self.backup_calls, ["backup"])
+
+    def test_no_reconciler_remains_pinned(self):
+        self.node_status = "grey"
+        self.controller.run_queue(execute=lambda *_: self.fail("unexpected execution"),
+                                  allowance=lambda _: BUDGET)
+        self.assertEqual(self.state(), ("queued", "phone"))
+
+    def test_selection_without_execution_does_not_create_a_pin(self):
+        self.controller.db.execute("DELETE FROM jobs")
+        self.controller.db.commit()
+        value = job()
+        value["target"] = "any"
+        self.controller.submit(value)
+        self.controller.run_queue()
+        self.assertEqual(self.state(), ("queued", None))
+        refreshed = snapshot()
+        refreshed["as_of"] = (NOW - timedelta(seconds=1)).isoformat()
+        self.allowance.write_text(json.dumps(refreshed), encoding="utf-8")
+        self.service.tick()
+        self.assertEqual(self.state(), ("queued", "phone"))
+        self.assertEqual(self.adapter.calls, 2)
+        self.assertEqual(self.adapter.reconcile_calls, 0)
+
+    def test_non_phone_selection_without_execution_keeps_its_lane(self):
+        self.controller.db.execute("DELETE FROM jobs")
+        self.controller.db.commit()
+        value = job()
+        value["target"] = "any"
+        self.controller.submit(value)
+        self.node_status = "grey"
+        self.controller.run_queue()
+        self.assertEqual(self.state(), ("queued", "backup"))
 
 
 if __name__ == "__main__":

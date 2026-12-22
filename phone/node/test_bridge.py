@@ -40,9 +40,15 @@ class FakeGitHub:
         self.comments = {}
         self.create_calls = 0
         self.comment_calls = 0
+        self.comment_list_calls = 0
+        self.update_calls = 0
         self.create_failure = None
         self.comment_failure = None
+        self.update_failure = None
         self.list_failure = False
+        self.issue_list_calls = 0
+        self.issue_failure = False
+        self.comments_failure = False
         self.close_failure = None
         self.close_calls = 0
 
@@ -53,14 +59,20 @@ class FakeGitHub:
         return self.login
 
     def list_issues(self, repo):
+        self.issue_list_calls += 1
         if self.list_failure:
             raise RuntimeError("sensitive exception")
         return list(self.issues)
 
     def get_issue(self, repo, number):
+        if self.issue_failure:
+            raise RuntimeError("sensitive exception")
         return next(issue for issue in self.issues if issue["number"] == number)
 
     def get_comments(self, repo, number):
+        self.comment_list_calls += 1
+        if self.comments_failure:
+            raise RuntimeError("sensitive exception")
         return list(self.comments.get(number, []))
 
     def create_issue(self, repo, title, body):
@@ -78,11 +90,24 @@ class FakeGitHub:
         self.comment_calls += 1
         if self.comment_failure == "before":
             raise RuntimeError("sensitive exception")
-        comment = {"id": self.comment_calls, "body": body, "user": {"login": "owner"}}
+        comment = {"id": self.comment_calls, "body": body, "user": {"login": "owner"},
+                   "issue_url": "https://api.github.com/repos/%s/issues/%d" % (repo, number)}
         self.comments.setdefault(number, []).append(comment)
         if self.comment_failure == "after":
             raise RuntimeError("sensitive exception")
         return comment
+
+    def get_comment(self, repo, comment_id):
+        return next(c for comments in self.comments.values() for c in comments
+                    if c.get("id") == comment_id)
+
+    def update_comment(self, repo, comment_id, body):
+        self.update_calls += 1
+        if self.update_failure == "before":
+            raise RuntimeError("sensitive exception")
+        self.get_comment(repo, comment_id)["body"] = body
+        if self.update_failure == "after":
+            raise RuntimeError("sensitive exception")
 
     def close_issue(self, repo, number):
         self.close_calls += 1
@@ -136,6 +161,38 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.bridge.pending(), [])
         self.assertEqual(self.make_adapter().run(value)["status"], "done")
 
+    def test_reconcile_only_reads_the_recorded_issue(self):
+        value = job()
+        self.assertEqual(self.adapter.reconcile(value)["status"], "uncertain")
+        self.assertEqual(self.client.create_calls, 0)
+        self.assertEqual(self.submit(value)["status"], "queued")
+        list_calls = self.client.issue_list_calls
+        self.assertEqual(self.adapter.reconcile(value)["status"], "queued")
+        self.assertEqual(self.client.issue_list_calls, list_calls)
+        self.assertEqual(self.client.create_calls, 1)
+        altered = dict(value, payload={"action": "different"})
+        self.assertEqual(self.adapter.reconcile(altered)["status"], "uncertain")
+        self.bridge.publish_result(1, {"status": "failed", "retry_safe": True})
+        outcome = self.adapter.reconcile(value)
+        self.assertEqual(outcome["status"], "failed")
+        self.assertIs(outcome["retry_safe"], True)
+        self.assertEqual(self.client.create_calls, 1)
+
+    def test_read_only_reconciliation_retries_unavailability_not_conflict(self):
+        value = job()
+        self.submit(value)
+        for field in ("issue_failure", "comments_failure"):
+            setattr(self.client, field, True)
+            answer = self.adapter.reconcile(value)
+            self.assertEqual(answer["status"], "queued")
+            self.assertEqual(answer["error"], "bridge_reconciliation_unavailable")
+            self.assertNotIn("sensitive", str(answer))
+            setattr(self.client, field, False)
+        self.assertEqual(self.adapter.reconcile(value)["status"], "queued")
+        self.client.issues[0]["title"] = "changed"
+        self.assertEqual(self.adapter.reconcile(value)["status"], "uncertain")
+        self.assertEqual(self.client.create_calls, 1)
+
     def test_scrape_code_and_provider_owner_filter(self):
         for value in (job(), job(kind="code")):
             self.assertEqual(self.submit(value)["status"], "queued")
@@ -150,12 +207,17 @@ class BridgeTests(unittest.TestCase):
         value = job()
         for private, login in ((False, "owner"), (True, "other")):
             self.client.private, self.client.login = private, login
-            self.assertEqual(self.submit(value)["status"], "uncertain")
+            answer = self.submit(value)
+            self.assertEqual(answer["status"], "failed")
+            self.assertIs(answer["retry_safe"], True)
             with self.assertRaises(BridgeError):
                 self.bridge.pending()
         self.client.private, self.client.login = True, "owner"
         self.client.list_failure = True
-        self.assertNotIn("sensitive", str(self.submit(value)))
+        answer = self.submit(value)
+        self.assertNotIn("sensitive", str(answer))
+        self.assertEqual(answer["status"], "failed")
+        self.assertIs(answer["retry_safe"], True)
         self.assertEqual(self.client.create_calls, 0)
 
     def test_create_uncertain_then_reconcile_or_never_retry(self):
@@ -170,6 +232,14 @@ class BridgeTests(unittest.TestCase):
         self.client.create_failure = None
         self.assertEqual(self.make_adapter().run(value2)["status"], "uncertain")
         self.assertEqual(self.client.create_calls, 2)
+
+    def test_existing_intent_does_not_report_transport_error_retry_safe(self):
+        value = job()
+        self.assertEqual(self.submit(value)["status"], "queued")
+        self.client.private = False
+        self.assertEqual(self.submit(value)["status"], "uncertain")
+        self.assertEqual(self.adapter.reconcile(value)["status"], "uncertain")
+        self.assertEqual(self.client.create_calls, 1)
 
     def test_idempotency_conflicts_duplicates_and_concurrency(self):
         value = job()
@@ -334,13 +404,78 @@ class BridgeTests(unittest.TestCase):
         self.bridge.heartbeat(snapshot)
         with self.assertRaises(BridgeError):
             self.adapter.receive_heartbeat(controller)
+        list_calls = self.client.comment_list_calls
         del snapshot["signature"]
+        snapshot["sequence"] = 2
         snapshot["signature"] = sign_heartbeat(snapshot, key)
         self.bridge.heartbeat(snapshot)
         self.assertTrue(self.adapter.receive_heartbeat(controller))
+        self.assertEqual(self.client.comment_list_calls, list_calls)
+        self.assertEqual(self.client.comment_calls, 1)
+        self.assertEqual(self.client.update_calls, 1)
         self.assertEqual(controller.db.execute("SELECT id FROM nodes").fetchone()[0], "phone")
         with self.assertRaises(BridgeError):
             self.adapter.receive_heartbeat(controller)
+        self.client.comments[100][0]["user"]["login"] = "stranger"
+        with self.assertRaises(BridgeError):
+            self.adapter.receive_heartbeat(controller, skip_duplicate=True)
+        del snapshot["signature"]
+        snapshot["sequence"] = 3
+        snapshot["signature"] = sign_heartbeat(snapshot, key)
+        with self.assertRaises(BridgeError):
+            self.bridge.heartbeat(snapshot)
+        self.assertEqual(self.client.update_calls, 1)
+
+    def test_heartbeat_creation_and_updates_reconcile_without_duplicates(self):
+        self.client.issues.append({"number": 100, "state": "open", "body": "heartbeat",
+                                   "user": {"login": "owner"}})
+        heartbeat = {"node_id": "phone", "model_id": None, "tier": None, "queue_depth": 0,
+                     "current_job": None, "power": None, "disk": None, "ram": None,
+                     "last_error": None, "allowance_state": None, "sequence": 1,
+                     "progress_version": 1, "signature": "test"}
+        self.client.comment_failure = "after"
+        self.bridge.heartbeat(heartbeat)
+        self.assertEqual(self.client.comment_calls, 1)
+        heartbeat["sequence"] = 2
+        self.client.update_failure = "after"
+        self.bridge.heartbeat(heartbeat)
+        self.assertEqual(self.client.update_calls, 1)
+        self.assertEqual(self.client.comment_calls, 1)
+        before = self.client.comment_list_calls
+        heartbeat["sequence"] = 3
+        self.client.update_failure = None
+        self.bridge.heartbeat(heartbeat)
+        self.assertEqual(self.client.comment_list_calls, before)
+        with self.assertRaises(BridgeError):
+            self.bridge.heartbeat(dict(heartbeat, sequence=2))
+
+    def test_uncertain_heartbeat_create_or_patch_is_not_blindly_retried(self):
+        self.client.issues.append({"number": 100, "state": "open", "body": "heartbeat",
+                                   "user": {"login": "owner"}})
+        heartbeat = {"node_id": "phone", "model_id": None, "tier": None, "queue_depth": 0,
+                     "current_job": None, "power": None, "disk": None, "ram": None,
+                     "last_error": None, "allowance_state": None, "sequence": 1,
+                     "progress_version": 1, "signature": "test"}
+        self.client.comment_failure = "before"
+        with self.assertRaises(BridgeError):
+            self.bridge.heartbeat(heartbeat)
+        self.client.comment_failure = None
+        with self.assertRaises(BridgeError):
+            self.bridge.heartbeat(heartbeat)
+        self.assertEqual(self.client.comment_calls, 1)
+        self.client.issues.append({"number": 101, "state": "open", "body": "heartbeat",
+                                   "user": {"login": "owner"}})
+        second = Bridge("owner/private", "owner", self.client,
+                        state_dir=self.path / "worker", heartbeat_issue=101)
+        second.heartbeat(heartbeat)
+        heartbeat["sequence"] = 2
+        self.client.update_failure = "before"
+        with self.assertRaises(BridgeError):
+            second.heartbeat(heartbeat)
+        self.client.update_failure = None
+        with self.assertRaises(BridgeError):
+            second.heartbeat(heartbeat)
+        self.assertEqual(self.client.update_calls, 1)
 
     def test_client_pagination_and_private_visibility(self):
         client = GitHubClient("placeholder")

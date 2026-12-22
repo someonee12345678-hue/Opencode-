@@ -12,8 +12,8 @@ import hashlib
 import json
 
 from panel.adapters.base import Adapter, result
-from phone.node.bridge import (BridgeError, HEARTBEAT, State, _author, _json,
-                               _key, _number, encode_job)
+from phone.node.bridge import (BridgeConflict, BridgeError, HEARTBEAT, State, _author,
+                               _heartbeat_comment, _json, _key, _number, encode_job)
 
 
 class PhoneNodeAdapter(Adapter):
@@ -50,6 +50,40 @@ class PhoneNodeAdapter(Adapter):
             raise BridgeError("issue conflict")
         return matches
 
+    @staticmethod
+    def _finished(job, number, finished):
+        if finished is None:
+            return result(job, "queued", output={"issue": number})
+        response = result(job, finished["status"],
+                          output={"issue": number, "result": finished},
+                          error="phone_job_failed" if finished["status"] == "failed" else None)
+        if finished["status"] == "failed" and finished.get("retry_safe") is True:
+            response["retry_safe"] = True
+        return response
+
+    def reconcile(self, job):
+        """Only read an existing recorded issue and its result; never create one."""
+        try:
+            try:
+                body = encode_job(job)
+            except Exception:
+                raise BridgeConflict("invalid job") from None
+            digest = hashlib.sha256((self.bridge.repo.casefold() + "\0" + body).encode()).hexdigest()
+            key = "issue:" + self.bridge.repo.casefold() + ":" + _key(job["idempotency_key"])
+            with self.state.locked() as db:
+                self.bridge._verify()
+                record = db.execute("SELECT digest,number FROM intents WHERE key=?", (key,)).fetchone()
+                if not record or record[0] != digest or not _number(record[1]):
+                    raise BridgeConflict("issue reconciliation uncertain")
+                issue = self.bridge._job_issue(record[1])
+                if issue.get("body") != body or issue.get("title") != "[Phone-Node] " + job["kind"]:
+                    raise BridgeConflict("issue reconciliation uncertain")
+                return self._finished(job, record[1], self.bridge.result(record[1]))
+        except BridgeConflict:
+            return result(job, "uncertain", error="bridge_reconciliation_conflict")
+        except Exception:
+            return result(job, "queued", error="bridge_reconciliation_unavailable")
+
     def _run(self, job):
         try:
             body = encode_job(job)
@@ -57,13 +91,21 @@ class PhoneNodeAdapter(Adapter):
             return result(job, "failed", error="invalid_phone_job")
         digest = hashlib.sha256((self.bridge.repo.casefold() + "\0" + body).encode()).hexdigest()
         key = "issue:" + self.bridge.repo.casefold() + ":" + _key(job["idempotency_key"])
+        pre_intent = False
         try:
             with self.state.locked() as db:
-                self.bridge._verify()
                 record = db.execute("SELECT digest,number FROM intents WHERE key=?", (key,)).fetchone()
+                pre_intent = record is None
                 if record and record[0] != digest:
                     return result(job, "failed", error="idempotency_conflict")
-                matches = self._matches(job, body)
+                self.bridge._verify()
+                try:
+                    matches = self._matches(job, body)
+                except BridgeError:
+                    pre_intent = False
+                    raise
+                if matches:
+                    pre_intent = False
                 if record and record[1] is not None:
                     if matches != [record[1]]:
                         raise BridgeError("issue reconciliation uncertain")
@@ -73,6 +115,7 @@ class PhoneNodeAdapter(Adapter):
                 elif record:
                     raise BridgeError("issue creation uncertain")
                 else:
+                    pre_intent = False
                     db.execute("INSERT INTO intents(key,digest) VALUES(?,?)", (key, digest))
                     db.commit()
                     try:
@@ -87,16 +130,12 @@ class PhoneNodeAdapter(Adapter):
                 db.execute("INSERT OR REPLACE INTO intents(key,digest,number) VALUES(?,?,?)",
                            (key, digest, number))
                 db.commit()
-                finished = self.bridge.result(number)
-                if finished is None:
-                    return result(job, "queued", output={"issue": number})
-                response = result(job, finished["status"],
-                                  output={"issue": number, "result": finished},
-                                  error="phone_job_failed" if finished["status"] == "failed" else None)
-                if finished["status"] == "failed" and finished.get("retry_safe") is True:
-                    response["retry_safe"] = True
-                return response
+                return self._finished(job, number, self.bridge.result(number))
         except Exception:
+            if pre_intent:
+                response = result(job, "failed", error="bridge_unavailable")
+                response["retry_safe"] = True
+                return response
             return result(job, "uncertain", error="bridge_unavailable_or_uncertain")
 
     def receive_heartbeat(self, controller, *, skip_duplicate=False):
@@ -104,25 +143,35 @@ class PhoneNodeAdapter(Adapter):
             bridge = self.bridge
             if bridge.heartbeat_issue is None:
                 raise BridgeError("heartbeat not configured")
-            bridge._verify()
-            bridge._issue(bridge.heartbeat_issue)
-            candidates = []
-            for comment in bridge._comments(bridge.heartbeat_issue):
-                body = comment.get("body")
-                if not _author(comment, bridge.owner) or not isinstance(body, str):
-                    continue
-                if HEARTBEAT in body and not body.endswith("\n" + HEARTBEAT):
-                    raise BridgeError("invalid heartbeat marker")
-                if body.endswith("\n" + HEARTBEAT):
-                    if not _number(comment.get("id")):
-                        raise BridgeError("invalid heartbeat")
-                    candidates.append(comment)
-            if not candidates:
-                return False
-            if len({comment["id"] for comment in candidates}) != len(candidates):
-                raise BridgeError("conflicting heartbeats")
-            latest = max(candidates, key=lambda comment: comment["id"])
-            snapshot = json.loads(latest["body"][:-len("\n" + HEARTBEAT)])
+            key = "heartbeat-receiver:" + bridge.repo.casefold() + ":" + str(bridge.heartbeat_issue)
+            with self.state.locked() as db:
+                bridge._verify()
+                bridge._issue(bridge.heartbeat_issue)
+                record = db.execute("SELECT number FROM intents WHERE key=?", (key,)).fetchone()
+                if record is None:
+                    candidates = []
+                    for comment in bridge._comments(bridge.heartbeat_issue):
+                        body = comment.get("body")
+                        if _author(comment, bridge.owner) and isinstance(body, str) and HEARTBEAT in body:
+                            _heartbeat_comment(comment, bridge.repo, bridge.heartbeat_issue, bridge.owner)
+                            candidates.append(comment)
+                    if not candidates:
+                        return False
+                    if len(candidates) != 1:
+                        raise BridgeError("conflicting heartbeats")
+                    number = candidates[0]["id"]
+                    db.execute("INSERT INTO intents(key,digest,number) VALUES(?,?,?)",
+                               (key, "ready", number))
+                    db.commit()
+                    comment = candidates[0]
+                else:
+                    if not _number(record[0]):
+                        raise BridgeError("invalid heartbeat record")
+                    comment = bridge.client.get_comment(bridge.repo, record[0])
+                    if not isinstance(comment, dict) or comment.get("id") != record[0]:
+                        raise BridgeError("invalid heartbeat record")
+                body = _heartbeat_comment(comment, bridge.repo, bridge.heartbeat_issue, bridge.owner)
+            snapshot = json.loads(body[:-len("\n" + HEARTBEAT)])
             if not isinstance(snapshot, dict):
                 raise BridgeError("invalid heartbeat")
             node_id = snapshot.get("node_id")

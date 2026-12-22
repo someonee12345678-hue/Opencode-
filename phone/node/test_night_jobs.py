@@ -1,10 +1,12 @@
 import json
+import os
+import subprocess
 from datetime import datetime
 from uuid import uuid4
 
 import pytest
 
-from phone.node.night_jobs import NightWorker, in_window, install
+from phone.node.night_jobs import NightWorker, in_window, install, load_environment, run_scrape
 
 
 class Bridge:
@@ -168,6 +170,92 @@ def test_failure_reported_with_safe_scrape_handoff(worker):
     assert result == {"status": "failed", "error": "job_failed", "retry_safe": True}
     assert bridge.posts == [(1, result)]
     assert node.last_error == "job_failed"
+
+
+def test_non_json_result_is_reported_as_failure(worker):
+    node, bridge, calls = worker
+    node.scrape = lambda *args, **kwargs: {"value": float("nan")}
+    result = node.process(1, job("scrape"))
+    assert result["status"] == "failed"
+    assert bridge.posts == [(1, result)]
+
+
+def test_scheduler_credentials_are_loaded_only_from_private_file(tmp_path, monkeypatch):
+    path = tmp_path / "environment.json"
+    path.write_text(json.dumps({"TEST_BRIDGE": "example", "TEST_HEARTBEAT": "example"}))
+    path.chmod(0o600)
+    monkeypatch.delenv("TEST_BRIDGE", raising=False)
+    monkeypatch.delenv("TEST_HEARTBEAT", raising=False)
+    config = {"environment_file": str(path), "heartbeat_key_env": "TEST_HEARTBEAT",
+              "bridge": {"token_env": "TEST_BRIDGE"}}
+    load_environment(config, required=True)
+    assert os.environ["TEST_BRIDGE"] == "example"
+    path.chmod(0o644)
+    with pytest.raises(ValueError):
+        load_environment(config, required=True)
+
+
+def test_scraper_subprocess_stops_on_condition_loss(tmp_path, monkeypatch):
+    killed = []
+
+    class Process:
+        pid = 123456789
+
+        def wait(self, timeout=None):
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("scrape", timeout)
+            return -9
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr("phone.node.night_jobs.subprocess.Popen", lambda *a, **k: Process())
+    monkeypatch.setattr("phone.node.night_jobs.os.killpg", lambda pid, sig: killed.append(pid))
+    readings = iter([True, True, False])
+    with pytest.raises(TimeoutError):
+        run_scrape("https://example.org", {}, tmp_path, lambda: next(readings), timeout=30)
+    assert killed == [Process.pid]
+
+
+def test_scraper_subprocess_stops_on_deadline(tmp_path, monkeypatch):
+    killed = []
+
+    class Process:
+        pid = 123456789
+
+        def wait(self, timeout=None):
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("scrape", timeout)
+            return -9
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr("phone.node.night_jobs.subprocess.Popen", lambda *a, **k: Process())
+    monkeypatch.setattr("phone.node.night_jobs.os.killpg", lambda pid, sig: killed.append(pid))
+    clock = iter([0, 0, 0, 31])
+    monkeypatch.setattr("phone.node.night_jobs.time.monotonic", lambda: next(clock))
+    with pytest.raises(TimeoutError):
+        run_scrape("https://example.org", {}, tmp_path, lambda: True, timeout=30)
+    assert killed == [Process.pid]
+
+
+def test_scraper_subprocess_reads_bounded_result(tmp_path, monkeypatch):
+    class Process:
+        pid = 123456789
+
+        def wait(self, timeout=None):
+            return 0
+
+        def poll(self):
+            return 0
+
+    def popen(*args, **kwargs):
+        kwargs["stdout"].write(b'{"text":"ok"}')
+        return Process()
+
+    monkeypatch.setattr("phone.node.night_jobs.subprocess.Popen", popen)
+    assert run_scrape("https://example.org", {}, tmp_path, lambda: True) == {"text": "ok"}
 
 
 def test_heartbeat_is_monotonic_and_has_required_fields(worker):

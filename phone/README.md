@@ -16,6 +16,7 @@ Create a private JSON configuration outside the checkout with these fields:
 ```json
 {
   "state_dir": "/path/to/private/phone-state",
+  "environment_file": "/path/to/private/environment.json",
   "night_start": "23:00",
   "night_end": "07:00",
   "model_id": "local-model",
@@ -45,14 +46,20 @@ persistent; the work directory must already exist with mode 0700. The issue
 for heartbeat comments must already exist, be owner-authored and reside in
 the configured private bridge. Provide the bridge credential and the same
 independently generated heartbeat signing key to phone and panel through
-their environments, never in the JSON file. The signing key must be at least
-32 bytes. If the local model needs a credential, set `coding.api_key_env` to
+their environments, never in the configuration file. For scheduled starts,
+put only the named environment variables and their values in the separate
+private `environment_file` JSON object, outside the checkout, owned by the
+phone user and mode 0600. The installer checks this file and the scheduled
+worker reads it directly. The signing key must be at least 32 bytes. If the
+local model needs a credential, set `coding.api_key_env` to
 the name of its environment variable. The model endpoint is restricted to
 localhost. Only allowlist repositories and sites that are safe for this job.
 
 From the checkout, run `python -m phone.node.night_jobs --config
 /path/to/private/config.json install` once. Android's persisted Termux job
 then starts the gate periodically when charging and on an unmetered network.
+The scheduler job ID defaults to 41; set `scheduler_job_id` to an unused
+positive integer if another Termux job already uses it.
 The worker also checks Wi-Fi, battery temperature and charge, and the local
 night window; it holds a wake lock only while running. Keep Termux and its
 API companion installed and permitted to run in the background. Hardware and
@@ -64,7 +71,10 @@ payload specifies `repo` (the configured alias), `prompt`, and `files` (an
 explicit list). Aider runs on an isolated snapshot and returns a bounded patch
 for human review; it does not push, merge, or open a pull request. A scrape
 payload specifies `url`; the worker obeys its site's robots rules and rate
-limit and stops on a bot check. Never add a site without checking its terms.
+limit and stops on a bot check. Each scrape runs in a supervised subprocess
+with a two-minute default limit (`scrape_timeout`, at most 300 seconds).
+Use it through the worker, not by calling the scraper module directly. Never
+add a site without checking its terms.
 On an interrupted or ambiguous operation, the result marker and durable
 local state are reconciled before any further action; uncertain work needs
 review rather than a blind retry.
