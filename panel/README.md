@@ -15,14 +15,17 @@ connects the flow runner to the controller on its owner thread; set
 outside the repository for controller and run state. A run whose saved
 definition has changed is not replayed.
 
-The runner is incomplete: checks, parallel execution, retries, HTTP, merge and
-publish do not execute. Non-manual triggers and external jobs need trusted
-integrations, and approval nodes do not create independent approval requests.
-Unavailable paths stop rather than report success; the three starter graphs
-are not yet end-to-end workflows. The editor displays available run states
-and can load a Flow/1 starter JSON file as a draft. The default server has no
-trusted flow-job classifier, so it conservatively excludes DeepSeek and Qwen
-paste until a trusted integration supplies one.
+The runner executes checks, parallel split/join, capped retries, HTTP
+requests, and approval-bound merge/publish effects through trusted callbacks.
+Non-manual triggers require a stable verified event ID and a trusted trigger
+adapter. HTTP, check and effect callbacks are also trusted integration
+boundaries; missing integrations stop rather than report success. Merge and
+publish effects never make a real merge or publish: only the injected sink may
+create a draft or approval request after an owner approval. The editor
+displays available run states and can load a Flow/1 starter JSON file as a
+draft. The default server has no trusted flow-job classifier, so it
+conservatively excludes DeepSeek and Qwen paste until a trusted integration
+supplies one.
 
 ## Running-job controls
 

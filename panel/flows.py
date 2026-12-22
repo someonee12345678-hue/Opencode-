@@ -558,7 +558,7 @@ def validate_flow(flow, lanes=None):
             raise ValueError("every output of a connected node must have a connection")
         if not outputs and node["kind"] not in terminal_kinds:
             raise ValueError("all paths must terminate at output, merge, or publish")
-        if node["kind"] == "join" and len(incoming[node["id"]]) != node["config"]["branches"]:
+        if node["kind"] == "join" and len(set(incoming[node["id"]])) != node["config"]["branches"]:
             raise ValueError("join inputs must match its configured branch count")
 
     reachable = {start_id}

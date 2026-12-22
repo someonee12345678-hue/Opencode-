@@ -460,6 +460,175 @@ class FlowRunnerTests(unittest.TestCase):
         self.assertEqual(len(jobs), 2)
         self.assertTrue(all(job["state"] == "queued" for job in jobs))
 
+    def test_http_and_check_execute_through_mock_callbacks(self):
+        calls = []
+        self.runner.close()
+        self.runner = None
+        self.controller.close()
+        self.controller = self.make_controller(lanes=[])
+        self.runner = FlowRunner(
+            None, self.controller,
+            http_executor=lambda config: (calls.append(("http", config["url"])) or
+                                         {"status": "success"}),
+            check_executor=lambda node, previous: (
+                calls.append(("check", node["id"], previous)) or {"passed": True}
+            ),
+        )
+        flow = {
+            "id": "mocked-nodes",
+            "name": "Mocked nodes",
+            "version": "flow/1",
+            "nodes": [
+                node("manual", "trigger_manual", {}),
+                node("request", "http_request", {
+                    "method": "GET", "url": "https://example.com/status",
+                }),
+                node("check", "check", {
+                    "kind": "chat", "field": "status",
+                    "operator": "equals", "value": "success",
+                }),
+                node("output", "output", {"kind": "chat"}),
+            ],
+            "connections": [
+                edge("manual", "request", "triggered"),
+                edge("request", "check", "success"),
+                edge("request", "output", "failed"),
+                edge("request", "output", "stalled"),
+                edge("check", "output", "passed"),
+                edge("check", "output", "failed"),
+            ],
+        }
+        result = self.runner.start(flow)
+        self.assertEqual(result["status"], "completed")
+        self.assertIn(("http", "https://example.com/status"), calls)
+        self.assertEqual(calls[-1][0:2], ("check", "check"))
+
+    def test_parallel_split_and_join_execute_all_branch_outputs(self):
+        flow = {
+            "id": "parallel-flow",
+            "name": "Parallel flow",
+            "version": "flow/1",
+            "nodes": [
+                node("manual", "trigger_manual", {}),
+                node("parallel", "parallel", {"branches": ["left", "right"]}),
+                node("left", "check", {
+                    "kind": "chat", "field": "status",
+                    "operator": "equals", "value": "success",
+                }),
+                node("right", "check", {
+                    "kind": "chat", "field": "status",
+                    "operator": "equals", "value": "success",
+                }),
+                node("join", "join", {"branches": 2}),
+                node("output", "output", {"kind": "chat"}),
+            ],
+            "connections": [
+                edge("manual", "parallel", "triggered"),
+                edge("parallel", "left", "branch_left"),
+                edge("parallel", "right", "branch_right"),
+                edge("left", "join", "passed"),
+                edge("left", "join", "failed"),
+                edge("right", "join", "passed"),
+                edge("right", "join", "failed"),
+                edge("join", "output", "success"),
+                edge("join", "output", "stalled"),
+            ],
+        }
+        self.runner.close()
+        self.runner = None
+        self.controller.close()
+        self.controller = self.make_controller(lanes=[])
+        self.runner = FlowRunner(
+            None, self.controller,
+            check_executor=lambda _node, _previous: {"passed": True},
+        )
+        result = self.runner.start(flow)
+        self.assertEqual(result["status"], "completed")
+        join = next(item for item in result["nodes"] if item["node_id"] == "join")
+        self.assertEqual(join["output"], "success")
+
+    def test_retry_is_capped_and_reset_is_durable(self):
+        flow = {
+            "id": "retry-flow",
+            "name": "Retry flow",
+            "version": "flow/1",
+            "nodes": [
+                node("manual", "trigger_manual", {}),
+                node("task", "task", {
+                    "kind": "chat", "payload": {"prompt": "retry once"},
+                }),
+                node("retry", "retry", {"max_attempts": 1}),
+                node("output", "output", {"kind": "chat"}),
+            ],
+            "connections": [
+                edge("manual", "task", "triggered"),
+                edge("task", "retry", "failed"),
+                edge("task", "output", "success"),
+                edge("task", "output", "needs_approval"),
+                edge("task", "output", "stalled"),
+                edge("retry", "task", "retry"),
+                edge("retry", "output", "exhausted"),
+            ],
+        }
+        run_id = str(uuid4())
+        first = self.runner.start(flow, run_id=run_id)
+        self.assertEqual(first["status"], "waiting")
+        job_id = self.controller.jobs()[0]["id"]
+        with self.controller.db:
+            self.controller.db.execute(
+                "UPDATE jobs SET state='failed' WHERE id=?", (job_id,),
+            )
+            self.controller.db.execute(
+                "INSERT OR REPLACE INTO flow_job_policy "
+                "(job_id,classification,declared_engine,declared_job_legal,"
+                "requested_lane,retry_safe) VALUES(?,?,?,?,?,1)",
+                (job_id, "unknown", 0, 0, None),
+            )
+        result = self.runner.resume(run_id, flow)
+        self.assertEqual(result["status"], "waiting")
+        retry = next(item for item in result["nodes"] if item["node_id"] == "retry")
+        self.assertEqual(retry["output"], "retry")
+
+    def test_schedule_trigger_requires_stable_verified_event_id(self):
+        flow = {
+            "id": "schedule-flow",
+            "name": "Schedule flow",
+            "version": "flow/1",
+            "nodes": [
+                node("schedule", "trigger_schedule", {
+                    "cron": "0 9 * * *", "timezone": "UTC",
+                }),
+                node("output", "output", {"kind": "chat"}),
+            ],
+            "connections": [edge("schedule", "output", "triggered")],
+        }
+        self.runner.close()
+        self.runner = None
+        self.controller.close()
+        self.controller = self.make_controller(lanes=[])
+        self.runner = FlowRunner(
+            None, self.controller,
+            trigger_verifier=lambda trigger, _flow, context:
+                context["event_id"] if trigger == "schedule"
+                and isinstance(context, dict) else None,
+            trigger_executor=lambda trigger, _context: trigger == "schedule",
+        )
+        first = self.runner.start(
+            flow, trigger="schedule",
+            trigger_context={"event_id": "schedule-event-1"},
+        )
+        repeated = self.runner.start(
+            flow, trigger="schedule",
+            trigger_context={"event_id": "schedule-event-1"},
+        )
+        self.assertEqual(first["run_id"], repeated["run_id"])
+        with self.assertRaises(PermissionError):
+            self.runner.start(
+                flow, trigger="schedule",
+                trigger_context={"event_id": "schedule-event-2"},
+                run_id=str(uuid4()),
+            )
+
     def test_status_reads_are_thread_safe_but_execution_stays_on_owner_thread(self):
         result = self.runner.start(task_flow())
         run_id = result["run_id"]

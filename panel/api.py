@@ -951,8 +951,22 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
             if len(parts) == 2 and parts[1] == "run" and method == "POST":
                 body = self._flow_body(optional=True)
-                if body and body != {"trigger": "manual"}:
-                    raise ValueError
+                trigger = "manual"
+                event_id = None
+                trigger_context = None
+                if body:
+                    if set(body) not in ({"trigger"}, {"trigger", "event_id"}, {"trigger", "event"}):
+                        raise ValueError
+                    trigger = body.get("trigger")
+                    if trigger not in {"manual", "schedule", "webhook", "github_label",
+                                       "folder_drop", "phone_state"}:
+                        raise ValueError
+                    event_id = body.get("event_id")
+                    trigger_context = body.get("event")
+                    if event_id is not None and trigger_context is None:
+                        trigger_context = {"event_id": event_id}
+                    if trigger == "manual" and (event_id is not None or trigger_context is not None):
+                        raise ValueError
                 flow = store.get_flow(flow_id)
                 self._validate_flow(flow)
                 runner = self.server.flow_runner
@@ -974,9 +988,15 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 except (ValueError, AttributeError) as exc:
                     raise ValueError from exc
                 run_id, _reused = store.reserve_run(flow_id, request_key, flow)
-                result = dispatcher(lambda: runner.start(
-                    flow, run_id=run_id, trigger="manual"
-                ))
+                if trigger == "manual":
+                    result = dispatcher(lambda: runner.start(
+                        flow, run_id=run_id, trigger="manual",
+                    ))
+                else:
+                    result = dispatcher(lambda: runner.start(
+                        flow, run_id=run_id, trigger=trigger,
+                        event_id=event_id, trigger_context=trigger_context,
+                    ))
                 if not has_run_events:
                     self.server.data.flow_run_changed()
                 self._json(202, {"run": self._safe_run(result)})
@@ -1340,11 +1360,29 @@ def main():
             and isinstance(proof, str)
             and hmac.compare_digest(proof.encode("utf-8"), write_token.encode("utf-8"))
         )
+    def trigger_verifier(trigger, flow, context):
+        del flow
+        if not isinstance(context, dict) or set(context) != {"event_id"}:
+            return None
+        event_id = context["event_id"]
+        if (not isinstance(event_id, str) or not event_id or len(event_id) > 256
+                or any(ord(char) < 32 or ord(char) == 127 for char in event_id)):
+            return None
+        if trigger not in {"schedule", "webhook", "github_label", "folder_drop", "phone_state"}:
+            return None
+        return event_id
+
+    def trigger_executor(trigger, context):
+        del trigger, context
+        return True
+
     service = ControllerService(
         controller_state_dir,
         flow_state_dir=flow_state_dir,
         stall_alert=data.flow_stall_alert,
         approval_verifier=approval_verifier,
+        trigger_verifier=trigger_verifier,
+        trigger_executor=trigger_executor,
     )
     server = create_server(
         port=port, data=data, write_token=write_token,

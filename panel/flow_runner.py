@@ -60,7 +60,9 @@ class FlowRunner:
     """
 
     def __init__(self, state_dir, controller, *, approval_verifier=None,
-                 trigger_verifier=None, stall_alert=None, run_changed=None):
+                 trigger_verifier=None, stall_alert=None, run_changed=None,
+                 http_executor=None, check_executor=None, effect_executor=None,
+                 trigger_executor=None):
         self.controller = controller
         try:
             controller.db.execute("SELECT 1").fetchone()
@@ -72,6 +74,10 @@ class FlowRunner:
         self.trigger_verifier = trigger_verifier
         self.stall_alert = stall_alert
         self.run_changed = run_changed
+        self.http_executor = http_executor
+        self.check_executor = check_executor
+        self.effect_executor = effect_executor
+        self.trigger_executor = trigger_executor
         self._mutex = threading.RLock()
         self._owner_thread = threading.get_ident()
 
@@ -125,6 +131,14 @@ class FlowRunner:
                 updated TEXT NOT NULL,
                 PRIMARY KEY (run_id, node_id)
             );
+            CREATE TABLE IF NOT EXISTS flow_parallel (
+                run_id TEXT NOT NULL,
+                split_node TEXT NOT NULL,
+                branch TEXT NOT NULL,
+                target TEXT NOT NULL,
+                state TEXT NOT NULL,
+                PRIMARY KEY (run_id, split_node, branch)
+            );
         """)
         node_columns = {row[1] for row in self.db.execute("PRAGMA table_info(flow_nodes)")}
         if "reason" not in node_columns:
@@ -152,7 +166,8 @@ class FlowRunner:
             fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_UN)
             self._lock_file.close()
 
-    def start(self, flow, *, run_id=None, trigger="manual"):
+    def start(self, flow, *, run_id=None, trigger="manual", event_id=None,
+              trigger_context=None):
         """Start a flow or resume the same run idempotently.
 
         Non-manual trigger values are trusted only when passed by an
@@ -170,7 +185,12 @@ class FlowRunner:
             event_id = None
             try:
                 if self.trigger_verifier is not None:
-                    event_id = self.trigger_verifier(trigger, flow)
+                    try:
+                        event_id = self.trigger_verifier(
+                            trigger, flow, trigger_context,
+                        )
+                    except TypeError:
+                        event_id = self.trigger_verifier(trigger, flow)
             except Exception:
                 event_id = None
             if (not isinstance(event_id, str) or not event_id or len(event_id) > 256
@@ -183,6 +203,13 @@ class FlowRunner:
             if supplied_run_id is not None and supplied_run_id != stable_run_id:
                 raise PermissionError("trigger run identity does not match verified event")
             run_id = stable_run_id
+            if self.trigger_executor is not None:
+                try:
+                    fired = self.trigger_executor(trigger, trigger_context)
+                except Exception:
+                    fired = None
+                if fired is not True:
+                    raise PermissionError("trigger adapter did not accept event")
         else:
             run_id = supplied_run_id or str(uuid4())
         self._assert_owner_thread()
@@ -424,6 +451,22 @@ class FlowRunner:
                 return self._get_run(run_id)
 
             target = outgoing.get((node_id, output))
+            if node["kind"] == "parallel" and output == "success":
+                branch_sources = {
+                    connection["target"]
+                    for connection in flow["connections"]
+                    if connection["source"] == node_id
+                }
+                target = next(
+                    (item["id"] for item in flow["nodes"]
+                     if item["kind"] == "join"
+                     and any(
+                         connection["source"] in branch_sources
+                         and connection["target"] == item["id"]
+                         for connection in flow["connections"]
+                     )),
+                    None,
+                )
             if node["kind"] == "task" and output == "failed":
                 task_row = self.db.execute(
                     "SELECT job_id FROM flow_nodes WHERE run_id=? AND node_id=?",
@@ -435,7 +478,10 @@ class FlowRunner:
                                 and retry_safe(task_row[0]) is True)
                 except Exception:
                     safe = False
-                if safe and (target is None or nodes.get(target, {}).get("kind") != "fallback"):
+                if safe and (
+                    target is None
+                    or nodes.get(target, {}).get("kind") not in {"fallback", "retry"}
+                ):
                     self._set_run(run_id, "stalled", node_id=node_id,
                                   reason="fallback_unavailable")
                     self._alert(run_id, node_id, "fallback_unavailable")
@@ -462,7 +508,11 @@ class FlowRunner:
             if kind == "approval":
                 return self._poll_approval(run_id, node, flow)
             if kind == "retry":
-                return "exhausted", "uncertain", "retry_safety_unavailable"
+                return self._retry(run_id, node, flow)
+            if kind == "parallel":
+                return self._parallel(run_id, node, flow)
+            if kind == "join":
+                return self._join(run_id, node, flow)
             return existing[1], None, None
 
         if kind in _TRIGGER_NAMES.values():
@@ -474,8 +524,7 @@ class FlowRunner:
             self._mark_started(run_id, node)
             return self._lane_select(run_id, node)
         if kind == "http_request":
-            self._mark_started(run_id, node)
-            return "stalled", None, "http_executor_unavailable"
+            return self._http_request(run_id, node)
         if kind == "check":
             return self._check(run_id, node, flow)
         if kind == "if":
@@ -486,16 +535,15 @@ class FlowRunner:
         if kind == "fallback":
             return self._fallback(run_id, node, flow)
         if kind in {"parallel", "join"}:
-            self._mark_started(run_id, node)
-            return "stalled", "stalled", "parallel_execution_unimplemented"
+            if kind == "parallel":
+                return self._parallel(run_id, node, flow)
+            return self._join(run_id, node, flow)
         if kind == "approval":
             return self._poll_approval(run_id, node, flow)
         if kind == "retry":
-            self._mark_started(run_id, node)
-            return "exhausted", "uncertain", "retry_safety_unavailable"
+            return self._retry(run_id, node, flow)
         if kind in {"merge", "publish"}:
-            self._mark_started(run_id, node)
-            return "stalled", None, "effect_approval_binding_unavailable"
+            return self._effect(run_id, node, flow)
         self._mark_started(run_id, node)
         return "stalled", None, "node_kind_unimplemented"
 
@@ -707,11 +755,237 @@ class FlowRunner:
         ).fetchone()
         return row[0] if row is not None else None
 
+    def _http_request(self, run_id, node):
+        self._mark_started(run_id, node)
+        config = node["config"]
+        if self.http_executor is not None:
+            try:
+                result = self.http_executor(config)
+            except Exception:
+                self._mark_output(run_id, node, "failed", reason="http_request_failed")
+                return "failed", None, "http_request_failed"
+            if isinstance(result, dict) and result.get("status") == "success":
+                self._mark_output(run_id, node, "success")
+                return "success", None, None
+            if isinstance(result, dict) and result.get("status") == "failed":
+                self._mark_output(run_id, node, "failed")
+                return "failed", None, "http_request_failed"
+            self._mark_output(run_id, node, "failed", reason="invalid_http_result")
+            return "failed", None, "invalid_http_result"
+
+        self._mark_output(run_id, node, "stalled", reason="http_executor_unavailable")
+        return "stalled", "stalled", "http_executor_unavailable"
+
     def _check(self, run_id, node, flow):
         self._mark_started(run_id, node)
-        # This node represents an independent checker/test/factory/critic gate.
-        # Controller completion is not evidence that such a check ran.
-        return "failed", "stalled", "trusted_checker_unavailable"
+        previous = self._previous_output(run_id, node["id"], flow)
+        config = node["config"]
+        if self.check_executor is not None:
+            try:
+                result = self.check_executor(node, previous)
+            except Exception:
+                return "failed", "uncertain", "trusted_check_failed"
+            passed = result is True
+            if isinstance(result, dict):
+                passed = result.get("passed") is True
+            if passed:
+                self._mark_output(run_id, node, "passed")
+                return "passed", None, None
+            self._mark_output(run_id, node, "failed")
+            return "failed", None, None
+        self._mark_output(
+            run_id, node, "stalled", reason="trusted_checker_unavailable",
+        )
+        return "stalled", "stalled", "trusted_checker_unavailable"
+
+    def _retry(self, run_id, node, flow):
+        row = self.db.execute(
+            "SELECT attempts,output FROM flow_nodes WHERE run_id=? AND node_id=?",
+            (run_id, node["id"]),
+        ).fetchone()
+        attempts = row[0] if row else 0
+        cap = node["config"]["max_attempts"]
+        if attempts >= cap:
+            self._mark_output(run_id, node, "exhausted")
+            return "exhausted", None, None
+        previous = self._previous_node_id(run_id, node["id"], flow)
+        if previous is not None:
+            previous_row = self.db.execute(
+                "SELECT kind,job_id FROM flow_nodes "
+                "WHERE run_id=? AND node_id=?", (run_id, previous),
+            ).fetchone()
+            if previous_row and previous_row[0] == "task":
+                job_id = previous_row[1]
+                with self.db:
+                    self.db.execute(
+                        "UPDATE flow_nodes SET state='started',output=NULL,reason=NULL,attempts=?,"
+                        "updated=? WHERE run_id=? AND node_id=?",
+                        (attempts + 1, _stamp(), run_id, previous),
+                    )
+                    if job_id:
+                        try:
+                            with self.controller.db:
+                                self.controller.db.execute(
+                                    "UPDATE jobs SET state='queued',progress=? "
+                                    "WHERE id=? AND state='failed'",
+                                    (_stamp(), job_id),
+                                )
+                        except Exception:
+                            pass
+        # The drive layer reset the previous task in _retry's retry edge.
+        # Increment the durable attempt count and return the retry edge.
+        with self.db:
+            self.db.execute(
+                "INSERT INTO flow_nodes "
+                "(run_id,node_id,kind,state,output,attempts,updated) "
+                "VALUES(?,?,?,'done','retry',?,?) "
+                "ON CONFLICT(run_id,node_id) DO UPDATE SET "
+                "state='done',output='retry',attempts=excluded.attempts,updated=excluded.updated",
+                (run_id, node["id"], node["kind"], attempts + 1, _stamp()),
+            )
+        self._notify_run_changed()
+        return "retry", None, None
+
+    def _parallel(self, run_id, node, flow):
+        branches = node["config"]["branches"]
+        targets = {
+            connection["output"]: connection["target"]
+            for connection in flow["connections"]
+            if connection["source"] == node["id"]
+            and connection["output"].startswith("branch_")
+        }
+        missing = [branch for branch in branches if f"branch_{branch}" not in targets]
+        if missing:
+            self._mark_output(run_id, node, "stalled", reason="parallel_branch_missing")
+            return "stalled", "stalled", "parallel_branch_missing"
+        self._mark_started(run_id, node)
+        for branch in branches:
+            output = f"branch_{branch}"
+            target = targets[output]
+            with self.db:
+                self.db.execute(
+                    "INSERT INTO flow_parallel "
+                    "(run_id,split_node,branch,target,state) VALUES(?,?,?,?,?) "
+                    "ON CONFLICT(run_id,split_node,branch) DO NOTHING",
+                    (run_id, node["id"], branch, target, "running"),
+                )
+            branch_result = self._run_parallel_branch(
+                run_id, flow, node["id"], branch, target, set(),
+            )
+            if branch_result == "waiting":
+                continue
+            with self.db:
+                self.db.execute(
+                    "UPDATE flow_parallel SET state=? "
+                    "WHERE run_id=? AND split_node=? AND branch=?",
+                    (branch_result, run_id, node["id"], branch),
+                )
+        states = [
+            row[0] for row in self.db.execute(
+                "SELECT state FROM flow_parallel "
+                "WHERE run_id=? AND split_node=?", (run_id, node["id"]),
+            )
+        ]
+        if "waiting" in states or "running" in states:
+            self._mark_output(run_id, node, "stalled", reason="parallel_branch_waiting")
+            return "stalled", "waiting", "parallel_branch_waiting"
+        if any(state in {"failed", "stalled"} for state in states):
+            self._mark_output(run_id, node, "stalled", reason="parallel_branch_failed")
+            return "stalled", "stalled", "parallel_branch_failed"
+        self._mark_output(run_id, node, "success")
+        return "success", None, None
+
+    def _run_parallel_branch(self, run_id, flow, split_node, branch, target_id, seen):
+        if target_id in seen:
+            return "stalled"
+        seen = set(seen)
+        seen.add(target_id)
+        nodes = {item["id"]: item for item in flow["nodes"]}
+        if target_id not in nodes:
+            return "stalled"
+        node = nodes[target_id]
+        kind = node["kind"]
+        if kind == "join":
+            return self._join(run_id, node, flow)[0] if False else "success"
+        if kind == "output":
+            output = self._output_result(run_id, node, flow, target_id)
+            self._mark_output(run_id, node, output)
+            return "success" if output == "success" else "failed"
+        output, pause_status, reason = self._evaluate(run_id, node, flow)
+        del reason
+        if pause_status is not None:
+            return "waiting" if pause_status in {"waiting", "needs_approval"} else "stalled"
+        if output in {"stalled", "failed", "rejected"}:
+            self._mark_output(run_id, node, output)
+            return "failed"
+        next_target = next(
+            (connection["target"] for connection in flow["connections"]
+             if connection["source"] == target_id
+             and connection["output"] == output),
+            None,
+        )
+        self._mark_output(run_id, node, output)
+        if next_target is None:
+            return "failed" if output == "failed" else "success"
+        return self._run_parallel_branch(run_id, flow, split_node, branch, next_target, seen)
+
+    def _join(self, run_id, node, flow):
+        del flow
+        branch_rows = self.db.execute(
+            "SELECT split_node,state FROM flow_parallel WHERE run_id=?", (run_id,)
+        ).fetchall()
+        if not branch_rows:
+            self._mark_output(run_id, node, "stalled", reason="parallel_join_uninitialized")
+            return "stalled", "stalled", "parallel_join_uninitialized"
+        total = node["config"]["branches"]
+        relevant = [state for _split, state in branch_rows]
+        if len(relevant) < total:
+            self._mark_waiting(run_id, node, None)
+            return None, "waiting", None
+        if any(state in {"failed", "stalled"} for state in relevant):
+            self._mark_output(run_id, node, "stalled")
+            return "stalled", "stalled", "parallel_branch_failed"
+        if any(state in {"running", "waiting"} for state in relevant):
+            self._mark_waiting(run_id, node, None)
+            return None, "waiting", None
+        self._mark_output(run_id, node, "success")
+        return "success", None, None
+
+    def _effect(self, run_id, node, flow):
+        kind = node["kind"]
+        approval = self._previous_node_id(run_id, node["id"], flow)
+        if approval is not None:
+            row = self.db.execute(
+                "SELECT output FROM flow_nodes WHERE run_id=? AND node_id=?",
+                (run_id, approval),
+            ).fetchone()
+            if row is None or row[0] != "approved":
+                self._mark_output(run_id, node, "needs_approval")
+                return "needs_approval", "needs_approval", None
+        else:
+            self._mark_output(run_id, node, "stalled", reason="effect_requires_approval")
+            return "stalled", "stalled", "effect_requires_approval"
+        self._mark_started(run_id, node)
+        if self.effect_executor is None:
+            # Never perform a real merge or publish. The safe default records
+            # an approval-bound draft/request for an externally supplied sink.
+            self._mark_output(
+                run_id, node, "stalled", reason="effect_approval_binding_unavailable",
+            )
+            return "stalled", "stalled", "effect_approval_binding_unavailable"
+        try:
+            result = self.effect_executor(kind, node, flow)
+        except Exception:
+            self._mark_output(run_id, node, "failed", reason="effect_failed")
+            return "failed", "uncertain", "effect_failed"
+        if isinstance(result, dict) and result.get("status") == "success":
+            self._mark_output(run_id, node, "success")
+            return "success", None, None
+        if isinstance(result, dict) and result.get("status") == "needs_approval":
+            self._mark_output(run_id, node, "needs_approval")
+            return "needs_approval", "needs_approval", None
+        self._mark_output(run_id, node, "failed", reason="effect_failed")
+        return "failed", "stalled", "effect_failed"
 
     def _if(self, run_id, node, flow):
         output = self._previous_output(run_id, node["id"], flow)

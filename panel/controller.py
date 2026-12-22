@@ -68,13 +68,19 @@ class ControllerService:
     def __init__(self, state_dir, *, flow_state_dir=None, notifier=None,
                  run_changed=None, stall_alert=None,
                  approval_verifier=None, maintenance_interval=HEARTBEAT_SECONDS,
-                 routing=None):
+                 routing=None, http_executor=None, check_executor=None,
+                 effect_executor=None, trigger_verifier=None, trigger_executor=None):
         self.state_dir = state_dir
         self.flow_state_dir = flow_state_dir
         self.notifier = notifier
         self.run_changed = run_changed
         self.stall_alert = stall_alert
         self.approval_verifier = approval_verifier
+        self.http_executor = http_executor
+        self.check_executor = check_executor
+        self.effect_executor = effect_executor
+        self.trigger_verifier = trigger_verifier
+        self.trigger_executor = trigger_executor
         self.maintenance_interval = maintenance_interval
         self.routing = dict(routing or {})
         self.alert_delivery_failures = 0
@@ -107,6 +113,11 @@ class ControllerService:
             runner = FlowRunner(
                 None, controller, run_changed=self.run_changed,
                 stall_alert=self.stall_alert,
+                http_executor=self.http_executor,
+                check_executor=self.check_executor,
+                effect_executor=self.effect_executor,
+                trigger_verifier=self.trigger_verifier,
+                trigger_executor=self.trigger_executor,
             )
             self.controller = controller
             self.flow_runner = runner
