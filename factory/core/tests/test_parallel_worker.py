@@ -106,6 +106,8 @@ def test_github_handoff_assigns_and_reconciles(config, monkeypatch):
     calls = []
 
     class FakeGitHub:
+        _ledger = app.ledger
+
         def assign_issue(self, number):
             calls.append(("assign", number))
             return {"status": "assigned"}
@@ -116,7 +118,8 @@ def test_github_handoff_assigns_and_reconciles(config, monkeypatch):
 
     app.github_lane = FakeGitHub()
     app.pipeline.run = lambda _: pytest.fail("local pipeline was called")
-    app.queue.enqueue({"id": "i", "number": 7, "origin": "github", "text": "task"})
+    app.queue.enqueue({"id": "i", "number": 7, "origin": "github",
+                       "text": "Target: owner/repo\nFiles: src/a.py\nAcceptance test: pytest"})
     assert app.drain_once()["status"] == "waiting"
     assert calls == [("assign", 7), ("reconcile", 7)]
     assert app.queue.pop()["id"] == "i"
