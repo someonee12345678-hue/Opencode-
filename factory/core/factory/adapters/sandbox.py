@@ -4,11 +4,18 @@ import ctypes
 import ctypes.util
 import errno
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
+import uuid
 
+if __package__:
+    from . import egress_proxy
+else:
+    egress_proxy = None
 try:
     import resource
 except ImportError:
@@ -18,12 +25,13 @@ except ImportError:
 class Sandbox:
     def __init__(
         self, allow_host_exec: bool, max_seconds: int, max_memory_mb: int,
-        network_allowlist=None,
+        network_allowlist=None, docker_image=None,
     ):
         self._allowed = allow_host_exec
         self._seconds = max_seconds
         self._memory_mb = max_memory_mb
         self._network_allowlist = network_allowlist
+        self._docker_image = docker_image
 
     def run_checks(self, code: str, checks=None, timeout=None) -> dict:
         """Run candidate and trusted argv checks, passing candidate on stdin."""
@@ -34,6 +42,10 @@ class Sandbox:
             for cmd in checks
         ):
             return {"ok": False, "error": "invalid step checks"}
+        if self._network_allowlist not in (None, []):
+            if not self._allowed:
+                return {"ok": False, "error": "network allowlist requires isolated execution"}
+            return self._run_docker_checks(code, checks, timeout)
         if not self._allowed:
             if checks:
                 return {"ok": False, "error": "step checks require host execution"}
@@ -50,9 +62,6 @@ class Sandbox:
                 ),
             }
 
-        # A nonempty allowlist cannot safely be implemented by a net namespace.
-        if self._network_allowlist not in (None, []):
-            return {"ok": False, "error": "network allowlists are unsupported"}
         if sys.platform != "linux" or resource is None:
             return {"ok": False, "error": "host network isolation unavailable"}
         unshare = shutil.which("unshare")
@@ -93,6 +102,154 @@ class Sandbox:
                     "step check %d failed" % index,
                 }
         return {"ok": True, "error": ""}
+
+    @staticmethod
+    def _pinned_image(value):
+        if not isinstance(value, str) or not re.fullmatch(
+            r"[A-Za-z0-9._:/-]+@sha256:[0-9a-f]{64}", value
+        ):
+            return False
+        return True
+
+    @staticmethod
+    def _docker(args, timeout, input_text=None):
+        result = subprocess.run(
+            ["docker"] + args,
+            input=input_text,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env={"PATH": os.environ.get("PATH", os.defpath)},
+            check=False,
+        )
+        if result.returncode:
+            raise OSError("Docker isolation setup failed")
+        return result.stdout.strip()
+
+    def _run_docker_checks(self, code, checks, timeout):
+        if egress_proxy is None:
+            return {"ok": False, "error": "Docker network isolation unavailable"}
+        try:
+            allowlist = egress_proxy.validate_allowlist(self._network_allowlist)
+        except ValueError:
+            return {"ok": False, "error": "invalid network allowlist"}
+        if sys.platform != "linux":
+            return {"ok": False, "error": "Docker network isolation unavailable"}
+        if not shutil.which("docker") or not self._pinned_image(self._docker_image):
+            return {"ok": False, "error": "Docker network isolation unavailable"}
+        seconds = min(self._seconds, timeout) if timeout is not None else self._seconds
+        if seconds <= 0:
+            return {"ok": False, "error": "sandbox timeout"}
+        deadline = time.monotonic() + seconds
+        suffix = uuid.uuid4().hex
+        internal = "factory-in-" + suffix
+        external = "factory-out-" + suffix
+        proxy = "factory-proxy-" + suffix
+        created = []
+        try:
+            self._docker(["info", "--format", "{{.ServerVersion}}"], 5)
+            with tempfile.TemporaryDirectory(prefix="factory-proxy-") as directory:
+                proxy_path = os.path.abspath(egress_proxy.__file__)
+                allowlist_path = os.path.join(directory, "allowlist.json")
+                with open(allowlist_path, "w", encoding="utf-8") as handle:
+                    import json
+                    json.dump(sorted(allowlist), handle)
+                os.chmod(allowlist_path, 0o444)
+                self._docker([
+                    "network", "create", "--internal", "--driver", "bridge",
+                    "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated",
+                    internal,
+                ], 10)
+                created.append(internal)
+                self._docker(["network", "create", external], 10)
+                created.append(external)
+                mount_proxy = "type=bind,src=%s,dst=/proxy.py,readonly" % proxy_path
+                mount_allowlist = "type=bind,src=%s,dst=/allowlist.json,readonly" % allowlist_path
+                self._docker([
+                    "run", "--detach", "--name", proxy, "--network", external,
+                    "--read-only", "--cap-drop", "ALL", "--security-opt",
+                    "no-new-privileges:true", "--pids-limit", "32",
+                    "--memory", "128m", "--user", "65534:65534",
+                    "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
+                    "--mount", mount_proxy, "--mount", mount_allowlist,
+                    "--entrypoint", "python", self._docker_image,
+                    "-I", "/egress_proxy.py", "/allowlist.json",
+                ], 15)
+                created.append(proxy)
+                self._docker(["network", "connect", "--alias", "egress", internal, proxy], 10)
+                self._docker([
+                    "exec", proxy, "python", "-I", "-c",
+                    "import socket,time; end=time.monotonic()+5\n"
+                    "while time.monotonic()<end:\n"
+                    " try: socket.create_connection(('127.0.0.1',3128),.2).close(); break\n"
+                    " except OSError: time.sleep(.05)\n"
+                    "else: raise SystemExit(1)",
+                ], 6)
+
+                commands = [
+                    [sys.executable, "-I", "-c",
+                     "import sys; exec(compile(sys.stdin.read(), '<candidate>', 'exec')); "
+                     "assert callable(globals().get('solved')) and solved() is not None"]
+                ] + checks
+                for index, command in enumerate(commands):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return {"ok": False, "error": "sandbox timeout"}
+                    name = "factory-check-" + suffix + "-" + str(index)
+                    command = list(command)
+                    if command[0] == sys.executable or os.path.basename(command[0]) in (
+                        "python", "python3",
+                    ):
+                        command[0] = "python"
+                    docker_args = [
+                        "run", "--rm", "--interactive", "--name", name, "--network", internal,
+                        "--read-only", "--cap-drop", "ALL", "--security-opt",
+                        "no-new-privileges:true", "--pids-limit", "32",
+                        "--memory", "%dm" % max(64, self._memory_mb),
+                        "--cpus", "1", "--user", "65534:65534",
+                        "--dns", "127.0.0.1",
+                        "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
+                        "--env", "HTTP_PROXY=http://egress:3128",
+                        "--env", "HTTPS_PROXY=http://egress:3128",
+                        "--env", "ALL_PROXY=http://egress:3128",
+                        "--env", "http_proxy=http://egress:3128",
+                        "--env", "https_proxy=http://egress:3128",
+                        "--env", "all_proxy=http://egress:3128",
+                        "--env", "NO_PROXY=",
+                        "--env", "no_proxy=",
+                        "--entrypoint", command[0], self._docker_image,
+                    ] + command[1:]
+                    try:
+                        self._docker(docker_args, remaining, code)
+                    except subprocess.TimeoutExpired:
+                        self._docker(["rm", "-f", name], 5)
+                        return {"ok": False, "error": "sandbox timeout"}
+                    except (OSError, subprocess.SubprocessError):
+                        return {
+                            "ok": False,
+                            "error": "candidate failed" if index == 0
+                            else "step check %d failed" % index,
+                        }
+            return {"ok": True, "error": ""}
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return {"ok": False, "error": "Docker network isolation unavailable"}
+        finally:
+            if created:
+                if proxy in created:
+                    try:
+                        self._docker(["rm", "-f", proxy], 5)
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+                if external in created:
+                    try:
+                        self._docker(["network", "rm", external], 5)
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+                if internal in created:
+                    try:
+                        self._docker(["network", "rm", internal], 5)
+                    except (OSError, subprocess.SubprocessError):
+                        pass
 
     def _limits_and_filter(self, library):
         memory_limit = self._memory_mb * 1024 * 1024

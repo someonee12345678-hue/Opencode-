@@ -1,20 +1,166 @@
 import ctypes.util
+import os
 import shutil
+import socket
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
 from factory.adapters.sandbox import Sandbox
+from factory.adapters import egress_proxy
 
 
-def test_unsupported_allowlist_never_executes(tmp_path):
+def test_nonempty_allowlist_fails_closed_without_docker(tmp_path, monkeypatch):
     marker = tmp_path / "ran"
+    monkeypatch.setattr("factory.adapters.sandbox.shutil.which", lambda _: None)
     sandbox = Sandbox(True, 5, 128, ["example.com"])
     result = sandbox.run_checks("open(%r, 'w').close()" % str(marker))
     assert not result["ok"]
-    assert "unsupported" in result["error"]
+    assert "Docker" in result["error"]
     assert not marker.exists()
+
+
+def test_docker_allowlist_checks_use_internal_candidate_network(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr("factory.adapters.sandbox.shutil.which", lambda _: "/usr/bin/docker")
+
+    def run(args, **kwargs):
+        calls.append((args, kwargs))
+        if args[1:3] == ["run", "--detach"]:
+            allowlist_mount = next(arg for arg in args if "dst=/allowlist.json" in arg)
+            allowlist_path = allowlist_mount.split("src=", 1)[1].split(",dst=", 1)[0]
+            assert open(allowlist_path, encoding="utf-8").read() == '["example.com"]'
+        assert kwargs["env"] == {"PATH": os.environ.get("PATH", os.defpath)}
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("factory.adapters.sandbox.subprocess.run", run)
+    image = "python:3.12-alpine@sha256:" + "a" * 64
+    sandbox = Sandbox(True, 5, 128, ["example.com"], image)
+    result = sandbox.run_checks(
+        "def solved(): return 1",
+        [[sys.executable, "-c", "import sys; assert sys.stdin.read()"]],
+    )
+    assert result == {"ok": True, "error": ""}
+    commands = [call[0] for call in calls]
+    assert any(command[:4] == ["docker", "network", "create", "--internal"]
+               for command in commands)
+    network = next(command for command in commands if command[:4] == [
+        "docker", "network", "create", "--internal",
+    ])
+    assert "com.docker.network.bridge.gateway_mode_ipv4=isolated" in network
+    candidate = next(command for command in commands if command[:2] == ["docker", "run"]
+                     and "--network" in command and "--detach" not in command)
+    assert "--cap-drop" in candidate and "ALL" in candidate
+    assert "--read-only" in candidate and "--pids-limit" in candidate
+    assert "--env" in candidate and "HTTP_PROXY=http://egress:3128" in candidate
+    assert not any(arg in ("-p", "--publish", "/var/run/docker.sock") for arg in candidate)
+    assert calls[-2][0][:3] == ["docker", "network", "rm"] or calls[-1][0][:3] == [
+        "docker", "network", "rm"
+    ]
+
+
+def test_docker_failure_never_falls_back_to_host_execution(tmp_path, monkeypatch):
+    marker = tmp_path / "ran"
+    monkeypatch.setattr("factory.adapters.sandbox.shutil.which", lambda _: "/usr/bin/docker")
+    calls = []
+
+    def unavailable(args, **kwargs):
+        calls.append(args)
+        raise OSError("docker daemon unavailable")
+
+    monkeypatch.setattr("factory.adapters.sandbox.subprocess.run", unavailable)
+    image = "python:3.12-alpine@sha256:" + "a" * 64
+    result = Sandbox(True, 5, 128, ["example.com"], image).run_checks(
+        "open(%r, 'w').close()\ndef solved(): return 1" % str(marker)
+    )
+    assert not result["ok"]
+    assert not marker.exists()
+    assert calls == [["docker", "info", "--format", "{{.ServerVersion}}"]]
+
+
+def test_egress_proxy_allows_only_listed_connect_and_get_hosts():
+    allowlist = egress_proxy.validate_allowlist(["example.com"])
+    assert egress_proxy.authorize_request(
+        "CONNECT", "example.com:443", {}, allowlist,
+    ) == ("example.com", 443, "")
+    assert egress_proxy.authorize_request(
+        "GET", "http://example.com/path?q=1", {"host": "example.com"}, allowlist,
+    ) == ("example.com", 80, "/path?q=1")
+    for method, target, headers in [
+        ("CONNECT", "other.example:443", {}),
+        ("CONNECT", "example.com:444", {}),
+        ("POST", "http://example.com/", {"host": "example.com"}),
+        ("GET", "https://example.com/", {"host": "example.com"}),
+        ("GET", "http://other.example/", {"host": "other.example"}),
+        ("GET", "http://example.com/", {"host": "other.example"}),
+    ]:
+        with pytest.raises(ValueError):
+            egress_proxy.authorize_request(method, target, headers, allowlist)
+
+
+def _client_hello(host, extra_extensions=b""):
+    encoded_host = host.encode("ascii")
+    server_name = b"\x00" + len(encoded_host).to_bytes(2, "big") + encoded_host
+    names = len(server_name).to_bytes(2, "big") + server_name
+    extension = b"\x00\x00" + len(names).to_bytes(2, "big") + names
+    extension_data = extension + extra_extensions
+    extensions = len(extension_data).to_bytes(2, "big") + extension_data
+    body = (
+        b"\x03\x03" + (b"x" * 32) + b"\x00"
+        + b"\x00\x02\x13\x01" + b"\x01\x00" + extensions
+    )
+    handshake = b"\x01" + len(body).to_bytes(3, "big") + body
+    return b"\x16\x03\x01" + len(handshake).to_bytes(2, "big") + handshake
+
+
+def test_tls_connect_sni_must_match_allowed_authority():
+    assert egress_proxy._client_hello_sni(_client_hello("example.com")[5:]) == "example.com"
+    client, proxy = socket.socketpair()
+    try:
+        allowed_hello = _client_hello("example.com")
+        client.sendall(allowed_hello)
+        assert egress_proxy._receive_allowed_client_hello(proxy, "example.com") == allowed_hello
+    finally:
+        client.close()
+        proxy.close()
+
+    client, proxy = socket.socketpair()
+    try:
+        client.sendall(_client_hello("other.example"))
+        with pytest.raises(ValueError, match="server name mismatch"):
+            egress_proxy._receive_allowed_client_hello(proxy, "example.com")
+    finally:
+        client.close()
+        proxy.close()
+
+    no_sni = b"\x03\x03" + b"x" * 32 + b"\x00\x00\x02\x13\x01\x01\x00"
+    message = b"\x01" + len(no_sni).to_bytes(3, "big") + no_sni
+    with pytest.raises(ValueError, match="SNI required"):
+        egress_proxy._client_hello_sni(message)
+    with pytest.raises(ValueError, match="encrypted TLS"):
+        egress_proxy._client_hello_sni(
+            _client_hello("example.com", b"\xfe\x0d\x00\x00")[5:],
+        )
+
+
+@pytest.mark.parametrize("host", ["*.example.com", "https://example.com", "127.0.0.1"])
+def test_egress_allowlist_rejects_noncanonical_hosts(host):
+    with pytest.raises(ValueError):
+        egress_proxy.validate_allowlist([host])
+
+
+def test_proxy_refuses_private_dns_results(monkeypatch):
+    monkeypatch.setattr(
+        egress_proxy.socket, "getaddrinfo",
+        lambda *_args, **_kwargs: [
+            (egress_proxy.socket.AF_INET, egress_proxy.socket.SOCK_STREAM, 6, "",
+             ("127.0.0.1", 443)),
+        ],
+    )
+    with pytest.raises(OSError, match="nonpublic"):
+        egress_proxy._resolve_public("example.com", 443)
 
 
 def test_isolation_failure_never_executes(tmp_path, monkeypatch):

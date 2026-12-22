@@ -135,23 +135,38 @@ commands and fails closed rather than reporting them green.
   subprocesses with a wall-clock cap and resource limits (RLIMIT_CPU/AS). Linux
   host checks require `unshare` user and network namespaces and libseccomp;
   they fail closed if isolation cannot be installed. The network namespace
-  and seccomp filter deny network sockets, including Unix sockets. Nonempty
-  `sandbox.network_allowlist` is unsupported and fails closed; other platforms
-  cannot use host execution. Checks receive only `PATH` in their environment.
-  This is not a filesystem or process-tree sandbox: host files and other local
-  IPC remain accessible, and descendants may outlive a timed-out check. Use a
-  separately isolated machine for untrusted code. Mock checks are static and
-  are not execution proof. A model call itself is not interrupted by the
-  pipeline deadline. The demo makes
+  and seccomp filter deny network sockets, including Unix sockets. A nonempty
+  `sandbox.network_allowlist` uses Docker only when `allow_host_exec` is true,
+  `docker` and its daemon are reachable, and `sandbox.docker_image` is a
+  configured immutable image reference (`name@sha256:<digest>`). Candidate
+  checks run in read-only containers on an internal bridge with Docker's
+  isolated IPv4 gateway mode; only the restricted CONNECT/GET proxy container
+  has an external interface. Daemons without that network mode fail closed. Host
+  network checks receive only `PATH`; proxy-enabled candidate containers
+  receive only proxy settings. Docker setup failures fail closed, with no host
+  execution fallback. Do not mount the Docker socket or host files into a
+  candidate container. Docker isolation still depends on the host daemon and
+  is not a substitute for a separately isolated machine. Mock checks are
+  static and are not execution proof. A model call itself is not interrupted
+  by the pipeline deadline. The demo makes
   persisted ledger/fingerprint resets opt-in via
   `python -m factory.demo --reset`.
 - Platform jobs: `runner/factory-platform.yml` needs owner review and copying
-  into `.github/workflows/` before GitHub runs it. The hosted verifier requires
-  the exact head and an independently trusted workflow Git blob (the drafted
-  workflow blob is `9b21e93f8252bc914a4d480e9446e20fd9abe2f3`); recheck the
-  head before relying on results. There is no dispatcher or proof linking
-  hosted CI to an uncommitted generated candidate. Windows and macOS pipeline
-  jobs therefore fail closed rather than package an unverified artifact.
+  into `.github/workflows/factory-platform.yml` before GitHub runs it.
+  `platform_checks` must name the repository, a trusted workflow branch
+  (`workflow_ref`), the exact 40-character candidate/workflow-helper commit
+  SHA, workflow and runner-script Git blob IDs, set
+  `allow_public_payload: true`, and name a factory-only credential environment
+  variable with Actions write and Contents read. This explicit opt-in permits
+  public candidate source and check argv to appear in the workflow run. The
+  factory dispatches that SHA as an input along with public candidate source
+  and check argv; its
+  credential is never passed to the workflow. The workflow itself has
+  `contents: read`, no secrets or deployment environment, a timeout, and
+  uploads a small result artifact. The factory verifies the exact SHA, unique
+  dispatch/run, platform job conclusion, and artifact contents before the
+  pipeline can package a Windows/macOS result. GitHub-hosted runs are bounded
+  and do not receive the factory credential.
 
 ## Where the policy gates are ENFORCED in code (not just documented)
 

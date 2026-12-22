@@ -8,6 +8,7 @@ import json
 import pytest
 
 from factory.adapters.chatbot import MockChatbot
+from factory.adapters.sandbox import Sandbox
 
 
 def test_success_reaches_packaged_artifact(pipeline):
@@ -180,23 +181,62 @@ def test_non_linux_candidate_never_packaged(pipeline):
 
 
 @pytest.mark.parametrize("platform", ["windows", "macos"])
-def test_hosted_static_success_is_not_runtime_proof(pipeline, monkeypatch, platform):
+def test_hosted_runtime_success_is_package_eligible(pipeline, monkeypatch, platform):
     from factory import pipeline as pipeline_module
     calls = []
 
-    def dispatch(config, job_id, code, platform, deadline):
-        calls.append((job_id, code, platform))
-        return {"static_ok": True, "reason": "static check passed", "run_id": 123}
+    def dispatch(config, job_id, code, platform, checks, deadline):
+        calls.append((job_id, code, platform, checks))
+        return {"runtime_ok": True, "reason": "runtime checks passed", "run_id": 123}
 
-    monkeypatch.setattr(pipeline_module, "dispatch_static_check", dispatch)
+    monkeypatch.setattr(pipeline_module, "dispatch_platform_check", dispatch)
     monkeypatch.setattr(pipeline._sandbox, "run_checks", lambda *a, **k: {"ok": True})
     result = pipeline.run({"id": "job", "text": "job", "os": platform})
-    assert result["status"] == "failed"
-    assert result["platform_check"]["static_ok"]
-    assert "runtime proof unavailable" in result["reason"]
-    assert "artifact" not in result
+    assert result["status"] == "packaged"
+    assert result["proof"]["ok"]
     assert calls[0][0] == "job" and "def solved" in calls[0][1]
     assert calls[0][2] == platform
+
+
+@pytest.mark.parametrize("platform", ["windows", "macos"])
+def test_hosted_runtime_failure_never_packages(pipeline, monkeypatch, platform):
+    from factory import pipeline as pipeline_module
+    monkeypatch.setattr(
+        pipeline_module, "dispatch_platform_check",
+        lambda *args: {"runtime_ok": False, "reason": "hosted runtime check failed"},
+    )
+    result = pipeline.run({"id": "job", "text": "job", "os": platform})
+    assert result["status"] == "failed"
+    assert "artifact" not in result
+
+
+def test_hosted_check_failure_retries_before_packaging(pipeline, monkeypatch):
+    from factory import pipeline as pipeline_module
+    outcomes = iter([
+        {"runtime_ok": False, "check_failed": True, "reason": "hosted step check failed",
+         "run_id": 12, "artifact_id": 34},
+        {"runtime_ok": True, "reason": "runtime checks passed",
+         "run_id": 13, "artifact_id": 35},
+    ])
+    monkeypatch.setattr(
+        pipeline_module, "dispatch_platform_check", lambda *args: next(outcomes),
+    )
+    result = pipeline.run({"id": "remote-retry", "text": "job", "os": "windows"})
+    assert result["status"] == "packaged"
+    assert result["proof"]["steps"][0]["checks"]["platform_check"]["run_id"] == 13
+    assert "platform-check-failed" in pipeline._ledger.states("remote-retry")
+
+
+def test_docker_unavailable_reason_is_recorded_on_job(pipeline, monkeypatch):
+    pipeline._sandbox = Sandbox(True, 5, 128, ["allowed.example"])
+    monkeypatch.setattr("factory.adapters.sandbox.shutil.which", lambda _: None)
+    result = pipeline.run({"id": "network-job", "text": "build"})
+    assert result["status"] == "failed"
+    assert any(
+        entry["state"] == "sandbox-unavailable"
+        and entry["detail"] == "Docker network isolation unavailable"
+        for entry in pipeline._ledger.entries("network-job")
+    )
 
 
 def test_steering_is_not_persisted_in_failure_fingerprints(pipeline):

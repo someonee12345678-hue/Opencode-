@@ -12,7 +12,7 @@ import time
 
 from .adapters.sandbox import Sandbox
 from .gates import PolicyGate
-from .platform_checks import dispatch_static_check, requested_os
+from .platform_checks import dispatch_platform_check, requested_os
 
 
 class BudgetExceeded(Exception):
@@ -44,6 +44,7 @@ class Pipeline:
             config.get("sandbox", {}).get("max_seconds", 59),
             config.get("sandbox", {}).get("max_memory_mb", 256),
             config.get("sandbox", {}).get("network_allowlist"),
+            config.get("sandbox", {}).get("docker_image"),
         )
         self._step_checks = pipe.get("step_checks", [])
 
@@ -149,27 +150,46 @@ class Pipeline:
                     return budget_result()
                 candidate_code = self._extract_code(reply)
                 if platform != "linux":
-                    # A Linux sandbox pass plus a hosted syntax check cannot
-                    # substitute for isolated execution on the requested OS.
-                    result = dispatch_static_check(
+                    result = dispatch_platform_check(
                         self._config.get("platform_checks"), job["id"],
-                        candidate_code, platform, deadline,
+                        candidate_code, platform, self._step_checks, deadline,
                     )
-                    self._ledger.record(job["id"], "failed", "hosted runtime proof unavailable")
-                    return {
-                        "id": job["id"], "status": "failed", "clean": True,
-                        "reason": (
-                            "hosted runtime proof unavailable: no isolated candidate "
-                            "execution on Windows/macOS; static check only"
-                        ),
-                        "platform_check": result,
-                    }
+                    if not result["runtime_ok"]:
+                        if not result.get("check_failed"):
+                            self._ledger.record(
+                                job["id"], "failed", "hosted runtime check unavailable",
+                            )
+                            return {
+                                "id": job["id"], "status": "failed", "clean": True,
+                                "reason": result["reason"],
+                                "platform_check": result,
+                            }
+                        checks = {
+                            "ok": False, "error": result["reason"],
+                            "platform_check": result,
+                        }
+                        self._ledger.record(
+                            job["id"], "platform-check-failed",
+                            "%s run=%s" % (result["reason"], result.get("run_id", "")),
+                        )
+                        continue
+                    else:
+                        checks = {"ok": True, "error": "", "platform_check": result}
+                        break
                 checks = self._sandbox.run_checks(
                     candidate_code, self._step_checks,
                     timeout=max(0, deadline - time.monotonic()),
                 )
                 if budget_failed():
                     return budget_result()
+                if checks.get("error") in (
+                    "Docker network isolation unavailable",
+                    "invalid network allowlist",
+                    "network allowlist requires isolated execution",
+                ):
+                    self._ledger.record(
+                        job["id"], "sandbox-unavailable", checks["error"],
+                    )
                 if checks["ok"]:
                     break
             if has_steering and not checks["ok"]:

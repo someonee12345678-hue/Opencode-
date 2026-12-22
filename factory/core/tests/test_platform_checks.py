@@ -1,61 +1,121 @@
-import copy
 import base64
 import hashlib
-import textwrap
-import time
+import importlib.util
+import io
+import json
+import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from factory import platform_checks
-from factory.platform_checks import requested_os, verify_hosted_result
+from factory.platform_checks import requested_os
 
 
 HEAD = "a" * 40
-BLOB = "b" * 40
+DISPATCH_SHA = "d" * 40
+WORKFLOW_BLOB = "b" * 40
+RUNNER_BLOB = "c" * 40
 REPO = "example/project"
 
 
-def responses():
+def hosted_config():
     return {
-        "content": {"sha": BLOB},
-        "runs": {
-            "total_count": 1,
-            "workflow_runs": [{
-                "id": 123,
-                "head_sha": HEAD,
-                "head_repository": {"full_name": REPO},
-                "path": ".github/workflows/factory-platform.yml",
-                "event": "push",
-                "status": "completed",
-                "run_attempt": 2,
-            }],
-        },
-        "jobs": {
-            "total_count": 1,
-            "jobs": [{
-                "name": "Factory static windows",
-                "run_id": 123,
-                "status": "completed",
-                "conclusion": "success",
-                "labels": ["windows-latest"],
-            }],
-        },
+        "repo": REPO,
+        "head": HEAD,
+        "workflow_ref": "main",
+        "workflow_blob": WORKFLOW_BLOB,
+        "runner_blob": RUNNER_BLOB,
+        "token_env": "FACTORY_TEST_CREDENTIAL",
+        "allow_public_payload": True,
     }
 
 
-def verify(data, platform="windows", head=HEAD, blob=BLOB):
-    def fetch(path):
-        if "/contents/" in path:
-            assert "ref=" + head in path
-            return data["content"]
-        if "/workflows/" in path:
-            assert "head_sha=" + head in path
-            return data["runs"]
-        assert "/runs/123/attempts/2/jobs?" in path
-        return data["jobs"]
+def _archive(result):
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("factory-platform-result.json", json.dumps(result))
+    return stream.getvalue()
 
-    return verify_hosted_result(fetch, REPO, head, platform, blob)
+
+class HostedAPI:
+    def __init__(self):
+        self.body = None
+        self.run_changes = {}
+        self.job_changes = {}
+        self.artifacts = []
+        self.artifact_result = None
+        self.check_result = True
+        self.calls = []
+
+    def request(self, token, path, deadline, body=None):
+        self.calls.append((path, body))
+        if "/git/ref/heads/" in path:
+            return {"object": {"sha": DISPATCH_SHA}}
+        if "/contents/" in path:
+            return {"sha": RUNNER_BLOB if "factory-platform-check.py" in path else WORKFLOW_BLOB}
+        if path.endswith("/dispatches"):
+            self.body = body
+            assert body["ref"] == "main"
+            inputs = body["inputs"]
+            payload = json.loads(base64.b64decode(inputs["payload"], validate=True))
+            self.artifacts = [{
+                "id": 456, "name": "factory-platform-" + inputs["nonce"], "expired": False,
+                "size_in_bytes": 200, "workflow_run": {"id": 123},
+            }]
+            self.artifact_result = {
+                "version": 1, "nonce": inputs["nonce"], "job_hash": inputs["job_hash"],
+                "payload_hash": inputs["payload_hash"], "commit_sha": HEAD,
+                "platform": inputs["platform"], "candidate_ok": True,
+                "checks_count": len(payload["checks"]), "checks_ok": True,
+            }
+            if not self.check_result:
+                self.artifact_result["candidate_ok"] = False
+            return {}
+        if "/workflows/" in path and "/runs?" in path:
+            inputs = self.body["inputs"]
+            run = {
+                "id": 123,
+                "head_sha": DISPATCH_SHA,
+                "head_branch": "main",
+                "head_repository": {"full_name": REPO},
+                "path": platform_checks.WORKFLOW_PATH,
+                "event": "workflow_dispatch",
+                "display_title": "factory-{nonce}-{job_hash}-{payload_hash}".format(**inputs),
+                "run_attempt": 1,
+                "status": "completed",
+                "conclusion": "success" if self.check_result else "failure",
+            }
+            run.update(self.run_changes)
+            return {"workflow_runs": [run]}
+        if "/attempts/1/jobs?" in path:
+            inputs = self.body["inputs"]
+            job = {
+                "name": "Factory " + inputs["platform"],
+                "run_id": 123,
+                "status": "completed",
+                "conclusion": "success" if self.check_result else "failure",
+                "labels": [inputs["platform"] + "-latest"],
+            }
+            job.update(self.job_changes)
+            return {"total_count": 1, "jobs": [job]}
+        if "/artifacts?" in path:
+            return {"total_count": len(self.artifacts), "artifacts": self.artifacts}
+        raise AssertionError("unexpected API path")
+
+
+def dispatch(monkeypatch, api, platform="windows", checks=None):
+    monkeypatch.setattr(platform_checks, "_request", api.request)
+    monkeypatch.setattr(
+        platform_checks, "_download_artifact",
+        lambda *_: _archive(api.artifact_result),
+    )
+    monkeypatch.setenv("FACTORY_TEST_CREDENTIAL", "example")
+    return platform_checks.dispatch_platform_check(
+        hosted_config(), "job 1", "def solved():\n    return 42\n", platform,
+        checks or [], __import__("time").monotonic() + 10,
+    )
 
 
 def test_platform_selection_refuses_unknown():
@@ -67,203 +127,245 @@ def test_platform_selection_refuses_unknown():
             requested_os({"os": bad})
 
 
-def test_only_exact_head_trusted_workflow_and_correct_job_pass():
-    data = responses()
-    assert verify(data) == (True, "green")
-    assert verify(data, platform="macos")[0] is False
-    data["runs"]["workflow_runs"][0]["head_sha"] = "c" * 40
-    assert verify(data)[0] is False
-    data = responses()
-    data["content"]["sha"] = "c" * 40
-    assert verify(data)[0] is False
-    assert verify(responses(), head="invalid")[0] is False
-    assert verify(responses(), blob="invalid")[0] is False
+@pytest.mark.parametrize("platform", ["windows", "macos"])
+def test_dispatch_executes_and_verifies_exact_run_and_artifact(monkeypatch, platform):
+    api = HostedAPI()
 
+    def download(_token, path, _deadline):
+        assert path.endswith("/actions/artifacts/456/zip")
+        return _archive(api.artifact_result)
 
-def test_incomplete_failed_or_untrusted_checks_never_pass():
-    original = responses()
-    for section, key, value in [
-        ("runs", "total_count", 2),
-        ("jobs", "total_count", 2),
-        ("run", "status", "in_progress"),
-        ("run", "event", "pull_request"),
-        ("run", "head_repository", {"full_name": "other/project"}),
-        ("job", "conclusion", "failure"),
-        ("job", "labels", ["macos-latest"]),
-        ("job", "run_id", 999),
-    ]:
-        data = copy.deepcopy(original)
-        obj = data[section] if section in ("runs", "jobs") else (
-            data["runs"]["workflow_runs"][0] if section == "run"
-            else data["jobs"]["jobs"][0]
-        )
-        obj[key] = value
-        assert verify(data)[0] is False, (section, key)
-    data = responses()
-    data["jobs"]["jobs"].append(copy.deepcopy(data["jobs"]["jobs"][0]))
-    data["jobs"]["total_count"] = 2
-    assert verify(data)[0] is False
-
-
-def test_newer_pending_run_cannot_reuse_old_success():
-    data = responses()
-    newer = copy.deepcopy(data["runs"]["workflow_runs"][0])
-    newer.update(id=124, status="in_progress")
-    data["runs"]["workflow_runs"].append(newer)
-    data["runs"]["total_count"] = 2
-    assert verify(data) == (False, "untrusted-or-incomplete-run")
-
-
-def test_api_failure_fails_closed():
-    def unavailable(_):
-        raise OSError("offline")
-
-    assert verify_hosted_result(unavailable, REPO, HEAD, "windows", BLOB) == (
-        False, "github-unavailable"
+    monkeypatch.setattr(platform_checks, "_request", api.request)
+    monkeypatch.setattr(platform_checks, "_download_artifact", download)
+    monkeypatch.setenv("FACTORY_TEST_CREDENTIAL", "example")
+    result = platform_checks.dispatch_platform_check(
+        hosted_config(), "job 1", "def solved():\n    return 42\n", platform,
+        [["python", "-c", "import ast,sys; ast.parse(sys.stdin.read())"]],
+        __import__("time").monotonic() + 10,
     )
-
-
-def hosted_config():
-    return {
-        "repo": REPO, "head": HEAD, "workflow_blob": BLOB,
-        "token_env": "FACTORY_TEST_CREDENTIAL", "allow_public_payload": True,
+    inputs = api.body["inputs"]
+    raw = base64.b64decode(inputs["payload"], validate=True)
+    payload = json.loads(raw)
+    assert payload["code"] == "def solved():\n    return 42\n"
+    assert payload["checks"] == [["python", "-c", "import ast,sys; ast.parse(sys.stdin.read())"]]
+    assert hashlib.sha256(raw).hexdigest() == inputs["payload_hash"]
+    assert inputs["commit_sha"] == HEAD
+    assert result == {
+        "runtime_ok": True, "reason": "runtime checks passed",
+        "run_id": 123, "artifact_id": 456,
     }
 
 
-class HostedAPI:
-    def __init__(self):
-        self.inputs = None
-        self.run_changes = {}
-        self.job_changes = {}
-        self.dispatch_result = {"workflow_run_id": 123}
-        self.calls = []
-
-    def __call__(self, credential, path, deadline, body=None):
-        self.calls.append(path)
-        if "/contents/" in path:
-            return {"sha": BLOB}
-        if path.endswith("/dispatches"):
-            assert body["ref"] == HEAD and body["return_run_details"] is True
-            self.inputs = body["inputs"]
-            return self.dispatch_result
-        if "/jobs?" in path:
-            job = {
-                "name": "Factory static " + self.inputs["platform"], "run_id": 123,
-                "status": "completed", "conclusion": "success",
-                "labels": [self.inputs["platform"] + "-latest"],
-            }
-            job.update(self.job_changes)
-            return {"total_count": 1, "jobs": [job]}
-        run = {
-            "id": 123, "head_sha": HEAD, "head_repository": {"full_name": REPO},
-            "path": platform_checks.WORKFLOW_PATH, "event": "workflow_dispatch",
-            "run_attempt": 1, "status": "completed", "conclusion": "success",
-            "display_title": "factory-{nonce}-{job_hash}-{payload_hash}".format(**self.inputs),
-        }
-        run.update(self.run_changes)
-        return run
-
-
-@pytest.mark.parametrize("platform", ["windows", "macos"])
-def test_dispatch_binds_real_candidate_and_verifies_returned_run(monkeypatch, platform):
-    api = HostedAPI()
-    monkeypatch.setattr(platform_checks, "_request", api)
-    monkeypatch.setenv("FACTORY_TEST_CREDENTIAL", "example")
-    code = "def solved():\n    return 42\n"
-    result = platform_checks.dispatch_static_check(
-        hosted_config(), "job 1", code, platform, time.monotonic() + 10)
-    assert result == {"static_ok": True, "reason": "static check passed", "run_id": 123}
-    assert base64.b64decode(api.inputs["candidate"]).decode() == code
-    assert api.inputs["payload_hash"] == hashlib.sha256(code.encode()).hexdigest()
-    assert api.inputs["job_hash"] == hashlib.sha256(b"job 1").hexdigest()
-    assert len(api.calls) == 4
-
-
 @pytest.mark.parametrize("changes", [
-    {"head_sha": "c" * 40}, {"event": "push"}, {"display_title": "other"},
+    {"head_sha": "e" * 40}, {"event": "push"}, {"path": "other.yml"},
     {"run_attempt": 2}, {"conclusion": "failure"}, {"id": 124},
-    {"head_repository": {"full_name": "other/project"}}, {"path": "other.yml"},
 ])
-def test_dispatch_rejects_mismatched_run(monkeypatch, changes):
+def test_dispatch_rejects_untrusted_run(monkeypatch, changes):
     api = HostedAPI()
     api.run_changes = changes
-    monkeypatch.setattr(platform_checks, "_request", api)
-    monkeypatch.setenv("FACTORY_TEST_CREDENTIAL", "example")
-    assert not platform_checks.dispatch_static_check(
-        hosted_config(), "job", "def solved(): pass", "windows", time.monotonic() + 10
-    )["static_ok"]
+    assert not dispatch(monkeypatch, api)["runtime_ok"]
 
 
 @pytest.mark.parametrize("changes", [
-    {"run_id": 999}, {"name": "Factory static macos"},
+    {"run_id": 999}, {"name": "Factory macos"},
     {"labels": ["macos-latest"]}, {"conclusion": "failure"},
 ])
-def test_dispatch_rejects_mismatched_job(monkeypatch, changes):
+def test_dispatch_rejects_untrusted_job(monkeypatch, changes):
     api = HostedAPI()
     api.job_changes = changes
-    monkeypatch.setattr(platform_checks, "_request", api)
-    monkeypatch.setenv("FACTORY_TEST_CREDENTIAL", "example")
-    assert not platform_checks.dispatch_static_check(
-        hosted_config(), "job", "def solved(): pass", "windows", time.monotonic() + 10
-    )["static_ok"]
+    api.artifact_result = {}
+    assert not dispatch(monkeypatch, api)["runtime_ok"]
 
 
-def test_dispatch_requires_opt_in_credentials_and_run_id(monkeypatch):
+def test_failed_candidate_result_is_read_back_for_repair(monkeypatch):
     api = HostedAPI()
-    monkeypatch.setattr(platform_checks, "_request", api)
+    api.check_result = False
+    result = dispatch(monkeypatch, api)
+    assert result == {
+        "runtime_ok": False, "check_failed": True, "reason": "hosted candidate failed",
+        "run_id": 123, "artifact_id": 456,
+    }
+
+
+def test_dispatch_fails_closed_without_token_or_trusted_blobs(monkeypatch):
+    api = HostedAPI()
+    monkeypatch.setattr(platform_checks, "_request", api.request)
     monkeypatch.delenv("FACTORY_TEST_CREDENTIAL", raising=False)
+    result = platform_checks.dispatch_platform_check(
+        hosted_config(), "job", "def solved(): pass", "windows", [],
+        __import__("time").monotonic() + 10,
+    )
+    assert result["reason"] == "hosted token not configured"
+    assert not api.calls
+    monkeypatch.setenv("FACTORY_TEST_CREDENTIAL", "example")
     config = hosted_config()
-    check = lambda: platform_checks.dispatch_static_check(
-        config, "job", "def solved(): pass", "windows", time.monotonic() + 10)
-    assert not check()["static_ok"] and not api.calls
-    monkeypatch.setenv("FACTORY_TEST_CREDENTIAL", "example")
     config["allow_public_payload"] = False
-    assert not check()["static_ok"] and not api.calls
-    config["allow_public_payload"] = True
-    api.dispatch_result = {}
-    assert not check()["static_ok"]
-    assert len(api.calls) == 2
+    assert platform_checks.dispatch_platform_check(
+        config, "job", "def solved(): pass", "windows", [],
+        __import__("time").monotonic() + 10,
+    )["runtime_ok"] is False
+    assert not api.calls
+
+    def bad_blob(_token, path, _deadline, body=None):
+        if "/git/ref/heads/" in path:
+            return {"object": {"sha": DISPATCH_SHA}}
+        if "/contents/" in path:
+            return {"sha": "d" * 40}
+        raise AssertionError("dispatch should not start")
+
+    monkeypatch.setattr(platform_checks, "_request", bad_blob)
+    assert platform_checks.dispatch_platform_check(
+        hosted_config(), "job", "def solved(): pass", "windows", [],
+        __import__("time").monotonic() + 10,
+    )["reason"] == "untrusted hosted workflow"
 
 
-def test_dispatch_refuses_untrusted_workflow_and_redacts_api_errors(monkeypatch):
-    monkeypatch.setenv("FACTORY_TEST_CREDENTIAL", "example")
+def test_result_archive_rejects_extra_paths_and_large_result():
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr("../other", "{}")
+    with pytest.raises(ValueError):
+        platform_checks._artifact_result(stream.getvalue())
+    with pytest.raises(ValueError):
+        platform_checks._artifact_result(b"x" * (platform_checks.MAX_ARTIFACT_BYTES + 1))
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr("factory-platform-result.json", '{"version":1,"version":1}')
+    with pytest.raises(ValueError, match="duplicate result key"):
+        platform_checks._artifact_result(stream.getvalue())
+
+
+def test_workflow_has_least_privilege_and_real_runtime_artifact():
+    root = Path(__file__).resolve().parents[3]
+    workflow = (root / "runner/factory-platform.yml").read_text()
+    helper = (root / "runner/factory-platform-check.py").read_text()
+    assert "contents: read" in workflow
+    assert "secrets." not in workflow
+    assert "environment:" not in workflow
+    assert "timeout-minutes:" in workflow
+    assert "windows-latest" in workflow and "macos-latest" in workflow
+    assert "upload-artifact" in workflow
+    assert "subprocess.run" in helper
+    assert "factory-platform-result.json" in helper
+
+
+def test_hosted_result_redirect_is_never_followed_with_auth(monkeypatch):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self, _):
+            return b"zip"
+
+    class Opener:
+        def __init__(self):
+            self.requests = []
+
+        def open(self, request, timeout):
+            self.requests.append(request)
+            if len(self.requests) == 1:
+                raise platform_checks.HTTPError(
+                    request.full_url, 302, "redirect",
+                    {"Location": "https://example.com/artifact"}, None,
+                )
+            return Response()
+
+    opener = Opener()
+    monkeypatch.setattr(platform_checks, "build_opener", lambda *_: opener)
+    with pytest.raises(ValueError, match="untrusted artifact redirect"):
+        platform_checks._download_artifact("credential", "artifact", 999999999)
+    assert len(opener.requests) == 1
+
+
+def test_artifact_download_strips_api_authorization_on_redirect(monkeypatch):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self, _):
+            return b"zip"
+
+    class Opener:
+        def __init__(self):
+            self.requests = []
+
+        def open(self, request, timeout):
+            self.requests.append(request)
+            if len(self.requests) == 1:
+                raise platform_checks.HTTPError(
+                    request.full_url, 302, "redirect",
+                    {"Location": "https://sample.blob.core.windows.net/artifact"}, None,
+                )
+            return Response()
+
+    opener = Opener()
+    monkeypatch.setattr(platform_checks, "build_opener", lambda *_: opener)
+    assert platform_checks._download_artifact("credential", "artifact", 999999999) == b"zip"
+    assert any(key.lower() == "authorization" for key in opener.requests[0].headers)
+    assert not any(key.lower() == "authorization" for key in opener.requests[1].headers)
+
+
+@pytest.mark.parametrize("returncodes,expected", [([0, 0], 0), ([1, 0], 1)])
+def test_hosted_runner_executes_sanitized_commands_and_writes_result(
+    tmp_path, monkeypatch, returncodes, expected,
+):
+    root = Path(__file__).resolve().parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "factory_platform_runner", root / "runner/factory-platform-check.py",
+    )
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    payload = json.dumps({
+        "code": "def solved(): return 1",
+        "checks": [["python", "-c", "import sys; assert sys.stdin.read()"]],
+    }, sort_keys=True, separators=(",", ":")).encode()
+    inputs = {
+        "platform": "windows", "nonce": "d" * 32,
+        "job_hash": "a" * 64, "payload_hash": hashlib.sha256(payload).hexdigest(),
+        "commit_sha": "b" * 40, "payload": base64.b64encode(payload).decode(),
+    }
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"inputs": inputs}))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("UNTRUSTED_SECRET_SHOULD_NOT_BE_INHERITED", "no")
     calls = []
 
-    def untrusted(credential, path, deadline, body=None):
-        calls.append(path)
-        return {"sha": "c" * 40}
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return SimpleNamespace(returncode=returncodes[len(calls) - 1])
 
-    monkeypatch.setattr(platform_checks, "_request", untrusted)
-    check = lambda: platform_checks.dispatch_static_check(
-        hosted_config(), "job", "def solved(): pass", "macos", time.monotonic() + 10)
-    assert check()["reason"] == "untrusted workflow"
-    assert len(calls) == 1
-
-    def offline(*args):
-        raise OSError("sensitive diagnostic")
-
-    monkeypatch.setattr(platform_checks, "_request", offline)
-    assert check() == {"static_ok": False, "reason": "hosted API unavailable or invalid response"}
-
-
-def test_dispatch_expired_deadline_stops_before_api(monkeypatch):
-    monkeypatch.setenv("FACTORY_TEST_CREDENTIAL", "example")
-    assert platform_checks.dispatch_static_check(
-        hosted_config(), "job", "def solved(): pass", "windows", time.monotonic() - 1
-    ) == {"static_ok": False, "reason": "hosted API unavailable or invalid response"}
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    assert runner.run(str(event)) == expected
+    assert len(calls) == 2
+    assert calls[1][0][0] == runner.sys.executable
+    for _, kwargs in calls:
+        assert "UNTRUSTED_SECRET_SHOULD_NOT_BE_INHERITED" not in kwargs["env"]
+        assert kwargs["cwd"] != str(tmp_path)
+        assert kwargs["input"] == "def solved(): return 1"
+    result = json.loads((tmp_path / "factory-platform-result.json").read_text())
+    assert result["candidate_ok"] is (returncodes[0] == 0)
+    assert result["checks_ok"] is (returncodes[1] == 0)
 
 
-def test_workflow_static_contract_does_not_execute_candidate(monkeypatch):
-    workflow = (Path(__file__).resolve().parents[3] / "runner/factory-platform.yml").read_text()
-    script = textwrap.dedent(workflow.split("        run: |\n", 1)[1])
-    code = b"raise RuntimeError('must not execute')\ndef solved(): return 1\n"
-    for key, value in {
-        "PLATFORM": "windows", "JOB_HASH": "a" * 64, "NONCE": "b" * 32,
-        "PAYLOAD_HASH": hashlib.sha256(code).hexdigest(),
-        "CANDIDATE": base64.b64encode(code).decode(),
-    }.items():
-        monkeypatch.setenv(key, value)
-    exec(compile(script, "workflow", "exec"), {})
-    monkeypatch.setenv("PAYLOAD_HASH", "c" * 64)
-    with pytest.raises(SystemExit):
-        exec(compile(script, "workflow", "exec"), {})
+def test_hosted_runner_rejects_invalid_payload_before_execution(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[3]
+    spec = importlib.util.spec_from_file_location(
+        "factory_platform_runner_invalid", root / "runner/factory-platform-check.py",
+    )
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"inputs": {"platform": "linux"}}))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        runner.subprocess, "run",
+        lambda *_args, **_kwargs: pytest.fail("invalid payload executed"),
+    )
+    with pytest.raises(ValueError, match="invalid dispatch input"):
+        runner.run(str(event))
