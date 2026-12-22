@@ -155,8 +155,7 @@ commands and fails closed rather than reporting them green.
   by the pipeline deadline. The demo makes
   persisted ledger/fingerprint resets opt-in via
   `python -m factory.demo --reset`.
-- Platform jobs: `runner/factory-platform.yml` needs owner review and copying
-  into `.github/workflows/factory-platform.yml` before GitHub runs it.
+- Platform jobs: `runner/factory-platform.yml` is the template; the live copy is `.github/workflows/factory-platform.yml`
   `platform_checks` must name the repository, a trusted workflow branch
   (`workflow_ref`), the exact 40-character candidate/workflow-helper commit
   SHA, workflow and runner-script Git blob IDs, set
