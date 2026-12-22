@@ -1,5 +1,8 @@
 # Panel router
 
+For the shared panel/factory job record, cross-lane checkpoints, HTTP and MCP
+client protocol, see [INTEROP.md](INTEROP.md).
+
 ## Flows
 
 Flow definitions are configuration, not a place for secrets, case files or

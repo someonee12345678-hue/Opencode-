@@ -22,7 +22,8 @@ class GitRunner:
             output = "true\n" if "--is-bare-repository" in args else "b" * 40 + "\n"
         else:
             output = ""
-        return SimpleNamespace(returncode=0, stdout=output, stderr="")
+        returncode = 1 if "diff" in args and "--quiet" in args else 0
+        return SimpleNamespace(returncode=returncode, stdout=output, stderr="")
 
 
 def test_workspace_caches_clone_fetches_revisions_and_falls_back_to_git(tmp_path):
@@ -87,6 +88,42 @@ def test_workspace_rejects_untrusted_repository_inputs(
         manager.prepare(owner, repo, sha, pull, expected_head_sha="b" * 40)
 
     assert runner.calls == []
+
+
+def test_shared_job_branch_checkpoint_uses_compact_public_context(tmp_path):
+    runner = GitRunner()
+    manager = WorkspaceManager(tmp_path / "cache", runner=runner)
+    workspace = manager.prepare_job("owner", "repo", "job-17", "a" * 40)
+    published = []
+    result = manager.checkpoint_job(
+        workspace,
+        {"id": "job-17", "privacy": "public"},
+        {"brief": "public example", "decisions": ["plan complete"],
+         "files_touched": ["src/example.py"], "last_test_result": True,
+         "next_step": "review"},
+        publish=lambda repository, branch, head: published.append(
+            (repository, branch, head)
+        ) or True,
+    )
+
+    assert workspace.branch == "job/job-17"
+    assert result["published"] is True
+    assert published[0][1] == "job/job-17"
+    assert (workspace.head / ".job" / "job-17.json").is_file()
+    assert any("commit" in args for args, _ in runner.calls)
+    assert not any("push" in args for args, _ in runner.calls)
+    assert all("GH_TOKEN" not in kwargs["env"] for _, kwargs in runner.calls)
+
+
+def test_shared_job_branch_refuses_private_context(tmp_path):
+    manager = WorkspaceManager(tmp_path / "cache", runner=GitRunner())
+    workspace = manager.prepare_job("owner", "repo", "private-17", "a" * 40)
+
+    with pytest.raises(PermissionError):
+        manager.checkpoint_job(
+            workspace, {"id": "private-17", "privacy": "kid"},
+            {"brief": "private"},
+        )
 
 
 def test_workspace_does_not_expose_subprocess_output(tmp_path):

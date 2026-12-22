@@ -16,6 +16,7 @@ from pathlib import Path
 from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate, validate_phone_heartbeat_fields
 from panel.critics import critic_author
 from panel.ledger import Ledger
+from panel.jobs import JobStore
 from panel.register import LaneScoreStore, default_lane_score_path, load_register
 from panel.router import Router
 from panel.usage import GitHubUsage
@@ -112,6 +113,15 @@ class Controller:
             );
         """)
         self.db.commit()
+        self.job_store = JobStore(self.state_dir / "jobs.sqlite3")
+        shared_path = os.environ.get("OPENCODE_JOBS_DB")
+        self.shared_job_store = (
+            JobStore(shared_path)
+            if shared_path and Path(shared_path).expanduser().resolve()
+            != (self.state_dir / "jobs.sqlite3").resolve()
+            else None
+        )
+        self._migrate_job_records()
         self.score_store = LaneScoreStore(default_lane_score_path())
         self.router = Router(
             self.lanes,
@@ -124,8 +134,45 @@ class Controller:
             self.db.execute("UPDATE jobs SET state='queued' WHERE state='selected'")
 
     def close(self):
+        if self.shared_job_store is not None:
+            self.shared_job_store.close()
+        self.job_store.close()
         self.db.close()
         self.lock.close()
+
+    def _migrate_job_records(self):
+        rows = self.db.execute(
+            "SELECT id,envelope,state,lane,result FROM jobs WHERE envelope!='{}'"
+        ).fetchall()
+        for job_id, encoded, state, lane, result in rows:
+            job = json.loads(encoded)
+            target = (
+                self.shared_job_store
+                if self.shared_job_store is not None and job.get("privacy") == "public"
+                else self.job_store
+            )
+            target.create(job)
+            target.update(
+                job_id, status=state, lane=lane,
+                result={"reason": result} if result else None,
+            )
+            if target is self.shared_job_store:
+                self.job_store.delete(job_id)
+
+    def _sync_job(self, job_id, **changes):
+        record = self.job_store.get(job_id)
+        store = self.job_store
+        if record is None and self.shared_job_store is not None:
+            record = self.shared_job_store.get(job_id)
+            store = self.shared_job_store
+        if record is not None and store is self.job_store and self.shared_job_store is not None:
+            if record["job"].get("privacy") == "public":
+                self.shared_job_store.create(record["job"])
+                self.shared_job_store.update(job_id, **changes)
+                self.job_store.delete(job_id)
+                return
+        if record is not None:
+            store.update(job_id, **changes)
 
     def submit(self, job):
         validate(job)
@@ -157,6 +204,19 @@ class Controller:
                 )
             except sqlite3.IntegrityError as exc:
                 raise ValueError("duplicate job or idempotency key") from exc
+        target_store = (
+            self.shared_job_store
+            if self.shared_job_store is not None and job["privacy"] == "public"
+            else self.job_store
+        )
+        try:
+            target_store.create(job)
+            target_store.update(job["id"], status="approval" if hold else "queued")
+        except Exception:
+            target_store.delete(job["id"])
+            with self.db:
+                self.db.execute("DELETE FROM jobs WHERE id=?", (job["id"],))
+            raise
         return "approval" if hold else "queued"
 
     def approvals(self):
@@ -176,11 +236,20 @@ class Controller:
             )
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting approval")
+        self._sync_job(job_id, status="queued" if approve else "denied",
+                       decision={"approved": approve})
 
     def jobs(self):
-        return [dict(zip(("id", "state", "lane", "progress"), row)) for row in self.db.execute(
+        items = [dict(zip(("id", "state", "lane", "progress"), row)) for row in self.db.execute(
             "SELECT id,state,lane,progress FROM jobs ORDER BY created,id"
         )]
+        if self.shared_job_store is not None:
+            for item in items:
+                record = self.shared_job_store.get(item["id"])
+                if record is not None:
+                    item["state"] = record["status"]
+                    item["lane"] = record["lane"]
+        return items
 
     @staticmethod
     def _stall_key(item):
@@ -213,6 +282,7 @@ class Controller:
             )
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting completion")
+        self._sync_job(job_id, status="done" if succeeded else "failed")
         self._clear_job_stall_notice(job_id)
 
     def progress(self, job_id, *, proof):
@@ -225,6 +295,7 @@ class Controller:
             )
         if cursor.rowcount != 1:
             raise ValueError("job is not awaiting completion")
+        self._sync_job(job_id, status="running")
         self._clear_job_stall_notice(job_id)
 
     def run_queue(self, *, execute=None, allowance=None, verify_signature=None, legal=True,
@@ -246,6 +317,15 @@ class Controller:
         for job_id, encoded, approved, previous_lane, previous_reason in rows:
             nodes = self.nodes()
             job = json.loads(encoded)
+            if self.shared_job_store is not None and job["privacy"] == "public":
+                record = self.shared_job_store.get(job_id)
+                if record is not None:
+                    with self.db:
+                        self.db.execute(
+                            "UPDATE jobs SET state=?,lane=?,progress=? WHERE id=?",
+                            (record["status"], record["lane"], _stamp(self.clock()), job_id),
+                        )
+                continue
             author = critic_author(job)
             available_lanes = [
                 lane for lane in self.lanes
@@ -327,6 +407,11 @@ class Controller:
                     (state, result.get("lane"), state, _stamp(self.clock()),
                      result.get("reason"), job_id),
                 )
+            self._sync_job(
+                job_id, status=state, lane=result.get("lane"),
+                result={"reason": result.get("reason")} if result.get("reason") else None,
+                decision={"status": status, "lane": result.get("lane")},
+            )
             if status == "done" and job["kind"] == "scrape":
                 self.router.ledger.append(
                     event="scrape_result", lane=result.get("lane"), kind="scrape",
@@ -449,11 +534,19 @@ class Controller:
 
     def prune(self):
         cutoff = _stamp(self.clock() - timedelta(days=RETENTION_DAYS))
+        expired = [row[0] for row in self.db.execute(
+            "SELECT id FROM jobs WHERE state IN ('done','denied','failed') "
+            "AND progress<=? AND envelope!='{}'", (cutoff,),
+        )]
         with self.db:
             self.db.execute(
                 "UPDATE jobs SET envelope='{}',result=NULL WHERE state IN ('done','denied','failed') "
                 "AND progress<=? AND envelope!='{}'", (cutoff,),
             )
+        for job_id in expired:
+            self.job_store.prune(job_id)
+            if self.shared_job_store is not None:
+                self.shared_job_store.prune(job_id)
 
     def run_once(self, **routing):
         self.run_queue(**routing)

@@ -346,6 +346,15 @@ class JobQueue:
                     return copy.deepcopy(result)
             return None
 
+    def all(self):
+        """Return persisted queue records for one-time canonical-store migration."""
+        with self._store.transaction() as state:
+            self._expire(state, time.time())
+            return copy.deepcopy([
+                {key: row[key] for key in ("job", "state", "result", "lane")}
+                for row in state["jobs"]
+            ])
+
     def events(self, job_id):
         with self._store.transaction() as state:
             return copy.deepcopy([event for event in state["events"] if event["job"] == job_id])
