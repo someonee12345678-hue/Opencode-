@@ -218,6 +218,7 @@ class PhoneServiceTests(unittest.TestCase):
         with patch.object(bridge_module, "_REPO_ROOT", self.path.resolve() / "checkout"):
             adapter.state = bridge_module.State(self.path / "receiver")
         controller = Controller.__new__(Controller)
+        controller.score_store = None
         controller.db = sqlite3.connect(":memory:")
         self.addCleanup(controller.db.close)
         controller.db.execute("CREATE TABLE nodes (id TEXT PRIMARY KEY, heartbeat TEXT, "
@@ -312,6 +313,7 @@ class PinnedPhoneTests(unittest.TestCase):
         self.allowance = self.path / "allowance.json"
         self.allowance.write_text(json.dumps(snapshot()), encoding="utf-8")
         self.controller = Controller.__new__(Controller)
+        self.controller.score_store = None
         self.controller.db = sqlite3.connect(":memory:")
         self.addCleanup(self.controller.db.close)
         self.controller.db.execute(
