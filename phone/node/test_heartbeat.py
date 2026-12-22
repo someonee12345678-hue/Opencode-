@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from panel.controller import Controller
-from phone.node.heartbeat import collect_heartbeat, collect_telemetry
+from phone.node.heartbeat import battery_safe, collect_heartbeat, collect_telemetry, sign_heartbeat, verify_heartbeat
 
 
 def commands(battery, wifi):
@@ -79,3 +79,23 @@ def test_heartbeat_matches_panel_contract(tmp_path):
     controller = Controller(tmp_path, heartbeat_verifier=lambda _: True)
     controller.heartbeat(heartbeat)
     assert controller.nodes()["phone"]["heartbeat"]["battery"] == 72
+
+
+def test_heartbeat_signatures_bind_node_and_fields():
+    key = b"x" * 32
+    heartbeat = {"node_id": "phone", "sequence": 1}
+    heartbeat["signature"] = sign_heartbeat(heartbeat, key)
+    assert verify_heartbeat(heartbeat, key)
+    heartbeat["sequence"] = 2
+    assert not verify_heartbeat(heartbeat, key)
+
+
+@pytest.mark.parametrize("battery,expected", [
+    ({"temperature": 39, "percentage": 80}, True),
+    ({"temperature": 40, "percentage": 80}, False),
+    ({"temperature": 20, "percentage": 19}, False),
+    ({"temperature": float("nan"), "percentage": 80}, False),
+    ({}, False),
+])
+def test_battery_safety_fails_closed(battery, expected):
+    assert battery_safe(run=commands(battery, {})) is expected

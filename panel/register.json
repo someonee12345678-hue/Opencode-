@@ -191,6 +191,15 @@
       "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
       "problems": "unknown", "workaround": "unknown",
       "evidence": "Owner reports operational review use; no measured task scores."
+    },
+    {
+      "name": "phone", "provider": "phone-node", "target": "phone",
+      "on": true, "kid_safe": false, "automatic": true, "backup": "codex",
+      "uses": ["night coding", "scrape"],
+      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "ok", "health": "unknown", "control": "unknown", "report": "unknown"},
+      "limits": {"context": "unknown", "rate": "one job at a time", "daily_allowance": "unknown", "terms": "charging and Wi-Fi during configured night window"},
+      "problems": "Requires a configured phone node and private bridge.",
+      "workaround": "Use the router backup when a safe failure is reported."
     }
   ]
 }

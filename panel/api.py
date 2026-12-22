@@ -254,7 +254,22 @@ class PanelData:
         with self._lock:
             result = []
             now = _utc_now()
-            for node in self._nodes:
+            nodes = {node["node_id"]: node for node in self._nodes}
+            if self._controller_db is not None:
+                try:
+                    uri = self._controller_db.resolve().as_uri() + "?mode=ro"
+                    with sqlite3.connect(uri, uri=True) as db:
+                        rows = db.execute("SELECT id, heartbeat, seen FROM nodes").fetchall()
+                    for node_id, encoded, seen in rows:
+                        try:
+                            heartbeat = json.loads(encoded)
+                            heartbeat.update(node_id=node_id, last_seen=seen)
+                            nodes[node_id] = self._clean_node(heartbeat)
+                        except (TypeError, ValueError, AttributeError):
+                            continue
+                except (OSError, sqlite3.Error):
+                    pass
+            for node in nodes.values():
                 seen = _parse_time(node["last_seen"])
                 age = now - seen if seen else None
                 health = "grey" if age is None or age >= _DAY else (

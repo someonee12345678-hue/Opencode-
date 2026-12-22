@@ -2,6 +2,73 @@
 
 This is a small program for your phone. It runs in Termux, asks GitHub for work every few minutes, and does the jobs on a fixed list. A `shell` job can run a command, but only for an account on the phone's allowlist, only in the private `workflows` repository, and only while shell is switched on in the Folder Agent app.
 
+## Phone node for night jobs
+
+The separate `phone/node` worker uses a configured private issue bridge; it
+does not change or control the phone runner. Configure Termux:API, Git, Aider,
+a trusted local OpenAI-compatible model, httpx and Trafilatura on the phone.
+For example, install `httpx==0.29.0` and `trafilatura==2.4.0` in the worker's
+Python environment and `aider-chat==0.86.2` in a separate environment. Review
+compatibility with the phone before relying on an overnight run.
+
+Create a private JSON configuration outside the checkout with these fields:
+
+```json
+{
+  "state_dir": "/path/to/private/phone-state",
+  "night_start": "23:00",
+  "night_end": "07:00",
+  "model_id": "local-model",
+  "heartbeat_key_env": "PHONE_HEARTBEAT_KEY",
+  "bridge": {
+    "repo": "OWNER/PRIVATE_REPO",
+    "owner": "OWNER",
+    "token_env": "PHONE_BRIDGE_CREDENTIAL",
+    "state_dir": "/path/to/private/phone-bridge-state",
+    "heartbeat_issue": 1
+  },
+  "coding": {
+    "repos": {"project": "/path/to/allowlisted/checkout"},
+    "work_root": "/path/to/private/work",
+    "aider": "/path/to/aider",
+    "model": "openai/local-model",
+    "api_base": "http://localhost:8000/v1",
+    "timeout": 600,
+    "memory_mb": 2048
+  },
+  "sites": {"example.org": {"delay_s": 3}}
+}
+```
+
+Replace all placeholders. Each state/work directory must be private and
+persistent; the work directory must already exist with mode 0700. The issue
+for heartbeat comments must already exist, be owner-authored and reside in
+the configured private bridge. Provide the bridge credential and the same
+independently generated heartbeat signing key to phone and panel through
+their environments, never in the JSON file. The signing key must be at least
+32 bytes. If the local model needs a credential, set `coding.api_key_env` to
+the name of its environment variable. The model endpoint is restricted to
+localhost. Only allowlist repositories and sites that are safe for this job.
+
+From the checkout, run `python -m phone.node.night_jobs --config
+/path/to/private/config.json install` once. Android's persisted Termux job
+then starts the gate periodically when charging and on an unmetered network.
+The worker also checks Wi-Fi, battery temperature and charge, and the local
+night window; it holds a wake lock only while running. Keep Termux and its
+API companion installed and permitted to run in the background. Hardware and
+Android scheduling behavior still require an on-device check.
+
+The panel-side service must poll the bridge and use the same heartbeat key;
+see `panel/adapters/README.md`. Only public inline jobs are accepted. A code
+payload specifies `repo` (the configured alias), `prompt`, and `files` (an
+explicit list). Aider runs on an isolated snapshot and returns a bounded patch
+for human review; it does not push, merge, or open a pull request. A scrape
+payload specifies `url`; the worker obeys its site's robots rules and rate
+limit and stops on a bot check. Never add a site without checking its terms.
+On an interrupted or ambiguous operation, the result marker and durable
+local state are reconciled before any further action; uncertain work needs
+review rather than a blind retry.
+
 ## What it does
 
 - It watches `someonee12345678-hue/workflows` for open issues labelled `phone-job`. Other jobs must be opened by you; a `shell` job may be opened by an account on the phone's allowlist.

@@ -17,6 +17,27 @@ not `done`. A quality check can add `passed: false` to cause fallback.
 
 ## Surfaces
 
+* `PhoneNodeAdapter(..., bridge=..., state_dir=...)` submits public inline
+  `code` and `scrape` envelopes to the configured private issue bridge.
+  Re-run the same envelope to reconcile the owner-authored result marker.
+  A missing or ambiguous result is never treated as proof that a job did not
+  run. Private jobs and unresolved references are refused.
+
+  `python -m panel.phone_service --config /path/to/private/panel.json
+  --state-dir /path/to/private/controller` runs an opt-in phone-only poller.
+  Its JSON config contains `bridge` (the same fields as the phone config,
+  with a private panel-side bridge state directory), `heartbeat_key_env`, and
+  `allowance_file`. Use the same heartbeat signing key on both sides. A
+  trusted meter must atomically refresh the allowance file as documented in
+  `panel.phone_service`; missing, stale or invalid readings block dispatch.
+  Set `PANEL_CONTROLLER_STATE_DIR` to the same controller directory for the
+  panel API to show verified phone heartbeats. The standalone poller has no
+  submission listener or backup executor: use it only for inspection or
+  separately submitted jobs. For live queue submission and actual backup
+  execution, integrate `PhoneService` into the single controller owner and
+  supply its `fallback_executor` and `fallback_allowance` callbacks; do not
+  run two controllers against the same directory.
+
 * `OpenAIHTTPAdapter(..., base_url=..., model=..., api_key=...)` sends
   `payload.messages` to `{base_url}/chat/completions`. `base_url` normally
   ends in `/v1`. It uses HTTPS, or HTTP for `localhost` only, and does not
