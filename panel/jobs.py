@@ -235,7 +235,7 @@ class JobStore:
             )]
             return [self._row(job_id) for job_id in ids]
 
-    def _lane(self, job, step_name, requested, legal):
+    def _lane(self, job, step_name, requested, legal, *, source_lane=None):
         lanes = load_register()
         lane_map = {item["name"]: item for item in lanes}
         routed = dict(job)
@@ -265,13 +265,14 @@ class JobStore:
             if lane is None:
                 raise ValueError("unknown step lane")
             router = Router(lanes, _NullLedger())
-            if not independent(lane) or not router._eligible(lane, routed, legal):
+            if (not independent(lane)
+                    or not router._eligible(lane, routed, legal, source_lane=source_lane)):
                 raise PermissionError("step lane is not eligible")
             return requested
         router = Router(lanes, _NullLedger())
         candidates = [
             item for item in lanes
-            if router._eligible(item, routed, legal)
+            if router._eligible(item, routed, legal, source_lane=source_lane)
             and independent(item)
             and item.get("capabilities", {}).get(routed["kind"]) in {"ok", "strong"}
         ]
@@ -313,9 +314,15 @@ class JobStore:
                 if step is not None and current["name"] != step:
                     continue
                 requested = record["step_lanes"][str(index)]
+                source_lane = (
+                    "folder-agent"
+                    if any(_LANE_ALIASES.get(value, value) == "folder-agent"
+                           for value in record["step_lanes"].values())
+                    else None
+                )
                 try:
                     assigned = self._lane(record["job"], current["name"], requested,
-                                          record["legal"])
+                                          record["legal"], source_lane=source_lane)
                 except PermissionError:
                     if _LANE_ALIASES.get(requested, requested) == lane:
                         raise
@@ -459,6 +466,18 @@ class JobStore:
             )
             step_lanes = record["step_lanes"]
             if next_lane is not None:
+                folder_agent_job = any(
+                    _LANE_ALIASES.get(value, value) == "folder-agent"
+                    for value in step_lanes.values()
+                )
+                next_lane_config = next(
+                    (item for item in load_register()
+                     if item["name"] == _LANE_ALIASES.get(next_lane, next_lane)),
+                    None,
+                )
+                if (folder_agent_job and next_lane_config is not None
+                        and "folder-agent" in next_lane_config.get("blocked_sources", ())):
+                    raise PermissionError("lane is unavailable for Folder Agent handoffs")
                 step_lanes[str(record["active_step"])] = next_lane
             cost = record["cost"]
             cost["tokens_saved"] = cost.get("tokens_saved", 0) + saved_tokens

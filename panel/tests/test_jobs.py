@@ -131,6 +131,39 @@ class SharedJobTests(unittest.TestCase):
                 "deepseek-web",
             )
 
+    def test_folder_agent_handoff_cannot_be_reassigned_to_muse(self):
+        from unittest.mock import patch
+        from panel.jobs import load_register
+
+        store = JobStore(self.root / "folder-agent-jobs.sqlite3")
+        self.addCleanup(store.close)
+        lanes = load_register()
+        muse = next(item for item in lanes if item["name"] == "muse")
+        muse["capabilities"]["code"] = "ok"
+        with patch("panel.jobs.load_register", return_value=lanes):
+            with self.assertRaises(PermissionError):
+                store._lane(
+                    {"id": "folder-agent-job", "kind": "code", "target": "any",
+                     "privacy": "public"},
+                    "code", "muse", True, source_lane="folder-agent",
+                )
+        store.create({
+            "id": "folder-agent-job", "text": "public example", "privacy": "public",
+            "steps": [
+                {"name": "code", "lane": "codex"},
+                {"name": "handoff", "lane": "folder-agent"},
+            ],
+        })
+        claim = store.claim("codex")
+        self.assertIsNotNone(claim)
+        with self.assertRaises(PermissionError):
+            store.checkpoint(
+                "folder-agent-job", claim["lease_token"],
+                {"brief": "public example", "next_step": "code"},
+                release=True, next_lane="muse",
+            )
+        self.assertEqual(store.get("folder-agent-job")["checkpoints"], [])
+
     def test_workspace_context_is_public_and_compact(self):
         tree = self.root / "worktree"
         tree.mkdir()
