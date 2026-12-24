@@ -14,6 +14,10 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import PurePosixPath
 
+_REPOSITORY_ROOT = str(Path(__file__).resolve().parents[3])
+if _REPOSITORY_ROOT not in sys.path:
+    sys.path.insert(0, _REPOSITORY_ROOT)
+
 from .adapters.chatbot import chatbot_from_config
 from .adapters.storage import Fingerprints, Ledger
 from .adapters.telephony import telephony_from_config
@@ -33,8 +37,8 @@ from .self_audit import SelfAudit
 from .test_manifest import ManifestError, collect_manifest, compare_manifests
 from .watchdog import Watchdog
 from .workspace import WorkspaceError, WorkspaceManager
+from panel.jobs import CanonicalQueueView, JobStore
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from panel.register import LaneScoreStore, default_lane_score_path
 
 
@@ -223,6 +227,27 @@ class FactoryApp:
             backend=queue_backend,
             lane_caps=caps,
         ))
+        job_store_path = os.environ.get("OPENCODE_JOBS_DB") or storage.get("job_store")
+        self.job_store = JobStore(job_store_path) if job_store_path else None
+        if self.job_store is not None:
+            for record in self.queue.all():
+                canonical_job = CanonicalQueueView._canonical_job(record["job"])
+                if self.job_store.get(canonical_job["id"]) is not None:
+                    continue
+                self.job_store.create(canonical_job)
+                status = {
+                    "queued": "queued", "leased": "running", "completed": "done",
+                }.get(record["state"], "queued")
+                self.job_store.update(
+                    canonical_job["id"], status=status, lane=record.get("lane"),
+                    result=record.get("result"),
+                )
+                self.job_store.import_queue_events(
+                    canonical_job["id"], self.queue.events(canonical_job["id"]),
+                )
+            self.queue = LaneAwareQueue(
+                CanonicalQueueView(self.queue, self.job_store, lane_caps=caps)
+            )
         self.registry = LaneRegistry()
         lane_timeout = float(workers.get("lane_timeout_seconds", max(
             self._lease_seconds * 2, 60,
@@ -252,6 +277,8 @@ class FactoryApp:
         self._builtin_lanes = {"local", "github", "phone", "browser"}
         self._managed_lanes = set(self._builtin_lanes)
         self.watchdog.persist()
+        if self.job_store is not None:
+            self.job_store.record_live_lanes(self.registry.snapshot())
         self._lease_context = threading.local()
         self.controls = controls_from_environment() or JobControls()
         self._pipeline_ledger = _PipelineLedger(self.ledger)
@@ -346,6 +373,9 @@ class FactoryApp:
         self._active = {}
         self._active_lock = threading.Lock()
         self._stop = threading.Event()
+        self._worker_lock = threading.Lock()
+        self._worker_thread = None
+        self._poll_threads = {}
 
     @staticmethod
     def _header(headers, name):
@@ -441,13 +471,19 @@ class FactoryApp:
         if name not in self._builtin_lanes:
             self._managed_lanes.discard(name)
         self.watchdog.persist()
+        self._persist_live_lanes()
         return lane
 
     def heartbeat_lane(self, name):
         if not self.registry.heartbeat(name):
             return False
         self.watchdog.persist()
+        self._persist_live_lanes()
         return True
+
+    def _persist_live_lanes(self):
+        if self.job_store is not None:
+            self.job_store.record_live_lanes(self.registry.snapshot())
 
     def result(self, job_id):
         row = self.queue.get(job_id)
@@ -728,6 +764,7 @@ class FactoryApp:
             for name in self._managed_lanes:
                 self.registry.heartbeat(name)
             self.watchdog.check()
+            self._persist_live_lanes()
             claim = self.registry.claim(
                 self.queue,
                 self._lease_seconds,
@@ -792,12 +829,16 @@ class FactoryApp:
                 self._active[lane] -= 1
 
     def start_worker(self, interval=0.5):
+        """Start isolated queue and intake loops without duplicating live threads."""
         def poll(callback, delay):
             while not self._stop.is_set():
                 try:
                     callback()
                 except Exception:
-                    self.ledger.record("worker", "error", "intake polling failed")
+                    try:
+                        self.ledger.record("worker", "error", "intake polling failed")
+                    except Exception:
+                        return
                 self._stop.wait(delay)
 
         def loop():
@@ -809,22 +850,53 @@ class FactoryApp:
                     else:
                         pool.submit(self._execute_claimed, job, interval)
 
-        threading.Thread(
-            target=poll, args=(self.poll_watcher_once, interval), daemon=True,
-        ).start()
-        if self._github_enabled:
-            threading.Thread(
-                target=poll,
-                args=(self.poll_github_once, max(self._github_interval, interval)),
-                daemon=True,
-            ).start()
+        def guarded_loop():
+            try:
+                loop()
+            except Exception:
+                return
 
-        thread = threading.Thread(
-            target=loop,
-            daemon=True,
-        )
-        thread.start()
-        return thread
+        with self._worker_lock:
+            if self._stop.is_set():
+                raise RuntimeError("factory worker has been stopped")
+            for name, callback, delay in (
+                ("watcher", self.poll_watcher_once, interval),
+                ("github", self.poll_github_once, max(self._github_interval, interval)),
+            ):
+                if name == "github" and not self._github_enabled:
+                    continue
+                thread = self._poll_threads.get(name)
+                if thread is None or not thread.is_alive():
+                    thread = threading.Thread(
+                        target=poll, args=(callback, delay), daemon=True,
+                        name=f"factory-{name}-poller",
+                    )
+                    self._poll_threads[name] = thread
+                    thread.start()
+            if self._worker_thread is None or not self._worker_thread.is_alive():
+                self._worker_thread = threading.Thread(
+                    target=guarded_loop, daemon=True, name="factory-queue-worker",
+                )
+                self._worker_thread.start()
+            return self._worker_thread
+
+    @property
+    def worker_thread(self):
+        return self._worker_thread
+
+    @property
+    def worker_threads(self):
+        return {**self._poll_threads, "queue": self._worker_thread}
+
+    def stop_worker(self, timeout=None):
+        """Stop all loops and wait for active jobs and intake polls to finish."""
+        self._stop.set()
+        threads = list(self.worker_threads.values())
+        deadline = None if timeout is None else time.monotonic() + timeout
+        for thread in threads:
+            if thread is not None and thread is not threading.current_thread():
+                thread.join(None if deadline is None else max(0, deadline - time.monotonic()))
+        return all(thread is None or not thread.is_alive() for thread in threads)
 
     def poll_watcher_once(self):
         return self.watcher.poll_once()
@@ -913,7 +985,13 @@ def main():
         "(mock mode: no credentials needed)"
         % (server.server_address[0], server.server_address[1])
     )
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        app.stop_worker()
 
 
 if __name__ == "__main__":

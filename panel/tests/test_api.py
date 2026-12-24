@@ -916,12 +916,32 @@ class PanelAPITests(unittest.TestCase):
             ("/", "text/html"), ("/app.js", "text/javascript"),
             ("/theme.css", "text/css"), ("/fixtures/nodes.json", "application/json"),
             ("/fixtures/morning-report.json", "application/json"),
+            ("/manifest.webmanifest", "application/manifest+json"),
+            ("/icon.svg", "image/svg+xml"),
+            ("/icon-192.png", "image/png"),
+            ("/icon-512.png", "image/png"),
         ]:
             with self.subTest(path=path):
                 with urlopen(f"http://localhost:{self.server.server_address[1]}{path}") as response:
                     self.assertEqual(response.status, 200)
                     self.assertEqual(response.headers.get_content_type(), content_type)
-                    self.assertTrue(response.read())
+                    body = response.read()
+                    self.assertTrue(body)
+                    self.assertEqual(response.getheader("X-Content-Type-Options"), "nosniff")
+                    if path == "/manifest.webmanifest":
+                        manifest = json.loads(body)
+                        self.assertEqual(manifest["start_url"], "/")
+                        icons = {icon["sizes"]: icon for icon in manifest["icons"]}
+                        self.assertEqual(icons["192x192"]["src"], "/icon-192.png")
+                        self.assertEqual(icons["512x512"]["src"], "/icon-512.png")
+                        self.assertEqual(icons["any"]["src"], "/icon.svg")
+                    if path == "/icon.svg":
+                        self.assertIn(b"<svg", body)
+                    if path in {"/icon-192.png", "/icon-512.png"}:
+                        expected_size = 192 if "192" in path else 512
+                        self.assertEqual(body[:8], b"\x89PNG\r\n\x1a\n")
+                        self.assertEqual(int.from_bytes(body[16:20], "big"), expected_size)
+                        self.assertEqual(int.from_bytes(body[20:24], "big"), expected_size)
         self.assertEqual(request(self.server, "/fixtures/../api.py")[0], 404)
 
     def test_morning_report_uses_controller_and_redacts_child_records(self):

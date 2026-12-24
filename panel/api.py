@@ -27,6 +27,7 @@ except ModuleNotFoundError as exc:
 from panel.envelope import KINDS, PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.flow_store import FlowConflict, FlowNotFound, FlowStore, FlowStoreError
 from panel.ledger import Ledger
+from panel.jobs import JobStore
 from panel.register import (
     LaneScoreStore,
     default_lane_score_path,
@@ -41,6 +42,7 @@ _MAX_BODY = 1024
 _MAX_CONTROL_BODY = 8192
 _MAX_CALLBACK_BODY = 1024 * 1024
 _MAX_FLOW_BODY = 512 * 1024
+_MAX_JOB_BODY = 64 * 1024
 _FLOW_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 _DAY = timedelta(days=1)
 
@@ -99,6 +101,10 @@ class PanelData:
                                  else Path.home() / ".local" / "state" / "opencode-panel")
                                 / "panel-actions.sqlite3")
         self._instance_id = str(uuid4())
+        job_store_path = os.environ.get("OPENCODE_JOBS_DB")
+        if job_store_path is None and state_dir:
+            job_store_path = str(Path(state_dir) / "jobs.sqlite3")
+        self._job_store = JobStore(job_store_path) if job_store_path else None
         configured_path = (ledger_path or os.environ.get("PANEL_LEDGER_PATH")
                            or (Path(state_dir) / "routing.jsonl" if state_dir else None))
         self._ledger_path = Path(configured_path) if configured_path else None
@@ -121,6 +127,7 @@ class PanelData:
         self._logs = []
         self._critic_logs = deque(maxlen=1000)
         self._lane_progress = {}
+        self._component_health = {}
         self._revision = 0
         self._listeners = set()
         self._controller_jobs = None
@@ -237,6 +244,11 @@ class PanelData:
         with self._lock:
             self._jobs = cleaned
             self._changed()
+
+    def close(self):
+        if self._job_store is not None:
+            self._job_store.close()
+            self._job_store = None
 
     def set_approvals(self, approvals):
         cleaned = [self._clean_approval(item) for item in approvals]
@@ -425,6 +437,31 @@ class PanelData:
             self._lane_progress[lane] = last_progress
             self._changed()
 
+    def set_component_health(self, component, state, failures=0):
+        if (not isinstance(component, str)
+                or not re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", component)
+                or not isinstance(state, str)
+                or state not in {"running", "disabled", "restarting", "stalled"}
+                or type(failures) is not int or failures < 0):
+            raise ValueError("invalid component health")
+        with self._lock:
+            self._component_health[component] = {
+                "state": state,
+                "failures": failures,
+            }
+            self._changed("health_changed")
+
+    def health(self):
+        with self._lock:
+            components = {
+                name: dict(value) for name, value in self._component_health.items()
+            }
+        return {
+            "ok": all(item["state"] in {"running", "disabled"}
+                      for item in components.values()),
+            "components": components,
+        }
+
     def nodes(self):
         with self._lock:
             result = []
@@ -486,9 +523,50 @@ class PanelData:
         except Exception:
             return None
 
+    def job_claim(self, body):
+        if self._job_store is None:
+            raise RuntimeError("job store unavailable")
+        if set(body) - {"lane", "step", "lease_seconds"}:
+            raise ValueError("invalid claim fields")
+        return self._job_store.claim(
+            body.get("lane"), step=body.get("step"),
+            lease_seconds=body.get("lease_seconds", 60),
+        )
+
+    def job_checkpoint(self, body):
+        if self._job_store is None:
+            raise RuntimeError("job store unavailable")
+        if set(body) - {"job_id", "lease_token", "context", "release", "next_lane",
+                        "saved_tokens", "saved_requests"}:
+            raise ValueError("invalid checkpoint fields")
+        if not isinstance(body.get("job_id"), str) or not isinstance(
+            body.get("lease_token"), str
+        ) or type(body.get("release", False)) is not bool:
+            raise ValueError("invalid checkpoint request")
+        return self._job_store.checkpoint(
+            body["job_id"], body["lease_token"], body.get("context", {}),
+            release=body.get("release", False), next_lane=body.get("next_lane"),
+            saved_tokens=body.get("saved_tokens", 0),
+            saved_requests=body.get("saved_requests", 0),
+        )
+
+    def job_result(self, body):
+        if self._job_store is None:
+            raise RuntimeError("job store unavailable")
+        if set(body) - {"job_id", "lease_token", "result", "test_result", "cost"}:
+            raise ValueError("invalid result fields")
+        if not isinstance(body.get("job_id"), str) or not isinstance(
+            body.get("lease_token"), str
+        ):
+            raise ValueError("invalid result request")
+        return self._job_store.result(
+            body["job_id"], body["lease_token"], body.get("result"),
+            test_result=body.get("test_result"), cost=body.get("cost"),
+        )
+
     def lanes(self):
         with self._lock:
-            return {"lanes": [{
+            lanes = [{
                 "name": item["name"],
                 "provider": item["provider"],
                 "target": item["target"],
@@ -496,7 +574,31 @@ class PanelData:
                 "abilities": dict(item["capabilities"]),
                 "limits": dict(item["limits"]),
                 "backup": item.get("backup"),
-            } for item in self._lanes]}
+            } for item in self._lanes]
+            live = self._job_store.live_lanes() if self._job_store is not None else {}
+            live_lanes = live.get("lanes", {}) if isinstance(live, dict) else {}
+            names = {item["name"] for item in lanes}
+            for name, state in live_lanes.items():
+                if name in names or not isinstance(state, dict):
+                    continue
+                if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", name):
+                    continue
+                resources = state.get("resources")
+                if not isinstance(resources, list) or any(
+                    not isinstance(item, str) or not re.fullmatch(
+                        r"[A-Za-z0-9_.-]{1,80}", item
+                    ) for item in resources
+                ):
+                    continue
+                lanes.append({
+                    "name": name, "provider": "unknown", "target": "panel",
+                    "on": not state.get("dead", True),
+                    "abilities": {kind: "unknown" for kind in
+                                  ("chat", "code", "scrape", "health", "control", "report")},
+                    "limits": {}, "backup": None, "resources": resources,
+                    "heartbeat": state.get("heartbeat"),
+                })
+            return {"lanes": lanes}
 
     def approvals(self):
         with self._lock:
@@ -546,6 +648,12 @@ class PanelData:
                         "id": lane,
                         "last_progress": last_progress,
                     })
+            items.extend({
+                "type": "component",
+                "id": name,
+                "failures": value["failures"],
+            } for name, value in self._component_health.items()
+                if value["state"] == "stalled")
             return {"items": items}
 
     def logs(self, tail):
@@ -681,6 +789,10 @@ class PanelHTTPServer(ThreadingHTTPServer):
     def __init__(self, address, data, write_token, webhook_adapter=None, actions=None,
                  takeover=None, flow_store=None, flow_runner=None, flow_state_dir=None,
                  flow_dispatcher=None):
+        if (not isinstance(address, tuple) or len(address) != 2
+                or not isinstance(address[0], str)
+                or address[0] not in {"localhost", "127.0.0.1"}):
+            raise ValueError("panel API must bind to localhost")
         self.data = data
         self.write_token = write_token
         self.webhook_adapter = webhook_adapter
@@ -703,6 +815,12 @@ class PanelHTTPServer(ThreadingHTTPServer):
 
     def handle_error(self, _request, _client_address):
         return
+
+    def server_close(self):
+        super().server_close()
+        close = getattr(self.data, "close", None)
+        if callable(close):
+            close()
 
 
 class PanelRequestHandler(BaseHTTPRequestHandler):
@@ -756,6 +874,115 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             raise ValueError
         return body
+
+    def _job_body(self):
+        if self.headers.get("Transfer-Encoding"):
+            raise ValueError
+        length = self.headers.get("Content-Length", "")
+        if (not length.isdecimal() or not 0 < int(length) <= _MAX_JOB_BODY
+                or self.headers.get_content_type() != "application/json"):
+            raise ValueError
+        encoded = self.rfile.read(int(length))
+        if len(encoded) != int(length):
+            raise ValueError
+        body = json.loads(encoded)
+        if not isinstance(body, dict):
+            raise ValueError
+        return body
+
+    def _job_authorized(self):
+        expected = self.server.write_token
+        supplied = self.headers.get("X-Panel-Token", "")
+        return bool(expected and hmac.compare_digest(
+            supplied.encode("utf-8"), expected.encode("utf-8")))
+
+    def _mcp(self):
+        if not self._job_authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
+        try:
+            request = self._job_body()
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            self._json(400, {"error": "invalid_request"})
+            return
+        if request.get("jsonrpc") != "2.0" or not isinstance(request.get("method"), str):
+            self._json(400, {"error": "invalid_jsonrpc"})
+            return
+        request_id = request.get("id")
+        method = request["method"]
+        if method == "notifications/initialized":
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        try:
+            if method == "initialize":
+                result = {
+                    "protocolVersion": request.get("params", {}).get(
+                        "protocolVersion", "2024-11-05"
+                    ),
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "opencode-jobs", "version": "1"},
+                }
+            elif method == "tools/list":
+                result = {"tools": [
+                    {"name": "jobs.claim", "description": "Claim the next eligible public job step.",
+                     "inputSchema": {"type": "object", "required": ["lane"], "properties": {
+                         "lane": {"type": "string"}, "step": {"type": "string"},
+                         "lease_seconds": {"type": "number"},
+                     }}},
+                    {"name": "jobs.checkpoint", "description": "Save a compact step checkpoint.",
+                     "inputSchema": {"type": "object", "required": [
+                         "job_id", "lease_token", "context"], "properties": {
+                         "job_id": {"type": "string"}, "lease_token": {"type": "string"},
+                         "context": {"type": "object"}, "release": {"type": "boolean"},
+                         "next_lane": {"type": "string"},
+                         "saved_tokens": {"type": "integer", "minimum": 0},
+                         "saved_requests": {"type": "integer", "minimum": 0},
+                     }}},
+                    {"name": "jobs.result", "description": "Record step result metadata.",
+                     "inputSchema": {"type": "object", "required": [
+                         "job_id", "lease_token", "result"], "properties": {
+                         "job_id": {"type": "string"}, "lease_token": {"type": "string"},
+                         "result": {"type": "object"}, "test_result": {},
+                         "cost": {"type": "object"},
+                     }}},
+                ]}
+            elif method == "tools/call":
+                params = request.get("params")
+                if not isinstance(params, dict) or not isinstance(params.get("arguments", {}), dict):
+                    raise ValueError("invalid tool call")
+                name = params.get("name")
+                arguments = params.get("arguments", {})
+                operations = {
+                    "jobs.claim": self.server.data.job_claim,
+                    "jobs.checkpoint": self.server.data.job_checkpoint,
+                    "jobs.result": self.server.data.job_result,
+                }
+                operation = operations.get(name)
+                if operation is None:
+                    raise ValueError("unknown tool")
+                tool_result = operation(arguments)
+                result = {
+                    "content": [{"type": "text", "text": json.dumps(
+                        tool_result, separators=(",", ":"), ensure_ascii=True
+                    )}],
+                    "structuredContent": tool_result,
+                    "isError": False,
+                }
+            else:
+                raise ValueError("unsupported method")
+            payload = {"jsonrpc": "2.0", "id": request_id, "result": result}
+        except RuntimeError:
+            payload = {"jsonrpc": "2.0", "id": request_id,
+                       "error": {"code": -32000, "message": "job store unavailable"}}
+        except (ValueError, PermissionError):
+            payload = {"jsonrpc": "2.0", "id": request_id,
+                       "error": {"code": -32602, "message": "invalid job request"}}
+        except Exception:
+            payload = {"jsonrpc": "2.0", "id": request_id,
+                       "error": {"code": -32000, "message": "job operation failed"}}
+        self._json(200, payload)
 
     @staticmethod
     def _decode_flow_id(raw_id):
@@ -1083,6 +1310,10 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             "/app.js": ("ui/app.js", "text/javascript; charset=utf-8"),
             "/offline.js": ("ui/offline.js", "text/javascript; charset=utf-8"),
             "/service-worker.js": ("ui/service-worker.js", "text/javascript; charset=utf-8"),
+            "/manifest.webmanifest": ("ui/manifest.webmanifest", "application/manifest+json; charset=utf-8"),
+            "/icon.svg": ("ui/icon.svg", "image/svg+xml; charset=utf-8"),
+            "/icon-192.png": ("ui/icon-192.png", "image/png"),
+            "/icon-512.png": ("ui/icon-512.png", "image/png"),
         }
         fixtures = {"nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"}
         if parsed.path.startswith("/fixtures/") and parsed.path.endswith(".json"):
@@ -1115,6 +1346,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             "/v1/approvals": self.server.data.approvals,
             "/v1/usage": self.server.data.usage,
             "/v1/stalled": self.server.data.stalled,
+            "/v1/health": self.server.data.health,
         }
         if parsed.path == "/v1/logs":
             query = parse_qs(parsed.query, keep_blank_values=True)
@@ -1245,6 +1477,43 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
     def _dispatch_post(self):
         parsed = urlsplit(self.path)
+        if parsed.path == "/mcp":
+            if parsed.query:
+                self._json(404, {"error": "not_found"})
+                return
+            self._mcp()
+            return
+        job_paths = {
+            "/v1/jobs/claim": self.server.data.job_claim,
+            "/v1/jobs/checkpoint": self.server.data.job_checkpoint,
+            "/v1/jobs/result": self.server.data.job_result,
+        }
+        operation = job_paths.get(parsed.path)
+        if operation is not None:
+            if parsed.query:
+                self._json(404, {"error": "not_found"})
+                return
+            if not self._job_authorized():
+                self._json(401, {"error": "unauthorized"})
+                return
+            try:
+                body = self._job_body()
+                result = operation(body)
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                self._json(400, {"error": "invalid_request"})
+                return
+            except PermissionError:
+                self._json(403, {"error": "lane_forbidden"})
+                return
+            except (RuntimeError, sqlite3.Error):
+                self._json(503, {"error": "job_store_unavailable"})
+                return
+            if result is False:
+                self._json(409, {"error": "lease_conflict"})
+            else:
+                self._json(200, {"claim": result} if parsed.path.endswith("/claim")
+                            else {"accepted": True})
+            return
         if self._flow_route("POST", parsed):
             return
         if parsed.path == "/v1/adapters/webhook/callback" and not parsed.query:
@@ -1447,7 +1716,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self.server.data.unsubscribe(listener)
 
 
-def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
+def create_server(*, host="localhost", port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
                   takeover=None, flow_store=None, flow_state_dir=None, flow_runner=None,
                   flow_dispatcher=None, controller=None, controller_dispatcher=None):
     """Create a local API server.
@@ -1458,6 +1727,8 @@ def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=Non
     synchronously marshal access onto the controller's owner thread.
     All write endpoints require the configured paired token.
     """
+    if not isinstance(host, str) or host not in {"localhost", "127.0.0.1"}:
+        raise ValueError("panel API must bind to localhost")
     token = write_token if write_token is not None else os.environ.get("PANEL_WRITE_TOKEN")
     panel_data = data or PanelData()
     if controller is not None:
@@ -1475,7 +1746,7 @@ def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=Non
             takeover = lambda target: dispatch(
                 lambda: controller.takeover(target["job_id"], target["lane"])
             )
-    return PanelHTTPServer(("localhost", port), panel_data, token, webhook_adapter,
+    return PanelHTTPServer((host, port), panel_data, token, webhook_adapter,
                            actions, takeover, flow_store, flow_runner, flow_state_dir,
                            flow_dispatcher)
 

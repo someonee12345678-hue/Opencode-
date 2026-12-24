@@ -79,13 +79,17 @@ class Node {
   }
   getBoundingClientRect() { return {left: 0, top: 0, width: 700, height: 440}; }
   setPointerCapture() {}
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  focus() { this.focused = true; }
 }
 const tabs = screens.map(name => { const n = new Node("button"); n.dataset.tab = name; return n; });
 const sections = Object.fromEntries(screens.map(name => [name, new Node("section")]));
 const contents = Object.fromEntries(sources.map(name => [name, new Node("div")]));
 const controls = Object.fromEntries([
-  "sample", "connection", "paired", "mark-read", "command-form", "command",
-  "command-status", "offline-status", "flow-nodes", "flow-canvas", "flows-tab",
+  "sample", "connection", "paired", "forget-token", "mark-read", "token-prompt",
+  "token-prompt-form", "token-prompt-input", "token-prompt-error", "token-prompt-cancel",
+  "command-form", "command", "command-status", "offline-status", "flow-nodes", "flow-canvas", "flows-tab",
   "flow-refresh", "flow-search", "flow-starter", "flow-list", "flow-editor", "flow-save",
   "flow-run", "flow-export", "flow-delete", "flow-undo", "flow-redo", "flow-import",
   "flow-add-kind", "flow-add-node", "flow-remove-edge", "flow-zoom-in", "flow-zoom-out",

@@ -100,9 +100,11 @@ class Router:
             except Exception:
                 pass
 
-    def _eligible(self, lane, job, legal):
+    def _eligible(self, lane, job, legal, source_lane=None):
         if (not lane["on"] or lane.get("owner_only", False)
                 or lane["capabilities"].get(job["kind"]) not in {"ok", "strong"}):
+            return False
+        if source_lane in lane.get("blocked_sources", ()):
             return False
         if job["target"] != "any" and lane["target"] != job["target"]:
             return False
@@ -128,7 +130,8 @@ class Router:
 
     def route(self, job, *, execute=None, allowance=None, legal=True,
               approved_by=None, verify_signature=None, measurements=None, policy=None,
-              reconcile_failures=False, meter=None, preferred_lane=None):
+              reconcile_failures=False, meter=None, preferred_lane=None,
+              source_lane=None):
         """Route and optionally execute a job, retrying eligible lanes on failure.
 
         legal defaults to True: callers may pass False only after classifying the
@@ -163,7 +166,7 @@ class Router:
                 author_provider not in {None, "", "unknown"}
                 and lane.get("provider") not in {None, "", "unknown", author_provider}
                 and lane["name"] != author
-            )) and self._eligible(lane, job, legal)
+            )) and self._eligible(lane, job, legal, source_lane=source_lane)
         ]
         if policy is not None:
             tiers = policy["allowed_tiers"]

@@ -77,6 +77,13 @@ input[type="password"] { display: block; width: 100%; min-height: 48px; margin-t
 .command-form p { margin: .4rem 0; color: var(--muted); font-size: .9rem; }
 .swarm-children { margin-left: 1rem; border-left: 2px solid var(--border); padding-left: 1rem; }
 .swarm-lane { display: block; min-height: 48px; max-width: 100%; margin: .75rem 0; color: var(--text); background: var(--surface); }
+#token-prompt { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 1.25rem; border: 1px solid var(--border); border-radius: .8rem; color: var(--text); background: var(--surface); }
+#token-prompt::backdrop { background: rgb(0 0 0 / 55%); }
+#token-prompt label { font-weight: 700; }
+#token-prompt input { display: block; width: 100%; min-height: 48px; margin-top: .4rem; padding: .6rem; border: 1px solid var(--border); border-radius: .5rem; color: var(--text); background: var(--surface); }
+#token-prompt-error { color: var(--problem); }
+.token-prompt-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.token-prompt-actions button { flex: 1 1 10rem; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: .8rem; margin: .75rem 0; padding: 1rem; overflow-wrap: anywhere; }
 .card h3 { margin: 0 0 .75rem; }
 dl { display: grid; grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); gap: .4rem .75rem; margin: 0; }

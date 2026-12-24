@@ -1,0 +1,996 @@
+"""Canonical, durable records and step leases shared by pipeline clients."""
+
+import json
+import hmac
+import math
+import os
+import re
+import sqlite3
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from panel.envelope import KINDS, validate
+from panel.critics import critic_author
+from panel.register import LaneScoreStore, default_lane_score_path, load_register
+from panel.router import Router
+
+
+_CONTEXT_FIELDS = {
+    "brief", "decisions", "files_touched", "last_test_result", "next_step",
+}
+_STEP_NAMES = {"plan", "code", "test", "review", "report"}
+_JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\Z")
+_LANE_ALIASES = {"copilot": "copilot-agent", "glm": "glm-5.3"}
+
+
+def _encoded(value):
+    return json.dumps(value, ensure_ascii=True, allow_nan=False, sort_keys=True)
+
+
+def write_workspace_context(worktree, job, context):
+    """Atomically write a public-only, compact checkpoint file into a job branch."""
+    if not isinstance(job, dict) or job.get("privacy") != "public":
+        raise PermissionError("only public jobs can share workspace context")
+    job_id = job.get("id")
+    if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
+        raise ValueError("invalid job id")
+    context = JobStore._context(context)
+    root = Path(worktree).resolve()
+    directory = root / ".job"
+    if directory.is_symlink():
+        raise ValueError("invalid job context directory")
+    directory.mkdir(mode=0o700, exist_ok=True)
+    path = directory / f"{job_id}.json"
+    if path.is_symlink():
+        raise ValueError("invalid job context path")
+    value = {"id": job_id, **context}
+    temporary = directory / f".{job_id}.{uuid.uuid4().hex}.tmp"
+    try:
+        temporary.write_text(_encoded(value) + "\n", encoding="utf-8")
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+        os.chmod(path, 0o644)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return path
+
+
+class JobStore:
+    """One SQLite record per job, including steps, handoffs, and results."""
+
+    def __init__(self, path):
+        self.path = Path(path).expanduser()
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if self.path.parent.stat().st_mode & 0o077:
+            raise ValueError("job store directory must be private")
+        repository = Path(__file__).resolve().parent.parent
+        if self.path.resolve().is_relative_to(repository):
+            raise ValueError("job store must be outside the repository")
+        self._lock = threading.RLock()
+        self.db = sqlite3.connect(self.path, timeout=30, check_same_thread=False)
+        os.chmod(self.path, 0o600)
+        self.db.execute("PRAGMA secure_delete=ON")
+        self._score_store = LaneScoreStore(default_lane_score_path())
+        self.db.execute("""
+            CREATE TABLE IF NOT EXISTS job_records (
+                id TEXT PRIMARY KEY, job TEXT NOT NULL, envelope TEXT,
+                status TEXT NOT NULL, steps TEXT NOT NULL, active_step INTEGER NOT NULL,
+                step_lanes TEXT NOT NULL, results TEXT NOT NULL, tests TEXT NOT NULL,
+                decisions TEXT NOT NULL, cost TEXT NOT NULL, checkpoints TEXT NOT NULL,
+                context TEXT NOT NULL, branch TEXT, lane TEXT, lease_lane TEXT,
+                lease_token TEXT, lease_until REAL, legal INTEGER NOT NULL,
+                created REAL NOT NULL, updated REAL NOT NULL
+            )
+        """)
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS job_queue_events (
+                sequence INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL,
+                state TEXT NOT NULL, at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS job_queue_settings (
+                id INTEGER PRIMARY KEY CHECK(id=1), lane_caps TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS job_queue_completions (
+                job_id TEXT PRIMARY KEY, lease_token TEXT NOT NULL, result TEXT NOT NULL
+            );
+        """)
+        self.db.commit()
+
+    def close(self):
+        self.db.close()
+
+    @staticmethod
+    def _steps(job):
+        payload = job.get("payload", {})
+        source = job.get("steps")
+        if source is None and isinstance(payload, dict):
+            source = payload.get("steps")
+        if source is None:
+            text = job.get("text")
+            if not isinstance(text, str):
+                text = payload.get("text", "") if isinstance(payload, dict) else ""
+            if not isinstance(text, str):
+                text = ""
+            choices = {
+                match.group(1).lower(): match.group(2)
+                for match in re.finditer(
+                    r"(?im)^\s*STEP\s+(plan|code|test|review|report)\s*:\s*"
+                    r"([A-Za-z0-9_.-]+|router picks)\s*$",
+                    text,
+                )
+            }
+            names = ["plan", "code", "test", "review", "report"]
+            source = [{"name": name, "lane": choices.get(name, "router picks")}
+                      for name in names]
+        if not isinstance(source, list) or not source or len(source) > 50:
+            raise ValueError("steps must be a nonempty list")
+        steps = []
+        lanes = {}
+        for index, value in enumerate(source):
+            if isinstance(value, str):
+                name, lane = value, "router picks"
+            elif isinstance(value, dict) and set(value) <= {"name", "lane"}:
+                name, lane = value.get("name"), value.get("lane", "router picks")
+            else:
+                raise ValueError("invalid step")
+            if not isinstance(name, str) or not name.strip() or len(name) > 256:
+                raise ValueError("invalid step name")
+            if not isinstance(lane, str) or not lane:
+                raise ValueError("step lane must be a nonempty string")
+            if lane.lower() == "router picks":
+                lane = "router picks"
+            steps.append({"name": name})
+            lanes[str(index)] = lane
+        return steps, lanes
+
+    def create(self, job, *, legal=True, branch=None):
+        if not isinstance(job, dict) or not isinstance(job.get("id"), str) or not job["id"]:
+            raise ValueError("job must have a nonempty id")
+        validate_json = _encoded(job)
+        envelope = None
+        if job.get("version") == "adapter/1":
+            validate(job)
+            envelope = _encoded(job)
+        steps, lanes = self._steps(job)
+        now = time.time()
+        record = (
+            job["id"], validate_json, envelope, "queued", _encoded(steps), 0,
+            _encoded(lanes), "[]", "[]", "[]", "{}", "[]", "{}",
+            branch, None, None, None, None, int(bool(legal)), now, now,
+        )
+        with self._lock, self.db:
+            old = self.db.execute(
+                "SELECT job,envelope FROM job_records WHERE id=?", (job["id"],)
+            ).fetchone()
+            if old is None:
+                self.db.execute(
+                    "INSERT INTO job_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    record,
+                )
+            else:
+                old_job = json.loads(old[0])
+                if envelope is not None:
+                    if old[1] is not None and old[1] != envelope:
+                        raise ValueError("job id already exists with a different envelope")
+                    merged_job = job if old_job.get("version") == "adapter/1" else old_job
+                    self.db.execute(
+                        "UPDATE job_records SET job=?,envelope=? WHERE id=?",
+                        (_encoded(merged_job), envelope, job["id"]),
+                    )
+                elif old[1] is not None and old_job.get("version") == "adapter/1":
+                    self.db.execute(
+                        "UPDATE job_records SET job=? WHERE id=?",
+                        (validate_json, job["id"]),
+                    )
+                elif old_job != job:
+                    raise ValueError("job id already exists with different content")
+        return self.get(job["id"])
+
+    def _row(self, job_id):
+        row = self.db.execute(
+            "SELECT job,envelope,status,steps,active_step,step_lanes,results,tests,"
+            "decisions,cost,checkpoints,context,branch,lane,lease_lane,lease_until,"
+            "legal,created,updated FROM job_records WHERE id=?", (job_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        keys = (
+            "job", "envelope", "status", "steps", "active_step", "step_lanes",
+            "results", "tests", "decisions", "cost", "checkpoints", "context",
+            "branch", "lane", "lease_lane", "lease_until", "legal", "created", "updated",
+        )
+        value = dict(zip(keys, row))
+        for key in ("job", "steps", "step_lanes", "results", "tests", "decisions",
+                    "cost", "checkpoints", "context"):
+            value[key] = json.loads(value[key])
+        if value["envelope"] is not None:
+            value["envelope"] = json.loads(value["envelope"])
+        value["legal"] = bool(value["legal"])
+        return value
+
+    def get(self, job_id):
+        with self._lock:
+            return self._row(job_id)
+
+    def delete(self, job_id):
+        with self._lock, self.db:
+            self.db.execute("DELETE FROM job_records WHERE id=?", (job_id,))
+
+    def prune(self, job_id):
+        with self._lock, self.db:
+            self.db.execute(
+                "UPDATE job_records SET job='{}',envelope=NULL,steps='[]',active_step=0,"
+                "step_lanes='{}',results='[]',tests='[]',decisions='[]',cost='{}',"
+                "checkpoints='[]',context='{}',branch=NULL,lane=NULL,lease_lane=NULL,"
+                "lease_token=NULL,lease_until=NULL,updated=? WHERE id=?",
+                (time.time(), job_id),
+            )
+
+    def list(self):
+        with self._lock:
+            ids = [row[0] for row in self.db.execute(
+                "SELECT id FROM job_records ORDER BY created,id"
+            )]
+            return [self._row(job_id) for job_id in ids]
+
+    def _lane(self, job, step_name, requested, legal, *, source_lane=None):
+        lanes = load_register()
+        lane_map = {item["name"]: item for item in lanes}
+        routed = dict(job)
+        if routed.get("version") != "adapter/1":
+            kind = routed.get("kind", "code")
+            routed["kind"] = kind if isinstance(kind, str) and kind in KINDS else "code"
+            target = routed.get("target", "any")
+            routed["target"] = (
+                target if isinstance(target, str)
+                and target in {"panel", "laptop", "phone", "any"} else "any"
+            )
+            routed["privacy"] = routed.get("privacy", "public")
+        author = critic_author(routed) if routed.get("version") == "adapter/1" else None
+        author_provider = lane_map.get(author, {}).get("provider") if author else None
+
+        def independent(candidate):
+            provider = candidate.get("provider")
+            return author is None or (
+                author_provider not in {None, "", "unknown"}
+                and provider not in {None, "", "unknown", author_provider}
+                and candidate["name"] != author
+            )
+
+        if requested != "router picks":
+            requested = _LANE_ALIASES.get(requested, requested)
+            lane = lane_map.get(requested)
+            if lane is None:
+                raise ValueError("unknown step lane")
+            router = Router(lanes, _NullLedger())
+            if (not independent(lane)
+                    or not router._eligible(lane, routed, legal, source_lane=source_lane)):
+                raise PermissionError("step lane is not eligible")
+            return requested
+        router = Router(lanes, _NullLedger())
+        candidates = [
+            item for item in lanes
+            if router._eligible(item, routed, legal, source_lane=source_lane)
+            and independent(item)
+            and item.get("capabilities", {}).get(routed["kind"]) in {"ok", "strong"}
+        ]
+        if not candidates:
+            raise PermissionError("no eligible lane for step")
+        candidates.sort(
+            key=lambda item: (
+                -self._score_store.score(item["name"], routed["kind"]),
+                next(index for index, value in enumerate(lanes)
+                     if value["name"] == item["name"]),
+            )
+        )
+        return candidates[0]["name"]
+
+    def claim(self, lane, *, lease_seconds=60, step=None):
+        if not isinstance(lane, str) or not lane:
+            raise ValueError("lane is required")
+        if (not isinstance(lease_seconds, (int, float)) or isinstance(lease_seconds, bool)
+                or not math.isfinite(lease_seconds) or lease_seconds <= 0):
+            raise ValueError("lease duration must be positive")
+        now = time.time()
+        with self._lock, self.db:
+            self.db.execute(
+                "UPDATE job_records SET lease_lane=NULL,lease_token=NULL,lease_until=NULL "
+                "WHERE lease_until IS NOT NULL AND lease_until<=?", (now,),
+            )
+            rows = self.db.execute(
+                "SELECT id FROM job_records WHERE status IN ('queued','running') "
+                "AND lease_token IS NULL ORDER BY created,id"
+            ).fetchall()
+            for (job_id,) in rows:
+                record = self._row(job_id)
+                if record["job"].get("privacy") != "public":
+                    continue
+                index = record["active_step"]
+                if index >= len(record["steps"]):
+                    continue
+                current = record["steps"][index]
+                if step is not None and current["name"] != step:
+                    continue
+                requested = record["step_lanes"][str(index)]
+                source_lane = (
+                    "folder-agent"
+                    if any(_LANE_ALIASES.get(value, value) == "folder-agent"
+                           for value in record["step_lanes"].values())
+                    else None
+                )
+                try:
+                    assigned = self._lane(record["job"], current["name"], requested,
+                                          record["legal"], source_lane=source_lane)
+                except PermissionError:
+                    if _LANE_ALIASES.get(requested, requested) == lane:
+                        raise
+                    continue
+                except ValueError:
+                    continue
+                if requested != "router picks" and assigned != lane:
+                    continue
+                if requested == "router picks" and assigned != lane:
+                    continue
+                token = uuid.uuid4().hex
+                expires = now + lease_seconds
+                self.db.execute(
+                    "UPDATE job_records SET status='running',lane=?,lease_lane=?,"
+                    "lease_token=?,lease_until=?,updated=? WHERE id=?",
+                    (lane, lane, token, expires, now, job_id),
+                )
+                return {
+                    "job": record["job"], "step": current["name"], "step_index": index,
+                    "lane": lane, "lease_token": token, "lease_until": expires,
+                    "context": record["context"],
+                }
+        return None
+
+    def lease_available(self, job_id):
+        now = time.time()
+        with self._lock, self.db:
+            self.db.execute(
+                "UPDATE job_records SET lease_lane=NULL,lease_token=NULL,lease_until=NULL "
+                "WHERE id=? AND lease_until IS NOT NULL AND lease_until<=?",
+                (job_id, now),
+            )
+            row = self.db.execute(
+                "SELECT lease_token FROM job_records WHERE id=?", (job_id,)
+            ).fetchone()
+            return row is not None and row[0] is None
+
+    def reserve_external(self, job_id, lane, token, lease_until):
+        now = time.time()
+        with self._lock, self.db:
+            cursor = self.db.execute(
+                "UPDATE job_records SET status='running',lane=?,lease_lane=?,lease_token=?,"
+                "lease_until=?,updated=? WHERE id=? AND (lease_token IS NULL OR lease_until<=?)",
+                (lane, lane, token, lease_until, now, job_id, now),
+            )
+            return cursor.rowcount == 1
+
+    def release_external(self, job_id, token, *, status="queued", result=None):
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if record is None:
+                return False
+            stored = self.db.execute(
+                "SELECT lease_token FROM job_records WHERE id=?", (job_id,)
+            ).fetchone()
+            if stored is None or stored[0] != token:
+                return False
+            results = record["results"]
+            if result is not None:
+                results.append({"result": result, "at": time.time()})
+            cursor = self.db.execute(
+                "UPDATE job_records SET status=?,lease_lane=NULL,lease_token=NULL,"
+                "lease_until=NULL,results=?,updated=? "
+                "WHERE id=? AND lease_token=?",
+                (status, _encoded(results), time.time(), job_id, token),
+            )
+            return cursor.rowcount == 1
+
+    @staticmethod
+    def _context(context):
+        if not isinstance(context, dict) or set(context) - _CONTEXT_FIELDS:
+            raise ValueError("invalid checkpoint context")
+        if "brief" in context and (
+            not isinstance(context["brief"], str) or len(context["brief"]) > 8192
+        ):
+            raise ValueError("invalid checkpoint brief")
+        if "decisions" in context and (
+            not isinstance(context["decisions"], list)
+            or any(not isinstance(item, str) or len(item) > 1024
+                   for item in context["decisions"])
+        ):
+            raise ValueError("invalid checkpoint decisions")
+        if "next_step" in context and (
+            context["next_step"] is not None
+            and (not isinstance(context["next_step"], str)
+                 or len(context["next_step"]) > 256)
+        ):
+            raise ValueError("invalid next step")
+        test = context.get("last_test_result")
+        if test is not None and type(test) is not bool and (
+            not isinstance(test, dict) or set(test) - {"ok", "reason"}
+            or type(test.get("ok")) is not bool
+            or ("reason" in test and (not isinstance(test["reason"], str)
+                                      or len(test["reason"]) > 512))
+        ):
+            raise ValueError("invalid last test result")
+        encoded = _encoded(context)
+        if len(encoded.encode("utf-8")) > 32768:
+            raise ValueError("checkpoint context is too large")
+        if any(isinstance(value, str) and len(value) > 8192 for value in context.values()):
+            raise ValueError("checkpoint context field is too large")
+        if "files_touched" in context and (
+            not isinstance(context["files_touched"], list)
+            or any(not isinstance(item, str) or len(item) > 512
+                   for item in context["files_touched"])
+        ):
+            raise ValueError("invalid touched-file list")
+        return context
+
+    def checkpoint(self, job_id, lease_token, context, *, release=False, next_lane=None,
+                   saved_tokens=0, saved_requests=0):
+        context = self._context(context)
+        if next_lane is not None and (
+            not isinstance(next_lane, str) or not next_lane
+        ):
+            raise ValueError("next lane must be a nonempty string")
+        for value in (saved_tokens, saved_requests):
+            if type(value) is not int or value < 0:
+                raise ValueError("handoff savings must be nonnegative integers")
+        now = time.time()
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if (record is None or record["lease_until"] is None
+                    or record["lease_until"] <= now):
+                return False
+            stored_token = self.db.execute(
+                "SELECT lease_token FROM job_records WHERE id=?", (job_id,)
+            ).fetchone()[0]
+            if not stored_token or not isinstance(lease_token, str) or not hmac.compare_digest(
+                    stored_token, lease_token):
+                return False
+            checkpoints = record["checkpoints"]
+            checkpoints.append({
+                "step": record["active_step"], "lane": record["lane"],
+                "at": now, "context": context,
+                "saved_tokens": saved_tokens, "saved_requests": saved_requests,
+            })
+            decisions = record["decisions"]
+            decisions.extend(
+                item for item in context.get("decisions", []) if item not in decisions
+            )
+            step_lanes = record["step_lanes"]
+            if next_lane is not None:
+                folder_agent_job = any(
+                    _LANE_ALIASES.get(value, value) == "folder-agent"
+                    for value in step_lanes.values()
+                )
+                next_lane_config = next(
+                    (item for item in load_register()
+                     if item["name"] == _LANE_ALIASES.get(next_lane, next_lane)),
+                    None,
+                )
+                if (folder_agent_job and next_lane_config is not None
+                        and "folder-agent" in next_lane_config.get("blocked_sources", ())):
+                    raise PermissionError("lane is unavailable for Folder Agent handoffs")
+                step_lanes[str(record["active_step"])] = next_lane
+            cost = record["cost"]
+            cost["tokens_saved"] = cost.get("tokens_saved", 0) + saved_tokens
+            cost["requests_saved"] = cost.get("requests_saved", 0) + saved_requests
+            self.db.execute(
+                "UPDATE job_records SET context=?,checkpoints=?,lease_lane=?,lease_token=?,"
+                "lease_until=?,step_lanes=?,cost=?,decisions=?,updated=? WHERE id=?",
+                (_encoded(context), _encoded(checkpoints),
+                 None if release else record["lease_lane"],
+                 None if release else stored_token,
+                 None if release else record["lease_until"], _encoded(step_lanes),
+                 _encoded(cost), _encoded(decisions), now, job_id),
+            )
+            return True
+
+    def result(self, job_id, lease_token, result, *, test_result=None, cost=None):
+        if not isinstance(result, dict) or set(result) - {"status", "reason", "passed"}:
+            raise ValueError("result must contain safe status metadata only")
+        if ("status" in result and (not isinstance(result["status"], str)
+                                    or len(result["status"]) > 40)
+                or "reason" in result and (not isinstance(result["reason"], str)
+                                           or len(result["reason"]) > 512)
+                or "passed" in result and type(result["passed"]) is not bool):
+            raise ValueError("invalid result metadata")
+        if test_result is not None and type(test_result) is not bool and (
+            not isinstance(test_result, dict) or set(test_result) - {"ok", "reason"}
+            or type(test_result.get("ok")) is not bool
+            or ("reason" in test_result and (
+                not isinstance(test_result["reason"], str)
+                or len(test_result["reason"]) > 512
+            ))
+        ):
+            raise ValueError("invalid test result")
+        encoded = _encoded(result)
+        if len(encoded.encode("utf-8")) > 32768:
+            raise ValueError("result is too large")
+        now = time.time()
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if record is None or record["lease_until"] is None or record["lease_until"] <= now:
+                return False
+            stored_token = self.db.execute(
+                "SELECT lease_token FROM job_records WHERE id=?", (job_id,)
+            ).fetchone()[0]
+            if not stored_token or not isinstance(lease_token, str) or not hmac.compare_digest(
+                    stored_token, lease_token):
+                return False
+            results, tests = record["results"], record["tests"]
+            results.append({"step": record["active_step"], "lane": record["lane"],
+                            "result": result, "at": now})
+            if test_result is not None:
+                tests.append({"step": record["active_step"], "result": test_result, "at": now})
+            decisions = record["decisions"]
+            if isinstance(result, dict) and result.get("decision") is not None:
+                decisions.append(result["decision"])
+            total_cost = record["cost"]
+            if cost is not None:
+                if not isinstance(cost, dict) or any(
+                    not isinstance(key, str) or not isinstance(value, (int, float))
+                    or isinstance(value, bool) or value < 0
+                    for key, value in cost.items()
+                ):
+                    raise ValueError("cost must contain nonnegative numeric values")
+                for key, value in cost.items():
+                    total_cost[key] = total_cost.get(key, 0) + value
+            index = record["active_step"] + 1
+            done = index >= len(record["steps"])
+            self.db.execute(
+                "UPDATE job_records SET results=?,tests=?,decisions=?,cost=?,active_step=?,"
+                "status=?,lease_lane=NULL,lease_token=NULL,lease_until=NULL,updated=? WHERE id=?",
+                (_encoded(results), _encoded(tests), _encoded(decisions), _encoded(total_cost),
+                 index, "done" if done else "queued", now, job_id),
+            )
+            return True
+
+    def record_live_lanes(self, live):
+        if not isinstance(live, dict):
+            raise ValueError("live registry must be an object")
+        value = _encoded(live)
+        with self._lock, self.db:
+            self.db.execute(
+                "CREATE TABLE IF NOT EXISTS live_lanes (id INTEGER PRIMARY KEY CHECK(id=1), "
+                "registry TEXT NOT NULL)"
+            )
+            self.db.execute("INSERT OR REPLACE INTO live_lanes VALUES (1,?)", (value,))
+        return live
+
+    def update(self, job_id, *, status=None, lane=None, result=None, decision=None, cost=None):
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if record is None:
+                return False
+            results = record["results"]
+            decisions = record["decisions"]
+            total_cost = record["cost"]
+            if result is not None:
+                results.append({"result": result, "at": time.time()})
+            if decision is not None:
+                decisions.append(decision)
+            if cost is not None:
+                if not isinstance(cost, dict) or any(
+                    not isinstance(key, str) or not isinstance(value, (int, float))
+                    or isinstance(value, bool) or value < 0 for key, value in cost.items()
+                ):
+                    raise ValueError("cost must contain nonnegative numeric values")
+                for key, value in cost.items():
+                    total_cost[key] = total_cost.get(key, 0) + value
+            self.db.execute(
+                "UPDATE job_records SET status=COALESCE(?,status),lane=COALESCE(?,lane),"
+                "results=?,decisions=?,cost=?,updated=? WHERE id=?",
+                (status, lane, _encoded(results), _encoded(decisions),
+                 _encoded(total_cost), time.time(), job_id),
+            )
+            return True
+
+    def public_context(self, job_id):
+        record = self.get(job_id)
+        if record is None:
+            raise KeyError(job_id)
+        if record["job"].get("privacy") != "public":
+            raise PermissionError("only public jobs can share workspace context")
+        return {
+            "id": job_id,
+            "brief": record["context"].get("brief", ""),
+            "decisions": record["decisions"],
+            "files_touched": record["context"].get("files_touched", []),
+            "last_test_result": record["context"].get("last_test_result"),
+            "next_step": record["context"].get(
+                "next_step",
+                record["steps"][record["active_step"]]["name"]
+                if record["active_step"] < len(record["steps"]) else None,
+            ),
+            "updated": record["updated"],
+        }
+
+    def live_lanes(self):
+        with self._lock:
+            try:
+                row = self.db.execute("SELECT registry FROM live_lanes WHERE id=1").fetchone()
+            except sqlite3.OperationalError:
+                return {}
+            return json.loads(row[0]) if row else {}
+
+    @staticmethod
+    def _queue_lane(job):
+        resources = job.get("required_resources")
+        if isinstance(resources, list) and len(resources) == 1:
+            resource = resources[0]
+            if resource in {"local", "github", "phone"}:
+                return resource
+            if resource == "browser":
+                return "local"
+        if (job.get("origin") == "github"
+                and str(job.get("target", "")).lower() in {"qwen", "qwen4", "qwen-4"}):
+            return "phone"
+        if job.get("origin") == "github" or job.get("target") == "github":
+            return "github"
+        target = str(job.get("target", "generic")).lower()
+        return "phone" if target != "generic" else "local"
+
+    def configure_lane_caps(self, lane_caps=None):
+        caps = {"local": 1, "github": 1, "phone": 1, **(lane_caps or {})}
+        if any(not isinstance(name, str) or not name or type(value) is not int or value <= 0
+               for name, value in caps.items()):
+            raise ValueError("lane caps must map names to positive integers")
+        with self._lock, self.db:
+            row = self.db.execute(
+                "SELECT lane_caps FROM job_queue_settings WHERE id=1"
+            ).fetchone()
+            if row is None:
+                encoded = _encoded(caps)
+                self.db.execute(
+                    "INSERT INTO job_queue_settings VALUES (1,?)", (encoded,)
+                )
+            elif lane_caps is None:
+                return json.loads(row[0])
+            elif row[0] != _encoded(caps):
+                raise ValueError("lane caps cannot change on a shared job store")
+        return caps
+
+    def _queue_event(self, job_id, state, now=None):
+        self.db.execute(
+            "INSERT INTO job_queue_events(job_id,state,at) VALUES(?,?,?)",
+            (job_id, state, time.time() if now is None else now),
+        )
+
+    def enqueue(self, job, lane=None, *, eta_seconds_per_job=45.0):
+        canonical = CanonicalQueueView._canonical_job(job)
+        queue_lane = self._queue_lane(canonical) if lane is None else lane
+        caps = self.configure_lane_caps()
+        if queue_lane not in caps:
+            raise ValueError("a configured lane is required")
+        existing = self.get(canonical["id"])
+        self.create(canonical)
+        with self._lock, self.db:
+            record = self._row(canonical["id"])
+            if record["status"] == "queued":
+                if record["lane"] is None:
+                    self.db.execute(
+                        "UPDATE job_records SET lane=? WHERE id=?",
+                        (queue_lane, canonical["id"]),
+                    )
+                if existing is None:
+                    self._queue_event(canonical["id"], "queued")
+                ticket = self._queue_ticket(canonical["id"], eta_seconds_per_job)
+                return ticket
+            return self._queue_ticket(canonical["id"], eta_seconds_per_job)
+
+    def _queue_ticket(self, job_id, eta):
+        rows = self.db.execute(
+            "SELECT id,created FROM job_records WHERE status='queued' ORDER BY created,id"
+        ).fetchall()
+        for position, (candidate, created) in enumerate(rows, 1):
+            if candidate == job_id:
+                return {"id": job_id, "position": position,
+                        "eta_seconds": round(position * eta, 1), "queued_at": created}
+        return {"id": job_id, "position": 0, "eta_seconds": 0}
+
+    def ticket(self, job_id, eta_seconds_per_job=45.0):
+        with self._lock:
+            return self._queue_ticket(job_id, eta_seconds_per_job)
+
+    def depth(self):
+        with self._lock:
+            return self.db.execute(
+                "SELECT COUNT(*) FROM job_records WHERE status='queued'"
+            ).fetchone()[0]
+
+    def contains(self, job_id):
+        with self._lock:
+            return self.db.execute(
+                "SELECT 1 FROM job_records WHERE id=? AND status='queued'", (job_id,)
+            ).fetchone() is not None
+
+    def factory_claim(self, lease_seconds=60.0, eligible=None, lane=None, lane_caps=None):
+        if (not isinstance(lease_seconds, (int, float)) or isinstance(lease_seconds, bool)
+                or not math.isfinite(lease_seconds) or lease_seconds <= 0):
+            raise ValueError("lease duration must be positive")
+        now = time.time()
+        caps = self.configure_lane_caps(lane_caps)
+        with self._lock, self.db:
+            self.db.execute(
+                "UPDATE job_records SET status='queued',lease_lane=NULL,lease_token=NULL,"
+                "lease_until=NULL WHERE status='running' AND lease_until<=?",
+                (now,),
+            )
+            active = {}
+            for name, count in self.db.execute(
+                "SELECT lease_lane,COUNT(*) FROM job_records "
+                "WHERE lease_token IS NOT NULL AND lease_until>? GROUP BY lease_lane",
+                (now,),
+            ):
+                active[name] = count
+            rows = self.db.execute(
+                "SELECT id FROM job_records WHERE status='queued' ORDER BY created,id"
+            ).fetchall()
+            for (job_id,) in rows:
+                record = self._row(job_id)
+                if record["job"].get("version") == "adapter/1":
+                    continue
+                if record["active_step"] > 0:
+                    continue
+                queue_lane = self._queue_lane(record["job"])
+                if (lane is not None and lane != queue_lane) or (
+                    active.get(queue_lane, 0) >= caps.get(queue_lane, 0)
+                ):
+                    continue
+                if eligible is not None and not eligible(record["job"]):
+                    continue
+                token = uuid.uuid4().hex
+                expires = now + lease_seconds
+                self.db.execute(
+                    "UPDATE job_records SET status='running',lane=?,lease_lane=?,"
+                    "lease_token=?,lease_until=?,updated=? WHERE id=?",
+                    (queue_lane, queue_lane, token, expires, now, job_id),
+                )
+                self._queue_event(job_id, "claimed", now)
+                return {"job": record["job"], "lease_token": token,
+                        "lease_until": expires, "lane": queue_lane}
+        return None
+
+    def factory_renew(self, job_id, token, lease_seconds=60.0):
+        if (not isinstance(lease_seconds, (int, float)) or isinstance(lease_seconds, bool)
+                or not math.isfinite(lease_seconds) or lease_seconds <= 0):
+            raise ValueError("lease duration must be positive")
+        now = time.time()
+        with self._lock, self.db:
+            cursor = self.db.execute(
+                "UPDATE job_records SET lease_until=?,updated=? WHERE id=? "
+                "AND status='running' AND lease_token=? AND lease_until>?",
+                (now + lease_seconds, now, job_id, token, now),
+            )
+            if cursor.rowcount:
+                self._queue_event(job_id, "renewed", now)
+            return cursor.rowcount == 1
+
+    def factory_requeue(self, job_id, token, job=None):
+        now = time.time()
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if record is None or record["lease_until"] is None or record["lease_until"] <= now:
+                return False
+            stored = self.db.execute(
+                "SELECT lease_token FROM job_records WHERE id=?", (job_id,)
+            ).fetchone()[0]
+            if not stored or not isinstance(token, str) or not hmac.compare_digest(stored, token):
+                return False
+            if job is not None:
+                canonical = CanonicalQueueView._canonical_job(job)
+                if canonical.get("id") != job_id or self._queue_lane(canonical) != record["lease_lane"]:
+                    raise ValueError("updated job must keep its identity and queue lane")
+                self.db.execute(
+                    "UPDATE job_records SET job=? WHERE id=?", (_encoded(canonical), job_id)
+                )
+            self.db.execute(
+                "UPDATE job_records SET status='queued',lease_lane=NULL,lease_token=NULL,"
+                "lease_until=NULL,updated=? WHERE id=?", (now, job_id),
+            )
+            self._queue_event(job_id, "requeued", now)
+            return True
+
+    def factory_complete(self, job_id, token, result):
+        encoded = _encoded(result)
+        now = time.time()
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if record is None:
+                return False
+            completed = self.db.execute(
+                "SELECT lease_token,result FROM job_queue_completions WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+            if record["status"] in {"done", "failed"} and completed:
+                return completed == (token, encoded)
+            stored = self.db.execute(
+                "SELECT lease_token FROM job_records WHERE id=?", (job_id,)
+            ).fetchone()[0]
+            if (not stored or not isinstance(token, str) or not hmac.compare_digest(stored, token)
+                    or record["lease_until"] is None or record["lease_until"] <= now):
+                return False
+            results = record["results"]
+            results.append({"step": "factory", "lane": record["lane"],
+                            "result": json.loads(encoded), "at": now})
+            tests = record["tests"]
+            decisions = record["decisions"]
+            if isinstance(result, dict):
+                proof = result.get("proof")
+                if isinstance(proof, dict):
+                    step_tests = proof.get("steps")
+                    if isinstance(step_tests, list):
+                        tests.extend(step_tests)
+                    if "checks" in proof:
+                        tests.append(proof["checks"])
+                decisions.append({
+                    "status": result.get("status"),
+                    "reason": result.get("reason"),
+                })
+            state = "failed" if isinstance(result, dict) and result.get("status") == "failed" else "done"
+            self.db.execute(
+                "UPDATE job_records SET status=?,active_step=?,results=?,tests=?,decisions=?,lease_lane=NULL,"
+                "lease_token=NULL,lease_until=NULL,updated=? WHERE id=?",
+                (state, len(record["steps"]), _encoded(results), _encoded(tests),
+                 _encoded(decisions), now, job_id),
+            )
+            self.db.execute(
+                "INSERT OR REPLACE INTO job_queue_completions VALUES(?,?,?)",
+                (job_id, token, encoded),
+            )
+            self._queue_event(job_id, "completed", now)
+            return True
+
+    def requeue_expired(self):
+        now = time.time()
+        with self._lock, self.db:
+            ids = [row[0] for row in self.db.execute(
+                "SELECT id FROM job_records WHERE status='running' AND lease_until<=?", (now,)
+            )]
+            self.db.execute(
+                "UPDATE job_records SET status='queued',lease_lane=NULL,lease_token=NULL,"
+                "lease_until=NULL,updated=? WHERE status='running' AND lease_until<=?",
+                (now, now),
+            )
+            for job_id in ids:
+                self._queue_event(job_id, "expired", now)
+            return len(ids)
+
+    def pop(self, eligible=None):
+        with self._lock, self.db:
+            rows = self.db.execute(
+                "SELECT id FROM job_records WHERE status='queued' ORDER BY created,id"
+            ).fetchall()
+            for (job_id,) in rows:
+                record = self._row(job_id)
+                if eligible is not None and not eligible(record["job"]):
+                    continue
+                self.db.execute(
+                    "UPDATE job_records SET status='popped',updated=? WHERE id=?",
+                    (time.time(), job_id),
+                )
+                self._queue_event(job_id, "popped")
+                return record["job"]
+        return None
+
+    def queue_events(self, job_id):
+        with self._lock:
+            return [{"job": row[0], "state": row[1], "at": row[2]} for row in
+                    self.db.execute(
+                        "SELECT job_id,state,at FROM job_queue_events WHERE job_id=? "
+                        "ORDER BY sequence", (job_id,)
+                    )]
+
+    def import_queue_events(self, job_id, events):
+        if not isinstance(events, list):
+            raise ValueError("queue events must be a list")
+        with self._lock, self.db:
+            existing = self.db.execute(
+                "SELECT 1 FROM job_queue_events WHERE job_id=? LIMIT 1", (job_id,)
+            ).fetchone()
+            if existing:
+                return False
+            for event in events:
+                if (not isinstance(event, dict) or event.get("job") != job_id
+                        or not isinstance(event.get("state"), str)
+                        or not isinstance(event.get("at"), (int, float))
+                        or isinstance(event.get("at"), bool)
+                        or not math.isfinite(event["at"])):
+                    raise ValueError("invalid queue event")
+                self.db.execute(
+                    "INSERT INTO job_queue_events(job_id,state,at) VALUES(?,?,?)",
+                    (job_id, event["state"], event["at"]),
+                )
+            return True
+
+
+class _NullLedger:
+    def append(self, **_):
+        return None
+
+
+class CanonicalQueueView:
+    """Expose the canonical record store through the factory queue API."""
+
+    def __init__(self, queue, records, lane_caps=None):
+        self._eta = getattr(getattr(queue, "_queue", None), "_eta", 45.0)
+        self._records = records
+        self._records.configure_lane_caps(lane_caps)
+
+    @staticmethod
+    def _canonical_job(job):
+        if not isinstance(job, dict) or not isinstance(job.get("id"), str) or not job["id"]:
+            raise ValueError("job must have a nonempty string id")
+        value = json.loads(_encoded(job))
+        if value.get("privacy") is None:
+            value["privacy"] = "public" if value.get("origin") == "github" else "unknown"
+        return value
+
+    def enqueue(self, job, lane=None):
+        return self._records.enqueue(
+            self._canonical_job(job), lane, eta_seconds_per_job=self._eta,
+        )
+
+    def claim(self, lease_seconds=60.0, eligible=None, lane=None, lane_caps=None):
+        return self._records.factory_claim(
+            lease_seconds, eligible=eligible, lane=lane, lane_caps=lane_caps,
+        )
+
+    def renew(self, job_id, lease_token, lease_seconds=60.0):
+        return self._records.factory_renew(job_id, lease_token, lease_seconds)
+
+    def requeue(self, job_id, lease_token, job=None):
+        return self._records.factory_requeue(job_id, lease_token, job)
+
+    def complete(self, job_id, lease_token, result):
+        return self._records.factory_complete(job_id, lease_token, result)
+
+    def requeue_expired(self):
+        return self._records.requeue_expired()
+
+    def ticket(self, job_id):
+        return self._records.ticket(job_id, self._eta)
+
+    def depth(self):
+        return self._records.depth()
+
+    def contains(self, job_id):
+        return self._records.contains(job_id)
+
+    def pop(self, eligible=None):
+        return self._records.pop(eligible)
+
+    def get(self, job_id):
+        record = self._records.get(job_id)
+        if record is None:
+            return None
+        state = {
+            "queued": "queued", "running": "leased", "done": "completed",
+            "failed": "completed", "popped": "completed",
+        }.get(record["status"], record["status"])
+        result = record["results"][-1].get("result") if record["results"] else None
+        return {"job": record["job"], "state": state,
+                "lease_until": record["lease_until"], "result": result,
+                "lane": record["lane"]}
+
+    def events(self, job_id):
+        return self._records.queue_events(job_id)
+
+    def all(self):
+        return [{
+            "job": record["job"],
+            "state": {
+                "queued": "queued", "running": "leased", "done": "completed",
+                "failed": "completed", "popped": "completed",
+            }.get(record["status"], record["status"]),
+            "result": record["results"][-1].get("result") if record["results"] else None,
+            "lane": record["lane"],
+        } for record in self._records.list()]

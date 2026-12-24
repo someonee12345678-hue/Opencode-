@@ -5,6 +5,7 @@ import io
 import os
 import shutil
 import sqlite3
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from contextlib import redirect_stderr
@@ -14,6 +15,7 @@ from uuid import uuid4
 
 from panel.adapters.phone_node import PhoneNodeAdapter
 from panel.controller import Controller
+from panel.jobs import JobStore
 from panel.phone_service import PhoneService, main, read_allowance
 from panel.router import Router
 from phone.node.bridge import BridgeError, HEARTBEAT
@@ -314,6 +316,11 @@ class PinnedPhoneTests(unittest.TestCase):
         self.allowance.write_text(json.dumps(snapshot()), encoding="utf-8")
         self.controller = Controller.__new__(Controller)
         self.controller.score_store = None
+        self.controller.shared_job_store = None
+        job_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(job_dir.cleanup)
+        self.controller.job_store = JobStore(Path(job_dir.name) / "jobs.sqlite3")
+        self.addCleanup(self.controller.job_store.close)
         self.controller.db = sqlite3.connect(":memory:")
         self.addCleanup(self.controller.db.close)
         self.controller.db.execute(
