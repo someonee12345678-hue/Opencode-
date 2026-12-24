@@ -83,6 +83,10 @@ def _approval_effect(kind, target, privacy):
         return "Enable the selected lane." if target.get("on") is True else "Disable the selected lane."
     if kind == "requeue" and isinstance(target, dict):
         return "Re-queue the failed job."
+    if kind == "takeover" and isinstance(target, dict):
+        lane = target.get("lane")
+        if isinstance(lane, str) and lane:
+            return f"Move the job to the {lane} lane."
     return "Effect details are not recorded."
 
 
@@ -200,6 +204,11 @@ class PanelData:
                 if (set(target) != {"job_id"}
                         or not isinstance(target["job_id"], str) or not target["job_id"]):
                     raise ValueError("invalid re-queue target")
+            elif kind == "takeover":
+                if (set(target) != {"job_id", "lane"}
+                        or not isinstance(target["job_id"], str) or not target["job_id"]
+                        or not isinstance(target["lane"], str) or not target["lane"]):
+                    raise ValueError("invalid takeover target")
             else:
                 raise ValueError("target is unsupported for this approval")
         requested_by = _approval_requester(
@@ -285,6 +294,21 @@ class PanelData:
                         lane["name"] == target["lane"] for lane in self._lanes):
                     raise ValueError("invalid lane")
                 privacy = "public"
+            elif kind == "takeover" and isinstance(target, dict) and set(target) == {"job_id", "lane"}:
+                jobs = [job for job in self._jobs if job["job_id"] == target["job_id"]]
+                if len(jobs) != 1 or jobs[0]["status"] not in {"running", "stalled"}:
+                    raise ValueError("job is not eligible for takeover")
+                if jobs[0]["privacy"] != "public":
+                    raise ValueError("private jobs cannot be taken over")
+                destinations = [lane for lane in self._lanes if lane["name"] == target["lane"]
+                                and lane["on"] and not lane.get("owner_only")]
+                if len(destinations) != 1 or jobs[0]["lane"] == target["lane"]:
+                    raise ValueError("invalid takeover destination")
+                if any(item.get("kind") == "takeover"
+                       and item.get("target", {}).get("job_id") == target["job_id"]
+                       and item["status"] == "pending" for item in self._approvals):
+                    raise ValueError("takeover already pending")
+                privacy = jobs[0]["privacy"]
             elif kind == "requeue" and isinstance(target, dict) and set(target) == {"job_id"}:
                 job_id = target["job_id"]
                 jobs = [job for job in self._jobs if job["job_id"] == job_id and job["status"] == "failed"]
@@ -325,7 +349,7 @@ class PanelData:
                     if item["status"] != "pending":
                         return None, "conflict"
                     item["status"] = "approved" if action == "approve" else "declined"
-                    if "target" in item and item["kind"] in {"lane_switch", "requeue"}:
+                    if "target" in item and item["kind"] in {"lane_switch", "requeue", "takeover"}:
                         outcome = "declined"
                         if action == "approve":
                             if actions is None:
