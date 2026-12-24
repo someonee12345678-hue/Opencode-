@@ -40,6 +40,7 @@ jobs:
               -f state="$1" -f context="Ready gate" -f description="$2" >/dev/null
           }
           case "$head_ref" in
+            chatgpt/*) post failure "Standing ChatGPT wake branch: never merge"; exit 0 ;;
             copilot/*) ;;
             *) post success "Not a Copilot pull request"; exit 0 ;;
           esac

@@ -12,11 +12,6 @@ permissions:
   contents: write
   pull-requests: write
 
-concurrency:
-  group: chatgpt-wake
-  queue: max
-  cancel-in-progress: false
-
 jobs:
   wake:
     runs-on: ubuntu-latest
