@@ -13,7 +13,9 @@ The intended pacing limit is 25 wakes per rolling hour and 600 per rolling day,
 shared by the workflow and phone trigger.
 
 **Not active:** Only issue-selection, pacing-calculation and result-marker
-policy helpers are implemented. They do not dispatch or publish a wake and do
-not apply results. The workflow, phone trigger, shared atomic pacing, deadline
-fallback, and isolated patch-and-proof path still need implementation. Do not
-enable result application until the isolated proof path is complete.
+policy helpers are implemented. Selection requires the owner to have applied
+the current `chatgpt-job` label; it does not verify later edits. The helpers do
+not dispatch or publish a wake and do not apply results. The workflow, payload
+schema, shared atomic pacing, deadline fallback, and isolated patch-and-proof
+path still need implementation. Do not enable result application until the
+isolated proof path is complete.

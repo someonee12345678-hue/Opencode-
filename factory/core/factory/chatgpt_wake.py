@@ -52,8 +52,8 @@ def _owner_labelled(issue, events, owner):
 def select_issue(issues, owner, *, number=None, label_events=None):
     """Select an open owner-approved issue, or return None.
 
-    The caller must provide complete label-event histories when approval
-    depends on a label; incomplete histories must not be passed as complete.
+    The caller must provide complete label-event histories; incomplete
+    histories must not be passed as complete. This does not verify edits.
     """
     owner = _login(owner)
     if not owner or not isinstance(issues, list):
@@ -73,11 +73,7 @@ def select_issue(issues, owner, *, number=None, label_events=None):
             continue
         labelled = any(isinstance(label, dict) and label.get("name") == "chatgpt-job"
                        for label in labels)
-        if number is None and not labelled:
-            continue
-        author = issue.get("user")
-        owner_opened = isinstance(author, dict) and _login(author.get("login")) == owner
-        if not (owner_opened or (labelled and _owner_labelled(issue, events, owner))):
+        if not labelled or not _owner_labelled(issue, events, owner):
             continue
         try:
             created = _instant(issue.get("created_at"))

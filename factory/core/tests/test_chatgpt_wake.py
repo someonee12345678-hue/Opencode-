@@ -27,15 +27,22 @@ def label_event(actor, event="labeled", event_id=1):
 
 def test_pick_oldest_owner_approved_labelled_issue():
     issues = [issue(3, "owner"), issue(2, "other"), issue(1, "other")]
-    history = {1: [label_event("owner")], 2: [label_event("other")]}
+    history = {1: [label_event("owner")], 2: [label_event("other")],
+               3: [label_event("owner")]}
     assert select_issue(issues, "Owner", label_events=history)["number"] == 1
-    assert select_issue(issues, "owner", label_events={})["number"] == 3
+    assert select_issue(issues, "owner", label_events={}) is None
 
 
-def test_explicit_owner_issue_does_not_need_label():
+def test_explicit_owner_issue_also_requires_owner_applied_label():
     item = issue(1, "owner", labelled=False)
     assert select_issue([item], "owner") is None
-    assert select_issue([item], "owner", number=1) == item
+    assert select_issue([item], "owner", number=1) is None
+    item = issue(1, "owner")
+    assert select_issue([item], "owner", number=1) is None
+    assert select_issue([item], "owner", number=1,
+                        label_events={1: [label_event("owner")]}) == item
+    assert select_issue([item], "owner", number=1,
+                        label_events={1: [label_event("other")]}) is None
 
 
 def test_label_approval_does_not_survive_another_actors_relabel():
