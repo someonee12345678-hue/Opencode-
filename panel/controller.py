@@ -11,12 +11,14 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate, validate_phone_heartbeat_fields
 from panel.critics import critic_author
 from panel.ledger import Ledger
+from panel.notify import StallNotifier
 from panel.jobs import JobStore
 from panel.register import LaneScoreStore, default_lane_score_path, load_register
 from panel.router import Router
@@ -278,8 +280,9 @@ class Controller:
         self.meters = meters if meters is not None else {
             "copilot-agent": github.copilot, "muse": github.muse,
         }
-        self.notifier = notifier
+        self.notifier = notifier if notifier is not None else StallNotifier.from_environment()
         self._notified_stalls = set()
+        self._panel_listeners = set()
         self.lanes = list(load_register() if lanes is None else lanes)
         self.lock = (self.state_dir / "controller.lock").open("a")
         try:
@@ -295,7 +298,8 @@ class Controller:
                 id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL,
                 envelope TEXT NOT NULL, state TEXT NOT NULL, lane TEXT,
                 created TEXT NOT NULL, progress TEXT NOT NULL,
-                approved INTEGER NOT NULL DEFAULT 0, result TEXT
+                approved INTEGER NOT NULL DEFAULT 0, result TEXT,
+                takeover_lane TEXT, handoff_note TEXT
             );
             CREATE TABLE IF NOT EXISTS nodes (
                 id TEXT PRIMARY KEY, heartbeat TEXT NOT NULL, seen TEXT NOT NULL,
@@ -336,6 +340,10 @@ class Controller:
                 "ALTER TABLE flow_job_policy ADD COLUMN retry_safe "
                 "INTEGER NOT NULL DEFAULT 0"
             )
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(jobs)")}
+        for name in ("takeover_lane", "handoff_note"):
+            if name not in columns:
+                self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT")
         self.db.commit()
         self.job_store = JobStore(self.state_dir / "jobs.sqlite3")
         shared_path = os.environ.get("OPENCODE_JOBS_DB")
@@ -498,6 +506,7 @@ class Controller:
             with self.db:
                 self.db.execute("DELETE FROM jobs WHERE id=?", (job["id"],))
             raise
+        self._panel_changed()
         return "approval" if hold else "queued"
 
     def approvals(self):
@@ -549,18 +558,169 @@ class Controller:
             raise ValueError("job is not awaiting approval")
         self._sync_job(job_id, status="queued" if approve else "denied",
                        decision={"approved": approve})
+        self._panel_changed()
 
     def jobs(self):
-        items = [dict(zip(("id", "state", "lane", "progress"), row)) for row in self.db.execute(
-            "SELECT id,state,lane,progress FROM jobs ORDER BY created,id"
-        )]
+        result = []
+        for job_id, envelope, state, lane, progress in self.db.execute(
+            "SELECT id,envelope,state,lane,progress FROM jobs ORDER BY created,id"
+        ):
+            job = json.loads(envelope)
+            result.append({
+                "id": job_id, "state": state, "lane": lane, "progress": progress,
+                "parent_id": job.get("parent_id"), "kind": job["kind"],
+                "privacy": job["privacy"],
+            })
         if self.shared_job_store is not None:
-            for item in items:
+            for item in result:
                 record = self.shared_job_store.get(item["id"])
                 if record is not None:
                     item["state"] = record["status"]
                     item["lane"] = record["lane"]
-        return items
+        return result
+
+    def panel_jobs(self):
+        """Return queue metadata for the panel without exposing envelopes or payloads."""
+        states = {
+            "approval": "waiting", "blocked": "stalled", "uncertain": "stalled",
+            "denied": "failed", "manual": "waiting", "selected": "queued",
+        }
+        return [{
+            "job_id": item["id"],
+            "lane": item["lane"] or "unassigned",
+            "privacy": item["privacy"],
+            "status": states.get(item["state"], item["state"]),
+            "queued_at": item["progress"],
+            "parent_id": item["parent_id"],
+            "kind": item["kind"],
+        } for item in self.jobs()]
+
+    def subscribe_panel(self, listener):
+        self._panel_listeners.add(listener)
+        return listener
+
+    def unsubscribe_panel(self, listener):
+        self._panel_listeners.discard(listener)
+
+    def _panel_changed(self):
+        for listener in tuple(getattr(self, "_panel_listeners", ())):
+            try:
+                listener()
+            except Exception:
+                pass
+
+    def takeover(self, job_id, lane_name):
+        """Atomically queue a stalled public job for a router-validated lane.
+
+        A job that is still running can also be taken over: the request is
+        recorded as a fence (takeover_lane/handoff_note) while the state
+        stays 'running', and run_queue honours the fence when the current
+        lane's run returns — that run's result is discarded and the job is
+        re-queued for the new lane instead of being marked done.
+        """
+        row = self.db.execute(
+            "SELECT envelope,state,approved FROM jobs WHERE id=?", (job_id,),
+        ).fetchone()
+        if row is None:
+            return False
+        encoded, state, approved = row
+        job = json.loads(encoded)
+        if (state not in {"blocked", "running"} or job["privacy"] != "public"
+                or job["kind"] == "control" or not isinstance(lane_name, str)):
+            return False
+        lane = next((item for item in self.lanes if item["name"] == lane_name), None)
+        if lane is None or lane.get("provider") == "deepseek":
+            return False
+        candidate_router = Router([lane], self.router.ledger, score_store=self.score_store)
+        decision = candidate_router.route(
+            job, legal=True, approved_by=job["approval"] if approved else None,
+        )
+        if decision.get("status") not in {"selected", "manual"}:
+            return False
+        if decision.get("lane") != lane_name:
+            return False
+        note = self._handoff_note(job_id)
+        try:
+            if len(json.dumps(job["payload"], ensure_ascii=False).encode("utf-8")) + len(
+                    note.encode("utf-8")) + 32 > 64 * 1024:
+                return False
+        except (TypeError, UnicodeError):
+            return False
+        with self.db:
+            if state == "running":
+                # Fence only: run_queue discards the in-flight result and
+                # re-queues the job for the new lane when the run returns.
+                cursor = self.db.execute(
+                    "UPDATE jobs SET takeover_lane=?,handoff_note=?,progress=? "
+                    "WHERE id=? AND state='running'",
+                    (lane_name, note, _stamp(self.clock()), job_id),
+                )
+            else:
+                cursor = self.db.execute(
+                    "UPDATE jobs SET state='queued',takeover_lane=?,handoff_note=?,progress=? "
+                    "WHERE id=? AND state='blocked'",
+                    (lane_name, note, _stamp(self.clock()), job_id),
+                )
+        if cursor.rowcount != 1:
+            return False
+        self._panel_changed()
+        return True
+
+    def _takeover_fence(self, job_id, takeover_lane_at_fetch):
+        """Return the fence lane if a takeover was requested mid-run."""
+        row = self.db.execute(
+            "SELECT takeover_lane FROM jobs WHERE id=?", (job_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        current = row[0]
+        if current is not None and current != takeover_lane_at_fetch:
+            return current
+        return None
+
+    def _apply_takeover_fence(self, job_id, fence_lane, job):
+        """Discard the in-flight run and re-queue the job for its new lane."""
+        with self.db:
+            cursor = self.db.execute(
+                "UPDATE jobs SET state='queued',lane=NULL,result=NULL,progress=? "
+                "WHERE id=? AND state='running'",
+                (_stamp(self.clock()), job_id),
+            )
+        if cursor.rowcount != 1:
+            return False
+        self.router.ledger.append(
+            event="takeover_fenced", lane=fence_lane, kind=job["kind"],
+            privacy=job["privacy"], error=None, next_action="requeue",
+            reference=job_id,
+        )
+        self._panel_changed()
+        return True
+
+    def _handoff_note(self, job_id):
+        path = self.router.ledger.path
+        events = deque(maxlen=8)
+        try:
+            with path.open(encoding="utf-8") as source:
+                for line in source:
+                    try:
+                        record = json.loads(line)
+                    except (ValueError, json.JSONDecodeError):
+                        continue
+                    if record.get("reference") == job_id:
+                        events.append(record)
+        except OSError:
+            return "Handoff: no prior routing events are available."
+        safe = []
+        for event in events:
+            fields = [
+                event.get("event"), event.get("lane"), event.get("kind"),
+                event.get("error"), event.get("next"),
+            ]
+            safe.append(" / ".join(
+                value for value in fields
+                if isinstance(value, str) and SAFE_LABEL.fullmatch(value)
+            ))
+        return ("Handoff history (routing metadata only): " + "; ".join(safe))[:1000]
 
     @staticmethod
     def _stall_key(item):
@@ -575,10 +735,20 @@ class Controller:
             self._notified_stalls.update(self._stall_key(item) for item in new_items)
 
     def _clear_job_stall_notice(self, job_id):
-        self._notified_stalls = {
-            key for key in self._notified_stalls
-            if not (key[0] in {"lane", "phone_reconciliation"} and key[2] == job_id)
-        }
+        self._clear_stall_notices(
+            lambda key: key[0] in {"lane", "phone_reconciliation"} and key[2] == job_id
+        )
+
+    def _clear_stall_notices(self, matches):
+        cleared = [key for key in self._notified_stalls if matches(key)]
+        self._notified_stalls.difference_update(cleared)
+        notify_cleared = getattr(getattr(self, "notifier", None), "cleared", None)
+        if notify_cleared is not None:
+            for stall_type, item_id, job_id in cleared:
+                item = {"type": stall_type, "id": item_id}
+                if job_id is not None:
+                    item["job_id"] = job_id
+                notify_cleared(item)
 
     def finish(self, job_id, *, succeeded, proof):
         if not isinstance(succeeded, bool):
@@ -595,6 +765,7 @@ class Controller:
             raise ValueError("job is not awaiting completion")
         self._sync_job(job_id, status="done" if succeeded else "failed")
         self._clear_job_stall_notice(job_id)
+        self._panel_changed()
 
     def progress(self, job_id, *, proof):
         if self.completion_verifier is None or self.completion_verifier(job_id, proof) is not True:
@@ -608,11 +779,13 @@ class Controller:
             raise ValueError("job is not awaiting completion")
         self._sync_job(job_id, status="running")
         self._clear_job_stall_notice(job_id)
+        self._panel_changed()
 
     def run_queue(self, *, execute=None, allowance=None, verify_signature=None, legal=True,
                   reconcile=None):
         rows = self.db.execute(
-            "SELECT id,envelope,approved,lane,result FROM jobs WHERE state IN ('queued','blocked') "
+            "SELECT id,envelope,approved,lane,result,takeover_lane,handoff_note "
+            "FROM jobs WHERE state IN ('queued','blocked') "
             "ORDER BY json_extract(envelope,'$.priority') DESC, created, id"
         ).fetchall()
         readings = {}
@@ -625,7 +798,7 @@ class Controller:
                     readings[name] = "unknown"
             return readings.get(name, "unknown")
 
-        for job_id, encoded, approved, previous_lane, previous_reason in rows:
+        for job_id, encoded, approved, previous_lane, previous_reason, takeover_lane, handoff_note in rows:
             nodes = self.nodes()
             job = json.loads(encoded)
             if self.shared_job_store is not None and job["privacy"] == "public":
@@ -744,15 +917,26 @@ class Controller:
                             result["reason"] = "bridge_reconciliation_unavailable"
                 if not pinned or (reconciled.get("status") == "failed"
                                   and reconciled.get("retry_safe") is True):
+                    route_job = job
+                    if handoff_note:
+                        route_job = dict(job)
+                        route_job["payload"] = dict(job["payload"])
+                        route_job["payload"]["handoff_note"] = handoff_note
                     result = router.route(
-                        job,
+                        route_job,
                         execute=tracked_execute if execute is not None else None,
                         allowance=allowance, legal=job_legal,
                         approved_by=job["approval"] if approved else None,
                         verify_signature=verify_signature, reconcile_failures=True, meter=meter,
+                        preferred_lane=takeover_lane,
                         source_lane=previous_lane,
                     )
             except Exception:
+                # A takeover requested mid-run fences even a failed run:
+                # the job goes to its new lane, not to 'uncertain'.
+                fence = self._takeover_fence(job_id, takeover_lane)
+                if fence is not None and self._apply_takeover_fence(job_id, fence, job):
+                    continue
                 # The executor may have run before an error: require explicit reconciliation.
                 if pinned:
                     result = {"status": "uncertain", "lane": previous_lane,
@@ -761,6 +945,12 @@ class Controller:
                     with self.db:
                         self.db.execute("UPDATE jobs SET state='uncertain' WHERE id=?", (job_id,))
                     continue
+            # Fenced live takeover: a takeover approved while this job was
+            # running discards this run's result; the job resumes on the
+            # new lane from its record on the next queue pass.
+            fence = self._takeover_fence(job_id, takeover_lane)
+            if fence is not None and self._apply_takeover_fence(job_id, fence, job):
+                continue
             if (policy_row is not None and safe_failure and result.get("status") == "stalled"
                     and result.get("reason") == "no_capable_lane"):
                 result = {"status": "failed", "reason": "retry_safe_failure"}
@@ -778,9 +968,11 @@ class Controller:
             with self.db:
                 self.db.execute(
                     "UPDATE jobs SET state=?,lane=?,progress=CASE WHEN ? IN ('blocked','queued') "
-                    "THEN progress ELSE ? END,result=? WHERE id=?",
+                    "THEN progress ELSE ? END,result=?,"
+                    "takeover_lane=CASE WHEN ?='blocked' THEN takeover_lane ELSE NULL END,"
+                    "handoff_note=CASE WHEN ?='blocked' THEN handoff_note ELSE NULL END WHERE id=?",
                     (state, result.get("lane"), state, _stamp(self.clock()),
-                     result.get("reason"), job_id),
+                     result.get("reason"), state, state, job_id),
                 )
                 if policy_row is not None:
                     self.db.execute(
@@ -817,6 +1009,7 @@ class Controller:
                 }])
             else:
                 self._clear_job_stall_notice(job_id)
+        self._panel_changed()
 
     def heartbeat(self, heartbeat):
         """Accept only a verified, monotonic heartbeat; receipt time determines freshness."""
@@ -857,7 +1050,10 @@ class Controller:
                  heartbeat["progress_version"], heartbeat["sequence"]),
             )
         if previous is None or heartbeat["progress_version"] > previous[1]:
-            self._notified_stalls.discard(("node", heartbeat["node_id"], None))
+            self._clear_stall_notices(
+                lambda key: key == ("node", heartbeat["node_id"], None)
+            )
+        self._panel_changed()
 
     def expect_node(self, node_id):
         with self.db:
@@ -934,6 +1130,9 @@ class Controller:
         self.write_usage()
         stalled = self.stalled()
         self._notify_stalls(stalled)
+        flush = getattr(self.notifier, "flush", None)
+        if flush is not None:
+            flush()
         return stalled
 
 

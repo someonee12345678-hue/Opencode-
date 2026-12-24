@@ -68,7 +68,7 @@ class FlowAPITests(unittest.TestCase):
     def setUp(self):
         self.test_dir = test_state_dir()
         self.state_dir = self.test_dir / "state"
-        self.data = PanelData(lanes=[])
+        self.data = PanelData(lanes=[], controller_state_dir=self.state_dir)
         self.server = create_server(
             port=0, data=self.data, write_token=TOKEN, flow_state_dir=self.state_dir
         )

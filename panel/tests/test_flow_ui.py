@@ -48,8 +48,9 @@ class FlowUITests(unittest.TestCase):
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const screens = ["nodes", "queue", "approvals", "usage", "logs", "morning-report",
+const screens = ["nodes", "queue", "swarm", "approvals", "usage", "logs", "morning-report",
   "projects", "bots", "fix-it", "conductor", "health", "context", "flows"];
+const sources = [...screens, "lanes", "stalled"];
 class Node {
   constructor(tag = "") {
     this.tag = tag; this.children = []; this.attributes = {}; this.listeners = {};
@@ -84,11 +85,11 @@ class Node {
 }
 const tabs = screens.map(name => { const n = new Node("button"); n.dataset.tab = name; return n; });
 const sections = Object.fromEntries(screens.map(name => [name, new Node("section")]));
-const contents = Object.fromEntries(screens.map(name => [name, new Node("div")]));
+const contents = Object.fromEntries(sources.map(name => [name, new Node("div")]));
 const controls = Object.fromEntries([
   "sample", "connection", "paired", "forget-token", "mark-read", "token-prompt",
   "token-prompt-form", "token-prompt-input", "token-prompt-error", "token-prompt-cancel",
-  "flow-nodes", "flow-canvas", "flows-tab",
+  "command-form", "command", "command-status", "offline-status", "flow-nodes", "flow-canvas", "flows-tab",
   "flow-refresh", "flow-search", "flow-starter", "flow-list", "flow-editor", "flow-save",
   "flow-run", "flow-export", "flow-delete", "flow-undo", "flow-redo", "flow-import",
   "flow-add-kind", "flow-add-node", "flow-remove-edge", "flow-zoom-in", "flow-zoom-out",
@@ -135,15 +136,15 @@ const document = {
   createElementNS: (_namespace, tag) => new Node(tag),
   querySelector: selector => {
     const match = selector.match(/^#([\w-]+) \.content$/);
-    if (match) return contents[match[1]];
     if (selector === "#flows") return sections.flows;
-    return controls[selector.slice(1)];
+    return match ? contents[match[1]] : controls[selector.slice(1)];
   },
   querySelectorAll: selector => selector === "nav button" ? tabs : [],
   getElementById: name => sections[name]
 };
 const context = {
   document,
+  window: {addEventListener() {}},
   localStorage: {getItem: () => null, setItem: () => {}},
   fetch: async (path, options = {}) => {
     if (path.startsWith("/v1/flows") || path === "/v1/lanes") apiRequests.push({path, options});

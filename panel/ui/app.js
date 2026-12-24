@@ -1,6 +1,6 @@
 "use strict";
 
-const screens = ["nodes", "queue", "approvals", "usage", "logs", "morning-report",
+const screens = ["nodes", "queue", "swarm", "approvals", "usage", "logs", "morning-report",
   "projects", "bots", "fix-it", "conductor", "health", "context", "flows"];
 const sources = ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"];
 const sample = document.querySelector("#sample");
@@ -13,11 +13,16 @@ const tokenPromptInput = document.querySelector("#token-prompt-input");
 const tokenPromptError = document.querySelector("#token-prompt-error");
 const tokenPromptCancel = document.querySelector("#token-prompt-cancel");
 const markRead = document.querySelector("#mark-read");
+const commandForm = document.querySelector("#command-form");
+const commandInput = document.querySelector("#command");
+const commandStatus = document.querySelector("#command-status");
+const offlineStatus = document.querySelector("#offline-status");
 const tokenStorageKey = "panel-write-token";
 let reportTime = null;
 let generation = 0;
 let checkpoint = null;
 const steeringDrafts = new Map();
+const takeoverDrafts = new Map();
 try {
   checkpoint = localStorage.getItem("panel-report-checkpoint");
 } catch (_) {
@@ -156,73 +161,238 @@ function showItems(content, items, title) {
   }
 }
 
+async function writeError(response, action) {
+  if (response.status === 503) {
+    let data;
+    try { data = await response.json(); } catch (_) { /* No structured error. */ }
+    if (data?.error === "idempotency_unavailable") {
+      return "Writes unavailable: set PANEL_CONTROLLER_STATE_DIR to a private, persistent directory outside the repository and restart the panel.";
+    }
+  }
+  return `${action} failed (${response.status}).`;
+}
+
 async function decide(id, action) {
-  if (sample.checked) return;
+  if (sample.checked) return "Sample data — writes are disabled.";
   if (!token.value) {
     connection.textContent = "Enter the paired write token before deciding.";
-    return;
+    return connection.textContent;
   }
   try {
-    const response = await fetch(`/v1/approvals/${encodeURIComponent(id)}`, {
+    const response = await panelOffline.request(`/v1/approvals/${encodeURIComponent(id)}`, {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
       body: JSON.stringify({action})
     });
-    if (!response.ok) throw new Error(`Decision failed (${response.status}).`);
+    if (!response.ok) throw new Error(await writeError(response, "Decision"));
+    if (response.queued) return connection.textContent = "Decision queued offline — not yet applied.";
     await refresh();
+    return "Decision submitted.";
   } catch (error) {
     connection.textContent = error.message;
+    return error.message;
   }
 }
 
 async function controlJob(id, action, input) {
-  if (sample.checked) return;
+  if (sample.checked) return "Sample data — writes are disabled.";
   if (!token.value) {
     connection.textContent = "Enter the paired write token before controlling a job.";
-    return;
+    return connection.textContent;
   }
   const body = {action};
   if (action === "steer") {
     if (!input.value.trim() || input.value.length > 500) {
       connection.textContent = "Enter a steering note of 1–500 characters.";
-      return;
+      return connection.textContent;
     }
     body.note = input.value;
   }
   try {
-    const response = await fetch(`/v1/queue/${encodeURIComponent(id)}/control`, {
+    const response = await panelOffline.request(`/v1/queue/${encodeURIComponent(id)}/control`, {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
       body: JSON.stringify(body)
     });
-    if (!response.ok) throw new Error(`Job control failed (${response.status}).`);
+    if (!response.ok) throw new Error(await writeError(response, "Job control"));
     if (input) {
       input.value = "";
       steeringDrafts.delete(id);
     }
+    if (response.queued) return connection.textContent = "Job control queued offline — not yet applied.";
     await refresh();
+    return "Job control submitted.";
   } catch (error) {
     connection.textContent = error.message;
+    return error.message;
   }
 }
 
 async function requestAction(kind, target) {
-  if (sample.checked) return;
+  if (sample.checked) return "Sample data — writes are disabled.";
   if (!token.value) {
     connection.textContent = "Enter the paired write token on the Approvals screen first.";
-    return;
+    return connection.textContent;
   }
   try {
-    const response = await fetch("/v1/approvals", {
+    const response = await panelOffline.request("/v1/approvals", {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
       body: JSON.stringify({kind, target})
     });
-    if (!response.ok) throw new Error(`Approval request failed (${response.status}).`);
+    if (!response.ok) throw new Error(await writeError(response, "Approval request"));
+    if (response.queued) return connection.textContent = "Approval request queued offline — no action has run.";
     await refresh();
     connection.textContent = "Approval requested — no action has run.";
+    return connection.textContent;
   } catch (error) {
     connection.textContent = error.message;
+    return error.message;
+  }
+}
+
+async function requestTakeover(id, lane) {
+  if (sample.checked) return "Sample data — writes are disabled.";
+  if (!token.value) return "Enter the paired write token on the Approvals screen first.";
+  if (!lane) return "Choose a destination lane for the takeover.";
+  try {
+    const response = await panelOffline.request(`/v1/queue/${encodeURIComponent(id)}/takeover`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
+      body: JSON.stringify({lane})
+    });
+    if (!response.ok) throw new Error(await writeError(response, "Takeover request"));
+    if (response.queued) return "Takeover request queued offline — no handoff has run.";
+    await refresh();
+    return "Takeover approval requested — no handoff has run.";
+  } catch (error) {
+    return error.message;
+  }
+}
+
+function showOfflineQueue(items) {
+  offlineStatus.replaceChildren();
+  if (!items.length) return;
+  offlineStatus.append(element("p", `${items.length} action(s) queued offline — not yet applied.${token.value ? "" : " Enter the paired token to replay."}`, "status-attention"));
+  for (const conflict of items.filter(item => item.conflict)) {
+    offlineStatus.append(element("p", `Action ${conflict.path} needs attention (${conflict.conflict}); later actions may be waiting.`, "status-problem"));
+    const button = element("button", "Discard conflicting action");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      panelOffline.discard(conflict.id);
+      replayOffline();
+    });
+    offlineStatus.append(button);
+  }
+}
+
+async function replayOffline() {
+  if (sample.checked) return;
+  try {
+    await panelOffline.replay(token.value);
+  } catch (_) {
+    offlineStatus.replaceChildren(element("p", "Offline actions could not be loaded or replayed.", "error"));
+  }
+}
+
+async function runCommand(value) {
+  const match = value.trim().match(/^\/(\S+)(?:\s+([\s\S]*))?$/);
+  if (!match) return "Enter a slash command; type /help for syntax.";
+  const [, name, rest = ""] = match;
+  if (name === "help") return "/status · /report · /run FLOW · /pause JOB · /resume JOB · /steer JOB NOTE · /takeover JOB LANE · /requeue JOB · /lane LANE on|off · /approve ID · /deny ID";
+  if (name === "status" && !rest) {
+    await refresh();
+    return connection.textContent;
+  }
+  if (name === "report" && !rest) {
+    selectScreen("morning-report");
+    return "Morning report opened.";
+  }
+  if (name === "run") return await runFlowCommand(rest.trim());
+  if (!["pause", "resume", "steer", "takeover", "requeue", "lane", "approve", "deny", "decline"].includes(name)) {
+    return "Unknown command; type /help for syntax.";
+  }
+  if (sample.checked) return "Sample data — writes are disabled.";
+  const parts = rest.trim().split(/\s+/);
+  const id = parts[0];
+  if (!id) return "Missing argument; type /help for syntax.";
+  if (["pause", "resume"].includes(name) && parts.length === 1) return await controlJob(id, name);
+  if (name === "steer" && parts.length >= 2) return await controlJob(id, "steer", {value: parts.slice(1).join(" ")});
+  if (name === "takeover" && parts.length === 2) return await requestTakeover(id, parts[1]);
+  if (name === "requeue" && parts.length === 1) return await requestAction("requeue", {job_id: id});
+  if (name === "lane" && parts.length === 2 && ["on", "off"].includes(parts[1])) {
+    return await requestAction("lane_switch", {lane: id, on: parts[1] === "on"});
+  }
+  if (["approve", "deny", "decline"].includes(name) && parts.length === 1) return await decide(id, name === "deny" ? "decline" : name);
+  return "Unknown command or invalid arguments; type /help for syntax.";
+}
+
+async function runFlowCommand(query) {
+  if (!query) return "Choose a flow name or ID; type /help for syntax.";
+  if (sample.checked) return "Sample data — writes are disabled.";
+  if (!token.value) return "Enter the paired write token on the Approvals screen first.";
+  try {
+    const data = await flowRequest("/v1/flows");
+    flowMetadata = flowListRecords(data);
+    renderFlowList();
+    const matches = flowMetadata.filter(flow =>
+      String(flow.id ?? "") === query ||
+      String(flow.name ?? "").trim().toLowerCase() === query.toLowerCase());
+    if (matches.length !== 1) {
+      return matches.length ? "More than one flow has that name; use its flow ID." :
+        "Flow not found. Check the flow name or ID in the Flows tab.";
+    }
+    const flow = matches[0];
+    const response = await panelOffline.request(
+      `/v1/flows/${encodeURIComponent(flow.id)}/run`,
+      {method: "POST", headers: flowTokenHeaders(true),
+        body: JSON.stringify({})}
+    );
+    if (!response.ok) throw new Error(await writeError(response, "Flow run"));
+    if (response.queued) return "Flow run queued offline — it has not started.";
+    return `Flow run requested: ${String(flow.name ?? flow.id)}.`;
+  } catch (error) {
+    return error.message.startsWith("Enter ") ? error.message :
+      error.status === 503 ? "Flow execution is unavailable on this server." :
+        "Flow run could not be started.";
+  }
+}
+
+function renderCommandSuggestions(data = {}) {
+  const list = document.querySelector("#commands");
+  if (!list) return;
+  list.replaceChildren(...[
+    "/help", "/status", "/report", "/run ", "/pause ", "/resume ", "/steer ",
+    "/takeover ", "/requeue ", "/lane ", "/approve ", "/deny "
+  ].map(value => {
+    const option = element("option");
+    option.value = value;
+    return option;
+  }));
+  const jobs = (data.queue?.lanes ?? []).flatMap(lane =>
+    lane.jobs.map(job => ({...job, lane: lane.lane})));
+  const add = value => {
+    const option = element("option");
+    option.value = value;
+    list.append(option);
+  };
+  for (const job of jobs) {
+    add(`/pause ${job.job_id}`);
+    add(`/resume ${job.job_id}`);
+    if (job.status === "running" || job.status === "stalled") {
+      for (const lane of data.lanes?.lanes ?? []) {
+        if (lane.on && !lane.owner_only && lane.name !== job.lane) {
+          add(`/takeover ${job.job_id} ${lane.name}`);
+        }
+      }
+    }
+  }
+  for (const lane of data.lanes?.lanes ?? []) {
+    add(`/lane ${lane.name} on`);
+    add(`/lane ${lane.name} off`);
+  }
+  for (const flow of flowMetadata) {
+    if (flow.name) add(`/run ${flow.name}`);
   }
 }
 
@@ -326,6 +496,15 @@ function render(name, data) {
       }
       content.append(container);
     }
+    content.append(element("h3", "Lane measurements"));
+    content.append(element("p", "Recent measurements are not allowance or quota."));
+    if (!Array.isArray(data.measurements)) {
+      content.append(element("p", "Measurements unknown — source unavailable or not provided."));
+    } else {
+      if (data.ledger_available !== true) content.append(element("p", data.ledger_available === false ?
+        "Measurement ledger unavailable." : "Measurement ledger availability unknown."));
+      showItems(content, data.measurements, "Lane measurement");
+    }
   }
   if (name === "logs") showItems(content, data.logs, "Log");
   if (name === "morning-report") {
@@ -353,12 +532,86 @@ function render(name, data) {
       if (data[key] === null) content.append(element("p", "Unknown — source unavailable or not recorded."));
       else showItems(content, data[key], title);
     }
+    content.append(element("h3", "Lane measurements"));
+    const measurements = data.lane_measurements;
+    if (!measurements || measurements.available !== true || !Array.isArray(measurements.measurements)) {
+      content.append(element("p", "Measurements unknown — source unavailable or not provided."));
+    } else {
+      showItems(content, measurements.measurements, "Lane measurement");
+    }
   }
 }
 
 function renderMission(name, data) {
   const content = document.querySelector(`#${name} .content`);
   content.replaceChildren();
+  if (name === "swarm") {
+    const jobs = data.queue.lanes.flatMap(lane => lane.jobs.map(job => ({...job, lane: lane.lane})));
+    const byId = new Map(jobs.map(job => [job.job_id, job]));
+    const children = new Map();
+    for (const job of jobs) {
+      if (!children.has(job.parent_id)) children.set(job.parent_id, []);
+      children.get(job.parent_id).push(job);
+    }
+    const visited = new Set();
+    const logs = data.logs?.logs ?? [];
+    function suppress(job) {
+      const pending = [job];
+      while (pending.length) {
+        const next = pending.pop();
+        if (visited.has(next.job_id)) continue;
+        visited.add(next.job_id);
+        pending.push(...(children.get(next.job_id) ?? []));
+      }
+    }
+    function showJob(job, parent) {
+      if (visited.has(job.job_id)) return;
+      visited.add(job.job_id);
+      const {control, ...values} = job;
+      const nodes = data.nodes.nodes.filter(node => node.current_job === job.job_id).map(node => node.node_id);
+      const container = card("Job", {...values, nodes: nodes.length ? nodes.join(", ") : "unknown",
+        ...(control ? {paused: control.paused} : {})});
+      const lastEvent = logs.filter(log => log.reference === job.job_id && log.event !== "redacted" &&
+        Number.isFinite(Date.parse(log.time))).reduce((latest, log) =>
+        !latest || Date.parse(log.time) >= Date.parse(latest.time) ? log : latest, null);
+      if (lastEvent) container.append(card("Last event", lastEvent));
+      else container.append(element("p", "Last event unknown — no matching event available."));
+      if (["running", "stalled"].includes(job.status) && job.privacy === "public") {
+        const select = element("select", undefined, "swarm-lane");
+        select.setAttribute("aria-label", `Takeover destination lane for ${job.job_id}`);
+        const placeholder = element("option", "Choose destination lane");
+        placeholder.value = "";
+        select.append(placeholder);
+        for (const lane of data.lanes.lanes.filter(lane => lane.on && !lane.owner_only && lane.name !== job.lane)) {
+          const option = element("option", lane.name);
+          option.value = lane.name;
+          select.append(option);
+        }
+        select.value = sample.checked ? "" : (takeoverDrafts.get(job.job_id) ?? "");
+        select.addEventListener("change", () => takeoverDrafts.set(job.job_id, select.value));
+        select.disabled = sample.checked;
+        const button = element("button", "Request takeover");
+        button.type = "button";
+        button.disabled = sample.checked;
+        button.addEventListener("click", async () => { connection.textContent = await requestTakeover(job.job_id, select.value); });
+        container.append(select, button);
+      }
+      parent.append(container);
+      const descendants = children.get(job.job_id) ?? [];
+      if (descendants.length) {
+        const branch = element("div", undefined, "swarm-children");
+        for (const child of descendants.slice(0, 20)) showJob(child, branch);
+        if (descendants.length > 20) {
+          for (const child of descendants.slice(20)) suppress(child);
+          branch.append(element("p", `${descendants.length - 20} additional helper(s) not shown (limit 20 per coordinator).`));
+        }
+        parent.append(branch);
+      }
+    }
+    if (!jobs.length) content.append(element("p", "No swarm jobs available."));
+    for (const job of jobs) if (!job.parent_id || !byId.has(job.parent_id)) showJob(job, content);
+    for (const job of jobs) showJob(job, content);
+  }
   if (name === "projects") {
     const groups = new Map();
     for (const lane of data.queue.lanes) for (const job of lane.jobs) {
@@ -466,7 +719,7 @@ async function refresh() {
     try {
       const response = await fetch(path, {cache: "no-store"});
       if (!response.ok) throw new Error(`Unable to load ${name} (${response.status}).`);
-      return {name, data: await response.json()};
+      return {name, data: await response.json(), stale: response.headers?.get("X-Panel-Offline") === "1"};
     } catch (error) {
       return {name, error};
     }
@@ -484,30 +737,35 @@ async function refresh() {
     }
   }
   const data = Object.fromEntries(results.filter(result => !result.error).map(result => [result.name, result.data]));
-  for (const name of ["projects", "bots", "fix-it", "conductor", "health", "context"]) {
-    const needed = {projects: ["queue", "logs"], bots: ["nodes", "lanes"],
+  renderCommandSuggestions(data);
+  for (const name of ["swarm", "projects", "bots", "fix-it", "conductor", "health", "context"]) {
+    const needed = {swarm: ["queue", "nodes", "lanes"], projects: ["queue", "logs"], bots: ["nodes", "lanes"],
       "fix-it": ["queue", "logs", "stalled"], conductor: ["logs", "approvals"], health: [], context: []}[name];
     if (needed.some(source => !data[source])) {
       document.querySelector(`#${name} .content`).replaceChildren(element("p", "Source unavailable.", "error"));
     } else renderMission(name, data);
   }
   connection.textContent = isSample ? "Sample data — write controls are disabled." :
+    results.some(result => result.stale) ? `Offline — some data is cached and may be stale.${failed ? " Some data could not be loaded." : ""}` :
     failed ? "Some data could not be loaded." : "Live data";
 }
 
+function selectScreen(name) {
+  for (const button of document.querySelectorAll("nav button")) {
+    if (button.dataset.tab === name) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  for (const screen of screens) document.getElementById(screen).hidden = screen !== name;
+}
 for (const button of document.querySelectorAll("nav button")) {
-  button.addEventListener("click", () => {
-    if (!button.dataset.tab) return;
-    for (const other of document.querySelectorAll("nav button")) other.removeAttribute("aria-current");
-    button.setAttribute("aria-current", "page");
-    for (const name of screens) {
-      const section = document.getElementById(name);
-      if (section) section.hidden = name !== button.dataset.tab;
-    }
-  });
+  button.addEventListener("click", () => selectScreen(button.dataset.tab));
 }
 sample.addEventListener("change", () => {
-  if (sample.checked) steeringDrafts.clear();
+  if (sample.checked) {
+    steeringDrafts.clear();
+    takeoverDrafts.clear();
+  }
+  else replayOffline();
   const pending = refresh();
   if (flowUI) {
     if (sample.checked) {
@@ -521,6 +779,14 @@ sample.addEventListener("change", () => {
   }
   return pending;
 });
+commandForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  commandStatus.textContent = (await runCommand(commandInput.value)) ?? "";
+});
+token.addEventListener("change", replayOffline);
+window.addEventListener("online", replayOffline);
+window.addEventListener("panel-offline-queue", event => showOfflineQueue(event.detail));
+replayOffline();
 markRead.addEventListener("click", () => {
   if (!reportTime || sample.checked) return;
   try {
@@ -698,6 +964,7 @@ async function refreshFlowList() {
       .map(item => item?.name)
       .filter(name => typeof name === "string" && name.length <= 128) : null;
     renderFlowList();
+    renderCommandSuggestions();
     flowError("Flow list refreshed.");
   } catch (error) {
     flowError(error.message.startsWith("Enter ") ? error.message : "Could not load flows.");
