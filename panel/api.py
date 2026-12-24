@@ -589,6 +589,15 @@ class PanelData:
             result = {"lanes": [{"lane": name, "jobs": jobs} for name, jobs in grouped.items()]}
             if self._controller_jobs is not None:
                 result["controller_available"] = controller_jobs is not None
+            if self._job_store is not None:
+                try:
+                    result["help_requests"] = [{
+                        "job_id": item["job_id"], "lane": item["lane"],
+                        "helper": item["helper"], "kind": item["kind"],
+                        "step": item["step_name"], "stuck_on": item["stuck_on"],
+                    } for item in self._job_store.help_requests()]
+                except (sqlite3.Error, ValueError, KeyError):
+                    result["help_requests"] = []
             return result
 
     def _load_controller_jobs(self):
@@ -641,6 +650,34 @@ class PanelData:
         return self._job_store.result(
             body["job_id"], body["lease_token"], body.get("result"),
             test_result=body.get("test_result"), cost=body.get("cost"),
+        )
+
+    def job_help(self, body):
+        if self._job_store is None:
+            raise RuntimeError("job store unavailable")
+        if "help_id" in body or "answer" in body:
+            if set(body) - {"job_id", "help_id", "lane", "answer"}:
+                raise ValueError("invalid help answer fields")
+            if not isinstance(body.get("job_id"), str) or not isinstance(
+                body.get("help_id"), str
+            ) or not isinstance(body.get("lane"), str) or not isinstance(
+                body.get("answer"), dict
+            ):
+                raise ValueError("invalid help answer request")
+            return self._job_store.answer_help(
+                body["job_id"], body["help_id"], body["lane"], body["answer"],
+            )
+        if set(body) - {"job_id", "lease_token", "stuck_on", "kind", "step"}:
+            raise ValueError("invalid help fields")
+        if not isinstance(body.get("job_id"), str) or not isinstance(
+            body.get("lease_token"), str
+        ) or not isinstance(body.get("stuck_on"), str) or not isinstance(
+            body.get("kind"), str
+        ):
+            raise ValueError("invalid help request")
+        return self._job_store.request_help(
+            body["job_id"], body["lease_token"], stuck_on=body["stuck_on"],
+            kind=body["kind"], step=body.get("step"),
         )
 
     def lanes(self):
@@ -1131,6 +1168,14 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                          "result": {"type": "object"}, "test_result": {},
                          "cost": {"type": "object"},
                      }}},
+                    {"name": "jobs.help", "description": "Request help on the active step "
+                     "or attach the assigned helper's answer.",
+                     "inputSchema": {"type": "object", "properties": {
+                         "job_id": {"type": "string"}, "lease_token": {"type": "string"},
+                         "stuck_on": {"type": "string"}, "kind": {"type": "string"},
+                         "step": {"type": "string"}, "help_id": {"type": "string"},
+                         "lane": {"type": "string"}, "answer": {"type": "object"},
+                     }}},
                 ]}
             elif method == "tools/call":
                 params = request.get("params")
@@ -1142,6 +1187,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                     "jobs.claim": self.server.data.job_claim,
                     "jobs.checkpoint": self.server.data.job_checkpoint,
                     "jobs.result": self.server.data.job_result,
+                    "jobs.help": self.server.data.job_help,
                 }
                 operation = operations.get(name)
                 if operation is None:
@@ -1691,6 +1737,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             "/v1/jobs/claim": self.server.data.job_claim,
             "/v1/jobs/checkpoint": self.server.data.job_checkpoint,
             "/v1/jobs/result": self.server.data.job_result,
+            "/v1/jobs/help": self.server.data.job_help,
         }
         operation = job_paths.get(parsed.path)
         if operation is not None:
@@ -1716,6 +1763,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 self._json(409, {"error": "lease_conflict"})
             else:
                 self._json(200, {"claim": result} if parsed.path.endswith("/claim")
+                            else {"help": result} if parsed.path == "/v1/jobs/help"
                             else {"accepted": True})
             return
         if self._flow_route("POST", parsed):

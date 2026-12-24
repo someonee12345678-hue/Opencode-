@@ -66,6 +66,13 @@ class PolicyGate:
                 "reason": "proof red",
                 "review": review,
             }
+        locked_tests = proof.get("locked_tests")
+        if locked_tests is not None and not locked_tests.get("ok"):
+            return {
+                "action": "escalate",
+                "reason": "locked test changed",
+                "review": review,
+            }
         skipped_work = proof.get("skipped_work")
         if skipped_work is not None and not skipped_work.get("ok"):
             return {

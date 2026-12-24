@@ -236,7 +236,11 @@ def test_pipeline_unreported_change_escalates(config, workspace):
     )
     result = pipeline.run({
         "id": "sw1", "text": "build a quote checker",
-        "spec": {"files_in_scope": ["src/"]},
+        "spec": {
+            "goal": "build a quote checker",
+            "acceptance_criteria": ["write the module", "prove with checks"],
+            "files_in_scope": ["src/"],
+        },
         "_changed_paths": ("src/app.py", "src/extra.py"),
         "result_report": {"changed": ["src/app.py"], "skipped": []},
     })

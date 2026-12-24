@@ -465,6 +465,11 @@ function render(name, data) {
         content.append(container);
       }
     }
+    const helpRequests = data.help_requests ?? [];
+    if (helpRequests.length) {
+      content.append(element("h3", "Help requests"));
+      for (const request of helpRequests) content.append(card("Help request", request));
+    }
   }
   if (name === "approvals") {
     approvalItems(content, data.approvals);
@@ -509,6 +514,16 @@ function render(name, data) {
       if (data.ledger_available !== true) content.append(element("p", data.ledger_available === false ?
         "Measurement ledger unavailable." : "Measurement ledger availability unknown."));
       showItems(content, data.measurements, "Lane measurement");
+    }
+    if (data.merge_readiness && Array.isArray(data.merge_readiness.lanes)) {
+      content.append(element("h3", "Merge readiness"));
+      content.append(element("p",
+        "Share of each lane's marked-ready pull requests that merged with no fix rounds."));
+      if (!data.merge_readiness.lanes.length) {
+        content.append(element("p", "No marked-ready pull requests recorded yet."));
+      } else {
+        showItems(content, data.merge_readiness.lanes, "Merge readiness");
+      }
     }
   }
   if (name === "logs") showItems(content, data.logs, "Log");

@@ -245,7 +245,10 @@ class PanelAPITests(unittest.TestCase):
                 self.assertNotIn("must not appear", json.dumps(body))
         status, body = request(self.server, "/v1/usage")
         self.assertEqual(status, 200)
-        self.assertEqual(set(body), {"lanes", "measurements", "ledger_available"})
+        self.assertEqual(
+            set(body),
+            {"lanes", "measurements", "ledger_available", "merge_readiness"},
+        )
         self.assertEqual(body["measurements"], [])
         self.assertEqual(body["ledger_available"], "unknown")
         queue_body = request(self.server, "/v1/queue")[1]

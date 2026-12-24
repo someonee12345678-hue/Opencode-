@@ -23,6 +23,8 @@ _CONTEXT_FIELDS = {
 _STEP_NAMES = {"plan", "code", "test", "review", "report"}
 _JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\Z")
 _LANE_ALIASES = {"copilot": "copilot-agent", "glm": "glm-5.3"}
+HELP_KINDS = {"review", "second_attempt", "missing_capability"}
+MAX_HELPERS_PER_JOB = 2
 
 
 def _encoded(value):
@@ -96,6 +98,12 @@ class JobStore:
                 job_id TEXT PRIMARY KEY, lease_token TEXT NOT NULL, result TEXT NOT NULL
             );
         """)
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(job_records)")}
+        if "help_events" not in columns:
+            self.db.execute(
+                "ALTER TABLE job_records ADD COLUMN help_events "
+                "TEXT NOT NULL DEFAULT '[]'"
+            )
         self.db.commit()
 
     def close(self):
@@ -158,7 +166,7 @@ class JobStore:
         record = (
             job["id"], validate_json, envelope, "queued", _encoded(steps), 0,
             _encoded(lanes), "[]", "[]", "[]", "{}", "[]", "{}",
-            branch, None, None, None, None, int(bool(legal)), now, now,
+            branch, None, None, None, None, int(bool(legal)), now, now, "[]",
         )
         with self._lock, self.db:
             old = self.db.execute(
@@ -166,7 +174,7 @@ class JobStore:
             ).fetchone()
             if old is None:
                 self.db.execute(
-                    "INSERT INTO job_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO job_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     record,
                 )
             else:
@@ -192,7 +200,7 @@ class JobStore:
         row = self.db.execute(
             "SELECT job,envelope,status,steps,active_step,step_lanes,results,tests,"
             "decisions,cost,checkpoints,context,branch,lane,lease_lane,lease_until,"
-            "legal,created,updated FROM job_records WHERE id=?", (job_id,),
+            "legal,created,updated,help_events FROM job_records WHERE id=?", (job_id,),
         ).fetchone()
         if row is None:
             return None
@@ -200,10 +208,11 @@ class JobStore:
             "job", "envelope", "status", "steps", "active_step", "step_lanes",
             "results", "tests", "decisions", "cost", "checkpoints", "context",
             "branch", "lane", "lease_lane", "lease_until", "legal", "created", "updated",
+            "help_events",
         )
         value = dict(zip(keys, row))
         for key in ("job", "steps", "step_lanes", "results", "tests", "decisions",
-                    "cost", "checkpoints", "context"):
+                    "cost", "checkpoints", "context", "help_events"):
             value[key] = json.loads(value[key])
         if value["envelope"] is not None:
             value["envelope"] = json.loads(value["envelope"])
@@ -235,7 +244,7 @@ class JobStore:
             )]
             return [self._row(job_id) for job_id in ids]
 
-    def _lane(self, job, step_name, requested, legal, *, source_lane=None):
+    def _lane(self, job, step_name, requested, legal, *, source_lane=None, exclude=()):
         lanes = load_register()
         lane_map = {item["name"]: item for item in lanes}
         routed = dict(job)
@@ -264,6 +273,8 @@ class JobStore:
             lane = lane_map.get(requested)
             if lane is None:
                 raise ValueError("unknown step lane")
+            if requested in exclude:
+                raise PermissionError("step lane is not eligible")
             router = Router(lanes, _NullLedger())
             if (not independent(lane)
                     or not router._eligible(lane, routed, legal, source_lane=source_lane)):
@@ -274,6 +285,7 @@ class JobStore:
             item for item in lanes
             if router._eligible(item, routed, legal, source_lane=source_lane)
             and independent(item)
+            and item["name"] not in exclude
             and item.get("capabilities", {}).get(routed["kind"]) in {"ok", "strong"}
         ]
         if not candidates:
@@ -552,6 +564,116 @@ class JobStore:
                  index, "done" if done else "queued", now, job_id),
             )
             return True
+
+    @staticmethod
+    def _help_answer(answer):
+        if not isinstance(answer, dict) or set(answer) - {"status", "reason", "passed"}:
+            raise ValueError("help answer must contain safe status metadata only")
+        if ("status" in answer and (not isinstance(answer["status"], str)
+                                    or len(answer["status"]) > 40)
+                or "reason" in answer and (not isinstance(answer["reason"], str)
+                                           or len(answer["reason"]) > 512)
+                or "passed" in answer and type(answer["passed"]) is not bool):
+            raise ValueError("invalid help answer metadata")
+        return answer
+
+    def request_help(self, job_id, lease_token, *, stuck_on, kind, step=None):
+        """Record a help request from the lane holding the job's lease.
+
+        The router picks the helper with the same eligibility rules as a step
+        assignment, excluding the requesting lane. The first assignment is
+        kept: the job's lane, step lanes and lease never change here. After
+        MAX_HELPERS_PER_JOB helpers the request is recorded with no helper
+        and status "fallback", so the caller follows the normal fallback.
+        """
+        if kind not in HELP_KINDS:
+            raise ValueError("unknown help kind")
+        if not isinstance(stuck_on, str) or not stuck_on or len(stuck_on) > 512:
+            raise ValueError("stuck_on must be a bounded nonempty string")
+        now = time.time()
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if (record is None or record["lease_until"] is None
+                    or record["lease_until"] <= now):
+                return False
+            stored_token = self.db.execute(
+                "SELECT lease_token FROM job_records WHERE id=?", (job_id,)
+            ).fetchone()[0]
+            if not stored_token or not isinstance(lease_token, str) or not hmac.compare_digest(
+                    stored_token, lease_token):
+                return False
+            if record["job"].get("privacy") != "public":
+                raise PermissionError("only public jobs can request help")
+            index = record["active_step"]
+            if index >= len(record["steps"]):
+                return False
+            step_name = record["steps"][index]["name"]
+            if step is not None and step != step_name:
+                raise ValueError("help must name the active step")
+            requester = record["lease_lane"]
+            events = record["help_events"]
+            used = sum(1 for event in events if event.get("helper"))
+            event = {
+                "id": uuid.uuid4().hex, "step": index, "step_name": step_name,
+                "lane": requester, "kind": kind, "stuck_on": stuck_on,
+                "helper": None, "status": "fallback", "answer": None, "at": now,
+            }
+            if used < MAX_HELPERS_PER_JOB:
+                try:
+                    helper = self._lane(
+                        record["job"], step_name, "router picks", record["legal"],
+                        source_lane=requester, exclude={requester},
+                    )
+                except (PermissionError, ValueError):
+                    helper = None
+                if helper is not None:
+                    event["helper"] = helper
+                    event["status"] = "open"
+            events.append(event)
+            self.db.execute(
+                "UPDATE job_records SET help_events=?,updated=? WHERE id=?",
+                (_encoded(events), now, job_id),
+            )
+            return dict(event)
+
+    def answer_help(self, job_id, help_id, lane, answer):
+        """Attach the assigned helper's answer to the same record."""
+        answer = self._help_answer(answer)
+        if not isinstance(lane, str) or not lane:
+            raise ValueError("helper lane is required")
+        now = time.time()
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if record is None:
+                return False
+            events = record["help_events"]
+            for event in events:
+                if event.get("id") != help_id:
+                    continue
+                if event.get("status") != "open" or event.get("helper") != lane:
+                    return False
+                event["status"] = "answered"
+                event["answer"] = answer
+                event["answered_at"] = now
+                self.db.execute(
+                    "UPDATE job_records SET help_events=?,updated=? WHERE id=?",
+                    (_encoded(events), now, job_id),
+                )
+                return True
+            return False
+
+    def help_requests(self, *, open_only=True):
+        """Flattened help events across public jobs, for the panel Queue."""
+        with self._lock:
+            result = []
+            for record in self.list():
+                if record["job"].get("privacy") != "public":
+                    continue
+                for event in record["help_events"]:
+                    if open_only and event.get("status") != "open":
+                        continue
+                    result.append({"job_id": record["job"]["id"], **event})
+            return result
 
     def record_live_lanes(self, live):
         if not isinstance(live, dict):

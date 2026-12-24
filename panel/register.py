@@ -80,6 +80,11 @@ class LaneScoreStore:
                     reported_requests INTEGER, retries INTEGER,
                     UNIQUE (lane, kind, sample_key)
                 );
+                CREATE TABLE IF NOT EXISTS lane_merge_readiness (
+                    lane TEXT PRIMARY KEY,
+                    marked_ready INTEGER NOT NULL,
+                    merged_clean INTEGER NOT NULL
+                );
             """)
             self._ensure_telemetry_columns(db)
             self._migrate_legacy_outcomes(db)
@@ -316,6 +321,36 @@ class LaneScoreStore:
         with self._lock, sqlite3.connect(self.path, timeout=30) as db:
             rows = self._rolling_rows(db, lane, kind)
         return sum(row[1] for row in rows) / len(rows) if rows else 0.5
+
+    def record_merge_readiness(self, lane, *, merged_without_fix_rounds):
+        """Count one marked-ready PR outcome for the merge-readiness rate."""
+        if not isinstance(lane, str) or not lane:
+            raise ValueError("lane must be a nonempty string")
+        if not isinstance(merged_without_fix_rounds, bool):
+            raise ValueError("merged_without_fix_rounds must be a boolean")
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            db.execute(
+                "INSERT INTO lane_merge_readiness VALUES (?, 1, ?) "
+                "ON CONFLICT(lane) DO UPDATE SET "
+                "marked_ready = marked_ready + 1, "
+                "merged_clean = merged_clean + excluded.merged_clean",
+                (lane, 1 if merged_without_fix_rounds else 0),
+            )
+            db.commit()
+
+    def merge_readiness(self):
+        """Per-lane rate of marked-ready PRs that merged with no fix rounds."""
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            rows = db.execute(
+                "SELECT lane, marked_ready, merged_clean "
+                "FROM lane_merge_readiness ORDER BY lane"
+            ).fetchall()
+        return {"lanes": [{
+            "lane": lane,
+            "marked_ready": marked_ready,
+            "merged_without_fix_rounds": merged_clean,
+            "rate": round(merged_clean / marked_ready, 4) if marked_ready else None,
+        } for lane, marked_ready, merged_clean in rows]}
 
 
 def default_lane_score_path():
