@@ -49,9 +49,17 @@ class LaneMeasurementUsage:
             measurements = self.score_store.summaries() if self.score_store is not None else "unknown"
         except Exception:
             measurements = "unknown"
+        try:
+            merge_readiness = (
+                self.score_store.merge_readiness()
+                if self.score_store is not None else "unknown"
+            )
+        except Exception:
+            merge_readiness = "unknown"
         return {
             "measurements": measurements,
             "ledger_available": ledger_available,
+            "merge_readiness": merge_readiness,
         }
 
     def morning_report(self, since, now=None):

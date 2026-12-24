@@ -510,6 +510,16 @@ function render(name, data) {
         "Measurement ledger unavailable." : "Measurement ledger availability unknown."));
       showItems(content, data.measurements, "Lane measurement");
     }
+    if (data.merge_readiness && Array.isArray(data.merge_readiness.lanes)) {
+      content.append(element("h3", "Merge readiness"));
+      content.append(element("p",
+        "Share of each lane's marked-ready pull requests that merged with no fix rounds."));
+      if (!data.merge_readiness.lanes.length) {
+        content.append(element("p", "No marked-ready pull requests recorded yet."));
+      } else {
+        showItems(content, data.merge_readiness.lanes, "Merge readiness");
+      }
+    }
   }
   if (name === "logs") showItems(content, data.logs, "Log");
   if (name === "morning-report") {
