@@ -250,7 +250,7 @@ class SharedJobTests(unittest.TestCase):
         })
         self.assertEqual(
             {tool["name"] for tool in response["result"]["tools"]},
-            {"jobs.claim", "jobs.checkpoint", "jobs.result"},
+            {"jobs.claim", "jobs.checkpoint", "jobs.result", "jobs.help"},
         )
         status, response = call(server, "/mcp", {
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
@@ -278,6 +278,129 @@ class SharedJobTests(unittest.TestCase):
         self.assertTrue(response["result"]["structuredContent"])
         self.assertEqual(data._job_store.get("http-job")["status"], "done")
         self.assertEqual(data._job_store.get("mcp-job")["status"], "done")
+
+    def test_help_request_assigns_helper_and_answer_attaches(self):
+        store = JobStore(self.root / "jobs.sqlite3")
+        self.addCleanup(store.close)
+        store.create({
+            "id": "help-job", "text": "public example", "privacy": "public",
+            "steps": [{"name": "code", "lane": "codex"}],
+        })
+        claim = store.claim("codex")
+        self.assertFalse(store.request_help(
+            "help-job", "wrong-token", stuck_on="stuck", kind="review",
+        ))
+        with self.assertRaises(ValueError):
+            store.request_help(
+                "help-job", claim["lease_token"], stuck_on="stuck", kind="other",
+            )
+        event = store.request_help(
+            "help-job", claim["lease_token"],
+            stuck_on="the new tests disagree with the plan", kind="review",
+        )
+        self.assertEqual(event["status"], "open")
+        self.assertEqual(event["step_name"], "code")
+        self.assertEqual(event["lane"], "codex")
+        self.assertIn(event["helper"],
+                      {"copilot-agent", "factory", "phone", "chatgpt"})
+        record = store.get("help-job")
+        self.assertEqual(record["lane"], "codex")
+        self.assertEqual(record["lease_lane"], "codex")
+        self.assertEqual(record["step_lanes"], {"0": "codex"})
+        self.assertEqual(record["active_step"], 0)
+        self.assertEqual([item["job_id"] for item in store.help_requests()],
+                         ["help-job"])
+        self.assertFalse(store.answer_help(
+            "help-job", event["id"], "codex", {"status": "done"},
+        ))
+        self.assertTrue(store.answer_help(
+            "help-job", event["id"], event["helper"],
+            {"status": "done", "reason": "use the plan order"},
+        ))
+        self.assertEqual(store.help_requests(), [])
+        answered = store.help_requests(open_only=False)
+        self.assertEqual(len(answered), 1)
+        self.assertEqual(answered[0]["status"], "answered")
+        self.assertEqual(answered[0]["answer"]["reason"], "use the plan order")
+        self.assertTrue(store.result(
+            "help-job", claim["lease_token"], {"status": "done"},
+        ))
+
+    def test_help_cap_and_no_deepseek_helper_for_legal(self):
+        store = JobStore(self.root / "jobs.sqlite3")
+        self.addCleanup(store.close)
+        store.create({
+            "id": "cap-job", "text": "public example", "privacy": "public",
+            "steps": [{"name": "code", "lane": "codex"}],
+        })
+        claim = store.claim("codex")
+        events = [
+            store.request_help(
+                "cap-job", claim["lease_token"], stuck_on=f"stuck {index}",
+                kind="second_attempt",
+            )
+            for index in range(3)
+        ]
+        self.assertEqual([event["status"] for event in events],
+                         ["open", "open", "fallback"])
+        self.assertIsNone(events[2]["helper"])
+        for event in events[:2]:
+            self.assertNotEqual(event["helper"], "codex")
+            self.assertNotIn(event["helper"], {"zen-deepseek", "deepseek-web"})
+
+    def test_http_and_mcp_help_calls(self):
+        from unittest.mock import patch
+
+        shared = self.root / "jobs.sqlite3"
+        store = JobStore(shared)
+        store.create({
+            "id": "help-http-job", "text": "public example", "privacy": "public",
+            "steps": [{"name": "code", "lane": "codex"}],
+        })
+        store.close()
+        with patch.dict(os.environ, {"OPENCODE_JOBS_DB": str(shared)}):
+            data = PanelData()
+        server = create_server(port=0, data=data, write_token="write-example")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def close_server():
+            server.shutdown()
+            thread.join(timeout=3)
+            server.server_close()
+
+        self.addCleanup(close_server)
+
+        status, response = call(server, "/v1/jobs/claim", {"lane": "codex"})
+        self.assertEqual(status, 200)
+        claim = response["claim"]
+        status, response = call(server, "/v1/jobs/help", {
+            "job_id": "help-http-job", "lease_token": claim["lease_token"],
+            "stuck_on": "need a second pair of eyes", "kind": "review",
+        })
+        self.assertEqual(status, 200)
+        event = response["help"]
+        self.assertEqual(event["status"], "open")
+        self.assertTrue(event["helper"])
+        queue = data.queue()
+        self.assertEqual(
+            [(item["job_id"], item["helper"]) for item in queue["help_requests"]],
+            [("help-http-job", event["helper"])],
+        )
+        status, response = call(server, "/mcp", {
+            "jsonrpc": "2.0", "id": 1, "method": "tools/list",
+        })
+        self.assertIn("jobs.help",
+                      {tool["name"] for tool in response["result"]["tools"]})
+        status, response = call(server, "/v1/jobs/help", {
+            "job_id": "help-http-job", "help_id": event["id"],
+            "lane": event["helper"], "answer": {"status": "done"},
+        })
+        self.assertEqual((status, response["help"]), (200, True))
+        self.assertEqual(data.queue()["help_requests"], [])
+        self.assertEqual(
+            data._job_store.help_requests(open_only=False)[0]["status"], "answered",
+        )
 
 
 if __name__ == "__main__":

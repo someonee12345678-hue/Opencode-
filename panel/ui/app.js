@@ -465,6 +465,11 @@ function render(name, data) {
         content.append(container);
       }
     }
+    const helpRequests = data.help_requests ?? [];
+    if (helpRequests.length) {
+      content.append(element("h3", "Help requests"));
+      for (const request of helpRequests) content.append(card("Help request", request));
+    }
   }
   if (name === "approvals") {
     approvalItems(content, data.approvals);
