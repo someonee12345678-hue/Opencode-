@@ -1,5 +1,10 @@
 {
   "chatbot": {"adapter": "mock"},
+  "context_mode": {
+    "enabled": false,
+    "command": ["context-mode", "server", "--agent", "codex"],
+    "timeout_seconds": 120
+  },
   "telephony": {"adapter": "mock", "secret_env": "FACTORY_WEBHOOK_SECRET"},
   "storage": {
     "ledger": "data/ledger.jsonl",
