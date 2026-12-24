@@ -300,6 +300,24 @@ class FlowStore:
         self._secure_files()
         return run_id, False
 
+    def reserved_runs(self):
+        """Return run reservations and their current flow document for recovery."""
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT keys.flow_id,keys.run_id,keys.flow_digest,flows.document "
+                "FROM flow_run_keys AS keys JOIN flows ON flows.flow_id=keys.flow_id "
+                "ORDER BY keys.created_at,keys.run_id"
+            ).fetchall()
+        return [
+            {
+                "flow_id": row["flow_id"],
+                "run_id": row["run_id"],
+                "flow_digest": row["flow_digest"],
+                "flow": json.loads(row["document"]),
+            }
+            for row in rows
+        ]
+
     def get_version(self, flow_id, version):
         with self._db() as db:
             row = db.execute(

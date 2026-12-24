@@ -1,0 +1,115 @@
+{
+  "id": "starter-phone-coding-scraping-report",
+  "name": "Phone coding, public scraping, report",
+  "version": "flow/1",
+  "nodes": [
+    {
+      "id": "phone-ready",
+      "kind": "trigger_phone_state",
+      "config": {"charging": true, "wifi": true},
+      "position": {"x": 40, "y": 180}
+    },
+    {
+      "id": "phone-code-route",
+      "kind": "lane_select",
+      "config": {
+        "lane": "phone",
+        "kind": "code",
+        "privacy": "public",
+        "target": "phone"
+      },
+      "position": {"x": 220, "y": 180}
+    },
+    {
+      "id": "phone-code",
+      "kind": "task",
+      "config": {
+        "kind": "code",
+        "payload": {
+          "prompt": "Make the requested small code change using only the supplied public, synthetic inputs. Do not access private repositories or include personal or confidential data."
+        },
+        "privacy": "public",
+        "target": "phone"
+      },
+      "position": {"x": 420, "y": 180}
+    },
+    {
+      "id": "phone-scrape-route",
+      "kind": "lane_select",
+      "config": {
+        "lane": "phone",
+        "kind": "scrape",
+        "privacy": "public",
+        "target": "phone"
+      },
+      "position": {"x": 620, "y": 80}
+    },
+    {
+      "id": "phone-scrape",
+      "kind": "task",
+      "config": {
+        "kind": "scrape",
+        "payload": {
+          "prompt": "Collect only the explicitly supplied public web pages needed for this report. Respect site terms; do not use credentials, bypass access controls, or collect personal data."
+        },
+        "privacy": "public",
+        "target": "phone"
+      },
+      "position": {"x": 820, "y": 80}
+    },
+    {
+      "id": "report-route",
+      "kind": "lane_select",
+      "config": {
+        "lane": "chatgpt",
+        "kind": "report",
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 1020, "y": 80}
+    },
+    {
+      "id": "report",
+      "kind": "task",
+      "config": {
+        "kind": "report",
+        "payload": {
+          "prompt": "Write a concise report from the supplied public scrape results and code-task outcome. Separate verified facts from uncertainty; do not claim a scrape or code execution succeeded without evidence."
+        },
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 1220, "y": 80}
+    },
+    {
+      "id": "result",
+      "kind": "output",
+      "config": {"kind": "report"},
+      "position": {"x": 1420, "y": 180}
+    }
+  ],
+  "connections": [
+    {"source": "phone-ready", "target": "phone-code-route", "output": "triggered"},
+    {"source": "phone-code-route", "target": "phone-code", "output": "selected"},
+    {"source": "phone-code-route", "target": "result", "output": "manual"},
+    {"source": "phone-code-route", "target": "result", "output": "stalled"},
+    {"source": "phone-code", "target": "phone-scrape-route", "output": "success"},
+    {"source": "phone-code", "target": "result", "output": "failed"},
+    {"source": "phone-code", "target": "result", "output": "needs_approval"},
+    {"source": "phone-code", "target": "result", "output": "stalled"},
+    {"source": "phone-scrape-route", "target": "phone-scrape", "output": "selected"},
+    {"source": "phone-scrape-route", "target": "result", "output": "manual"},
+    {"source": "phone-scrape-route", "target": "result", "output": "stalled"},
+    {"source": "phone-scrape", "target": "report-route", "output": "success"},
+    {"source": "phone-scrape", "target": "result", "output": "failed"},
+    {"source": "phone-scrape", "target": "result", "output": "needs_approval"},
+    {"source": "phone-scrape", "target": "result", "output": "stalled"},
+    {"source": "report-route", "target": "report", "output": "selected"},
+    {"source": "report-route", "target": "result", "output": "manual"},
+    {"source": "report-route", "target": "result", "output": "stalled"},
+    {"source": "report", "target": "result", "output": "success"},
+    {"source": "report", "target": "result", "output": "failed"},
+    {"source": "report", "target": "result", "output": "needs_approval"},
+    {"source": "report", "target": "result", "output": "stalled"}
+  ]
+}

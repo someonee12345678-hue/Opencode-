@@ -1,8 +1,10 @@
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from panel.controller import Controller, send_heartbeats
 from panel.tests.test_panel import available, job, lane
@@ -13,6 +15,12 @@ class ControllerTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name)
+        score_env = patch.dict(
+            os.environ,
+            {"PANEL_LANE_SCORE_PATH": str(self.path / "lane-scores.sqlite")},
+        )
+        score_env.start()
+        self.addCleanup(score_env.stop)
         self.now = datetime(2026, 1, 1, tzinfo=timezone.utc)
         self.lanes = [lane("laptop", target="laptop", kid_safe=True),
                       lane("phone", target="phone"), lane("cloud")]
@@ -150,6 +158,63 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(calls, ["cloud"])
         self.assertEqual(self.controller.jobs()[0]["state"], "done")
 
+    def test_stalled_takeover_resumes_on_validated_lane_with_ledger_note(self):
+        self.controller.meters = {"cloud": lambda: {"warning": "exhausted"}}
+        task = job()
+        self.controller.submit(task)
+        self.controller.run_queue(execute=lambda *_: self.fail("exhausted lane executed"),
+                                  allowance=available)
+        self.assertEqual(self.controller.jobs()[0]["state"], "blocked")
+        self.controller.router.ledger.append(
+            event="decision", lane="cloud", kind="code", privacy="public",
+            error="allowance_exhausted", next_action="stalled", reference=task["id"],
+        )
+        self.assertTrue(self.controller.takeover(task["id"], "cloud"))
+        self.controller.meters = {}
+        handoffs = []
+        self.controller.run_queue(
+            execute=lambda lane_info, resumed: handoffs.append(
+                (lane_info["name"], resumed["payload"].get("handoff_note"))
+            ) or "complete",
+            allowance=available,
+        )
+        self.assertEqual(self.controller.jobs()[0]["state"], "done")
+        self.assertEqual(handoffs[0][0], "cloud")
+        self.assertIn("allowance_exhausted", handoffs[0][1])
+
+    def test_live_takeover_fences_the_running_job(self):
+        task = job()
+        self.controller.submit(task)
+        seen = []
+
+        def execute(lane_info, current):
+            seen.append(lane_info["name"])
+            if len(seen) == 1:
+                # Owner-approved takeover lands while the job is running.
+                self.assertTrue(self.controller.takeover(task["id"], "cloud"))
+                return "old-lane-result"
+            return "new-lane-result"
+
+        self.controller.run_queue(execute=execute, allowance=available)
+        row = self.controller.jobs()[0]
+        # The in-flight result was fenced off: not done, re-queued for the
+        # takeover lane with its handoff note kept.
+        self.assertEqual(row["state"], "queued")
+        fence = self.controller.db.execute(
+            "SELECT takeover_lane FROM jobs WHERE id=?", (task["id"],),
+        ).fetchone()
+        self.assertEqual(fence[0], "cloud")
+        self.controller.run_queue(execute=execute, allowance=available)
+        row = self.controller.jobs()[0]
+        self.assertEqual(row["state"], "done")
+        self.assertEqual(row["lane"], "cloud")
+        self.assertEqual(seen, ["cloud", "cloud"])
+
+    def test_takeover_refused_for_queued_job(self):
+        task = job()
+        self.controller.submit(task)
+        self.assertFalse(self.controller.takeover(task["id"], "cloud"))
+
     def test_unrun_job_stays_in_stalled_list_after_a_day(self):
         self.controller.submit(job())
         self.now += timedelta(days=1)
@@ -238,6 +303,30 @@ class ControllerTests(unittest.TestCase):
         self.now += timedelta(hours=24)
         self.controller.run_once()
         self.assertEqual(alerts, [self.controller.stalled()])
+
+    def test_stall_notification_is_cleared_when_node_progress_resumes(self):
+        class Notifier:
+            def __init__(self):
+                self.stalls = []
+                self.recoveries = []
+
+            def __call__(self, items):
+                self.stalls.extend(items)
+
+            def cleared(self, item):
+                self.recoveries.append(item)
+
+        notifier = Notifier()
+        self.controller.close()
+        self.controller = self.make_controller(
+            heartbeat_verifier=lambda _: True, notifier=notifier
+        )
+        self.controller.expect_node("phone")
+        self.now += timedelta(days=1)
+        self.controller.run_once()
+        self.assertEqual(notifier.stalls, [{"type": "node", "id": "phone"}])
+        self.controller.heartbeat(self.heartbeat())
+        self.assertEqual(notifier.recoveries, [{"type": "node", "id": "phone"}])
 
     def test_queued_executor_result_remains_pending(self):
         task = job()
@@ -363,6 +452,7 @@ class ControllerTests(unittest.TestCase):
         self.now += timedelta(days=30)
         self.controller.prune()
         self.assertEqual(self.controller.db.execute("SELECT envelope FROM jobs").fetchone()[0], "{}")
+        self.assertEqual(self.controller.job_store.get(task["id"])["job"], {})
         with self.assertRaises(ValueError):
             self.controller.submit(task)
 

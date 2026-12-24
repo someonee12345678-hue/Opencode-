@@ -1,12 +1,15 @@
 """Local HTTP API for panel interfaces."""
 
+import hashlib
 import hmac
+import io
 import json
 import math
 import os
 import queue
 import re
 import sqlite3
+import stat
 import threading
 from collections import deque
 from datetime import datetime, timedelta, timezone
@@ -21,12 +24,17 @@ except ModuleNotFoundError as exc:
     if exc.name != "factory.core":
         raise
     from factory.control import controls_from_environment
-from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
+from panel.envelope import KINDS, PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.flow_store import FlowConflict, FlowNotFound, FlowStore, FlowStoreError
 from panel.ledger import Ledger
 from panel.controller import Controller
-from panel.register import load_register
-from panel.usage import GitHubUsage
+from panel.jobs import JobStore
+from panel.register import (
+    LaneScoreStore,
+    default_lane_score_path,
+    load_register,
+)
+from panel.usage import GitHubUsage, LaneMeasurementUsage
 
 
 _PRIVACY = {"kid", "micah", "public", "unknown"}
@@ -35,13 +43,10 @@ _MAX_BODY = 1024
 _MAX_CONTROL_BODY = 8192
 _MAX_CALLBACK_BODY = 1024 * 1024
 _MAX_FLOW_BODY = 512 * 1024
+_MAX_JOB_BODY = 64 * 1024
 _FLOW_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 _FLOW_REQUESTER = re.compile(r"Flow [A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 _DAY = timedelta(days=1)
-
-
-class _UnsafeLegalRoute(ValueError):
-    pass
 
 
 class _UntrustedLegalClassification(ValueError):
@@ -104,7 +109,8 @@ class PanelData:
     """Thread-safe, sanitized snapshots supplied by local panel components."""
 
     def __init__(self, *, lanes=None, nodes=(), jobs=(), approvals=(), usage=None, logs=(),
-                 ledger_path=None, controller_state_dir=None, meters=None, controls=None):
+                 ledger_path=None, controller_state_dir=None, meters=None, controls=None,
+                 score_store=None):
         self._lanes = lanes if lanes is not None else load_register()
         github = GitHubUsage()
         self._meters = meters if meters is not None else {
@@ -112,9 +118,28 @@ class PanelData:
         }
         state_dir = controller_state_dir or os.environ.get("PANEL_CONTROLLER_STATE_DIR")
         self._controller_db = Path(state_dir) / "controller.sqlite3" if state_dir else None
+        self._default_action_store = not bool(state_dir)
+        self._idempotency_db = ((Path(state_dir) if state_dir
+                                 else Path.home() / ".local" / "state" / "opencode-panel")
+                                / "panel-actions.sqlite3")
+        self._instance_id = str(uuid4())
+        job_store_path = os.environ.get("OPENCODE_JOBS_DB")
+        if job_store_path is None and state_dir:
+            job_store_path = str(Path(state_dir) / "jobs.sqlite3")
+        self._job_store = JobStore(job_store_path) if job_store_path else None
         configured_path = (ledger_path or os.environ.get("PANEL_LEDGER_PATH")
                            or (Path(state_dir) / "routing.jsonl" if state_dir else None))
         self._ledger_path = Path(configured_path) if configured_path else None
+        try:
+            self._score_store = (
+                score_store if score_store is not None
+                else LaneScoreStore(default_lane_score_path())
+            )
+        except (OSError, sqlite3.Error, ValueError):
+            self._score_store = None
+        self._measurements = LaneMeasurementUsage(
+            self._score_store, ledger_path=self._ledger_path,
+        )
         self._lock = threading.RLock()
         self._controls = controls if controls is not None else controls_from_environment()
         self._nodes = []
@@ -124,8 +149,12 @@ class PanelData:
         self._logs = []
         self._critic_logs = deque(maxlen=1000)
         self._lane_progress = {}
+        self._flow_stalls = deque(maxlen=1000)
+        self._component_health = {}
         self._revision = 0
         self._listeners = set()
+        self._controller_jobs = None
+        self._controller_listener = None
         self.set_nodes(nodes)
         self._jobs = [self._clean_job(item) for item in jobs]
         self._approvals = [self._clean_approval(item) for item in approvals]
@@ -134,6 +163,13 @@ class PanelData:
                 self.set_usage(item["lane"], item.get("used", "unknown"),
                                item.get("left", "unknown"))
         self.set_logs(logs)
+
+    def bind_controller(self, jobs_provider, subscribe=None):
+        if not callable(jobs_provider):
+            raise ValueError("controller jobs provider must be callable")
+        self._controller_jobs = jobs_provider
+        if subscribe is not None:
+            self._controller_listener = subscribe(lambda: self._changed("queue_changed"))
 
     @staticmethod
     def _clean_node(node):
@@ -173,6 +209,15 @@ class PanelData:
             "status": status,
             "queued_at": queued_at,
         }
+        if "parent_id" in job and job["parent_id"] is not None:
+            parent_id = job["parent_id"]
+            if not isinstance(parent_id, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", parent_id):
+                raise ValueError("invalid parent_id")
+            result["parent_id"] = parent_id
+        if "kind" in job:
+            if job["kind"] not in KINDS:
+                raise ValueError("invalid job kind")
+            result["kind"] = job["kind"]
         repo = job.get("target_repo")
         if privacy in {"public", "micah"} and isinstance(repo, str) and re.fullmatch(
                 r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) and len(repo) <= 201:
@@ -267,6 +312,11 @@ class PanelData:
             self._jobs = cleaned
             self._changed()
 
+    def close(self):
+        if self._job_store is not None:
+            self._job_store.close()
+            self._job_store = None
+
     def set_approvals(self, approvals):
         cleaned = [self._clean_approval(item) for item in approvals]
         with self._lock:
@@ -288,6 +338,7 @@ class PanelData:
             }]))
 
     def request_action(self, kind, target, *, requested_by="Panel API"):
+        controller_jobs = self._load_controller_jobs() or []
         with self._lock:
             if kind == "lane_switch" and isinstance(target, dict) and set(target) == {"lane", "on"}:
                 if not isinstance(target["on"], bool) or not any(
@@ -295,7 +346,8 @@ class PanelData:
                     raise ValueError("invalid lane")
                 privacy = "public"
             elif kind == "takeover" and isinstance(target, dict) and set(target) == {"job_id", "lane"}:
-                jobs = [job for job in self._jobs if job["job_id"] == target["job_id"]]
+                jobs = [job for job in [*self._jobs, *controller_jobs]
+                        if job["job_id"] == target["job_id"]]
                 if len(jobs) != 1 or jobs[0]["status"] not in {"running", "stalled"}:
                     raise ValueError("job is not eligible for takeover")
                 if jobs[0]["privacy"] != "public":
@@ -311,8 +363,9 @@ class PanelData:
                 privacy = jobs[0]["privacy"]
             elif kind == "requeue" and isinstance(target, dict) and set(target) == {"job_id"}:
                 job_id = target["job_id"]
-                jobs = [job for job in self._jobs if job["job_id"] == job_id and job["status"] == "failed"]
-                matching_jobs = [job for job in self._jobs if job["job_id"] == job_id]
+                all_jobs = [*self._jobs, *controller_jobs]
+                jobs = [job for job in all_jobs if job["job_id"] == job_id and job["status"] == "failed"]
+                matching_jobs = [job for job in all_jobs if job["job_id"] == job_id]
                 failures = [log for log in self.logs(1000)["logs"]
                             if log["event"] == "failed_run" and log.get("reference") == job_id
                             and log["error"] in {"execution_failed", "quality_check_failed"}]
@@ -338,7 +391,7 @@ class PanelData:
                 exposed.pop("target", None)
             return exposed
 
-    def decide_approval(self, approval_id, action, actions=None):
+    def decide_approval(self, approval_id, action, actions=None, takeover=None):
         with self._lock:
             if any(item["id"] == approval_id for item in self._controller_approvals()):
                 return None, "owner_verifier_required"
@@ -352,11 +405,16 @@ class PanelData:
                     if "target" in item and item["kind"] in {"lane_switch", "requeue", "takeover"}:
                         outcome = "declined"
                         if action == "approve":
-                            if actions is None:
+                            handler = takeover if item["kind"] == "takeover" else actions
+                            if item["kind"] == "takeover":
+                                # Queue snapshots omit trusted job kind and legal classification.
+                                # A handoff cannot safely be routed from this metadata.
+                                outcome = "refused"
+                            elif handler is None:
                                 outcome = "not_connected"
                             else:
                                 try:
-                                    actions(item["kind"], dict(item["target"]))
+                                    handler(item["kind"], dict(item["target"]))
                                     outcome = "completed"
                                 except Exception:
                                     outcome = "failed"
@@ -458,6 +516,31 @@ class PanelData:
             self._lane_progress[lane] = last_progress
             self._changed()
 
+    def set_component_health(self, component, state, failures=0):
+        if (not isinstance(component, str)
+                or not re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", component)
+                or not isinstance(state, str)
+                or state not in {"running", "disabled", "restarting", "stalled"}
+                or type(failures) is not int or failures < 0):
+            raise ValueError("invalid component health")
+        with self._lock:
+            self._component_health[component] = {
+                "state": state,
+                "failures": failures,
+            }
+            self._changed("health_changed")
+
+    def health(self):
+        with self._lock:
+            components = {
+                name: dict(value) for name, value in self._component_health.items()
+            }
+        return {
+            "ok": all(item["state"] in {"running", "disabled"}
+                      for item in components.values()),
+            "components": components,
+        }
+
     def nodes(self):
         with self._lock:
             result = []
@@ -487,9 +570,13 @@ class PanelData:
             return {"nodes": result}
 
     def queue(self):
+        controller_jobs = self._load_controller_jobs()
         with self._lock:
             grouped = {lane["name"]: [] for lane in self._lanes}
-            for job in self._jobs:
+            authoritative = {job["job_id"]: job for job in self._jobs}
+            for job in controller_jobs or []:
+                authoritative[job["job_id"]] = job
+            for job in authoritative.values():
                 lane = grouped.setdefault(job["lane"], [])
                 item = {key: value for key, value in job.items() if key != "lane"}
                 try:
@@ -499,11 +586,66 @@ class PanelData:
                 if control is not None:
                     item["control"] = control
                 lane.append(item)
-            return {"lanes": [{"lane": name, "jobs": jobs} for name, jobs in grouped.items()]}
+            result = {"lanes": [{"lane": name, "jobs": jobs} for name, jobs in grouped.items()]}
+            if self._controller_jobs is not None:
+                result["controller_available"] = controller_jobs is not None
+            return result
+
+    def _load_controller_jobs(self):
+        if self._controller_jobs is None:
+            return []
+        try:
+            jobs = self._controller_jobs()
+            if not isinstance(jobs, list):
+                return None
+            return [self._clean_job(item) for item in jobs]
+        except Exception:
+            return None
+
+    def job_claim(self, body):
+        if self._job_store is None:
+            raise RuntimeError("job store unavailable")
+        if set(body) - {"lane", "step", "lease_seconds"}:
+            raise ValueError("invalid claim fields")
+        return self._job_store.claim(
+            body.get("lane"), step=body.get("step"),
+            lease_seconds=body.get("lease_seconds", 60),
+        )
+
+    def job_checkpoint(self, body):
+        if self._job_store is None:
+            raise RuntimeError("job store unavailable")
+        if set(body) - {"job_id", "lease_token", "context", "release", "next_lane",
+                        "saved_tokens", "saved_requests"}:
+            raise ValueError("invalid checkpoint fields")
+        if not isinstance(body.get("job_id"), str) or not isinstance(
+            body.get("lease_token"), str
+        ) or type(body.get("release", False)) is not bool:
+            raise ValueError("invalid checkpoint request")
+        return self._job_store.checkpoint(
+            body["job_id"], body["lease_token"], body.get("context", {}),
+            release=body.get("release", False), next_lane=body.get("next_lane"),
+            saved_tokens=body.get("saved_tokens", 0),
+            saved_requests=body.get("saved_requests", 0),
+        )
+
+    def job_result(self, body):
+        if self._job_store is None:
+            raise RuntimeError("job store unavailable")
+        if set(body) - {"job_id", "lease_token", "result", "test_result", "cost"}:
+            raise ValueError("invalid result fields")
+        if not isinstance(body.get("job_id"), str) or not isinstance(
+            body.get("lease_token"), str
+        ):
+            raise ValueError("invalid result request")
+        return self._job_store.result(
+            body["job_id"], body["lease_token"], body.get("result"),
+            test_result=body.get("test_result"), cost=body.get("cost"),
+        )
 
     def lanes(self):
         with self._lock:
-            return {"lanes": [{
+            lanes = [{
                 "name": item["name"],
                 "provider": item["provider"],
                 "target": item["target"],
@@ -511,7 +653,31 @@ class PanelData:
                 "abilities": dict(item["capabilities"]),
                 "limits": dict(item["limits"]),
                 "backup": item.get("backup"),
-            } for item in self._lanes]}
+            } for item in self._lanes]
+            live = self._job_store.live_lanes() if self._job_store is not None else {}
+            live_lanes = live.get("lanes", {}) if isinstance(live, dict) else {}
+            names = {item["name"] for item in lanes}
+            for name, state in live_lanes.items():
+                if name in names or not isinstance(state, dict):
+                    continue
+                if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", name):
+                    continue
+                resources = state.get("resources")
+                if not isinstance(resources, list) or any(
+                    not isinstance(item, str) or not re.fullmatch(
+                        r"[A-Za-z0-9_.-]{1,80}", item
+                    ) for item in resources
+                ):
+                    continue
+                lanes.append({
+                    "name": name, "provider": "unknown", "target": "panel",
+                    "on": not state.get("dead", True),
+                    "abilities": {kind: "unknown" for kind in
+                                  ("chat", "code", "scrape", "health", "control", "report")},
+                    "limits": {}, "backup": None, "resources": resources,
+                    "heartbeat": state.get("heartbeat"),
+                })
+            return {"lanes": lanes}
 
     def approvals(self):
         with self._lock:
@@ -568,7 +734,7 @@ class PanelData:
                     "allowance": allowance,
                     **values,
                 })
-            return {"lanes": result}
+            return {"lanes": result, **self._measurements.readings()}
 
     def stalled(self):
         cutoff = _utc_now() - _DAY
@@ -590,7 +756,40 @@ class PanelData:
                         "id": lane,
                         "last_progress": last_progress,
                     })
+            items.extend(dict(item) for item in self._flow_stalls)
+            items.extend({
+                "type": "component",
+                "id": name,
+                "failures": value["failures"],
+            } for name, value in self._component_health.items()
+                if value["state"] == "stalled")
             return {"items": items}
+
+    def flow_stall_alert(self, event):
+        allowed_errors = {
+            "action_unimplemented", "approval_not_verified", "controller_job_uncertain",
+            "controller_job_missing", "controller_job_blocked", "controller_state_unavailable",
+            "controller_submit_uncertain", "flow_changed", "flow_required_for_resume",
+            "lane_selection_not_enforced", "lane_selection_unavailable",
+            "http_executor_unavailable", "parallel_execution_unimplemented",
+            "trusted_checker_unavailable", "trusted_check_result_unavailable",
+            "private_payload_reference_required", "effect_approval_binding_unavailable",
+            "verified_approval_job_required", "approval_state_uncertain",
+            "approval_state_unavailable", "step_limit", "flow_stalled",
+            "flow_recovery_unavailable", "fallback_unavailable",
+        }
+        if (not isinstance(event, dict) or event.get("type") != "flow"
+                or not isinstance(event.get("id"), str)
+                or not re.fullmatch(r"[0-9a-fA-F-]{36}|recovery", event["id"])):
+            raise ValueError("invalid flow stall alert")
+        error = event.get("error")
+        if error not in allowed_errors:
+            error = "flow_stalled"
+        item = {"type": "flow", "id": event["id"], "error": error}
+        with self._lock:
+            if item not in self._flow_stalls:
+                self._flow_stalls.append(item)
+                self._changed("flow_stalled")
 
     def logs(self, tail):
         with self._lock:
@@ -711,6 +910,7 @@ class PanelData:
             "pull_requests_opened": self._report_activity("pull_request_opened", since, now),
             "scrape_results": self._report_activity("scrape_result", since, now),
             "failures": failures, "stalls": stalls, "logs": records,
+            "lane_measurements": self._measurements.morning_report(since, now),
         }
 
     def subscribe(self):
@@ -728,24 +928,66 @@ class PanelData:
         with self._lock:
             self._changed("flow_changed")
 
+    def flow_run_changed(self):
+        """Publish a revision-only signal that run metadata has changed."""
+        with self._lock:
+            self._changed("flow_run_changed")
+
 
 class PanelHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
     def __init__(self, address, data, write_token, webhook_adapter=None, actions=None,
-                 flow_store=None, flow_runner=None, flow_state_dir=None,
-                 flow_dispatcher=None):
+                 takeover=None, flow_store=None, flow_runner=None, flow_state_dir=None,
+                 flow_dispatcher=None, flow_service=None):
+        if (not isinstance(address, tuple) or len(address) != 2
+                or not isinstance(address[0], str)
+                or address[0] not in {"localhost", "127.0.0.1"}):
+            raise ValueError("panel API must bind to localhost")
         self.data = data
         self.write_token = write_token
         self.webhook_adapter = webhook_adapter
         self.actions = actions
+        self.takeover = takeover
         self.flow_store = flow_store
-        self.flow_runner = flow_runner
+        self.flow_service = flow_service
+        self.flow_runner = flow_service.flow_runner if flow_service is not None else flow_runner
         self.flow_state_dir = flow_state_dir
-        self.flow_dispatcher = flow_dispatcher
+        self.flow_dispatcher = (
+            flow_service.dispatch if flow_service is not None else flow_dispatcher
+        )
         self._flow_store_lock = threading.Lock()
+        self._flow_event_runner = None
         super().__init__(address, PanelRequestHandler)
+        self.bind_flow_run_events(self.flow_runner)
+
+    def server_close(self):
+        try:
+            super().server_close()
+        finally:
+            if self.flow_service is not None:
+                self.flow_service.close()
+
+    def bind_flow_run_events(self, runner):
+        if runner is None or not hasattr(runner, "run_changed"):
+            return False
+        with self._flow_store_lock:
+            if self._flow_event_runner is runner:
+                return True
+            previous = runner.run_changed
+
+            def publish_run_revision():
+                self.data.flow_run_changed()
+                if callable(previous):
+                    previous()
+
+            try:
+                runner.run_changed = publish_run_revision
+            except (AttributeError, TypeError):
+                return False
+            self._flow_event_runner = runner
+            return True
 
     def get_flow_store(self):
         if self.flow_store is False:
@@ -758,6 +1000,12 @@ class PanelHTTPServer(ThreadingHTTPServer):
     def handle_error(self, _request, _client_address):
         return
 
+    def server_close(self):
+        super().server_close()
+        close = getattr(self.data, "close", None)
+        if callable(close):
+            close()
+
 
 class PanelRequestHandler(BaseHTTPRequestHandler):
     server_version = "PanelAPI"
@@ -767,6 +1015,12 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         return
 
     def _json(self, status, body):
+        if getattr(self, "_idempotency_key", None):
+            try:
+                self._finish_idempotency(status, body)
+            except (OSError, sqlite3.Error):
+                status, body = 503, {"error": "idempotency_uncertain"}
+            self._idempotency_key = None
         encoded = json.dumps(body, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -805,6 +1059,115 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             raise ValueError
         return body
 
+    def _job_body(self):
+        if self.headers.get("Transfer-Encoding"):
+            raise ValueError
+        length = self.headers.get("Content-Length", "")
+        if (not length.isdecimal() or not 0 < int(length) <= _MAX_JOB_BODY
+                or self.headers.get_content_type() != "application/json"):
+            raise ValueError
+        encoded = self.rfile.read(int(length))
+        if len(encoded) != int(length):
+            raise ValueError
+        body = json.loads(encoded)
+        if not isinstance(body, dict):
+            raise ValueError
+        return body
+
+    def _job_authorized(self):
+        expected = self.server.write_token
+        supplied = self.headers.get("X-Panel-Token", "")
+        return bool(expected and hmac.compare_digest(
+            supplied.encode("utf-8"), expected.encode("utf-8")))
+
+    def _mcp(self):
+        if not self._job_authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
+        try:
+            request = self._job_body()
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            self._json(400, {"error": "invalid_request"})
+            return
+        if request.get("jsonrpc") != "2.0" or not isinstance(request.get("method"), str):
+            self._json(400, {"error": "invalid_jsonrpc"})
+            return
+        request_id = request.get("id")
+        method = request["method"]
+        if method == "notifications/initialized":
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        try:
+            if method == "initialize":
+                result = {
+                    "protocolVersion": request.get("params", {}).get(
+                        "protocolVersion", "2024-11-05"
+                    ),
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "opencode-jobs", "version": "1"},
+                }
+            elif method == "tools/list":
+                result = {"tools": [
+                    {"name": "jobs.claim", "description": "Claim the next eligible public job step.",
+                     "inputSchema": {"type": "object", "required": ["lane"], "properties": {
+                         "lane": {"type": "string"}, "step": {"type": "string"},
+                         "lease_seconds": {"type": "number"},
+                     }}},
+                    {"name": "jobs.checkpoint", "description": "Save a compact step checkpoint.",
+                     "inputSchema": {"type": "object", "required": [
+                         "job_id", "lease_token", "context"], "properties": {
+                         "job_id": {"type": "string"}, "lease_token": {"type": "string"},
+                         "context": {"type": "object"}, "release": {"type": "boolean"},
+                         "next_lane": {"type": "string"},
+                         "saved_tokens": {"type": "integer", "minimum": 0},
+                         "saved_requests": {"type": "integer", "minimum": 0},
+                     }}},
+                    {"name": "jobs.result", "description": "Record step result metadata.",
+                     "inputSchema": {"type": "object", "required": [
+                         "job_id", "lease_token", "result"], "properties": {
+                         "job_id": {"type": "string"}, "lease_token": {"type": "string"},
+                         "result": {"type": "object"}, "test_result": {},
+                         "cost": {"type": "object"},
+                     }}},
+                ]}
+            elif method == "tools/call":
+                params = request.get("params")
+                if not isinstance(params, dict) or not isinstance(params.get("arguments", {}), dict):
+                    raise ValueError("invalid tool call")
+                name = params.get("name")
+                arguments = params.get("arguments", {})
+                operations = {
+                    "jobs.claim": self.server.data.job_claim,
+                    "jobs.checkpoint": self.server.data.job_checkpoint,
+                    "jobs.result": self.server.data.job_result,
+                }
+                operation = operations.get(name)
+                if operation is None:
+                    raise ValueError("unknown tool")
+                tool_result = operation(arguments)
+                result = {
+                    "content": [{"type": "text", "text": json.dumps(
+                        tool_result, separators=(",", ":"), ensure_ascii=True
+                    )}],
+                    "structuredContent": tool_result,
+                    "isError": False,
+                }
+            else:
+                raise ValueError("unsupported method")
+            payload = {"jsonrpc": "2.0", "id": request_id, "result": result}
+        except RuntimeError:
+            payload = {"jsonrpc": "2.0", "id": request_id,
+                       "error": {"code": -32000, "message": "job store unavailable"}}
+        except (ValueError, PermissionError):
+            payload = {"jsonrpc": "2.0", "id": request_id,
+                       "error": {"code": -32602, "message": "invalid job request"}}
+        except Exception:
+            payload = {"jsonrpc": "2.0", "id": request_id,
+                       "error": {"code": -32000, "message": "job operation failed"}}
+        self._json(200, payload)
+
     @staticmethod
     def _decode_flow_id(raw_id):
         if not raw_id or re.search(r"%(?![0-9a-fA-F]{2})", raw_id):
@@ -821,7 +1184,8 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
     def _validate_flow(flow):
         if not isinstance(flow, dict) or flow.get("version") != "flow/1":
             raise ValueError
-        for node in flow.get("nodes", []):
+        nodes = flow.get("nodes")
+        for node in nodes if isinstance(nodes, list) else ():
             if (isinstance(node, dict) and node.get("kind") == "task"
                     and isinstance(node.get("config"), dict)
                     and "legal" in node["config"]):
@@ -831,17 +1195,6 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         except ImportError as exc:
             raise ValueError("flow validation is unavailable") from exc
         lanes = load_register()
-        for node in flow.get("nodes", []):
-            if not isinstance(node, dict) or node.get("kind") != "lane_select":
-                continue
-            config = node.get("config", {})
-            lane_name = config.get("lane") if isinstance(config, dict) else None
-            lane = next((item for item in lanes if item.get("name") == lane_name), None)
-            if lane is not None and (
-                str(lane.get("provider", "")).lower() in {"deepseek", "qwen"}
-                or lane_name in {"qwen-web", "qwen-paste"}
-            ):
-                raise _UnsafeLegalRoute
         validate_flow(flow, lanes=lanes)
 
     @staticmethod
@@ -978,10 +1331,6 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 safe_unmapped = self._safe_unmapped(unmapped)
                 try:
                     self._validate_flow(flow)
-                except _UnsafeLegalRoute:
-                    self._json(422, {"error": "invalid_import", "draft": flow,
-                                     "unmapped": safe_unmapped, "saved": False})
-                    return True
                 except ValueError:
                     self._json(422, {"error": "invalid_import", "draft": flow,
                                      "unmapped": safe_unmapped, "saved": False})
@@ -1042,14 +1391,29 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
             if len(parts) == 2 and parts[1] == "run" and method == "POST":
                 body = self._flow_body(optional=True)
-                if body and body != {"trigger": "manual"}:
-                    raise ValueError
+                trigger = "manual"
+                event_id = None
+                trigger_context = None
+                if body:
+                    if set(body) not in ({"trigger"}, {"trigger", "event_id"}, {"trigger", "event"}):
+                        raise ValueError
+                    trigger = body.get("trigger")
+                    if trigger not in {"manual", "schedule", "webhook", "github_label",
+                                       "folder_drop", "phone_state"}:
+                        raise ValueError
+                    event_id = body.get("event_id")
+                    trigger_context = body.get("event")
+                    if event_id is not None and trigger_context is None:
+                        trigger_context = {"event_id": event_id}
+                    if trigger == "manual" and (event_id is not None or trigger_context is not None):
+                        raise ValueError
                 flow = store.get_flow(flow_id)
                 self._validate_flow(flow)
                 runner = self.server.flow_runner
                 if runner is None:
                     self._json(503, {"error": "runner_unavailable"})
                     return True
+                has_run_events = self.server.bind_flow_run_events(runner)
                 dispatcher = self.server.flow_dispatcher
                 if dispatcher is None:
                     self._json(503, {"error": "flow_dispatcher_unavailable"})
@@ -1064,9 +1428,17 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 except (ValueError, AttributeError) as exc:
                     raise ValueError from exc
                 run_id, _reused = store.reserve_run(flow_id, request_key, flow)
-                result = dispatcher(lambda: runner.start(
-                    flow, run_id=run_id, trigger="manual"
-                ))
+                if trigger == "manual":
+                    result = dispatcher(lambda: runner.start(
+                        flow, run_id=run_id, trigger="manual",
+                    ))
+                else:
+                    result = dispatcher(lambda: runner.start(
+                        flow, run_id=run_id, trigger=trigger,
+                        event_id=event_id, trigger_context=trigger_context,
+                    ))
+                if not has_run_events:
+                    self.server.data.flow_run_changed()
                 self._json(202, {"run": self._safe_run(result)})
                 return True
 
@@ -1087,9 +1459,6 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 self.server.data.flow_changed()
                 self._json(200, {"flow": result})
                 return True
-        except _UnsafeLegalRoute:
-            self._json(400, {"error": "legal_route_forbidden"})
-            return True
         except _UntrustedLegalClassification:
             self._json(400, {"error": "legal_classification_requires_trusted_source"})
             return True
@@ -1129,6 +1498,12 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             "/": ("ui/index.html", "text/html; charset=utf-8"),
             "/theme.css": ("ui/theme.css", "text/css; charset=utf-8"),
             "/app.js": ("ui/app.js", "text/javascript; charset=utf-8"),
+            "/offline.js": ("ui/offline.js", "text/javascript; charset=utf-8"),
+            "/service-worker.js": ("ui/service-worker.js", "text/javascript; charset=utf-8"),
+            "/manifest.webmanifest": ("ui/manifest.webmanifest", "application/manifest+json; charset=utf-8"),
+            "/icon.svg": ("ui/icon.svg", "image/svg+xml; charset=utf-8"),
+            "/icon-192.png": ("ui/icon-192.png", "image/png"),
+            "/icon-512.png": ("ui/icon-512.png", "image/png"),
         }
         fixtures = {"nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"}
         if parsed.path.startswith("/fixtures/") and parsed.path.endswith(".json"):
@@ -1137,7 +1512,11 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 static[parsed.path] = (f"api/fixtures/{name}.json", "application/json; charset=utf-8")
         if parsed.path in static:
             path, content_type = static[parsed.path]
-            body = (Path(__file__).parent / path).read_bytes()
+            try:
+                body = (Path(__file__).parent / path).read_bytes()
+            except FileNotFoundError:
+                self._json(404, {"error": "not_found"})
+                return
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
@@ -1154,10 +1533,25 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             "/v1/nodes": self.server.data.nodes,
             "/v1/queue": self.server.data.queue,
             "/v1/lanes": self.server.data.lanes,
-            "/v1/approvals": self.server.data.approvals,
             "/v1/usage": self.server.data.usage,
             "/v1/stalled": self.server.data.stalled,
+            "/v1/health": self.server.data.health,
         }
+        if parsed.path == "/v1/approvals":
+            result = self.server.data.approvals()
+            service = self.server.flow_service
+            if service is not None:
+                try:
+                    controller_items = service.approval_inbox()
+                    existing = {item["id"] for item in result.get("approvals", [])}
+                    result["approvals"].extend(
+                        item for item in controller_items if item["id"] not in existing
+                    )
+                except Exception:
+                    self._json(503, {"error": "approval_inbox_unavailable"})
+                    return
+            self._json(200, result)
+            return
         if parsed.path == "/v1/logs":
             query = parse_qs(parsed.query, keep_blank_values=True)
             try:
@@ -1188,8 +1582,142 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             return
         self._json(200, getter())
 
+    def _idempotency_connect(self):
+        path = self.server.data._idempotency_db
+        if path is None:
+            raise OSError("durable action store not configured")
+        if self.server.data._default_action_store:
+            home = Path.home()
+            if home.resolve().is_relative_to(Path(__file__).resolve().parent.parent):
+                raise OSError("action store must be outside the repository")
+            for directory in (home, home / ".local", home / ".local" / "state", path.parent):
+                if directory != home:
+                    directory.mkdir(mode=0o700, exist_ok=True)
+                info = directory.lstat()
+                if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+                        or info.st_mode & 0o022):
+                    raise OSError("action store path must be user-owned and not writable by others")
+        directory = path.parent.resolve()
+        if (directory.is_relative_to(Path(__file__).resolve().parent.parent)
+                or directory.stat().st_mode & 0o077
+                or directory.stat().st_uid != os.getuid()):
+            raise OSError("action store directory must be private and outside the repository")
+        fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        try:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077
+                    or info.st_uid != os.getuid()):
+                raise OSError("action store must be private")
+        finally:
+            os.close(fd)
+        db = sqlite3.connect(path, timeout=10)
+        db.execute("""CREATE TABLE IF NOT EXISTS actions (
+            key TEXT PRIMARY KEY, digest TEXT NOT NULL, instance TEXT NOT NULL,
+            status INTEGER, response TEXT
+        )""")
+        return db
+
+    def _finish_idempotency(self, status, body):
+        with self._idempotency_connect() as db:
+            db.execute("UPDATE actions SET status=?, response=? WHERE key=?",
+                       (status, json.dumps(body, ensure_ascii=True), self._idempotency_key))
+
     def do_POST(self):
+        key = self.headers.get("Idempotency-Key")
         parsed = urlsplit(self.path)
+        if (key is None or parsed.path == "/v1/adapters/webhook/callback"
+                or re.fullmatch(r"/v1/flows/[^/]+/run", parsed.path)):
+            self._dispatch_post()
+            return
+        expected = self.server.write_token
+        supplied = self.headers.get("X-Panel-Token", "")
+        if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+            self._json(401, {"error": "unauthorized"})
+            return
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", key):
+            self._json(400, {"error": "invalid_idempotency_key"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > _MAX_CONTROL_BODY:
+                raise ValueError
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError
+        except ValueError:
+            self._json(400, {"error": "invalid_request"})
+            return
+        digest = hmac.new(expected.encode(), self.path.encode() + b"\0" + body,
+                          hashlib.sha256).hexdigest()
+        try:
+            with self._idempotency_connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute("SELECT digest,instance,status,response FROM actions WHERE key=?",
+                                 (key,)).fetchone()
+                if row is None:
+                    db.execute("INSERT INTO actions(key,digest,instance) VALUES(?,?,?)",
+                               (key, digest, self.server.data._instance_id))
+        except (OSError, sqlite3.Error):
+            self._json(503, {"error": "idempotency_unavailable"})
+            return
+        if row is not None:
+            old_digest, instance, status, response = row
+            if not hmac.compare_digest(old_digest, digest):
+                self._json(409, {"error": "idempotency_conflict"})
+            elif status is None or (instance != self.server.data._instance_id
+                                    and (parsed.path.startswith("/v1/approvals")
+                                         or parsed.path.endswith("/takeover"))):
+                self._json(409, {"error": "idempotency_uncertain"})
+            else:
+                self._json(status, json.loads(response))
+            return
+        self._idempotency_key = key
+        self.rfile = io.BytesIO(body)
+        try:
+            self._dispatch_post()
+        except Exception:
+            self._idempotency_key = None
+            self._json(503, {"error": "idempotency_uncertain"})
+
+    def _dispatch_post(self):
+        parsed = urlsplit(self.path)
+        if parsed.path == "/mcp":
+            if parsed.query:
+                self._json(404, {"error": "not_found"})
+                return
+            self._mcp()
+            return
+        job_paths = {
+            "/v1/jobs/claim": self.server.data.job_claim,
+            "/v1/jobs/checkpoint": self.server.data.job_checkpoint,
+            "/v1/jobs/result": self.server.data.job_result,
+        }
+        operation = job_paths.get(parsed.path)
+        if operation is not None:
+            if parsed.query:
+                self._json(404, {"error": "not_found"})
+                return
+            if not self._job_authorized():
+                self._json(401, {"error": "unauthorized"})
+                return
+            try:
+                body = self._job_body()
+                result = operation(body)
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                self._json(400, {"error": "invalid_request"})
+                return
+            except PermissionError:
+                self._json(403, {"error": "lane_forbidden"})
+                return
+            except (RuntimeError, sqlite3.Error):
+                self._json(503, {"error": "job_store_unavailable"})
+                return
+            if result is False:
+                self._json(409, {"error": "lease_conflict"})
+            else:
+                self._json(200, {"claim": result} if parsed.path.endswith("/claim")
+                            else {"accepted": True})
+            return
         if self._flow_route("POST", parsed):
             return
         if parsed.path == "/v1/adapters/webhook/callback" and not parsed.query:
@@ -1211,6 +1739,41 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self._json(200, {"status": "accepted"})
             return
         prefix = "/v1/queue/"
+        takeover_suffix = "/takeover"
+        if parsed.path.startswith(prefix) and parsed.path.endswith(takeover_suffix):
+            raw_id = parsed.path[len(prefix):-len(takeover_suffix)]
+            if parsed.query or not raw_id or "/" in raw_id:
+                self._json(404, {"error": "not_found"})
+                return
+            expected = self.server.write_token
+            supplied = self.headers.get("X-Panel-Token", "")
+            if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+                self._json(401, {"error": "unauthorized"})
+                return
+            try:
+                if re.search(r"%(?![0-9a-fA-F]{2})", raw_id):
+                    raise ValueError
+                job_id = unquote_to_bytes(raw_id).decode("utf-8")
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > _MAX_BODY:
+                    raise ValueError
+                body = json.loads(self.rfile.read(length))
+                if (not isinstance(body, dict) or set(body) != {"lane"}
+                        or not isinstance(body["lane"], str)):
+                    raise ValueError
+                if self.server.takeover is None:
+                    self._json(503, {"error": "takeover_unavailable"})
+                    return
+                result = self.server.data.request_action(
+                    "takeover", {"job_id": job_id, "lane": body["lane"]})
+            except (ValueError, UnicodeDecodeError):
+                self._json(400, {"error": "invalid_request"})
+                return
+            except OSError:
+                self._json(503, {"error": "audit_unavailable"})
+                return
+            self._json(201, result)
+            return
         suffix = "/control"
         if parsed.path.startswith(prefix) and parsed.path.endswith(suffix):
             raw_id = parsed.path[len(prefix):-len(suffix)]
@@ -1296,7 +1859,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError
             if creating:
-                if set(body) != {"kind", "target"}:
+                if set(body) != {"kind", "target"} or body["kind"] == "takeover":
                     raise ValueError
                 result = self.server.data.request_action(body["kind"], body["target"])
             else:
@@ -1312,7 +1875,34 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         if creating:
             self._json(201, result)
             return
-        result, error = self.server.data.decide_approval(approval_id, action, self.server.actions)
+        service = self.server.flow_service
+        if service is not None:
+            try:
+                controller_ids = {
+                    item["id"] for item in service.approval_inbox()
+                }
+            except Exception:
+                self._json(503, {"error": "approval_inbox_unavailable"})
+                return
+            if approval_id in controller_ids:
+                try:
+                    service.decide_approval(
+                        approval_id, approve=action == "approve", proof=expected,
+                    )
+                except PermissionError:
+                    self._json(403, {"error": "approval_not_verified"})
+                except ValueError:
+                    self._json(409, {"error": "approval_not_pending"})
+                except Exception:
+                    self._json(503, {"error": "approval_decision_unavailable"})
+                else:
+                    self._json(200, {
+                        "id": approval_id,
+                        "status": "approved" if action == "approve" else "declined",
+                    })
+                return
+        result, error = self.server.data.decide_approval(
+            approval_id, action, self.server.actions, self.server.takeover)
         if error == "not_found":
             self._json(404, {"error": "not_found"})
         elif error == "conflict":
@@ -1358,22 +1948,91 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self.server.data.unsubscribe(listener)
 
 
-def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
-                  flow_store=None, flow_state_dir=None, flow_runner=None,
-                  flow_dispatcher=None):
+def create_server(*, host="localhost", port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
+                  takeover=None, flow_store=None, flow_state_dir=None, flow_runner=None,
+                  flow_dispatcher=None, flow_service=None, controller=None,
+                  controller_dispatcher=None):
     """Create a local API server.
 
-    Flow runner mutations are unavailable unless ``flow_dispatcher`` is injected.
-    It must synchronously marshal the callback onto the runner/controller owner thread.
+    Flow runner mutations are unavailable unless a ``flow_service`` or
+    ``flow_dispatcher`` is injected. Dispatch must synchronously marshal work
+    onto the runner/controller owner thread.
+    Controller-backed swarm data and takeover require ``controller_dispatcher`` to
+    synchronously marshal access onto the controller's owner thread.
+    All write endpoints require the configured paired token.
     """
+    if not isinstance(host, str) or host not in {"localhost", "127.0.0.1"}:
+        raise ValueError("panel API must bind to localhost")
     token = write_token if write_token is not None else os.environ.get("PANEL_WRITE_TOKEN")
-    return PanelHTTPServer(("localhost", port), data or PanelData(), token, webhook_adapter,
-                           actions, flow_store, flow_runner, flow_state_dir, flow_dispatcher)
+    panel_data = data or PanelData()
+    if controller is not None:
+        if controller_dispatcher is None:
+            raise ValueError("controller_dispatcher is required for controller integration")
+        dispatch = controller_dispatcher
+        if panel_data._ledger_path is None:
+            panel_data._ledger_path = controller.state_dir / "routing.jsonl"
+            panel_data._measurements.ledger_path = panel_data._ledger_path
+        panel_data.bind_controller(
+            lambda: dispatch(controller.panel_jobs),
+            controller.subscribe_panel,
+        )
+        if takeover is None:
+            takeover = lambda target: dispatch(
+                lambda: controller.takeover(target["job_id"], target["lane"])
+            )
+    return PanelHTTPServer((host, port), panel_data, token, webhook_adapter,
+                           actions, takeover, flow_store, flow_runner, flow_state_dir,
+                           flow_dispatcher, flow_service)
 
 
 def main():
     port = int(os.environ.get("PANEL_API_PORT", "8765"))
-    server = create_server(port=port)
+    state_home = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
+    controller_state_dir = Path(os.environ.get(
+        "PANEL_CONTROLLER_STATE_DIR", state_home / "opencode-panel" / "controller",
+    ))
+    flow_state_dir = Path(os.environ.get(
+        "PANEL_FLOW_STATE_DIR", state_home / "opencode-panel" / "flows",
+    ))
+    write_token = os.environ.get("PANEL_WRITE_TOKEN")
+    data = PanelData(controller_state_dir=controller_state_dir)
+    from panel.controller import ControllerService
+    approval_verifier = None
+    if write_token:
+        approval_verifier = lambda job_id, proof: (
+            isinstance(job_id, str)
+            and bool(re.fullmatch(r"[0-9a-fA-F-]{36}", job_id))
+            and isinstance(proof, str)
+            and hmac.compare_digest(proof.encode("utf-8"), write_token.encode("utf-8"))
+        )
+    def trigger_verifier(trigger, flow, context):
+        del flow
+        if not isinstance(context, dict) or set(context) != {"event_id"}:
+            return None
+        event_id = context["event_id"]
+        if (not isinstance(event_id, str) or not event_id or len(event_id) > 256
+                or any(ord(char) < 32 or ord(char) == 127 for char in event_id)):
+            return None
+        if trigger not in {"schedule", "webhook", "github_label", "folder_drop", "phone_state"}:
+            return None
+        return event_id
+
+    def trigger_executor(trigger, context):
+        del trigger, context
+        return True
+
+    service = ControllerService(
+        controller_state_dir,
+        flow_state_dir=flow_state_dir,
+        stall_alert=data.flow_stall_alert,
+        approval_verifier=approval_verifier,
+        trigger_verifier=trigger_verifier,
+        trigger_executor=trigger_executor,
+    )
+    server = create_server(
+        port=port, data=data, write_token=write_token,
+        flow_state_dir=flow_state_dir, flow_service=service,
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:

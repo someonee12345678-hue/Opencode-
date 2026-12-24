@@ -1,0 +1,94 @@
+{
+  "id": "starter-legal-engine-build",
+  "name": "Legal-engine code build with guarded Qwen Paste fallback",
+  "engine": "legal-engine",
+  "version": "flow/1",
+  "nodes": [
+    {
+      "id": "manual",
+      "kind": "trigger_manual",
+      "config": {},
+      "position": {"x": 40, "y": 180}
+    },
+    {
+      "id": "codex-route",
+      "kind": "lane_select",
+      "config": {
+        "lane": "codex",
+        "kind": "code",
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 220, "y": 180}
+    },
+    {
+      "id": "codex-build",
+      "kind": "task",
+      "config": {
+        "kind": "code",
+        "payload": {
+          "prompt": "Build a generic public code-only scaffold from supplied synthetic requirements. Use synthetic examples only; exclude user-provided files, identity details, and private information. Report tests only when independently run."
+        },
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 420, "y": 180}
+    },
+    {
+      "id": "backup",
+      "kind": "fallback",
+      "config": {},
+      "position": {"x": 620, "y": 180}
+    },
+    {
+      "id": "qwen-paste-route",
+      "kind": "lane_select",
+      "config": {
+        "lane": "qwen-paste",
+        "kind": "code",
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 820, "y": 80}
+    },
+    {
+      "id": "qwen-paste-backup",
+      "kind": "task",
+      "config": {
+        "kind": "code",
+        "payload": {
+          "prompt": "Manual paste-only fallback for a generic public code-only scaffold. Use only synthetic examples; exclude user-provided files, identity details, and private information. Continue only after the trusted runtime content classifier explicitly returns legal_engine_build. If classification is unavailable, uncertain, or returns any other result, stop without sending. Never automate a paste or claim execution or test results without evidence."
+        },
+        "privacy": "public",
+        "target": "panel"
+      },
+      "position": {"x": 1020, "y": 80}
+    },
+    {
+      "id": "result",
+      "kind": "output",
+      "config": {"kind": "code"},
+      "position": {"x": 1220, "y": 180}
+    }
+  ],
+  "connections": [
+    {"source": "manual", "target": "codex-route", "output": "triggered"},
+    {"source": "codex-route", "target": "codex-build", "output": "selected"},
+    {"source": "codex-route", "target": "result", "output": "manual"},
+    {"source": "codex-route", "target": "result", "output": "stalled"},
+    {"source": "codex-build", "target": "backup", "output": "success"},
+    {"source": "codex-build", "target": "backup", "output": "failed"},
+    {"source": "codex-build", "target": "backup", "output": "needs_approval"},
+    {"source": "codex-build", "target": "backup", "output": "stalled"},
+    {"source": "backup", "target": "result", "output": "primary"},
+    {"source": "backup", "target": "qwen-paste-route", "output": "fallback"},
+    {"source": "backup", "target": "result", "output": "stalled"},
+    {"source": "qwen-paste-route", "target": "qwen-paste-backup", "output": "selected"},
+    {"source": "qwen-paste-route", "target": "result", "output": "manual"},
+    {"source": "qwen-paste-route", "target": "result", "output": "stalled"},
+    {"source": "qwen-paste-backup", "target": "result", "output": "success"},
+    {"source": "qwen-paste-backup", "target": "result", "output": "failed"},
+    {"source": "qwen-paste-backup", "target": "result", "output": "needs_approval"},
+    {"source": "qwen-paste-backup", "target": "result", "output": "stalled"}
+  ]
+}

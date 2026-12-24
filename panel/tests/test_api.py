@@ -3,6 +3,7 @@ import ipaddress
 import json
 import multiprocessing
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -74,7 +75,7 @@ def timestamp(delta=timedelta()):
     return (datetime.now(timezone.utc) + delta).isoformat()
 
 
-def request(server, path, *, method="GET", body=None, token=None):
+def request(server, path, *, method="GET", body=None, token=None, key=None):
     headers = {}
     data = None
     if body is not None:
@@ -82,6 +83,8 @@ def request(server, path, *, method="GET", body=None, token=None):
         data = json.dumps(body).encode()
     if token is not None:
         headers["X-Panel-Token"] = token
+    if key is not None:
+        headers["Idempotency-Key"] = key
     req = Request(f"http://localhost:{server.server_address[1]}{path}",
                   data=data, headers=headers, method=method)
     try:
@@ -93,6 +96,14 @@ def request(server, path, *, method="GET", body=None, token=None):
 
 class PanelAPITests(unittest.TestCase):
     def setUp(self):
+        self.score_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.score_dir.cleanup)
+        score_env = patch.dict(
+            os.environ,
+            {"PANEL_LANE_SCORE_PATH": str(Path(self.score_dir.name) / "lane-scores.sqlite")},
+        )
+        score_env.start()
+        self.addCleanup(score_env.stop)
         self.data = PanelData(
             nodes=[{
                 "node_id": "node-example",
@@ -152,6 +163,53 @@ class PanelAPITests(unittest.TestCase):
         self.assertEqual(reading["warning"], "80 percent")
         self.assertEqual(reading["sessions_used"], "unknown")
         self.assertEqual(reading["premium_requests_left"], 20)
+        self.assertIn("measurements", body)
+        self.assertEqual(body["ledger_available"], "unknown")
+
+    def test_usage_and_morning_report_expose_sanitized_measurements(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "routing.jsonl"
+            ledger = Ledger(path)
+            ledger.append(
+                event="lane_measurement", lane="phone", kind="code", privacy="public",
+                error="passed", next_action="done", reference="job-example",
+                occurred_at=timestamp(timedelta(minutes=-5)),
+                measurement={"duration_seconds": 2.5, "reported_tokens": 24,
+                             "reported_requests": "unknown", "retries": 1},
+            )
+            ledger.append(
+                event="lane_measurement", lane="phone", kind="code", privacy="kid",
+                error="passed", next_action="done", reference="kid-example",
+                occurred_at=timestamp(timedelta(minutes=-4)),
+                measurement={"duration_seconds": 1, "reported_tokens": 100,
+                             "reported_requests": 1, "retries": 0},
+            )
+            data = PanelData(ledger_path=path, score_store=self.data._score_store, meters={})
+
+            usage = data.usage()
+            self.assertTrue(usage["ledger_available"])
+            summary = next(
+                item for item in usage["measurements"]
+                if item["lane"] == "phone" and item["kind"] == "code"
+            )
+            self.assertEqual(summary["reported_tokens"], 24)
+            self.assertEqual(summary["reported_requests"], "unknown")
+            report = data.morning_report(datetime.now(timezone.utc) - timedelta(hours=1))
+            self.assertTrue(report["lane_measurements"]["available"])
+            events = report["lane_measurements"]["measurements"]
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0]["duration_seconds"], 2.5)
+            self.assertEqual(events[0]["retries"], 1)
+            self.assertNotIn("kid-example", json.dumps(report))
+
+    def test_api_remains_available_when_score_store_is_unavailable(self):
+        with patch("panel.api.LaneScoreStore", side_effect=sqlite3.OperationalError):
+            data = PanelData(meters={})
+        self.assertEqual(data.usage()["measurements"], "unknown")
+        self.assertEqual(data.usage()["ledger_available"], "unknown")
+        self.assertEqual(data.morning_report(datetime.now(timezone.utc))["lane_measurements"], {
+            "available": "unknown", "measurements": None,
+        })
 
     def test_server_binds_to_loopback_by_default(self):
         self.assertTrue(ipaddress.ip_address(self.server.server_address[0]).is_loopback)
@@ -176,7 +234,6 @@ class PanelAPITests(unittest.TestCase):
             "/v1/queue": "lanes",
             "/v1/lanes": "lanes",
             "/v1/approvals": "approvals",
-            "/v1/usage": "lanes",
             "/v1/stalled": "items",
             "/v1/logs?tail=10": "logs",
         }
@@ -186,6 +243,11 @@ class PanelAPITests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(set(body), {key})
                 self.assertNotIn("must not appear", json.dumps(body))
+        status, body = request(self.server, "/v1/usage")
+        self.assertEqual(status, 200)
+        self.assertEqual(set(body), {"lanes", "measurements", "ledger_available"})
+        self.assertEqual(body["measurements"], [])
+        self.assertEqual(body["ledger_available"], "unknown")
         queue_body = request(self.server, "/v1/queue")[1]
         sample_lane = next(lane for lane in queue_body["lanes"] if lane["lane"] == "sample")
         self.assertEqual(sample_lane["jobs"][0]["privacy"], "public")
@@ -231,6 +293,218 @@ class PanelAPITests(unittest.TestCase):
             body={"action": "decline"}, token="paired-example",
         )
         self.assertEqual((status, result["status"]), (200, "declined"))
+
+    def test_takeover_requires_token_approval_and_trusted_handoff(self):
+        destination = next(lane["name"] for lane in self.data._lanes
+                           if lane["on"] and not lane.get("owner_only"))
+        path = "/v1/queue/job-example/takeover"
+        self.assertEqual(request(self.server, path, method="POST",
+                                 body={"lane": destination})[0], 401)
+        self.assertEqual(request(self.server, path, method="POST",
+                                 body={"lane": destination}, token="paired-example")[0], 503)
+        handoff = Mock(return_value=False)
+        self.server.takeover = handoff
+        status, pending = request(self.server, path, method="POST",
+                                  body={"lane": destination}, token="paired-example")
+        self.assertEqual((status, pending["status"]), (201, "pending"))
+        handoff.assert_not_called()
+        status, decision = request(self.server, "/v1/approvals/" + pending["id"],
+                                   method="POST", body={"action": "approve"},
+                                   token="paired-example")
+        self.assertEqual((status, decision["action_status"]), (200, "refused"))
+        handoff.assert_not_called()
+        self.assertEqual(request(self.server, "/v1/approvals/" + pending["id"],
+                                 method="POST", body={"action": "approve"},
+                                 token="paired-example")[0], 409)
+
+    def test_takeover_decline_and_private_refusal(self):
+        destination = next(lane["name"] for lane in self.data._lanes
+                           if lane["on"] and not lane.get("owner_only"))
+        self.server.takeover = Mock(return_value=True)
+        self.assertEqual(request(self.server, "/v1/queue/kid-example/takeover",
+                                 method="POST", body={"lane": destination},
+                                 token="paired-example")[0], 400)
+        status, pending = request(self.server, "/v1/queue/job-example/takeover",
+                                  method="POST", body={"lane": destination},
+                                  token="paired-example")
+        self.assertEqual(status, 201)
+        status, result = request(self.server, "/v1/approvals/" + pending["id"],
+                                 method="POST", body={"action": "decline"},
+                                 token="paired-example")
+        self.assertEqual((status, result["action_status"]), (200, "declined"))
+        self.server.takeover.assert_not_called()
+
+    def test_takeover_binds_destination_and_rejects_duplicate_requests(self):
+        destination = next(lane["name"] for lane in self.data._lanes
+                           if lane["on"] and not lane.get("owner_only"))
+        self.server.takeover = Mock(return_value=True)
+        path = "/v1/queue/job-example/takeover"
+        args = {"method": "POST", "token": "paired-example"}
+        self.assertEqual(request(self.server, path, body={"lane": "unknown"}, **args)[0], 400)
+        status, pending = request(self.server, path, body={"lane": destination}, **args)
+        self.assertEqual(status, 201)
+        self.assertEqual(request(self.server, path, body={"lane": destination}, **args)[0], 400)
+        status, result = request(self.server, "/v1/approvals/" + pending["id"],
+                                 body={"action": "approve"}, **args)
+        self.assertEqual((status, result["action_status"]), (200, "refused"))
+        self.server.takeover.assert_not_called()
+
+    def test_takeover_refuses_unverified_deepseek_and_capability(self):
+        self.data._lanes = [
+            {"name": "deepseek-test", "provider": "deepseek", "on": True,
+             "capabilities": {"code": "strong"}},
+            {"name": "unknown-test", "provider": "other", "on": True,
+             "capabilities": {"code": "unknown"}},
+        ]
+        self.server.takeover = Mock(return_value=True)
+        path = "/v1/queue/job-example/takeover"
+        for lane in ("deepseek-test", "unknown-test"):
+            status, pending = request(self.server, path, method="POST",
+                                      body={"lane": lane}, token="paired-example")
+            self.assertEqual(status, 201)
+            status, decision = request(self.server, "/v1/approvals/" + pending["id"],
+                                       method="POST", body={"action": "approve"},
+                                       token="paired-example")
+            self.assertEqual((status, decision["action_status"]), (200, "refused"))
+        self.server.takeover.assert_not_called()
+
+    def test_parent_id_is_bounded_metadata(self):
+        self.data.set_queue([{"job_id": "child", "parent_id": "parent", "lane": "sample",
+                              "privacy": "public", "status": "queued", "payload": "hidden"}])
+        body = request(self.server, "/v1/queue")[1]
+        child = next(lane for lane in body["lanes"] if lane["lane"] == "sample")["jobs"][0]
+        self.assertEqual(child["parent_id"], "parent")
+        self.assertNotIn("hidden", json.dumps(body))
+        with self.assertRaises(ValueError):
+            self.data.set_queue([{"job_id": "child", "parent_id": "not a label", "lane": "sample"}])
+
+    def test_parent_envelope_is_optional_and_validated(self):
+        from panel.envelope import validate
+        envelope = job()
+        validate(envelope)
+        validate({**envelope, "parent_id": str(uuid4())})
+        for parent in ("bad", envelope["id"]):
+            with self.assertRaises(ValueError):
+                validate({**envelope, "parent_id": parent})
+
+    def test_offline_assets_are_served(self):
+        for path in ("/offline.js", "/service-worker.js"):
+            with self.subTest(path=path):
+                with urlopen(f"http://localhost:{self.server.server_address[1]}{path}") as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertIn("javascript", response.headers["Content-Type"])
+                    self.assertTrue(response.read())
+
+    def test_idempotency_reservation_replay_conflict_and_uncertainty(self):
+        from panel.api import PanelRequestHandler
+        uri = "file:panel-test-" + uuid4().hex + "?mode=memory&cache=shared"
+        keeper = sqlite3.connect(uri, uri=True)
+        keeper.execute("""CREATE TABLE actions (
+            key TEXT PRIMARY KEY, digest TEXT NOT NULL, instance TEXT NOT NULL,
+            status INTEGER, response TEXT
+        )""")
+        keeper.commit()
+        self.addCleanup(keeper.close)
+        with patch.object(PanelRequestHandler, "_idempotency_connect",
+                          side_effect=lambda: sqlite3.connect(uri, uri=True)):
+            path = "/v1/approvals/approval-example"
+            args = dict(method="POST", body={"action": "approve"}, token="paired-example",
+                        key="action-1")
+            first = request(self.server, path, **args)
+            self.assertEqual(first[0], 200)
+            self.assertEqual(request(self.server, path, **args), first)
+            self.assertEqual(request(self.server, path, **{**args, "body": {"action": "decline"}}),
+                             (409, {"error": "idempotency_conflict"}))
+            self.data._instance_id = "restarted"
+            self.assertEqual(request(self.server, path, **args),
+                             (409, {"error": "idempotency_uncertain"}))
+            with keeper:
+                keeper.execute("UPDATE actions SET status=NULL WHERE key='action-1'")
+            self.assertEqual(request(self.server, path, **args),
+                             (409, {"error": "idempotency_uncertain"}))
+
+    def test_keyed_write_without_persistent_store_fails_closed(self):
+        self.data._idempotency_db = None
+        status, result = request(self.server, "/v1/approvals/approval-example",
+                                 method="POST", body={"action": "approve"},
+                                 token="paired-example", key="offline-1")
+        self.assertEqual((status, result), (503, {"error": "idempotency_unavailable"}))
+        self.assertEqual(self.data.approvals()["approvals"][0]["status"], "pending")
+
+    def test_default_action_store_preserves_keyed_controls_across_restart(self):
+        home = Path.cwd() / (".panel-action-check-" + uuid4().hex)
+        home.mkdir(mode=0o700)
+        self.addCleanup(shutil.rmtree, home)
+        self.data._idempotency_db = home / ".local/state/opencode-panel/panel-actions.sqlite3"
+        self.data._default_action_store = True
+        controls = JobControls()
+        controls.start("job-example")
+        self.data._controls = controls
+        path = "/v1/queue/job-example/control"
+        args = dict(method="POST", body={"action": "pause"}, token="paired-example",
+                    key="default-store")
+        with patch.object(Path, "home", return_value=home), \
+             patch.object(Path, "is_relative_to", return_value=False):
+            first = request(self.server, path, **args)
+            self.assertEqual(first[0], 200)
+            self.data._instance_id = "restarted"
+            self.assertEqual(request(self.server, path, **args), first)
+            database = self.data._idempotency_db
+            self.assertEqual(database.parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(database.stat().st_mode & 0o777, 0o600)
+
+    def test_default_action_store_rejects_symlinked_state_path(self):
+        home = Path.cwd() / (".panel-action-check-" + uuid4().hex)
+        home.mkdir(mode=0o700)
+        self.addCleanup(shutil.rmtree, home)
+        (home / ".local").symlink_to(home, target_is_directory=True)
+        self.data._idempotency_db = home / ".local/state/opencode-panel/panel-actions.sqlite3"
+        self.data._default_action_store = True
+        with patch.object(Path, "home", return_value=home), \
+             patch.object(Path, "is_relative_to", return_value=False):
+            status, body = request(self.server, "/v1/approvals/approval-example",
+                                   method="POST", body={"action": "approve"},
+                                   token="paired-example", key="unsafe-home")
+        self.assertEqual((status, body), (503, {"error": "idempotency_unavailable"}))
+        self.assertEqual(self.data.approvals()["approvals"][0]["status"], "pending")
+
+    def test_concurrent_idempotent_action_executes_at_most_once(self):
+        from panel.api import PanelRequestHandler
+        uri = "file:panel-test-" + uuid4().hex + "?mode=memory&cache=shared"
+        keeper = sqlite3.connect(uri, uri=True)
+        keeper.execute("""CREATE TABLE actions (
+            key TEXT PRIMARY KEY, digest TEXT NOT NULL, instance TEXT NOT NULL,
+            status INTEGER, response TEXT
+        )""")
+        keeper.commit()
+        self.addCleanup(keeper.close)
+        entered, release = threading.Event(), threading.Event()
+        calls = []
+
+        def action(kind, target):
+            calls.append((kind, target))
+            entered.set()
+            release.wait(2)
+
+        self.server.actions = action
+        lane = self.data._lanes[0]["name"]
+        approval = self.data.request_action("lane_switch", {"lane": lane, "on": True})
+        args = dict(method="POST", body={"action": "approve"}, token="paired-example",
+                    key="concurrent-action")
+        path = "/v1/approvals/" + approval["id"]
+        with patch.object(PanelRequestHandler, "_idempotency_connect",
+                          side_effect=lambda: sqlite3.connect(uri, uri=True)):
+            try:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    first = pool.submit(request, self.server, path, **args)
+                    self.assertTrue(entered.wait(2))
+                    second = request(self.server, path, **args)
+                    self.assertEqual(second, (409, {"error": "idempotency_uncertain"}))
+                    release.set()
+                    self.assertEqual(first.result()[0], 200)
+            finally:
+                release.set()
+        self.assertEqual(len(calls), 1)
 
     def test_running_job_controls_reach_worker_checkpoint(self):
         controls = JobControls()
@@ -531,7 +805,7 @@ class PanelAPITests(unittest.TestCase):
     def test_api_displays_legacy_controller_approval_without_attribution(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory) / "legacy-state"
-            state.mkdir()
+            state.mkdir(mode=0o700)
             task = job(approval="micah")
             with sqlite3.connect(state / "controller.sqlite3") as db:
                 db.execute(
@@ -571,34 +845,37 @@ class PanelAPITests(unittest.TestCase):
                                      body=payload, token="paired-example")[0], 503)
 
     def test_takeover_approval_records_who_asked_and_what_it_does(self):
-        calls = []
-        self.server.actions = lambda kind, target: calls.append((kind, target))
-        lanes = [lane for lane in self.data.lanes()["lanes"] if lane["on"]]
-        target_lane = lanes[0]["name"]
+        self.server.takeover = Mock(return_value=True)
+        target_lane = next(lane["name"] for lane in self.data._lanes
+                           if lane["on"] and not lane.get("owner_only"))
         self.data.set_queue([{"job_id": "running-example", "lane": "sample",
                               "privacy": "public", "status": "running"}])
-        payload = {"kind": "takeover",
-                   "target": {"job_id": "running-example", "lane": target_lane}}
-        status, approval = request(self.server, "/v1/approvals", method="POST",
-                                   body=payload, token="paired-example")
+        path = "/v1/queue/running-example/takeover"
+        status, approval = request(self.server, path, method="POST",
+                                   body={"lane": target_lane}, token="paired-example")
         self.assertEqual(status, 201)
         self.assertEqual(approval["requested_by"], "Panel API")
         self.assertEqual(approval["approval_effect"],
                          f"Move the job to the {target_lane} lane.")
         # A second pending takeover for the same job is refused.
-        self.assertEqual(request(self.server, "/v1/approvals", method="POST",
-                                 body=payload, token="paired-example")[0], 400)
+        self.assertEqual(request(self.server, path, method="POST",
+                                 body={"lane": target_lane}, token="paired-example")[0], 400)
+        listed = request(self.server, "/v1/approvals")[1]["approvals"]
+        item = next(value for value in listed if value["id"] == approval["id"])
+        self.assertEqual(item["requested_by"], "Panel API")
+        self.assertEqual(item["approval_effect"], f"Move the job to the {target_lane} lane.")
         status, decision = request(
             self.server, "/v1/approvals/" + approval["id"], method="POST",
             body={"action": "approve"}, token="paired-example")
-        self.assertEqual((status, decision["action_status"]), (200, "completed"))
-        self.assertEqual(calls, [("takeover", payload["target"])])
-        # Private and non-running jobs cannot be taken over.
+        # Queue snapshots carry no trusted job kind, so the handoff is refused, not run.
+        self.assertEqual((status, decision["action_status"]), (200, "refused"))
+        self.server.takeover.assert_not_called()
+        # Private jobs cannot be taken over.
         self.data.set_queue([{"job_id": "kid-example", "lane": "sample",
                               "privacy": "kid", "status": "running"}])
-        payload["target"]["job_id"] = "kid-example"
-        self.assertEqual(request(self.server, "/v1/approvals", method="POST",
-                                 body=payload, token="paired-example")[0], 400)
+        self.assertEqual(request(self.server, "/v1/queue/kid-example/takeover",
+                                 method="POST", body={"lane": target_lane},
+                                 token="paired-example")[0], 400)
 
     def test_malformed_ledger_line_does_not_hide_valid_records(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -729,12 +1006,32 @@ class PanelAPITests(unittest.TestCase):
             ("/", "text/html"), ("/app.js", "text/javascript"),
             ("/theme.css", "text/css"), ("/fixtures/nodes.json", "application/json"),
             ("/fixtures/morning-report.json", "application/json"),
+            ("/manifest.webmanifest", "application/manifest+json"),
+            ("/icon.svg", "image/svg+xml"),
+            ("/icon-192.png", "image/png"),
+            ("/icon-512.png", "image/png"),
         ]:
             with self.subTest(path=path):
                 with urlopen(f"http://localhost:{self.server.server_address[1]}{path}") as response:
                     self.assertEqual(response.status, 200)
                     self.assertEqual(response.headers.get_content_type(), content_type)
-                    self.assertTrue(response.read())
+                    body = response.read()
+                    self.assertTrue(body)
+                    self.assertEqual(response.getheader("X-Content-Type-Options"), "nosniff")
+                    if path == "/manifest.webmanifest":
+                        manifest = json.loads(body)
+                        self.assertEqual(manifest["start_url"], "/")
+                        icons = {icon["sizes"]: icon for icon in manifest["icons"]}
+                        self.assertEqual(icons["192x192"]["src"], "/icon-192.png")
+                        self.assertEqual(icons["512x512"]["src"], "/icon-512.png")
+                        self.assertEqual(icons["any"]["src"], "/icon.svg")
+                    if path == "/icon.svg":
+                        self.assertIn(b"<svg", body)
+                    if path in {"/icon-192.png", "/icon-512.png"}:
+                        expected_size = 192 if "192" in path else 512
+                        self.assertEqual(body[:8], b"\x89PNG\r\n\x1a\n")
+                        self.assertEqual(int.from_bytes(body[16:20], "big"), expected_size)
+                        self.assertEqual(int.from_bytes(body[20:24], "big"), expected_size)
         self.assertEqual(request(self.server, "/fixtures/../api.py")[0], 404)
 
     def test_morning_report_uses_controller_and_redacts_child_records(self):

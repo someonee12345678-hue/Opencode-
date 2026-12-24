@@ -68,7 +68,7 @@ class FlowAPITests(unittest.TestCase):
     def setUp(self):
         self.test_dir = test_state_dir()
         self.state_dir = self.test_dir / "state"
-        self.data = PanelData(lanes=[])
+        self.data = PanelData(lanes=[], controller_state_dir=self.state_dir)
         self.server = create_server(
             port=0, data=self.data, write_token=TOKEN, flow_state_dir=self.state_dir
         )
@@ -158,7 +158,10 @@ class FlowAPITests(unittest.TestCase):
         self.assertEqual(self.create_flow(untrusted)[1]["error"],
                          "legal_classification_requires_trusted_source")
 
-    def test_legal_deepseek_and_qwen_lane_selections_have_specific_rejection(self):
+    def test_potentially_eligible_lane_selections_are_saved_without_classification(self):
+        from panel.register import load_register
+        lanes = load_register()
+        next(lane for lane in lanes if lane["name"] == "zen-deepseek")["on"] = True
         for lane_name in ("zen-deepseek", "qwen-paste"):
             document = flow()
             document["id"] = "flow-" + lane_name
@@ -166,10 +169,10 @@ class FlowAPITests(unittest.TestCase):
                 {"id": "start", "kind": "trigger_manual", "config": {},
                  "position": {"x": 0, "y": 0}},
                 {"id": "select", "kind": "lane_select",
-                 "config": {"lane": lane_name, "kind": "chat"},
+                 "config": {"lane": lane_name, "kind": "code"},
                  "position": {"x": 1, "y": 0}},
                 {"id": "task", "kind": "task",
-                 "config": {"kind": "chat", "payload": {"prompt": "sample"}},
+                 "config": {"kind": "code", "payload": {"prompt": "sample"}},
                  "position": {"x": 2, "y": 0}},
                 {"id": "finish", "kind": "output", "config": {"kind": "chat"},
                  "position": {"x": 3, "y": 0}},
@@ -184,10 +187,22 @@ class FlowAPITests(unittest.TestCase):
                     for output in ("success", "failed", "needs_approval", "stalled")
                 ],
             ]
-            status, result = self.create_flow(document)
+            with patch("panel.api.load_register", return_value=lanes):
+                status, result = self.create_flow(document)
             with self.subTest(lane=lane_name):
-                self.assertEqual(status, 400)
-                self.assertEqual(result["error"], "legal_route_forbidden")
+                self.assertEqual(status, 201)
+                self.assertEqual(result["flow"], document)
+            for field, value in (("engine", "legal-engine"), ("job", "legal")):
+                declared = json.loads(json.dumps(document))
+                declared["id"] += "-" + field
+                declared[field] = value
+                with patch("panel.api.load_register", return_value=lanes):
+                    declared_status, _ = self.create_flow(declared)
+                with self.subTest(lane=lane_name, declaration=field):
+                    self.assertEqual(
+                        declared_status,
+                        201 if lane_name == "qwen-paste" and field == "engine" else 400,
+                    )
 
     def test_bad_ids_and_oversized_documents_are_rejected_without_echoing_input(self):
         self.assertEqual(request(
@@ -229,9 +244,14 @@ class FlowAPITests(unittest.TestCase):
             self.server, "/v1/flows/flow-1/run", method="POST", token=TOKEN,
         )[1]["error"], "flow_dispatcher_unavailable")
         self.server.flow_dispatcher = lambda call: call()
+        listener = self.data.subscribe()
         status, started = request(
             self.server, "/v1/flows/flow-1/run", method="POST", token=TOKEN,
         )
+        event = listener.get(timeout=1)
+        self.data.unsubscribe(listener)
+        self.assertEqual(set(event), {"type", "revision"})
+        self.assertEqual(event["type"], "flow_run_changed")
         self.assertEqual((status, started["run"]["status"]), (202, "running"))
         self.assertNotIn("private_result", json.dumps(started))
         status, runs = request(self.server, "/v1/flows/flow-1/runs", token=TOKEN)
@@ -276,6 +296,27 @@ class FlowAPITests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertEqual(result["error"], "flow_conflict")
 
+    def test_runtime_run_change_callback_emits_revision_only_event(self):
+        self.create_flow()
+
+        class Runner:
+            run_changed = None
+
+            def start(self, document, *, run_id, trigger):
+                self.run_changed()
+                return {"run_id": run_id, "flow_id": document["id"], "status": "running"}
+
+        self.server.flow_runner = Runner()
+        self.server.flow_dispatcher = lambda call: call()
+        listener = self.data.subscribe()
+        status, _ = request(
+            self.server, "/v1/flows/flow-1/run", method="POST", token=TOKEN,
+        )
+        event = listener.get(timeout=1)
+        self.data.unsubscribe(listener)
+        self.assertEqual(status, 202)
+        self.assertEqual(event, {"type": "flow_run_changed", "revision": event["revision"]})
+
     def test_flow_events_publish_only_revision(self):
         listener = self.data.subscribe()
         self.create_flow()
@@ -299,6 +340,11 @@ class FlowAPITests(unittest.TestCase):
             resolver=jsonschema.RefResolver.from_schema(contract),
         )
         validator.validate(flow())
+        declared = flow()
+        declared["engine"] = "legal-engine"
+        validator.validate(declared)
+        declared["engine"] = "other"
+        self.assertFalse(validator.is_valid(declared))
         for fixture in (root / "fixtures" / "flows").glob("starter-*.json"):
             with self.subTest(fixture=fixture.name):
                 validator.validate(json.loads(fixture.read_text(encoding="utf-8")))
@@ -336,6 +382,23 @@ class FlowAPITests(unittest.TestCase):
 
 
 class FlowStoreTests(unittest.TestCase):
+    def test_reserved_run_key_survives_restart_before_dispatch(self):
+        directory = test_state_dir()
+        try:
+            state = directory / "private"
+            first = FlowStore(state)
+            first.create(flow())
+            request_key = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+            run_id, reused = first.reserve_run("flow-1", request_key, flow())
+            self.assertFalse(reused)
+
+            restarted = FlowStore(state)
+            resumed_id, reused = restarted.reserve_run("flow-1", request_key, flow())
+            self.assertTrue(reused)
+            self.assertEqual(resumed_id, run_id)
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
     def test_private_persistent_storage_and_version_restore(self):
         directory = test_state_dir()
         try:

@@ -4,7 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Panel</title>
+  <meta name="theme-color" content="#17212b">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/theme.css">
+  <script src="/offline.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -25,6 +29,7 @@
     <button type="button" data-tab="morning-report"><span aria-hidden="true">☀</span>Morning<br>report</button>
   </nav>
   <div id="more-menu" class="more-menu" role="menu" aria-label="More panel screens" hidden>
+    <button type="button" role="menuitem" data-more-tab="swarm"><span aria-hidden="true">⬡</span>Swarm</button>
     <button type="button" role="menuitem" data-more-tab="projects"><span aria-hidden="true">▣</span>Projects</button>
     <button type="button" role="menuitem" data-more-tab="bots"><span aria-hidden="true">◇</span>Bots</button>
     <button type="button" role="menuitem" data-more-tab="fix-it"><span aria-hidden="true">⚒</span>Fix-it</button>
@@ -34,6 +39,31 @@
     <button type="button" role="menuitem" id="flows-tab" data-more-tab="flows"><span aria-hidden="true">⑂</span>Flows</button>
   </div>
   <main>
+    <form id="command-form" class="command-form">
+      <label for="command">Slash command</label>
+      <div class="command-row">
+        <input id="command" type="text" list="commands" autocomplete="off" placeholder="/help" aria-describedby="command-help">
+        <button type="submit">Run</button>
+      </div>
+      <datalist id="commands">
+        <option value="/help"></option>
+        <option value="/status"></option>
+        <option value="/report"></option>
+        <option value="/run "></option>
+        <option value="/pause "></option>
+        <option value="/resume "></option>
+        <option value="/steer "></option>
+        <option value="/takeover "></option>
+        <option value="/requeue "></option>
+        <option value="/lane "></option>
+        <option value="/approve "></option>
+        <option value="/deny "></option>
+        <option value="/decline "></option>
+      </datalist>
+      <p id="command-help">Type /help for commands. Writes require the paired token and follow the same approval rules as the buttons.</p>
+      <p id="command-status" role="status"></p>
+    </form>
+    <div id="offline-status" role="status"></div>
     <section id="nodes"><h2>Nodes</h2><div class="content"></div></section>
     <section id="queue" hidden><h2>Queue</h2><div class="content"></div></section>
     <section id="approvals" hidden>
@@ -41,7 +71,8 @@
       <div class="pairing">
         <label for="paired">Paired write token</label>
         <input id="paired" type="password" autocomplete="off">
-        <p>The token stays in this page and is sent only with approval requests and decisions.</p>
+        <button id="forget-token" type="button">Forget token</button>
+        <p>The token is stored in this browser on this device and sent only with panel requests that need it. Use only on a trusted device; choose “Forget token” to remove it.</p>
       </div>
       <div class="content"></div>
     </section>
@@ -53,6 +84,7 @@
       <div class="content"></div>
       <button id="mark-read" type="button">Mark report read</button>
     </section>
+    <section id="swarm" hidden><h2>Swarm</h2><p>Current jobs and the nodes reporting them. Select a destination lane to request approval for a takeover, not an immediate handoff.</p><div class="content"></div></section>
     <section id="projects" hidden><h2>Projects</h2><div class="content"></div></section>
     <section id="bots" hidden><h2>Bots</h2><div class="content"></div></section>
     <section id="fix-it" hidden><h2>Fix-it</h2><div class="content"></div></section>
@@ -68,6 +100,12 @@
         <input id="flow-search" type="search" autocomplete="off">
         <button id="flow-refresh" type="button">Refresh flows</button>
         <button id="flow-starter" type="button">Load starter</button>
+      </div>
+      <div class="flow-import">
+        <label for="flow-starter-file">Load a Flow/1 starter JSON file from this device</label>
+        <input id="flow-starter-file" type="file" accept=".json,application/json">
+        <button id="flow-starter-file-load" type="button">Load starter file</button>
+        <p>Choose starter-copilot-issue.json, starter-legal-engine-build.json, or starter-phone-coding-scraping-report.json from panel/fixtures/flows. The server does not serve these files. Loading replaces the current editor with an unsaved draft; no flow runs.</p>
       </div>
       <div class="flow-import">
         <label for="flow-import-file">Import n8n workflow JSON</label>
@@ -87,6 +125,7 @@
         </div>
         <label for="flow-name">Flow name</label>
         <input id="flow-name" type="text" maxlength="120" autocomplete="off">
+        <p id="flow-declarations"></p>
         <p id="flow-validation" role="status" aria-live="polite"></p>
         <div class="flow-canvas-tools">
           <label for="flow-add-kind">Add node</label>
@@ -110,12 +149,28 @@
           </header>
           <div id="flow-sheet-content"></div>
         </div>
-        <h3>Recent runs</h3>
-        <div id="flow-runs"></div>
+        <h3>Live run view</h3>
+        <p>Active run state refreshes every five seconds. Approval-required nodes are highlighted. Decisions require a paired token and independent server verification.</p>
+        <div id="flow-runs" aria-live="polite"></div>
       </div>
       <div id="flow-status" role="status" aria-live="polite"></div>
       <a id="flow-download" hidden></a>
     </section>
   </main>
+  <dialog id="token-prompt" aria-labelledby="token-prompt-title"
+          aria-describedby="token-prompt-description">
+    <form id="token-prompt-form" novalidate>
+      <h2 id="token-prompt-title">Connect to the control panel</h2>
+      <p id="token-prompt-description">Enter the paired write token to enable panel actions. It will be stored in this browser on this device.</p>
+      <label for="token-prompt-input">Paired write token</label>
+      <input id="token-prompt-input" type="password" autocomplete="off"
+             aria-describedby="token-prompt-description token-prompt-error">
+      <p id="token-prompt-error" role="alert" hidden></p>
+      <div class="token-prompt-actions">
+        <button id="token-prompt-cancel" type="button">Continue without a token</button>
+        <button type="submit">Save token</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

@@ -25,7 +25,10 @@ class EngineAdapterTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name) / "ledger"
         self.ledger = Ledger(self.path)
-        env = patch.dict(os.environ, {"PANEL_TEST_WEBHOOK_KEY": "example-value"})
+        env = patch.dict(os.environ, {
+            "PANEL_TEST_WEBHOOK_KEY": "example-value",
+            "PANEL_LANE_SCORE_PATH": str(self.path.parent / "lane-scores.sqlite"),
+        })
         env.start()
         self.addCleanup(env.stop)
 

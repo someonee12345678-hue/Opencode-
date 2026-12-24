@@ -68,6 +68,12 @@ Set `storage.backend` to `sqlite` to use SQLite for both queue and ledger;
 independently. `storage.queue` selects a shared queue path. Every worker
 sharing a queue must use the same path and backend. The local, GitHub and phone
 lanes each have a shared cap of one, with overrides from `workers.lane_caps`.
+For panel/factory interoperability, set `OPENCODE_JOBS_DB` in both services
+to the same absolute SQLite path outside the repository and inside a private
+directory. The factory imports existing queue rows once and then backs its
+queue API and leases with the canonical records. See
+`../../panel/INTEROP.md` for the HTTP/MCP protocol, per-step routing, and
+public-only workspace checkpoints.
 `workers.lease_seconds` defaults to 60; workers renew claims while running.
 Waiting jobs retain their retry time and handoff state. Lost leases cannot
 complete or requeue work, but external side effects remain at-least-once:

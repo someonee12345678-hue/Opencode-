@@ -79,6 +79,25 @@ On an interrupted or ambiguous operation, the result marker and durable
 local state are reconciled before any further action; uncertain work needs
 review rather than a blind retry.
 
+The worker persists each signed heartbeat before sending it, and retries the
+same sequence and signature after a restart or connection failure. While one
+is pending, newer readings wait; this bounds the heartbeat backlog. Finished
+results are stored under the job's idempotency key and replayed independently
+of the pending-job listing. A matching remote result is acknowledged without
+reposting. A different or conflicting remote result is retained locally and
+reported as `result_conflict` for owner review, not overwritten or re-executed.
+The existing bridge can leave an ambiguous publication blocked even after
+connectivity returns; inspect the private bridge and state before any manual
+recovery. Do not remove pending state merely to force a retry. These files can
+contain job output, so keep the state directory private and persistent.
+This is not end-to-end idempotency-key delivery: the job UUID identifies the
+local result record, while bridge publication uses its issue identity; the
+heartbeat uses its signed node/sequence and the bridge's heartbeat issue.
+Neither write sends a receiver-enforced idempotency key. A failure after the
+bridge records its intent but before a remote write can leave replay blocked
+even when nothing was published. Automatic recovery from that ambiguity
+requires a receiver/bridge protocol that supports idempotent writes.
+
 ## What it does
 
 - It watches `someonee12345678-hue/workflows` for open issues labelled `phone-job`. Other jobs must be opened by you; a `shell` job may be opened by an account on the phone's allowlist.

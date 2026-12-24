@@ -8,11 +8,14 @@ Lease tokens are capabilities: do not disclose them or use them as worker IDs.
 
 import contextlib
 import copy
+import hashlib
 import json
 import math
+import re
 import threading
 import time
 import uuid
+from datetime import datetime, timezone
 
 from factory.adapters.storage import StateStore
 
@@ -215,6 +218,53 @@ class JobQueue:
             self._expire(state, time.time())
             return sum(row["state"] == "queued" for row in state["jobs"])
 
+    def snapshot(self, limit=1000):
+        """Return queue metadata only; job payloads and results are never included."""
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise ValueError("snapshot limit must be between 1 and 1000")
+        with self._store.transaction() as state:
+            self._expire(state, time.time())
+            def order(row):
+                queued = row.get("queued_at")
+                valid = type(queued) in (int, float) and math.isfinite(queued)
+                return (not valid, queued if valid else 0, str(row["job"].get("id", "")))
+
+            rows = sorted(state["jobs"], key=order)
+            result = []
+            for row in rows[-limit:]:
+                job_id, lane = row["job"].get("id"), row.get("lane")
+                if (not isinstance(job_id, str) or not job_id
+                        or not isinstance(lane, str)
+                        or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", lane)):
+                    continue
+                privacy = row["job"].get("privacy", "unknown")
+                if not isinstance(privacy, str) or privacy not in {
+                        "kid", "micah", "public", "unknown"}:
+                    privacy = "unknown"
+                queued_at = None
+                queued = row.get("queued_at")
+                if type(queued) in (int, float) and math.isfinite(queued):
+                    try:
+                        queued_at = datetime.fromtimestamp(
+                            queued, timezone.utc,
+                        ).isoformat()
+                    except (OverflowError, OSError, ValueError):
+                        pass
+                result.append({
+                    "job_id": "factory-" + hashlib.sha256(
+                        job_id.encode("utf-8", errors="replace")
+                    ).hexdigest()[:24],
+                    "lane": lane,
+                    "status": {
+                        "queued": "queued",
+                        "leased": "running",
+                        "completed": "done",
+                    }.get(row["state"], "waiting"),
+                    "privacy": privacy,
+                    "queued_at": queued_at,
+                })
+            return result
+
     def contains(self, job_id):
         with self._store.transaction() as state:
             self._expire(state, time.time())
@@ -345,6 +395,15 @@ class JobQueue:
                         result["lane"] = row["lane"]
                     return copy.deepcopy(result)
             return None
+
+    def all(self):
+        """Return persisted queue records for one-time canonical-store migration."""
+        with self._store.transaction() as state:
+            self._expire(state, time.time())
+            return copy.deepcopy([
+                {key: row[key] for key in ("job", "state", "result", "lane")}
+                for row in state["jobs"]
+            ])
 
     def events(self, job_id):
         with self._store.transaction() as state:

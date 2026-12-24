@@ -176,6 +176,41 @@ class PhoneNodeAdapter(Adapter):
                 raise BridgeError("invalid heartbeat")
             node_id = snapshot.get("node_id")
             sequence = snapshot.get("sequence")
+            if not isinstance(node_id, str) or type(sequence) is not int:
+                raise BridgeError("invalid heartbeat key")
+            sync_key = "received-heartbeat:" + bridge.repo.casefold() + ":" + str(
+                bridge.heartbeat_issue
+            ) + ":" + node_id + ":" + str(sequence)
+            canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"),
+                                   ensure_ascii=True, allow_nan=False)
+            digest = hashlib.sha256(canonical.encode()).hexdigest()
+            with self.state.locked() as db:
+                db.execute(
+                    "CREATE TABLE IF NOT EXISTS sync_receipts "
+                    "(key TEXT PRIMARY KEY, digest TEXT NOT NULL, state TEXT NOT NULL)"
+                )
+                receipt = db.execute(
+                    "SELECT digest,state FROM sync_receipts WHERE key=?", (sync_key,)
+                ).fetchone()
+                if receipt and receipt[0] != digest:
+                    raise BridgeConflict("heartbeat idempotency conflict")
+                if receipt and receipt[1] == "applied":
+                    return False
+                db.commit()
+
+            def mark_applied():
+                with self.state.locked() as db:
+                    db.execute(
+                        "INSERT OR IGNORE INTO sync_receipts VALUES(?,?, 'applied')",
+                        (sync_key, digest),
+                    )
+                    receipt = db.execute(
+                        "SELECT digest,state FROM sync_receipts WHERE key=?", (sync_key,)
+                    ).fetchone()
+                    if receipt != (digest, "applied"):
+                        raise BridgeConflict("heartbeat idempotency conflict")
+                    db.commit()
+
             if skip_duplicate and isinstance(node_id, str) and type(sequence) is int:
                 previous = controller.db.execute(
                     "SELECT heartbeat,sequence FROM nodes WHERE id=?", (node_id,)
@@ -187,8 +222,10 @@ class PhoneNodeAdapter(Adapter):
                     payload = {key: value for key, value in snapshot.items() if key != "signature"}
                     if json.loads(previous[0]) != payload:
                         raise BridgeError("conflicting heartbeat")
+                    mark_applied()
                     return False
             controller.heartbeat(snapshot)
+            mark_applied()
             return True
         except Exception:
             raise BridgeError("heartbeat unavailable or not verified") from None

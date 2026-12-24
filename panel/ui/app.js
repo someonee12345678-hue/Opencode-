@@ -1,20 +1,118 @@
 "use strict";
 
-const screens = ["nodes", "queue", "approvals", "usage", "logs", "morning-report",
+const screens = ["nodes", "queue", "swarm", "approvals", "usage", "logs", "morning-report",
   "projects", "bots", "fix-it", "conductor", "health", "context", "flows"];
 const sources = ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"];
 const sample = document.querySelector("#sample");
 const connection = document.querySelector("#connection");
 const token = document.querySelector("#paired");
+const forgetToken = document.querySelector("#forget-token");
+const tokenPrompt = document.querySelector("#token-prompt");
+const tokenPromptForm = document.querySelector("#token-prompt-form");
+const tokenPromptInput = document.querySelector("#token-prompt-input");
+const tokenPromptError = document.querySelector("#token-prompt-error");
+const tokenPromptCancel = document.querySelector("#token-prompt-cancel");
 const markRead = document.querySelector("#mark-read");
+const commandForm = document.querySelector("#command-form");
+const commandInput = document.querySelector("#command");
+const commandStatus = document.querySelector("#command-status");
+const offlineStatus = document.querySelector("#offline-status");
+const tokenStorageKey = "panel-write-token";
 let reportTime = null;
 let generation = 0;
 let checkpoint = null;
 const steeringDrafts = new Map();
+const takeoverDrafts = new Map();
 try {
   checkpoint = localStorage.getItem("panel-report-checkpoint");
 } catch (_) {
   // The report still works for the default window without browser storage.
+}
+function showTokenPromptError(message) {
+  tokenPromptError.textContent = message;
+  tokenPromptError.hidden = !message;
+  if (message) tokenPromptInput.setAttribute("aria-invalid", "true");
+  else tokenPromptInput.removeAttribute("aria-invalid");
+}
+
+function openTokenPrompt() {
+  if (typeof tokenPrompt.showModal === "function") tokenPrompt.showModal();
+  else tokenPrompt.setAttribute("open", "");
+  tokenPromptInput.focus();
+}
+
+function closeTokenPrompt() {
+  if (typeof tokenPrompt.close === "function") tokenPrompt.close();
+  else tokenPrompt.removeAttribute("open");
+}
+
+function storeToken() {
+  try {
+    if (token.value) localStorage.setItem(tokenStorageKey, token.value);
+    else localStorage.removeItem(tokenStorageKey);
+    return true;
+  } catch (_) {
+    connection.textContent = "Browser storage is unavailable; the token will not persist.";
+    return false;
+  }
+}
+
+try {
+  token.value = localStorage.getItem(tokenStorageKey) ?? "";
+} catch (_) {
+  connection.textContent = "Browser storage is unavailable; a token can only be used for this visit.";
+}
+if (!token.value) openTokenPrompt();
+
+token.addEventListener?.("input", storeToken);
+forgetToken?.addEventListener?.("click", () => {
+  token.value = "";
+  tokenPromptInput.value = "";
+  storeToken();
+  token.dispatchEvent?.(new Event("change"));
+});
+tokenPromptForm.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!tokenPromptInput.value.trim()) {
+    showTokenPromptError("Enter a token, or continue without one.");
+    tokenPromptInput.focus();
+    return;
+  }
+  token.value = tokenPromptInput.value;
+  storeToken();
+  tokenPromptInput.value = "";
+  showTokenPromptError("");
+  closeTokenPrompt();
+  token.dispatchEvent?.(new Event("change"));
+});
+tokenPromptCancel.addEventListener("click", () => {
+  tokenPromptInput.value = "";
+  showTokenPromptError("");
+  closeTokenPrompt();
+  connection.textContent = "No paired token entered; the panel remains read-only.";
+});
+tokenPrompt.addEventListener("cancel", () => {
+  tokenPromptInput.value = "";
+  showTokenPromptError("");
+  connection.textContent = "No paired token entered; the panel remains read-only.";
+});
+
+function flowRunNodeNeedsApproval(run, node) {
+  return Boolean(node.output === "needs_approval" ||
+    (run?.status === "needs_approval" &&
+      (run.node_id === node.node_id || run.waiting_node === node.node_id)) ||
+    (node.kind === "approval" && node.state === "waiting"));
+}
+
+function isFlowDocument(flow) {
+  return Boolean(flow && typeof flow === "object" && !Array.isArray(flow) &&
+    flow.version === "flow/1" && Array.isArray(flow.nodes) && Array.isArray(flow.connections) &&
+    flow.nodes.every(node => node && typeof node === "object" && !Array.isArray(node) &&
+      typeof node.id === "string" && typeof node.kind === "string" &&
+      node.config && typeof node.config === "object" && !Array.isArray(node.config)) &&
+    flow.connections.every(edge => edge && typeof edge === "object" && !Array.isArray(edge) &&
+      typeof edge.source === "string" && typeof edge.target === "string" &&
+      typeof edge.output === "string"));
 }
 
 function element(tag, text, className) {
@@ -63,73 +161,238 @@ function showItems(content, items, title) {
   }
 }
 
+async function writeError(response, action) {
+  if (response.status === 503) {
+    let data;
+    try { data = await response.json(); } catch (_) { /* No structured error. */ }
+    if (data?.error === "idempotency_unavailable") {
+      return "Writes unavailable: set PANEL_CONTROLLER_STATE_DIR to a private, persistent directory outside the repository and restart the panel.";
+    }
+  }
+  return `${action} failed (${response.status}).`;
+}
+
 async function decide(id, action) {
-  if (sample.checked) return;
+  if (sample.checked) return "Sample data — writes are disabled.";
   if (!token.value) {
     connection.textContent = "Enter the paired write token before deciding.";
-    return;
+    return connection.textContent;
   }
   try {
-    const response = await fetch(`/v1/approvals/${encodeURIComponent(id)}`, {
+    const response = await panelOffline.request(`/v1/approvals/${encodeURIComponent(id)}`, {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
       body: JSON.stringify({action})
     });
-    if (!response.ok) throw new Error(`Decision failed (${response.status}).`);
+    if (!response.ok) throw new Error(await writeError(response, "Decision"));
+    if (response.queued) return connection.textContent = "Decision queued offline — not yet applied.";
     await refresh();
+    return "Decision submitted.";
   } catch (error) {
     connection.textContent = error.message;
+    return error.message;
   }
 }
 
 async function controlJob(id, action, input) {
-  if (sample.checked) return;
+  if (sample.checked) return "Sample data — writes are disabled.";
   if (!token.value) {
     connection.textContent = "Enter the paired write token before controlling a job.";
-    return;
+    return connection.textContent;
   }
   const body = {action};
   if (action === "steer") {
     if (!input.value.trim() || input.value.length > 500) {
       connection.textContent = "Enter a steering note of 1–500 characters.";
-      return;
+      return connection.textContent;
     }
     body.note = input.value;
   }
   try {
-    const response = await fetch(`/v1/queue/${encodeURIComponent(id)}/control`, {
+    const response = await panelOffline.request(`/v1/queue/${encodeURIComponent(id)}/control`, {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
       body: JSON.stringify(body)
     });
-    if (!response.ok) throw new Error(`Job control failed (${response.status}).`);
+    if (!response.ok) throw new Error(await writeError(response, "Job control"));
     if (input) {
       input.value = "";
       steeringDrafts.delete(id);
     }
+    if (response.queued) return connection.textContent = "Job control queued offline — not yet applied.";
     await refresh();
+    return "Job control submitted.";
   } catch (error) {
     connection.textContent = error.message;
+    return error.message;
   }
 }
 
 async function requestAction(kind, target) {
-  if (sample.checked) return;
+  if (sample.checked) return "Sample data — writes are disabled.";
   if (!token.value) {
     connection.textContent = "Enter the paired write token on the Approvals screen first.";
-    return;
+    return connection.textContent;
   }
   try {
-    const response = await fetch("/v1/approvals", {
+    const response = await panelOffline.request("/v1/approvals", {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
       body: JSON.stringify({kind, target})
     });
-    if (!response.ok) throw new Error(`Approval request failed (${response.status}).`);
+    if (!response.ok) throw new Error(await writeError(response, "Approval request"));
+    if (response.queued) return connection.textContent = "Approval request queued offline — no action has run.";
     await refresh();
     connection.textContent = "Approval requested — no action has run.";
+    return connection.textContent;
   } catch (error) {
     connection.textContent = error.message;
+    return error.message;
+  }
+}
+
+async function requestTakeover(id, lane) {
+  if (sample.checked) return "Sample data — writes are disabled.";
+  if (!token.value) return "Enter the paired write token on the Approvals screen first.";
+  if (!lane) return "Choose a destination lane for the takeover.";
+  try {
+    const response = await panelOffline.request(`/v1/queue/${encodeURIComponent(id)}/takeover`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
+      body: JSON.stringify({lane})
+    });
+    if (!response.ok) throw new Error(await writeError(response, "Takeover request"));
+    if (response.queued) return "Takeover request queued offline — no handoff has run.";
+    await refresh();
+    return "Takeover approval requested — no handoff has run.";
+  } catch (error) {
+    return error.message;
+  }
+}
+
+function showOfflineQueue(items) {
+  offlineStatus.replaceChildren();
+  if (!items.length) return;
+  offlineStatus.append(element("p", `${items.length} action(s) queued offline — not yet applied.${token.value ? "" : " Enter the paired token to replay."}`, "status-attention"));
+  for (const conflict of items.filter(item => item.conflict)) {
+    offlineStatus.append(element("p", `Action ${conflict.path} needs attention (${conflict.conflict}); later actions may be waiting.`, "status-problem"));
+    const button = element("button", "Discard conflicting action");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      panelOffline.discard(conflict.id);
+      replayOffline();
+    });
+    offlineStatus.append(button);
+  }
+}
+
+async function replayOffline() {
+  if (sample.checked) return;
+  try {
+    await panelOffline.replay(token.value);
+  } catch (_) {
+    offlineStatus.replaceChildren(element("p", "Offline actions could not be loaded or replayed.", "error"));
+  }
+}
+
+async function runCommand(value) {
+  const match = value.trim().match(/^\/(\S+)(?:\s+([\s\S]*))?$/);
+  if (!match) return "Enter a slash command; type /help for syntax.";
+  const [, name, rest = ""] = match;
+  if (name === "help") return "/status · /report · /run FLOW · /pause JOB · /resume JOB · /steer JOB NOTE · /takeover JOB LANE · /requeue JOB · /lane LANE on|off · /approve ID · /deny ID";
+  if (name === "status" && !rest) {
+    await refresh();
+    return connection.textContent;
+  }
+  if (name === "report" && !rest) {
+    selectScreen("morning-report");
+    return "Morning report opened.";
+  }
+  if (name === "run") return await runFlowCommand(rest.trim());
+  if (!["pause", "resume", "steer", "takeover", "requeue", "lane", "approve", "deny", "decline"].includes(name)) {
+    return "Unknown command; type /help for syntax.";
+  }
+  if (sample.checked) return "Sample data — writes are disabled.";
+  const parts = rest.trim().split(/\s+/);
+  const id = parts[0];
+  if (!id) return "Missing argument; type /help for syntax.";
+  if (["pause", "resume"].includes(name) && parts.length === 1) return await controlJob(id, name);
+  if (name === "steer" && parts.length >= 2) return await controlJob(id, "steer", {value: parts.slice(1).join(" ")});
+  if (name === "takeover" && parts.length === 2) return await requestTakeover(id, parts[1]);
+  if (name === "requeue" && parts.length === 1) return await requestAction("requeue", {job_id: id});
+  if (name === "lane" && parts.length === 2 && ["on", "off"].includes(parts[1])) {
+    return await requestAction("lane_switch", {lane: id, on: parts[1] === "on"});
+  }
+  if (["approve", "deny", "decline"].includes(name) && parts.length === 1) return await decide(id, name === "deny" ? "decline" : name);
+  return "Unknown command or invalid arguments; type /help for syntax.";
+}
+
+async function runFlowCommand(query) {
+  if (!query) return "Choose a flow name or ID; type /help for syntax.";
+  if (sample.checked) return "Sample data — writes are disabled.";
+  if (!token.value) return "Enter the paired write token on the Approvals screen first.";
+  try {
+    const data = await flowRequest("/v1/flows");
+    flowMetadata = flowListRecords(data);
+    renderFlowList();
+    const matches = flowMetadata.filter(flow =>
+      String(flow.id ?? "") === query ||
+      String(flow.name ?? "").trim().toLowerCase() === query.toLowerCase());
+    if (matches.length !== 1) {
+      return matches.length ? "More than one flow has that name; use its flow ID." :
+        "Flow not found. Check the flow name or ID in the Flows tab.";
+    }
+    const flow = matches[0];
+    const response = await panelOffline.request(
+      `/v1/flows/${encodeURIComponent(flow.id)}/run`,
+      {method: "POST", headers: flowTokenHeaders(true),
+        body: JSON.stringify({})}
+    );
+    if (!response.ok) throw new Error(await writeError(response, "Flow run"));
+    if (response.queued) return "Flow run queued offline — it has not started.";
+    return `Flow run requested: ${String(flow.name ?? flow.id)}.`;
+  } catch (error) {
+    return error.message.startsWith("Enter ") ? error.message :
+      error.status === 503 ? "Flow execution is unavailable on this server." :
+        "Flow run could not be started.";
+  }
+}
+
+function renderCommandSuggestions(data = {}) {
+  const list = document.querySelector("#commands");
+  if (!list) return;
+  list.replaceChildren(...[
+    "/help", "/status", "/report", "/run ", "/pause ", "/resume ", "/steer ",
+    "/takeover ", "/requeue ", "/lane ", "/approve ", "/deny "
+  ].map(value => {
+    const option = element("option");
+    option.value = value;
+    return option;
+  }));
+  const jobs = (data.queue?.lanes ?? []).flatMap(lane =>
+    lane.jobs.map(job => ({...job, lane: lane.lane})));
+  const add = value => {
+    const option = element("option");
+    option.value = value;
+    list.append(option);
+  };
+  for (const job of jobs) {
+    add(`/pause ${job.job_id}`);
+    add(`/resume ${job.job_id}`);
+    if (job.status === "running" || job.status === "stalled") {
+      for (const lane of data.lanes?.lanes ?? []) {
+        if (lane.on && !lane.owner_only && lane.name !== job.lane) {
+          add(`/takeover ${job.job_id} ${lane.name}`);
+        }
+      }
+    }
+  }
+  for (const lane of data.lanes?.lanes ?? []) {
+    add(`/lane ${lane.name} on`);
+    add(`/lane ${lane.name} off`);
+  }
+  for (const flow of flowMetadata) {
+    if (flow.name) add(`/run ${flow.name}`);
   }
 }
 
@@ -238,6 +501,15 @@ function render(name, data) {
       }
       content.append(container);
     }
+    content.append(element("h3", "Lane measurements"));
+    content.append(element("p", "Recent measurements are not allowance or quota."));
+    if (!Array.isArray(data.measurements)) {
+      content.append(element("p", "Measurements unknown — source unavailable or not provided."));
+    } else {
+      if (data.ledger_available !== true) content.append(element("p", data.ledger_available === false ?
+        "Measurement ledger unavailable." : "Measurement ledger availability unknown."));
+      showItems(content, data.measurements, "Lane measurement");
+    }
   }
   if (name === "logs") showItems(content, data.logs, "Log");
   if (name === "morning-report") {
@@ -265,12 +537,86 @@ function render(name, data) {
       if (data[key] === null) content.append(element("p", "Unknown — source unavailable or not recorded."));
       else showItems(content, data[key], title);
     }
+    content.append(element("h3", "Lane measurements"));
+    const measurements = data.lane_measurements;
+    if (!measurements || measurements.available !== true || !Array.isArray(measurements.measurements)) {
+      content.append(element("p", "Measurements unknown — source unavailable or not provided."));
+    } else {
+      showItems(content, measurements.measurements, "Lane measurement");
+    }
   }
 }
 
 function renderMission(name, data) {
   const content = document.querySelector(`#${name} .content`);
   content.replaceChildren();
+  if (name === "swarm") {
+    const jobs = data.queue.lanes.flatMap(lane => lane.jobs.map(job => ({...job, lane: lane.lane})));
+    const byId = new Map(jobs.map(job => [job.job_id, job]));
+    const children = new Map();
+    for (const job of jobs) {
+      if (!children.has(job.parent_id)) children.set(job.parent_id, []);
+      children.get(job.parent_id).push(job);
+    }
+    const visited = new Set();
+    const logs = data.logs?.logs ?? [];
+    function suppress(job) {
+      const pending = [job];
+      while (pending.length) {
+        const next = pending.pop();
+        if (visited.has(next.job_id)) continue;
+        visited.add(next.job_id);
+        pending.push(...(children.get(next.job_id) ?? []));
+      }
+    }
+    function showJob(job, parent) {
+      if (visited.has(job.job_id)) return;
+      visited.add(job.job_id);
+      const {control, ...values} = job;
+      const nodes = data.nodes.nodes.filter(node => node.current_job === job.job_id).map(node => node.node_id);
+      const container = card("Job", {...values, nodes: nodes.length ? nodes.join(", ") : "unknown",
+        ...(control ? {paused: control.paused} : {})});
+      const lastEvent = logs.filter(log => log.reference === job.job_id && log.event !== "redacted" &&
+        Number.isFinite(Date.parse(log.time))).reduce((latest, log) =>
+        !latest || Date.parse(log.time) >= Date.parse(latest.time) ? log : latest, null);
+      if (lastEvent) container.append(card("Last event", lastEvent));
+      else container.append(element("p", "Last event unknown — no matching event available."));
+      if (["running", "stalled"].includes(job.status) && job.privacy === "public") {
+        const select = element("select", undefined, "swarm-lane");
+        select.setAttribute("aria-label", `Takeover destination lane for ${job.job_id}`);
+        const placeholder = element("option", "Choose destination lane");
+        placeholder.value = "";
+        select.append(placeholder);
+        for (const lane of data.lanes.lanes.filter(lane => lane.on && !lane.owner_only && lane.name !== job.lane)) {
+          const option = element("option", lane.name);
+          option.value = lane.name;
+          select.append(option);
+        }
+        select.value = sample.checked ? "" : (takeoverDrafts.get(job.job_id) ?? "");
+        select.addEventListener("change", () => takeoverDrafts.set(job.job_id, select.value));
+        select.disabled = sample.checked;
+        const button = element("button", "Request takeover");
+        button.type = "button";
+        button.disabled = sample.checked;
+        button.addEventListener("click", async () => { connection.textContent = await requestTakeover(job.job_id, select.value); });
+        container.append(select, button);
+      }
+      parent.append(container);
+      const descendants = children.get(job.job_id) ?? [];
+      if (descendants.length) {
+        const branch = element("div", undefined, "swarm-children");
+        for (const child of descendants.slice(0, 20)) showJob(child, branch);
+        if (descendants.length > 20) {
+          for (const child of descendants.slice(20)) suppress(child);
+          branch.append(element("p", `${descendants.length - 20} additional helper(s) not shown (limit 20 per coordinator).`));
+        }
+        parent.append(branch);
+      }
+    }
+    if (!jobs.length) content.append(element("p", "No swarm jobs available."));
+    for (const job of jobs) if (!job.parent_id || !byId.has(job.parent_id)) showJob(job, content);
+    for (const job of jobs) showJob(job, content);
+  }
   if (name === "projects") {
     const groups = new Map();
     for (const lane of data.queue.lanes) for (const job of lane.jobs) {
@@ -378,7 +724,7 @@ async function refresh() {
     try {
       const response = await fetch(path, {cache: "no-store"});
       if (!response.ok) throw new Error(`Unable to load ${name} (${response.status}).`);
-      return {name, data: await response.json()};
+      return {name, data: await response.json(), stale: response.headers?.get("X-Panel-Offline") === "1"};
     } catch (error) {
       return {name, error};
     }
@@ -396,27 +742,28 @@ async function refresh() {
     }
   }
   const data = Object.fromEntries(results.filter(result => !result.error).map(result => [result.name, result.data]));
-  for (const name of ["projects", "bots", "fix-it", "conductor", "health", "context"]) {
-    const needed = {projects: ["queue", "logs"], bots: ["nodes", "lanes"],
+  renderCommandSuggestions(data);
+  for (const name of ["swarm", "projects", "bots", "fix-it", "conductor", "health", "context"]) {
+    const needed = {swarm: ["queue", "nodes", "lanes"], projects: ["queue", "logs"], bots: ["nodes", "lanes"],
       "fix-it": ["queue", "logs", "stalled"], conductor: ["logs", "approvals"], health: [], context: []}[name];
     if (needed.some(source => !data[source])) {
       document.querySelector(`#${name} .content`).replaceChildren(element("p", "Source unavailable.", "error"));
     } else renderMission(name, data);
   }
   connection.textContent = isSample ? "Sample data — write controls are disabled." :
+    results.some(result => result.stale) ? `Offline — some data is cached and may be stale.${failed ? " Some data could not be loaded." : ""}` :
     failed ? "Some data could not be loaded." : "Live data";
 }
 
+function selectScreen(name) {
+  for (const button of document.querySelectorAll("nav button")) {
+    if (button.dataset.tab === name) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  for (const screen of screens) document.getElementById(screen).hidden = screen !== name;
+}
 for (const button of document.querySelectorAll("nav button")) {
-  button.addEventListener("click", () => {
-    if (!button.dataset.tab) return;
-    for (const other of document.querySelectorAll("nav button")) other.removeAttribute("aria-current");
-    button.setAttribute("aria-current", "page");
-    for (const name of screens) {
-      const section = document.getElementById(name);
-      if (section) section.hidden = name !== button.dataset.tab;
-    }
-  });
+  button.addEventListener("click", () => selectScreen(button.dataset.tab));
 }
 const moreButton = document.querySelector("#more-button");
 const moreMenu = document.querySelector("#more-menu");
@@ -441,7 +788,11 @@ if (moreButton && moreMenu) {
   }
 }
 sample.addEventListener("change", () => {
-  if (sample.checked) steeringDrafts.clear();
+  if (sample.checked) {
+    steeringDrafts.clear();
+    takeoverDrafts.clear();
+  }
+  else replayOffline();
   const pending = refresh();
   if (flowUI) {
     if (sample.checked) {
@@ -455,6 +806,14 @@ sample.addEventListener("change", () => {
   }
   return pending;
 });
+commandForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  commandStatus.textContent = (await runCommand(commandInput.value)) ?? "";
+});
+token.addEventListener("change", replayOffline);
+window.addEventListener("online", replayOffline);
+window.addEventListener("panel-offline-queue", event => showOfflineQueue(event.detail));
+replayOffline();
 markRead.addEventListener("click", () => {
   if (!reportTime || sample.checked) return;
   try {
@@ -500,7 +859,7 @@ const flowConfigKeys = {
   trigger_folder_drop: ["folder"],
   trigger_phone_state: ["charging", "wifi"],
   lane_select: ["lane", "kind", "privacy", "target"],
-  task: ["kind", "payload", "privacy", "target", "approval"],
+  task: ["kind", "payload", "privacy", "target", "approval", "engine", "job"],
   http_request: ["method", "url"],
   check: ["kind", "field", "operator", "value"],
   if: ["field", "equals"],
@@ -524,6 +883,11 @@ let flowRunInFlight = false;
 let flowImportNeedsReview = false;
 let pendingRunKey = null;
 let pendingRunSignature = null;
+let currentFlowRuns = [];
+let selectedFlowRunId = null;
+let selectedFlowRun = null;
+let flowDecisionInFlight = false;
+const decidedFlowJobs = new Set();
 
 function cloneFlow(flow) {
   return JSON.parse(JSON.stringify(flow));
@@ -558,8 +922,7 @@ async function flowRequest(path, {method = "GET", body, headers = {}} = {}) {
     const error = new Error(`Flow request failed (${response.status}).`);
     error.status = response.status;
     if (path === "/v1/flows/import-n8n" && response.status === 422) {
-      error.draft = data?.draft && typeof data.draft === "object" &&
-        Array.isArray(data.draft.nodes) && Array.isArray(data.draft.connections) ? data.draft : null;
+      error.draft = isFlowDocument(data?.draft) ? data.draft : null;
       error.unmapped = safeUnmappedItems(data?.unmapped);
       const details = error.unmapped.map(item => `${item.type}${item.id ? ` (id ${item.id})` : ""}`);
       error.message = details.length
@@ -628,6 +991,7 @@ async function refreshFlowList() {
       .map(item => item?.name)
       .filter(name => typeof name === "string" && name.length <= 128) : null;
     renderFlowList();
+    renderCommandSuggestions();
     flowError("Flow list refreshed.");
   } catch (error) {
     flowError(error.message.startsWith("Enter ") ? error.message : "Could not load flows.");
@@ -799,6 +1163,11 @@ function appendNodeConfig(card, node) {
     field("Privacy", makeSelect(privacyOptions, config.privacy ?? "public", `${node.id} privacy`), value => value);
     field("Target", makeSelect(targetOptions, config.target ?? "any", `${node.id} target`), value => value);
   } else if (node.kind === "task") {
+    if (Object.hasOwn(config, "engine") || Object.hasOwn(config, "job")) {
+      card.append(element("p", `Restrictive declarations: ${[
+        config.engine && `engine=${config.engine}`, config.job && `job=${config.job}`
+      ].filter(Boolean).join(", ")}. These are preserved and do not authorize non-legal routing.`));
+    }
     field("Envelope kind", makeSelect(envelopeKinds, config.kind, `${node.id} envelope kind`), value => value);
     field("Prompt (single-line; may be sensitive; no secrets or personal case files)",
       makeTextInput(config.payload?.prompt, `${node.id} prompt`, {maxLength: 65536}),
@@ -941,13 +1310,23 @@ function renderFlowCanvas() {
     const p = positions.get(node.id);
     const outputs = nodeOutputNames(node);
     const height = Math.max(82, 55 + outputs.length * 16);
-    const group = svgElement("g", {class: `flow-canvas-node${selectedNodeId === node.id ? " selected" : ""}`,
+    const runNode = selectedFlowRun?.nodes?.find(item => item.node_id === node.id);
+    const needsApproval = runNode && flowRunNodeNeedsApproval(selectedFlowRun, runNode);
+    const stateClass = needsApproval ? " run-approval" :
+      runNode?.state ? ` run-${runNode.state}` : "";
+    const group = svgElement("g", {class: `flow-canvas-node${selectedNodeId === node.id ? " selected" : ""}${stateClass}`,
       transform: `translate(${p.x} ${p.y})`, tabindex: 0, role: "button",
-      "aria-label": `${node.kind}: ${node.id}; drag to move, tap to edit`});
+      "aria-label": `${node.kind}: ${node.id}${runNode ? `; run state ${needsApproval ? "approval required" : runNode.state}` : ""}; drag to move, tap to edit`});
     group.dataset.nodeId = node.id;
     group.append(svgElement("rect", {class: "flow-node-box", width: 190, height}));
     group.append(svgElement("text", {class: "flow-node-id", x: 12, y: 27}, String(node.id)));
     group.append(svgElement("text", {class: "flow-node-kind", x: 12, y: 46}, String(node.kind)));
+    if (runNode) {
+      const stateText = needsApproval ? "Approval required" :
+        `${runNode.state}${runNode.output ? ` · ${runNode.output}` : ""}`;
+      group.append(svgElement("text", {class: `flow-run-state${needsApproval ? " approval" : ""}`,
+        x: 12, y: height - 8}, stateText));
+    }
     group.append(svgElement("circle", {class: "flow-port flow-input", cx: 0, cy: height / 2, r: 7}));
     outputs.forEach((output, index) => {
       const y = 60 + index * 16;
@@ -1030,6 +1409,12 @@ function renderFlowEditor() {
   document.querySelector("#flow-editor").hidden = false;
   document.querySelector("#flow-name").value = currentFlow.name ?? "";
   document.querySelector("#flow-name").onchange = () => mutateFlow(flow => { flow.name = document.querySelector("#flow-name").value.trim(); });
+  document.querySelector("#flow-declarations").textContent =
+    Object.hasOwn(currentFlow, "engine") || Object.hasOwn(currentFlow, "job")
+      ? `Restrictive declarations: ${[
+        currentFlow.engine && `engine=${currentFlow.engine}`, currentFlow.job && `job=${currentFlow.job}`
+      ].filter(Boolean).join(", ")}. These do not authorize non-legal routing.`
+      : "No flow-level declarations. Absence of declarations does not authorize non-legal routing.";
   const addKind = document.querySelector("#flow-add-kind");
   const previousKind = addKind.value;
   const available = flowKinds.filter(kind => !kind.startsWith("trigger_") ||
@@ -1237,8 +1622,14 @@ function validPublicHttpsUrl(value) {
 function collectFlowErrors(flow) {
   const errors = [];
   if (!flow || !Array.isArray(flow.nodes) || !Array.isArray(flow.connections)) return ["Flow document is incomplete."];
-  if (Object.keys(flow).sort().join(",") !== "connections,id,name,nodes,version") {
+  const requiredKeys = ["connections", "id", "name", "nodes", "version"];
+  if (requiredKeys.some(key => !Object.hasOwn(flow, key)) ||
+      Object.keys(flow).some(key => ![...requiredKeys, "engine", "job"].includes(key))) {
     errors.push("Flow document has unsupported fields.");
+  }
+  if ((Object.hasOwn(flow, "engine") && flow.engine !== "legal-engine") ||
+      (Object.hasOwn(flow, "job") && flow.job !== "legal")) {
+    errors.push("Flow declarations must be legal-engine or legal when present.");
   }
   if (typeof flow.id !== "string" || !flow.id.trim() || flow.id.length > 128 ||
       /[\u0000-\u001f\u007f]/.test(flow.id)) errors.push("Flow ID is invalid.");
@@ -1311,6 +1702,11 @@ function collectFlowErrors(flow) {
         ((config.privacy ?? "public") === "kid" && (config.target ?? "any") !== "laptop") ||
         !["none", "panel", "micah"].includes(config.approval ?? "none"))) {
       errors.push("Task settings are incomplete or unsupported.");
+    }
+    if (node.kind === "task" &&
+        ((Object.hasOwn(config, "engine") && config.engine !== "legal-engine") ||
+         (Object.hasOwn(config, "job") && config.job !== "legal"))) {
+      errors.push("Task declarations must be legal-engine or legal when present.");
     }
     if (node.kind === "http_request") {
       if (config.method !== "GET" || !validPublicHttpsUrl(config.url)) {
@@ -1503,6 +1899,9 @@ async function loadFlow(id) {
     const loaded = data.flow;
     if (!loaded || typeof loaded !== "object") throw new Error("Could not load flow.");
     currentFlow = cloneFlow(loaded);
+    currentFlowRuns = [];
+    selectedFlowRun = null;
+    selectedFlowRunId = null;
     fitCanvasToFlow();
     savedFlow = true;
     flowImportNeedsReview = false;
@@ -1563,6 +1962,9 @@ async function deleteFlow() {
   try {
     await flowRequest(`/v1/flows/${encodeURIComponent(currentFlow.id)}`, {method: "DELETE"});
     currentFlow = null;
+    currentFlowRuns = [];
+    selectedFlowRun = null;
+    selectedFlowRunId = null;
     savedFlow = false;
     flowImportNeedsReview = false;
     selectedNodeId = null;
@@ -1608,14 +2010,111 @@ async function runFlow() {
   }
 }
 
-function runSummary(run) {
-  const article = element("article", undefined, "card");
-  const runId = run.id ?? run.run_id ?? "Run";
-  article.append(element("h4", String(runId)));
-  article.append(element("p", `State: ${String(run.status ?? run.state ?? "unknown")}`));
-  const time = run.created_at ?? run.started_at;
-  if (time) article.append(element("p", `Started: ${String(time)}`));
-  return article;
+function renderFlowRuns() {
+  const root = document.querySelector("#flow-runs");
+  root.replaceChildren();
+  if (!currentFlowRuns.length) {
+    root.append(element("p", "No recorded runs."));
+    selectedFlowRun = null;
+    renderFlowCanvas();
+    return;
+  }
+  const list = element("div", undefined, "flow-run-list");
+  for (const run of currentFlowRuns) {
+    const button = element("button", `${run.run_id} — ${run.status ?? "unknown"}`,
+      "flow-run-select");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(run.run_id === selectedFlowRunId));
+    button.addEventListener("click", () => {
+      selectedFlowRunId = run.run_id;
+      selectedFlowRun = run;
+      renderFlowRuns();
+    });
+    list.append(button);
+  }
+  root.append(list);
+  selectedFlowRun = currentFlowRuns.find(run => run.run_id === selectedFlowRunId) ??
+    currentFlowRuns[0];
+  selectedFlowRunId = selectedFlowRun.run_id;
+  const details = element("section", undefined, "flow-run-details");
+  details.append(element("h4", `Run ${selectedFlowRun.run_id}`));
+  details.append(element("p", `State: ${selectedFlowRun.status ?? "unknown"}`));
+  const currentNode = selectedFlowRun.waiting_node ?? selectedFlowRun.node_id;
+  if (currentNode) details.append(element("p", `Current node: ${currentNode}`));
+  if (selectedFlowRun.updated) details.append(element("p", `Updated: ${selectedFlowRun.updated}`));
+  const nodes = Array.isArray(selectedFlowRun.nodes) ? selectedFlowRun.nodes : [];
+  for (const node of nodes) {
+    details.append(element("p",
+      `${node.node_id} (${node.kind}): ${flowRunNodeNeedsApproval(selectedFlowRun, node) ? "approval required" :
+        `${node.state}${node.output ? ` — ${node.output}` : ""}`}`));
+  }
+  const approvalPending = selectedFlowRun.status === "needs_approval" ||
+    nodes.some(node => flowRunNodeNeedsApproval(selectedFlowRun, node));
+  if (approvalPending) {
+    const approvalNode = nodes.find(node => selectedFlowRun.status === "needs_approval" &&
+      node.state === "waiting" && node.node_id === currentNode &&
+      typeof node.job_id === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(node.job_id));
+    const approval = element("div", undefined, "flow-run-approval");
+    approval.append(element("p", approvalNode && decidedFlowJobs.has(approvalNode.job_id) ?
+      "A decision was recorded for this job; waiting for updated run state." : approvalNode ?
+      `Approval is required for node ${approvalNode.node_id}. Verification is required; a decision does not mean execution completed.` :
+      "Approval is required, but no current controller job is available for a decision.", "status-attention"));
+    if (approvalNode && !decidedFlowJobs.has(approvalNode.job_id)) {
+      const actions = element("div", undefined, "actions");
+      const runId = selectedFlowRun.run_id;
+      for (const action of ["approve", "decline"]) {
+        const button = element("button", action === "approve" ? "Approve" : "Decline");
+        button.type = "button";
+        button.disabled = sample.checked || flowDecisionInFlight;
+        button.addEventListener("click", () => decideFlowApproval(
+          runId, approvalNode.node_id, approvalNode.job_id, action));
+        actions.append(button);
+      }
+      approval.append(actions);
+    }
+    details.append(approval);
+  }
+  root.append(details);
+  renderFlowCanvas();
+}
+
+async function decideFlowApproval(runId, nodeId, jobId, action) {
+  if (sample.checked || flowDecisionInFlight || decidedFlowJobs.has(jobId) ||
+      !["approve", "decline"].includes(action)) return;
+  const active = selectedFlowRun;
+  if (active?.run_id !== runId || active.status !== "needs_approval" ||
+      (active.waiting_node ?? active.node_id) !== nodeId ||
+      !active.nodes?.some(node => node.node_id === nodeId && node.state === "waiting" &&
+        node.job_id === jobId)) return;
+  if (!token.value) {
+    flowError("Enter the paired write token on the Approvals screen first.");
+    return;
+  }
+  flowDecisionInFlight = true;
+  renderFlowRuns();
+  try {
+    const response = await fetch(`/v1/approvals/${encodeURIComponent(jobId)}`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Panel-Token": token.value},
+      body: JSON.stringify({action})
+    });
+    if (response.status === 403) {
+      flowError("Approval was not verified. No decision was recorded.");
+    } else if (!response.ok) {
+      flowError("Approval decision failed or is no longer pending. Check run state before retrying.");
+    } else {
+      decidedFlowJobs.add(jobId);
+      flowError("Decision recorded. Execution has not been confirmed; check run state.");
+    }
+    await refreshFlowRuns();
+  } catch (_) {
+    flowError("Approval outcome is unknown. Check run state before retrying.");
+    await refreshFlowRuns();
+  } finally {
+    flowDecisionInFlight = false;
+    renderFlowRuns();
+  }
 }
 
 async function refreshFlowRuns() {
@@ -1623,12 +2122,15 @@ async function refreshFlowRuns() {
   try {
     const data = await flowRequest(`/v1/flows/${encodeURIComponent(currentFlow.id)}/runs`);
     const runs = Array.isArray(data) ? data : Array.isArray(data?.runs) ? data.runs : [];
-    const root = document.querySelector("#flow-runs");
-    root.replaceChildren();
-    if (!runs.length) root.append(element("p", "No recorded runs."));
-    for (const run of runs) root.append(runSummary(run));
+    currentFlowRuns = runs.filter(run => run && typeof run === "object" &&
+      typeof run.run_id === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(run.run_id));
+    renderFlowRuns();
   } catch (_) {
+    currentFlowRuns = [];
+    selectedFlowRun = null;
+    selectedFlowRunId = null;
     document.querySelector("#flow-runs").replaceChildren(element("p", "Run state unavailable."));
+    renderFlowCanvas();
   }
 }
 
@@ -1644,6 +2146,10 @@ async function importN8n() {
     flowError("n8n import is unavailable in sample mode.");
     return;
   }
+  if (Number.isFinite(file.size) && file.size > 512 * 1024) {
+    flowError("Import file is too large (maximum 512 KiB).");
+    return;
+  }
   try {
     const workflow = JSON.parse(await file.text());
     if (!workflow || typeof workflow !== "object" || Array.isArray(workflow) ||
@@ -1651,8 +2157,11 @@ async function importN8n() {
         typeof workflow.connections !== "object") throw new Error("invalid import");
     const data = await flowRequest("/v1/flows/import-n8n", {method: "POST", body: workflow});
     const imported = data.flow;
-    if (!imported || typeof imported !== "object") throw new Error("invalid import response");
+    if (!data.saved || !isFlowDocument(imported)) throw new Error("invalid import response");
     currentFlow = cloneFlow(imported);
+    currentFlowRuns = [];
+    selectedFlowRun = null;
+    selectedFlowRunId = null;
     fitCanvasToFlow();
     savedFlow = true;
     flowImportNeedsReview = Array.isArray(data.unmapped) && data.unmapped.length > 0;
@@ -1676,6 +2185,9 @@ async function importN8n() {
     if (error.status === 422) {
       if (error.draft) {
         currentFlow = cloneFlow(error.draft);
+        currentFlowRuns = [];
+        selectedFlowRun = null;
+        selectedFlowRunId = null;
         fitCanvasToFlow();
         savedFlow = false;
         flowImportNeedsReview = true;
@@ -1715,25 +2227,75 @@ function exportFlow() {
   }
 }
 
+function loadStarterDraft(flow) {
+  currentFlow = flow;
+  currentFlowRuns = [];
+  selectedFlowRun = null;
+  selectedFlowRunId = null;
+  fitCanvasToFlow();
+  savedFlow = false;
+  flowImportNeedsReview = false;
+  selectedNodeId = null;
+  selectedEdgeIndex = -1;
+  pendingConnection = null;
+  document.querySelector("#flow-sheet").hidden = true;
+  flowUndo = [];
+  flowRedo = [];
+  flowInvalidForm = false;
+  document.querySelector("#flow-runs").replaceChildren(element("p", "Save the starter before running it."));
+  renderFlowEditor();
+}
+
+async function loadStarterFile() {
+  if (flowRunInFlight) return;
+  const input = document.querySelector("#flow-starter-file");
+  const file = input.files?.[0];
+  if (!file) {
+    flowError("Choose a Flow/1 starter JSON file.");
+    return;
+  }
+  if (Number.isFinite(file.size) && file.size > 512 * 1024) {
+    flowError("Starter file is too large (maximum 512 KiB).");
+    return;
+  }
+  const previous = currentFlow;
+  const signature = previous && JSON.stringify(previous);
+  try {
+    const flow = JSON.parse(await file.text());
+    if (flowRunInFlight || currentFlow !== previous ||
+        (previous && JSON.stringify(previous) !== signature)) {
+      flowError("Editor changed while the starter was loading; no draft was replaced.");
+      return;
+    }
+    if (!isFlowDocument(flow) || flow.nodes.length < 1 || flow.nodes.length > 100 ||
+        flow.connections.length > 2000 ||
+        flow.nodes.some(node => !node.position || !Number.isFinite(node.position.x) ||
+          !Number.isFinite(node.position.y))) throw new Error("invalid starter");
+    if (["starter-copilot-issue", "starter-legal-engine-build",
+      "starter-phone-coding-scraping-report"].includes(flow.id)) {
+      for (const node of flow.nodes) {
+        node.position.x /= 220;
+        node.position.y /= 150;
+      }
+    }
+    flow.id = newFlowId();
+    loadStarterDraft(flow);
+    flowError("Starter loaded as an unsaved draft. Review and save it; nothing has run.");
+    input.value = "";
+  } catch (_) {
+    flowError("Could not load starter JSON. The current editor was not changed.");
+  }
+}
+
 if (flowUI) {
   document.querySelector("#flow-refresh").addEventListener("click", refreshFlowList);
   document.querySelector("#flow-search").addEventListener("input", renderFlowList);
   document.querySelector("#flow-starter").addEventListener("click", () => {
-    currentFlow = starterFlow();
-    fitCanvasToFlow();
-    savedFlow = false;
-    flowImportNeedsReview = false;
-    selectedNodeId = null;
-    selectedEdgeIndex = -1;
-    pendingConnection = null;
-    document.querySelector("#flow-sheet").hidden = true;
-    flowUndo = [];
-    flowRedo = [];
-    flowInvalidForm = false;
-    document.querySelector("#flow-runs").replaceChildren(element("p", "Save the starter before running it."));
-    renderFlowEditor();
+    if (flowRunInFlight) return;
+    loadStarterDraft(starterFlow());
     flowError("Starter loaded: manual trigger → output sink. Add nodes and edit before saving or running.");
   });
+  document.querySelector("#flow-starter-file-load").addEventListener("click", loadStarterFile);
   document.querySelector("#flow-save").addEventListener("click", saveFlow);
   document.querySelector("#flow-run").addEventListener("click", runFlow);
   document.querySelector("#flow-export").addEventListener("click", exportFlow);
@@ -1793,7 +2355,17 @@ if (flowUI) {
 }
 
 const events = new EventSource("/v1/events");
-events.addEventListener("queue_changed", () => { if (!sample.checked) refresh(); });
+events.addEventListener("queue_changed", () => {
+  if (!sample.checked) {
+    refresh();
+    if (flowUI && !document.querySelector("#flows").hidden && token.value) refreshFlowRuns();
+  }
+});
+events.addEventListener("flow_run_changed", () => {
+  if (!sample.checked && flowUI && !document.querySelector("#flows").hidden && token.value) {
+    return refreshFlowRuns();
+  }
+});
 events.addEventListener("flow_changed", () => {
   if (!sample.checked && flowUI) {
     refreshFlowList();
@@ -1818,4 +2390,11 @@ setInterval(() => {
     }
   }
 }, 30000);
+setInterval(() => {
+  const activeRunStatuses = ["running", "waiting", "needs_approval"];
+  if (!sample.checked && flowUI && !document.getElementById("flows")?.hidden && token.value &&
+      currentFlowRuns.some(run => activeRunStatuses.includes(run.status))) {
+    refreshFlowRuns();
+  }
+}, 5000);
 refresh();

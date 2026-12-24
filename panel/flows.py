@@ -169,6 +169,13 @@ def _safe_repository(value):
     return bool(component.fullmatch(owner) and component.fullmatch(repository))
 
 
+def _check_declarations(config):
+    if "engine" in config and config["engine"] != "legal-engine":
+        raise ValueError("unsupported engine declaration")
+    if "job" in config and config["job"] != "legal":
+        raise ValueError("unsupported job declaration")
+
+
 def _check_config(node):
     kind = node["kind"]
     config = node["config"]
@@ -243,9 +250,10 @@ def _check_config(node):
         return
 
     if kind == "task":
-        allowed = {"kind", "payload", "privacy", "target", "approval"}
+        allowed = {"kind", "payload", "privacy", "target", "approval", "engine", "job"}
         if set(config) - allowed or not {"kind", "payload"} <= set(config):
             raise ValueError("task config requires kind and payload")
+        _check_declarations(config)
         if not isinstance(config["kind"], str) or config["kind"] not in TASK_KINDS:
             raise ValueError("task kind is unsupported")
         payload = config["payload"]
@@ -370,11 +378,48 @@ def _validate_lanes(nodes, lanes):
             }
             from panel.router import Router
             try:
-                eligible = Router._eligible(None, lane, job, legal=True)
+                # This checks only whether the lane could serve the task. The
+                # trusted runtime classifier must still enforce legal routing.
+                eligible = Router._eligible(None, lane, job, legal=False)
             except (KeyError, TypeError):
                 eligible = False
             if not eligible:
                 raise ValueError("selected lane is not eligible for this job")
+
+
+def _validate_declared_legal_routes(flow, start_id, nodes_by_id, adjacency, lanes):
+    lane_by_name = {
+        lane["name"]: lane for lane in (lanes or [])
+        if isinstance(lane, dict) and isinstance(lane.get("name"), str)
+    }
+    pending = deque([(start_id, "engine" in flow, "job" in flow)])
+    visited = set()
+    while pending:
+        source, engine, legal = pending.popleft()
+        if (source, engine, legal) in visited:
+            continue
+        visited.add((source, engine, legal))
+        node = nodes_by_id[source]
+        config = node["config"]
+        if node["kind"] == "task":
+            engine = engine or "engine" in config
+            legal = legal or "job" in config
+        if node["kind"] == "lane_select":
+            selected = next(target for target, output in adjacency[source] if output == "selected")
+            selected_config = nodes_by_id[selected]["config"]
+            declared_engine = engine or "engine" in selected_config
+            declared_legal = legal or "job" in selected_config
+            lane_name = config["lane"]
+            lane = lane_by_name.get(lane_name, {})
+            if (declared_engine or declared_legal) and (
+                "deepseek" in lane_name.casefold()
+                or str(lane.get("provider", "")).casefold() == "deepseek"
+            ):
+                raise ValueError("declared legal work cannot select a DeepSeek lane")
+            if declared_legal and lane_name.casefold() in {"qwen-paste", "qwen-web"}:
+                raise ValueError("declared legal content cannot select a Qwen paste lane")
+        for target, _ in adjacency[source]:
+            pending.append((target, engine, legal))
 
 
 def _acyclic_after_retry_caps(nodes, adjacency):
@@ -408,9 +453,11 @@ def _approval_dominates_effects(start_id, nodes_by_id, adjacency):
         source, approved = pending.popleft()
         node = nodes_by_id[source]
         if node["kind"] in {"merge", "publish"} and not approved:
-            raise ValueError("merge and publish require an approved path")
+            raise ValueError("merge and publish require an owner-approved path")
         for target, output in adjacency[source]:
-            next_approved = approved or (node["kind"] == "approval" and output == "approved")
+            next_approved = approved
+            if node["kind"] == "approval":
+                next_approved = output == "approved" and node["config"]["approval"] == "micah"
             state = (target, next_approved)
             if state not in visited:
                 visited.add(state)
@@ -420,20 +467,25 @@ def _approval_dominates_effects(start_id, nodes_by_id, adjacency):
 def validate_flow(flow, lanes=None):
     """Validate a Flow/1 graph, raising ValueError without echoing input values.
 
-    User-authored flow data cannot classify work as non-legal. Runtime routing
-    must therefore default to legal, including fallback and resumed runs.
+    User-authored flow data cannot classify work as non-legal. Lane eligibility
+    here does not authorize dispatch; runtime routing must fail closed when no
+    trusted classification is available, including fallback and resumed runs.
     """
-    if not isinstance(flow, dict) or set(flow) != {"id", "name", "version", "nodes", "connections"}:
+    required = {"id", "name", "version", "nodes", "connections"}
+    if (not isinstance(flow, dict) or not required <= set(flow)
+            or set(flow) - required - {"engine", "job"}):
         raise ValueError("flow must contain exactly the Flow/1 fields")
-    if not _string(flow["id"], max_length=128) or not _string(flow["name"]):
+    _check_declarations(flow)
+    if (not _string(flow["id"], pattern=_ID, max_length=64)
+            or not _string(flow["name"], max_length=120) or not flow["name"].strip()):
         raise ValueError("flow id and name must be nonempty strings")
     if flow["version"] != FLOW_VERSION:
         raise ValueError("unsupported flow version")
     nodes = flow["nodes"]
     connections = flow["connections"]
-    if not isinstance(nodes, list) or not nodes:
+    if not isinstance(nodes, list) or not 1 <= len(nodes) <= 500:
         raise ValueError("flow must contain nodes")
-    if not isinstance(connections, list):
+    if not isinstance(connections, list) or len(connections) > 2000:
         raise ValueError("flow connections must be a list")
 
     nodes_by_id = {}
@@ -506,7 +558,7 @@ def validate_flow(flow, lanes=None):
             raise ValueError("every output of a connected node must have a connection")
         if not outputs and node["kind"] not in terminal_kinds:
             raise ValueError("all paths must terminate at output, merge, or publish")
-        if node["kind"] == "join" and len(incoming[node["id"]]) != node["config"]["branches"]:
+        if node["kind"] == "join" and len(set(incoming[node["id"]])) != node["config"]["branches"]:
             raise ValueError("join inputs must match its configured branch count")
 
     reachable = {start_id}
@@ -539,7 +591,13 @@ def validate_flow(flow, lanes=None):
 
     _acyclic_after_retry_caps(nodes, adjacency)
     _approval_dominates_effects(start_id, nodes_by_id, adjacency)
+    if lanes is not None:
+        try:
+            lanes = list(lanes)
+        except TypeError as exc:
+            raise ValueError("lanes must be an iterable of lane records") from exc
     _validate_lanes(nodes, lanes)
+    _validate_declared_legal_routes(flow, start_id, nodes_by_id, adjacency, lanes)
 
 
 def _schedule_cron(node):
