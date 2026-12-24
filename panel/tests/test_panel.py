@@ -61,6 +61,8 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(by_name["phone"]["backup"], "codex")
         self.assertEqual(by_name["phone"]["capabilities"]["scrape"], "ok")
         self.assertEqual(by_name["chatgpt"]["backup"], "muse")
+        self.assertEqual(by_name["folder-agent"]["backup"], "codex")
+        self.assertIn("folder-agent", by_name["muse"]["blocked_sources"])
         for name in ("folder-agent", "deepseek-web", "qwen-web", "phone-qwen3"):
             self.assertEqual(by_name[name]["capabilities"]["code"], "unknown")
         muse = by_name["muse"]
@@ -76,6 +78,28 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(glm["target"], "phone")
         self.assertFalse(glm["automatic"])
         self.assertTrue(all(value == "unknown" for value in glm["capabilities"].values()))
+
+    def test_muse_backup_is_blocked_for_folder_agent_routes_only(self):
+        lanes = load_register()
+        by_name = {item["name"]: item for item in lanes}
+        chatgpt, muse = by_name["chatgpt"], by_name["muse"]
+        chatgpt["automatic"] = muse["automatic"] = True
+        for item in lanes:
+            if item["name"] not in {"chatgpt", "muse"}:
+                item["on"] = False
+        router = Router(lanes, self.ledger)
+
+        def execute(lane, _job):
+            return {"status": "failed"} if lane["name"] == "chatgpt" else {"status": "done"}
+
+        task = job(kind="report", deadline="2030-01-01T00:00:00Z")
+        self.assertEqual(router.route(task, execute=execute, allowance=available)["lane"], "muse")
+        self.assertEqual(
+            router.route(
+                task, execute=execute, allowance=available, source_lane="folder-agent",
+            ),
+            {"status": "stalled", "reason": "no_capable_lane"},
+        )
 
     def test_codex_exhaustion_hands_off_to_chatgpt(self):
         router = Router(load_register(), self.ledger)
@@ -167,7 +191,10 @@ class PanelTests(unittest.TestCase):
                                       measurements=measurements)["lane"],
                          "expensive")
         self.assertEqual(calls, ["cheap", "expensive"])
-        self.assertEqual(self.records()[1]["error"], "quality_check_failed")
+        self.assertEqual(
+            [record["error"] for record in self.records() if record["event"] == "failed_run"],
+            ["quality_check_failed"],
+        )
 
     def test_unknown_allowance_and_owner_only_fail_closed(self):
         owner = lane("owner")

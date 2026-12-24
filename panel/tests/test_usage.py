@@ -1,7 +1,9 @@
+import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from panel.api import PanelData
 from panel.controller import Controller
@@ -16,6 +18,14 @@ NOW = datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
 
 
 class UsageTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        score_path = Path(self.tmp.name) / "lane-scores.sqlite"
+        env = patch.dict(os.environ, {"PANEL_LANE_SCORE_PATH": str(score_path)})
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_copilot_billing_and_unknown_quota(self):
         def fetch(path, params=None):
             if path == "/user":

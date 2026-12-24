@@ -2,17 +2,24 @@
 
 from dataclasses import dataclass
 import os
+import json
 from pathlib import Path
 import re
 import selectors
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 from typing import Callable, MutableMapping, Optional
 import uuid
+
+_REPOSITORY_ROOT = str(Path(__file__).resolve().parents[3])
+if _REPOSITORY_ROOT not in sys.path:
+    sys.path.insert(0, _REPOSITORY_ROOT)
+from panel.jobs import JobStore, write_workspace_context
 
 
 _OWNER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
@@ -33,6 +40,8 @@ class Workspace:
     repository: Path
     docker_available: bool
     docker_reason: str
+    branch: Optional[str] = None
+    context: Optional[dict] = None
 
 
 @dataclass(frozen=True)
@@ -119,7 +128,7 @@ class WorkspaceManager:
             "SSH_ASKPASS": os.devnull,
         }
 
-    def _run_git(self, args, *, cwd=None, timeout=60):
+    def _run_git(self, args, *, cwd=None, timeout=60, check=True):
         safe_args = [
             "git",
             "-c", "core.hooksPath=" + os.devnull,
@@ -148,7 +157,7 @@ class WorkspaceManager:
             )
         except (OSError, subprocess.SubprocessError):
             raise WorkspaceError("Git workspace command failed") from None
-        if result.returncode:
+        if check and result.returncode:
             raise WorkspaceError("Git workspace command failed")
         return result
 
@@ -476,6 +485,121 @@ class WorkspaceManager:
             docker_available=docker_available,
             docker_reason=docker_reason,
         )
+
+    def prepare_job(self, owner, repo, job_id, base_sha):
+        """Create isolated worktrees on the shared ``job/<id>`` branch."""
+        owner, repo = self.validate_repository(owner, repo)
+        if not isinstance(job_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9_.-]{0,80}", job_id
+        ):
+            raise ValueError("invalid job id")
+        if not isinstance(base_sha, str) or not _SHA_RE.fullmatch(base_sha):
+            raise ValueError("base_sha must be a full Git object ID")
+        cached_repo = self._ensure_clone(owner, repo)
+        work_dir = Path(tempfile.mkdtemp(prefix="job-", dir=self.jobs_dir)).resolve()
+        base, head = work_dir / "base", work_dir / "head"
+        branch = f"job/{job_id}"
+        try:
+            with self._lock_for(cached_repo):
+                self._run_git(["fetch", "--no-tags", "--force", "origin", base_sha],
+                              cwd=cached_repo)
+                remote = self._run_git(
+                    ["ls-remote", "--heads", "origin", f"refs/heads/{branch}"],
+                    cwd=cached_repo,
+                ).stdout.strip()
+                if remote and not re.fullmatch(r"[0-9a-fA-F]{40,64}\s+refs/heads/job/[A-Za-z0-9_.-]{1,81}", remote):
+                    raise WorkspaceError("shared job branch is invalid")
+                if remote:
+                    self._run_git(
+                        ["fetch", "--no-tags", "--force", "origin",
+                         f"refs/heads/{branch}:refs/heads/{branch}"],
+                        cwd=cached_repo,
+                    )
+                    head_ref = f"refs/heads/{branch}"
+                else:
+                    head_ref = base_sha
+                self._run_git(["worktree", "add", "--detach", str(base), base_sha],
+                              cwd=cached_repo)
+                self._run_git(["worktree", "add", "--detach", str(head), head_ref],
+                              cwd=cached_repo)
+        except Exception:
+            for path in (base, head):
+                try:
+                    self._run_git(["worktree", "remove", "--force", str(path)],
+                                  cwd=cached_repo)
+                except WorkspaceError:
+                    pass
+            shutil.rmtree(work_dir, ignore_errors=True)
+            raise
+        docker_available, docker_reason = self.probe_docker()
+        workspace = Workspace(
+            job_dir=work_dir, base=base, head=head, repository=cached_repo,
+            docker_available=docker_available, docker_reason=docker_reason,
+            branch=branch,
+        )
+        context_path = head / ".job" / f"{job_id}.json"
+        if context_path.is_file():
+            workspace = Workspace(
+                job_dir=workspace.job_dir, base=workspace.base, head=workspace.head,
+                repository=workspace.repository, docker_available=workspace.docker_available,
+                docker_reason=workspace.docker_reason, branch=workspace.branch,
+                context=self.read_job_context(workspace, {"id": job_id, "privacy": "public"}),
+            )
+        return workspace
+
+    @staticmethod
+    def read_job_context(workspace, job):
+        if not isinstance(job, dict) or job.get("privacy") != "public":
+            raise PermissionError("only public jobs can share workspace context")
+        job_id = job.get("id")
+        if not isinstance(job_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9_.-]{0,80}", job_id
+        ):
+            raise ValueError("invalid job id")
+        directory = workspace.head / ".job"
+        path = directory / f"{job_id}.json"
+        if directory.is_symlink() or path.is_symlink() or not path.is_file():
+            raise WorkspaceError("shared job context is unavailable")
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(value, dict) or value.pop("id", None) != job_id:
+                raise ValueError
+            return JobStore._context(value)
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
+            raise WorkspaceError("shared job context is invalid") from None
+
+    def checkpoint_job(self, workspace, job, context, *, publish=None):
+        """Commit and publish the compact public checkpoint before handoff."""
+        branch = getattr(workspace, "branch", None)
+        if not isinstance(branch, str) or not branch.startswith("job/"):
+            raise ValueError("workspace is not a shared job branch")
+        if not isinstance(job, dict) or job.get("privacy") != "public":
+            raise PermissionError("only public jobs can share workspace context")
+        if publish is None:
+            raise WorkspaceError("shared job checkpoint publisher is required")
+        context_path = write_workspace_context(workspace.head, job, context)
+        relative = context_path.relative_to(workspace.head).as_posix()
+        self._run_git(["add", "--", relative], cwd=workspace.head)
+        staged = self._run_git(
+            ["diff", "--cached", "--quiet"], cwd=workspace.head, check=False,
+        )
+        if staged.returncode:
+            self._run_git(
+                ["-c", "user.name=OpenCode", "-c",
+                 "user.email=opencode@users.noreply.github.com",
+                 "commit", "-m", f"Checkpoint job {job['id']}"],
+                cwd=workspace.head,
+            )
+        head_sha = self._run_git(
+            ["rev-parse", "--verify", "HEAD^{commit}"], cwd=workspace.head,
+        ).stdout.strip()
+        try:
+            published = publish(workspace.repository, branch, head_sha) is True
+        except Exception:
+            raise WorkspaceError("shared job checkpoint publish failed") from None
+        if not published:
+            raise WorkspaceError("shared job checkpoint publish failed")
+        return {"branch": branch, "head": head_sha, "published": published}
 
     def cleanup(self, workspace: Workspace):
         """Remove job worktrees and files; this class never pushes changes."""

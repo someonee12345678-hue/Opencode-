@@ -1,11 +1,13 @@
-import threading
+import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from uuid import uuid4
 
 from panel.controller import Controller
 from panel.flow_runner import FlowRunner
+from panel.register import load_register
 
 
 def node(node_id, kind, config):
@@ -248,9 +250,9 @@ class FlowRunnerTests(unittest.TestCase):
                 node("task", "task", {
                     "kind": "chat",
                     "payload": {"prompt": "approval test prompt"},
-                    "approval": "panel",
+                    "approval": "micah",
                 }),
-                node("approval", "approval", {"approval": "panel"}),
+                node("approval", "approval", {"approval": "micah"}),
                 node("merge", "merge", {}),
                 node("output", "output", {"kind": "chat"}),
             ],
@@ -359,10 +361,12 @@ class FlowRunnerTests(unittest.TestCase):
             ],
         }
         result = self.runner.start(flow)
-        self.assertEqual(result["status"], "stalled")
-        self.assertEqual(result["reason"], "lane_selection_not_enforced")
+        self.assertEqual(result["status"], "waiting")
+        self.assertEqual(result["nodes"][1]["output"], "selected")
         self.assertNotIn("cloud", str(result))
-        self.assertEqual(self.controller.jobs(), [])
+        self.assertEqual(len(self.controller.jobs()), 1)
+        self.controller.run_once()
+        self.assertEqual(self.controller.jobs()[0]["lane"], "cloud")
 
         http_flow = {
             "id": "http-flow",
@@ -383,10 +387,11 @@ class FlowRunnerTests(unittest.TestCase):
                 edge("request", "output", "stalled"),
             ],
         }
+        jobs_before_http = len(self.controller.jobs())
         result = self.runner.start(http_flow)
         self.assertEqual(result["status"], "stalled")
         self.assertEqual(result["reason"], "http_executor_unavailable")
-        self.assertEqual(self.controller.jobs(), [])
+        self.assertEqual(len(self.controller.jobs()), jobs_before_http)
 
     def test_nonmanual_triggers_require_a_trusted_adapter(self):
         flow = {
@@ -402,17 +407,291 @@ class FlowRunnerTests(unittest.TestCase):
             ],
             "connections": [edge("schedule", "output", "triggered")],
         }
-        with self.assertRaisesRegex(PermissionError, "^trigger is not verified$"):
+        with self.assertRaisesRegex(PermissionError, "^trigger identity is not verified$"):
             self.runner.start(flow, trigger="schedule")
 
         self.runner.close()
         self.runner = None
         self.runner = FlowRunner(
             None, self.controller,
-            trigger_verifier=lambda trigger, _flow: trigger == "schedule",
+            trigger_verifier=lambda trigger, _flow: (
+                "schedule-event-1" if trigger == "schedule" else None
+            ),
         )
         result = self.runner.start(flow, trigger="schedule")
         self.assertEqual(result["status"], "completed")
+        repeated = self.runner.start(flow, trigger="schedule")
+        self.assertEqual(repeated["run_id"], result["run_id"])
+
+    def test_starter_fixtures_wait_for_work_instead_of_claiming_success(self):
+        fixture_dir = Path(__file__).parents[1] / "fixtures" / "flows"
+        self.runner.close()
+        self.runner = None
+        self.controller.close()
+        self.controller = self.make_controller(lanes=load_register())
+        self.runner = FlowRunner(None, self.controller)
+
+        for path in sorted(fixture_dir.glob("starter-*.json")):
+            flow = json.loads(path.read_text(encoding="utf-8"))
+            trigger_kind = next(
+                node["kind"] for node in flow["nodes"]
+                if node["kind"].startswith("trigger_")
+            )
+            trigger = {
+                "trigger_manual": "manual",
+                "trigger_phone_state": "phone_state",
+            }[trigger_kind]
+            with self.subTest(fixture=path.name):
+                if trigger == "phone_state":
+                    jobs_before = self.controller.jobs()
+                    with self.assertRaisesRegex(
+                        PermissionError, "^trigger identity is not verified$",
+                    ):
+                        self.runner.start(flow, trigger=trigger)
+                    self.assertEqual(self.controller.jobs(), jobs_before)
+                    continue
+                result = self.runner.start(flow, trigger=trigger)
+                self.assertEqual(result["status"], "waiting")
+                self.assertNotEqual(result["status"], "completed")
+                self.assertEqual(result["node_id"], next(
+                    node["id"] for node in flow["nodes"] if node["kind"] == "task"
+                ))
+        jobs = self.controller.jobs()
+        self.assertEqual(len(jobs), 2)
+        self.assertTrue(all(job["state"] == "queued" for job in jobs))
+
+    def test_all_three_starters_run_end_to_end(self):
+        # Every starter flow runs to completion with the outside world
+        # mocked: controller jobs execute, phone jobs reconcile as done,
+        # manual-lane jobs are finished with proof, the owner approval is
+        # granted, and the merge effect goes to a recording mock sink
+        # (never a real merge).
+        from panel.tests.test_panel import available
+
+        self.runner.close()
+        self.runner = None
+        self.controller.close()
+        self.controller = self.make_controller(
+            lanes=load_register(),
+            approval_verifier=lambda _job_id, proof: proof == "verified",
+            heartbeat_verifier=lambda _heartbeat: True,
+            completion_verifier=lambda *_args: True,
+        )
+        self.controller.heartbeat({
+            "node_id": "phone", "model_id": "example", "tier": "local",
+            "queue_depth": 0, "current_job": None, "power": "ac",
+            "disk": "ok", "ram": "ok", "last_error": None,
+            "allowance_state": "unknown", "sequence": 1,
+            "progress_version": 1, "signature": "example-signature",
+        })
+        effects = []
+        self.runner = FlowRunner(
+            None, self.controller,
+            trigger_verifier=lambda trigger, _flow: (
+                "phone-event-1" if trigger == "phone_state" else None
+            ),
+            effect_executor=lambda kind, _node, _flow: (
+                effects.append(kind) or {"status": "success"}
+            ),
+        )
+        fixture_dir = Path(__file__).parents[1] / "fixtures" / "flows"
+        triggers = {
+            "starter-copilot-issue.json": "manual",
+            "starter-legal-engine-build.json": "manual",
+            "starter-phone-coding-scraping-report.json": "phone_state",
+        }
+        for name, trigger in sorted(triggers.items()):
+            flow = json.loads((fixture_dir / name).read_text(encoding="utf-8"))
+            with self.subTest(fixture=name):
+                result = self.runner.start(flow, trigger=trigger)
+                for _ in range(30):
+                    if result["status"] in {"completed", "failed", "stalled"}:
+                        break
+                    for job_id in list(self.controller.approvals()):
+                        self.controller.decide(
+                            job_id, approve=True, proof="verified")
+                    for job in self.controller.jobs():
+                        if job["state"] == "manual":
+                            self.controller.finish(
+                                job["id"], succeeded=True, proof="test")
+                    self.controller.run_queue(
+                        execute=lambda *_args: "ok",
+                        allowance=available,
+                        reconcile=lambda _lane, _job: {"status": "done"},
+                    )
+                    result = self.runner.resume(result["run_id"], flow)
+                self.assertEqual(result["status"], "completed")
+        # The copilot starter's merge ran exactly once, through the mock.
+        self.assertEqual(effects, ["merge"])
+
+    def test_http_and_check_execute_through_mock_callbacks(self):
+        calls = []
+        self.runner.close()
+        self.runner = None
+        self.controller.close()
+        self.controller = self.make_controller(lanes=[])
+        self.runner = FlowRunner(
+            None, self.controller,
+            http_executor=lambda config: (calls.append(("http", config["url"])) or
+                                         {"status": "success"}),
+            check_executor=lambda node, previous: (
+                calls.append(("check", node["id"], previous)) or {"passed": True}
+            ),
+        )
+        flow = {
+            "id": "mocked-nodes",
+            "name": "Mocked nodes",
+            "version": "flow/1",
+            "nodes": [
+                node("manual", "trigger_manual", {}),
+                node("request", "http_request", {
+                    "method": "GET", "url": "https://example.com/status",
+                }),
+                node("check", "check", {
+                    "kind": "chat", "field": "status",
+                    "operator": "equals", "value": "success",
+                }),
+                node("output", "output", {"kind": "chat"}),
+            ],
+            "connections": [
+                edge("manual", "request", "triggered"),
+                edge("request", "check", "success"),
+                edge("request", "output", "failed"),
+                edge("request", "output", "stalled"),
+                edge("check", "output", "passed"),
+                edge("check", "output", "failed"),
+            ],
+        }
+        result = self.runner.start(flow)
+        self.assertEqual(result["status"], "completed")
+        self.assertIn(("http", "https://example.com/status"), calls)
+        self.assertEqual(calls[-1][0:2], ("check", "check"))
+
+    def test_parallel_split_and_join_execute_all_branch_outputs(self):
+        flow = {
+            "id": "parallel-flow",
+            "name": "Parallel flow",
+            "version": "flow/1",
+            "nodes": [
+                node("manual", "trigger_manual", {}),
+                node("parallel", "parallel", {"branches": ["left", "right"]}),
+                node("left", "check", {
+                    "kind": "chat", "field": "status",
+                    "operator": "equals", "value": "success",
+                }),
+                node("right", "check", {
+                    "kind": "chat", "field": "status",
+                    "operator": "equals", "value": "success",
+                }),
+                node("join", "join", {"branches": 2}),
+                node("output", "output", {"kind": "chat"}),
+            ],
+            "connections": [
+                edge("manual", "parallel", "triggered"),
+                edge("parallel", "left", "branch_left"),
+                edge("parallel", "right", "branch_right"),
+                edge("left", "join", "passed"),
+                edge("left", "join", "failed"),
+                edge("right", "join", "passed"),
+                edge("right", "join", "failed"),
+                edge("join", "output", "success"),
+                edge("join", "output", "stalled"),
+            ],
+        }
+        self.runner.close()
+        self.runner = None
+        self.controller.close()
+        self.controller = self.make_controller(lanes=[])
+        self.runner = FlowRunner(
+            None, self.controller,
+            check_executor=lambda _node, _previous: {"passed": True},
+        )
+        result = self.runner.start(flow)
+        self.assertEqual(result["status"], "completed")
+        join = next(item for item in result["nodes"] if item["node_id"] == "join")
+        self.assertEqual(join["output"], "success")
+
+    def test_retry_is_capped_and_reset_is_durable(self):
+        flow = {
+            "id": "retry-flow",
+            "name": "Retry flow",
+            "version": "flow/1",
+            "nodes": [
+                node("manual", "trigger_manual", {}),
+                node("task", "task", {
+                    "kind": "chat", "payload": {"prompt": "retry once"},
+                }),
+                node("retry", "retry", {"max_attempts": 1}),
+                node("output", "output", {"kind": "chat"}),
+            ],
+            "connections": [
+                edge("manual", "task", "triggered"),
+                edge("task", "retry", "failed"),
+                edge("task", "output", "success"),
+                edge("task", "output", "needs_approval"),
+                edge("task", "output", "stalled"),
+                edge("retry", "task", "retry"),
+                edge("retry", "output", "exhausted"),
+            ],
+        }
+        run_id = str(uuid4())
+        first = self.runner.start(flow, run_id=run_id)
+        self.assertEqual(first["status"], "waiting")
+        job_id = self.controller.jobs()[0]["id"]
+        with self.controller.db:
+            self.controller.db.execute(
+                "UPDATE jobs SET state='failed' WHERE id=?", (job_id,),
+            )
+            self.controller.db.execute(
+                "INSERT OR REPLACE INTO flow_job_policy "
+                "(job_id,classification,declared_engine,declared_job_legal,"
+                "requested_lane,retry_safe) VALUES(?,?,?,?,?,1)",
+                (job_id, "unknown", 0, 0, None),
+            )
+        result = self.runner.resume(run_id, flow)
+        self.assertEqual(result["status"], "waiting")
+        retry = next(item for item in result["nodes"] if item["node_id"] == "retry")
+        self.assertEqual(retry["output"], "retry")
+
+    def test_schedule_trigger_requires_stable_verified_event_id(self):
+        flow = {
+            "id": "schedule-flow",
+            "name": "Schedule flow",
+            "version": "flow/1",
+            "nodes": [
+                node("schedule", "trigger_schedule", {
+                    "cron": "0 9 * * *", "timezone": "UTC",
+                }),
+                node("output", "output", {"kind": "chat"}),
+            ],
+            "connections": [edge("schedule", "output", "triggered")],
+        }
+        self.runner.close()
+        self.runner = None
+        self.controller.close()
+        self.controller = self.make_controller(lanes=[])
+        self.runner = FlowRunner(
+            None, self.controller,
+            trigger_verifier=lambda trigger, _flow, context:
+                context["event_id"] if trigger == "schedule"
+                and isinstance(context, dict) else None,
+            trigger_executor=lambda trigger, _context: trigger == "schedule",
+        )
+        first = self.runner.start(
+            flow, trigger="schedule",
+            trigger_context={"event_id": "schedule-event-1"},
+        )
+        repeated = self.runner.start(
+            flow, trigger="schedule",
+            trigger_context={"event_id": "schedule-event-1"},
+        )
+        self.assertEqual(first["run_id"], repeated["run_id"])
+        with self.assertRaises(PermissionError):
+            self.runner.start(
+                flow, trigger="schedule",
+                trigger_context={"event_id": "schedule-event-2"},
+                run_id=str(uuid4()),
+            )
 
     def test_status_reads_are_thread_safe_but_execution_stays_on_owner_thread(self):
         result = self.runner.start(task_flow())
