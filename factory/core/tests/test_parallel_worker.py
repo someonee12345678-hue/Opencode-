@@ -78,6 +78,27 @@ def test_shared_workers_respect_lane_caps_and_renew_leases(config):
     second._execute_claimed(last, 0.01)
 
 
+def test_factory_pollers_are_isolated_restartable_and_joined(config):
+    app = FactoryApp(config)
+    poll_started, release_poll, claimed = threading.Event(), threading.Event(), threading.Event()
+    app.poll_watcher_once = lambda: (poll_started.set(), release_poll.wait(3))
+    app._run_job = lambda job: claimed.set() or {
+        "id": job["id"], "status": "done",
+    }
+    worker = app.start_worker(interval=0.01)
+    threads = app.worker_threads
+    try:
+        assert poll_started.wait(2)
+        assert app.start_worker(interval=0.01) is worker
+        assert all(app.worker_threads[name] is thread for name, thread in threads.items())
+        app.queue.enqueue({"id": "poll-independent", "target": "generic"})
+        assert claimed.wait(2)
+    finally:
+        release_poll.set()
+        assert app.stop_worker(timeout=3)
+    assert all(not thread.is_alive() for thread in app.worker_threads.values())
+
+
 def test_lost_lease_cannot_complete_or_requeue(config, monkeypatch):
     config["workers"] = {"lease_seconds": 0.12}
     app = FactoryApp(config)

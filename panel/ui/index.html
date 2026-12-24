@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Panel</title>
+  <meta name="theme-color" content="#17212b">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/theme.css">
   <script src="/app.js" defer></script>
 </head>
@@ -40,7 +43,8 @@
       <div class="pairing">
         <label for="paired">Paired write token</label>
         <input id="paired" type="password" autocomplete="off">
-        <p>The token stays in this page and is sent only with approval requests and decisions.</p>
+        <button id="forget-token" type="button">Forget token</button>
+        <p>The token is stored in this browser on this device and sent only with panel requests that need it. Use only on a trusted device; choose “Forget token” to remove it.</p>
       </div>
       <div class="content"></div>
     </section>
@@ -116,5 +120,20 @@
       <a id="flow-download" hidden></a>
     </section>
   </main>
+  <dialog id="token-prompt" aria-labelledby="token-prompt-title"
+          aria-describedby="token-prompt-description">
+    <form id="token-prompt-form" novalidate>
+      <h2 id="token-prompt-title">Connect to the control panel</h2>
+      <p id="token-prompt-description">Enter the paired write token to enable panel actions. It will be stored in this browser on this device.</p>
+      <label for="token-prompt-input">Paired write token</label>
+      <input id="token-prompt-input" type="password" autocomplete="off"
+             aria-describedby="token-prompt-description token-prompt-error">
+      <p id="token-prompt-error" role="alert" hidden></p>
+      <div class="token-prompt-actions">
+        <button id="token-prompt-cancel" type="button">Continue without a token</button>
+        <button type="submit">Save token</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

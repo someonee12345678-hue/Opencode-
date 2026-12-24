@@ -37,6 +37,15 @@ def test_ticket_lookup_after_enqueue():
     assert queue.ticket("missing")["position"] == 0
 
 
+def test_snapshot_omits_unrepresentable_queue_timestamp():
+    queue = JobQueue()
+    queue.enqueue({"id": "out-of-range", "_queued": 1e300})
+    snapshot = queue.snapshot()
+    assert len(snapshot) == 1
+    assert snapshot[0]["job_id"].startswith("factory-")
+    assert snapshot[0]["queued_at"] is None
+
+
 def test_pop_skips_busy_lane_without_reordering_it():
     queue = JobQueue()
     queue.enqueue({"id": "a", "target": "busy"})
