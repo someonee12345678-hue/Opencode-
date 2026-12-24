@@ -231,7 +231,14 @@ class Controller:
                 pass
 
     def takeover(self, job_id, lane_name):
-        """Atomically queue a stalled public job for a router-validated lane."""
+        """Atomically queue a stalled public job for a router-validated lane.
+
+        A job that is still running can also be taken over: the request is
+        recorded as a fence (takeover_lane/handoff_note) while the state
+        stays 'running', and run_queue honours the fence when the current
+        lane's run returns — that run's result is discarded and the job is
+        re-queued for the new lane instead of being marked done.
+        """
         row = self.db.execute(
             "SELECT envelope,state,approved FROM jobs WHERE id=?", (job_id,),
         ).fetchone()
@@ -239,7 +246,7 @@ class Controller:
             return False
         encoded, state, approved = row
         job = json.loads(encoded)
-        if (state != "blocked" or job["privacy"] != "public"
+        if (state not in {"blocked", "running"} or job["privacy"] != "public"
                 or job["kind"] == "control" or not isinstance(lane_name, str)):
             return False
         lane = next((item for item in self.lanes if item["name"] == lane_name), None)
@@ -261,13 +268,52 @@ class Controller:
         except (TypeError, UnicodeError):
             return False
         with self.db:
+            if state == "running":
+                # Fence only: run_queue discards the in-flight result and
+                # re-queues the job for the new lane when the run returns.
+                cursor = self.db.execute(
+                    "UPDATE jobs SET takeover_lane=?,handoff_note=?,progress=? "
+                    "WHERE id=? AND state='running'",
+                    (lane_name, note, _stamp(self.clock()), job_id),
+                )
+            else:
+                cursor = self.db.execute(
+                    "UPDATE jobs SET state='queued',takeover_lane=?,handoff_note=?,progress=? "
+                    "WHERE id=? AND state='blocked'",
+                    (lane_name, note, _stamp(self.clock()), job_id),
+                )
+        if cursor.rowcount != 1:
+            return False
+        self._panel_changed()
+        return True
+
+    def _takeover_fence(self, job_id, takeover_lane_at_fetch):
+        """Return the fence lane if a takeover was requested mid-run."""
+        row = self.db.execute(
+            "SELECT takeover_lane FROM jobs WHERE id=?", (job_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        current = row[0]
+        if current is not None and current != takeover_lane_at_fetch:
+            return current
+        return None
+
+    def _apply_takeover_fence(self, job_id, fence_lane, job):
+        """Discard the in-flight run and re-queue the job for its new lane."""
+        with self.db:
             cursor = self.db.execute(
-                "UPDATE jobs SET state='queued',takeover_lane=?,handoff_note=?,progress=? "
-                "WHERE id=? AND state='blocked'",
-                (lane_name, note, _stamp(self.clock()), job_id),
+                "UPDATE jobs SET state='queued',lane=NULL,result=NULL,progress=? "
+                "WHERE id=? AND state='running'",
+                (_stamp(self.clock()), job_id),
             )
         if cursor.rowcount != 1:
             return False
+        self.router.ledger.append(
+            event="takeover_fenced", lane=fence_lane, kind=job["kind"],
+            privacy=job["privacy"], error=None, next_action="requeue",
+            reference=job_id,
+        )
         self._panel_changed()
         return True
 
@@ -435,6 +481,11 @@ class Controller:
                         preferred_lane=takeover_lane,
                     )
             except Exception:
+                # A takeover requested mid-run fences even a failed run:
+                # the job goes to its new lane, not to 'uncertain'.
+                fence = self._takeover_fence(job_id, takeover_lane)
+                if fence is not None and self._apply_takeover_fence(job_id, fence, job):
+                    continue
                 # The executor may have run before an error: require explicit reconciliation.
                 if pinned:
                     result = {"status": "uncertain", "lane": previous_lane,
@@ -443,6 +494,12 @@ class Controller:
                     with self.db:
                         self.db.execute("UPDATE jobs SET state='uncertain' WHERE id=?", (job_id,))
                     continue
+            # Fenced live takeover: a takeover approved while this job was
+            # running discards this run's result; the job resumes on the
+            # new lane from its record on the next queue pass.
+            fence = self._takeover_fence(job_id, takeover_lane)
+            if fence is not None and self._apply_takeover_fence(job_id, fence, job):
+                continue
             status = result["status"]
             state = {"stalled": "blocked", "needs_approval": "approval"}.get(status, status)
             if status == "selected" and execute is None:

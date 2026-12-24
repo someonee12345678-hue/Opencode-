@@ -138,6 +138,39 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(handoffs[0][0], "cloud")
         self.assertIn("allowance_exhausted", handoffs[0][1])
 
+    def test_live_takeover_fences_the_running_job(self):
+        task = job()
+        self.controller.submit(task)
+        seen = []
+
+        def execute(lane_info, current):
+            seen.append(lane_info["name"])
+            if len(seen) == 1:
+                # Owner-approved takeover lands while the job is running.
+                self.assertTrue(self.controller.takeover(task["id"], "cloud"))
+                return "old-lane-result"
+            return "new-lane-result"
+
+        self.controller.run_queue(execute=execute, allowance=available)
+        row = self.controller.jobs()[0]
+        # The in-flight result was fenced off: not done, re-queued for the
+        # takeover lane with its handoff note kept.
+        self.assertEqual(row["state"], "queued")
+        fence = self.controller.db.execute(
+            "SELECT takeover_lane FROM jobs WHERE id=?", (task["id"],),
+        ).fetchone()
+        self.assertEqual(fence[0], "cloud")
+        self.controller.run_queue(execute=execute, allowance=available)
+        row = self.controller.jobs()[0]
+        self.assertEqual(row["state"], "done")
+        self.assertEqual(row["lane"], "cloud")
+        self.assertEqual(seen, ["cloud", "cloud"])
+
+    def test_takeover_refused_for_queued_job(self):
+        task = job()
+        self.controller.submit(task)
+        self.assertFalse(self.controller.takeover(task["id"], "cloud"))
+
     def test_unrun_job_stays_in_stalled_list_after_a_day(self):
         self.controller.submit(job())
         self.now += timedelta(days=1)
