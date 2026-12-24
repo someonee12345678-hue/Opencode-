@@ -43,6 +43,8 @@ Requests use JSON and are size-limited.
 * `POST /v1/jobs/result` — `job_id`, `lease_token`, a result containing only
   `status`, `reason`, and/or `passed`, plus optional test metadata and numeric
   cost counters. A successful result advances to the next step.
+* `POST /v1/jobs/help` — the holder asks another lane for help on the active
+  step, or the assigned helper answers. See "Help calls" below.
 
 Stale leases return `409`; a lane that is not eligible returns `403`. Every
 claim is fenced by its lease token. The store expires abandoned leases so a
@@ -52,10 +54,35 @@ ineligible for legal work even if a step explicitly names one.
 ## MCP
 
 `POST /mcp` implements the JSON-RPC MCP `initialize`, `tools/list`, and
-`tools/call` methods. It exposes `jobs.claim`, `jobs.checkpoint`, and
-`jobs.result`, with the same authorization, validation, leases, and result
-restrictions as the HTTP API. Send `notifications/initialized` after
-initialization. MCP requests also require `X-Panel-Token`.
+`tools/call` methods. It exposes `jobs.claim`, `jobs.checkpoint`,
+`jobs.result`, and `jobs.help`, with the same authorization, validation,
+leases, and result restrictions as the HTTP API. Send
+`notifications/initialized` after initialization. MCP requests also require
+`X-Panel-Token`.
+
+## Help calls
+
+A lane holding a step can ask another lane for help without giving up the
+job. `POST /v1/jobs/help` with `job_id`, the holder's `lease_token`,
+`stuck_on` (what it is stuck on, bounded plain text — no private payload),
+`kind` (one of `review`, `second_attempt`, `missing_capability`), and an
+optional `step`, which must name the active step. The request is stored on
+the job record as a step event. The router picks the helper with the same
+rules as a step assignment — the capability register, never a lane that is
+off, never DeepSeek for legal or legal-engine work, and Gemini and OpenCode
+stay off — and never the requesting lane itself. The response is
+`{"help": <event>}` with the chosen `helper` and `status: "open"`.
+
+The first assignment is kept: a help request never changes the job's lane,
+step lanes, or lease, and the original lane continues the step. A job gets
+at most 2 helpers; a further request (or one with no eligible helper) is
+recorded with `helper: null` and `status: "fallback"`, and the caller
+follows the normal fallback. The assigned helper answers through the same
+call with `job_id`, `help_id` (the event id), its `lane`, and an `answer`
+with only `status`, `reason`, and/or `passed`; the answer attaches to the
+same record and the event becomes `"answered"`. Open help requests are
+listed in the queue payload as `help_requests` and shown on the panel Queue
+screen. MCP exposes the same call as the `jobs.help` tool.
 
 ## Shared Git workspace
 
