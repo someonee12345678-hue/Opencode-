@@ -14,6 +14,10 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import PurePosixPath
 
+_REPOSITORY_ROOT = str(Path(__file__).resolve().parents[3])
+if _REPOSITORY_ROOT not in sys.path:
+    sys.path.insert(0, _REPOSITORY_ROOT)
+
 from .adapters.chatbot import chatbot_from_config
 from .adapters.storage import Fingerprints, Ledger
 from .adapters.telephony import telephony_from_config
@@ -33,8 +37,8 @@ from .self_audit import SelfAudit
 from .test_manifest import ManifestError, collect_manifest, compare_manifests
 from .watchdog import Watchdog
 from .workspace import WorkspaceError, WorkspaceManager
+from panel.jobs import CanonicalQueueView, JobStore
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from panel.register import LaneScoreStore, default_lane_score_path
 
 
@@ -223,6 +227,27 @@ class FactoryApp:
             backend=queue_backend,
             lane_caps=caps,
         ))
+        job_store_path = os.environ.get("OPENCODE_JOBS_DB") or storage.get("job_store")
+        self.job_store = JobStore(job_store_path) if job_store_path else None
+        if self.job_store is not None:
+            for record in self.queue.all():
+                canonical_job = CanonicalQueueView._canonical_job(record["job"])
+                if self.job_store.get(canonical_job["id"]) is not None:
+                    continue
+                self.job_store.create(canonical_job)
+                status = {
+                    "queued": "queued", "leased": "running", "completed": "done",
+                }.get(record["state"], "queued")
+                self.job_store.update(
+                    canonical_job["id"], status=status, lane=record.get("lane"),
+                    result=record.get("result"),
+                )
+                self.job_store.import_queue_events(
+                    canonical_job["id"], self.queue.events(canonical_job["id"]),
+                )
+            self.queue = LaneAwareQueue(
+                CanonicalQueueView(self.queue, self.job_store, lane_caps=caps)
+            )
         self.registry = LaneRegistry()
         lane_timeout = float(workers.get("lane_timeout_seconds", max(
             self._lease_seconds * 2, 60,
@@ -252,6 +277,8 @@ class FactoryApp:
         self._builtin_lanes = {"local", "github", "phone", "browser"}
         self._managed_lanes = set(self._builtin_lanes)
         self.watchdog.persist()
+        if self.job_store is not None:
+            self.job_store.record_live_lanes(self.registry.snapshot())
         self._lease_context = threading.local()
         self.controls = controls_from_environment() or JobControls()
         self._pipeline_ledger = _PipelineLedger(self.ledger)
@@ -444,13 +471,19 @@ class FactoryApp:
         if name not in self._builtin_lanes:
             self._managed_lanes.discard(name)
         self.watchdog.persist()
+        self._persist_live_lanes()
         return lane
 
     def heartbeat_lane(self, name):
         if not self.registry.heartbeat(name):
             return False
         self.watchdog.persist()
+        self._persist_live_lanes()
         return True
+
+    def _persist_live_lanes(self):
+        if self.job_store is not None:
+            self.job_store.record_live_lanes(self.registry.snapshot())
 
     def result(self, job_id):
         row = self.queue.get(job_id)
@@ -731,6 +764,7 @@ class FactoryApp:
             for name in self._managed_lanes:
                 self.registry.heartbeat(name)
             self.watchdog.check()
+            self._persist_live_lanes()
             claim = self.registry.claim(
                 self.queue,
                 self._lease_seconds,

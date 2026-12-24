@@ -1,5 +1,8 @@
 # Panel router
 
+For the shared panel/factory job record, cross-lane checkpoints, HTTP and MCP
+client protocol, see [INTEROP.md](INTEROP.md).
+
 ## Run it on your phone
 
 In Termux, paste this command. It installs Git and clones the
@@ -79,6 +82,8 @@ An unknown or weak task cell is never eligible. The map's `ok` coding cells
 are operational evidence, not certification or a measured quality score.
 The `uses` list records known uses but is not a routing filter: callers must
 distinguish builds from reviews and research within the broad envelope kinds.
+Muse remains available for unrelated reviews, but its `blocked_sources` entry
+keeps Folder Agent jobs, handoffs, and backups from routing to it.
 
 ## Add a lane
 

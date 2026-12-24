@@ -319,6 +319,7 @@ class ControllerTests(unittest.TestCase):
         self.now += timedelta(days=30)
         self.controller.prune()
         self.assertEqual(self.controller.db.execute("SELECT envelope FROM jobs").fetchone()[0], "{}")
+        self.assertEqual(self.controller.job_store.get(task["id"])["job"], {})
         with self.assertRaises(ValueError):
             self.controller.submit(task)
 
