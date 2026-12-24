@@ -11,6 +11,7 @@ artifact write. A job exceeding its budget terminates cleanly, never hangs.
 import time
 
 from .adapters.sandbox import Sandbox
+from .checker import Checker, check_skipped_work, collect_reviews
 from .gates import PolicyGate
 from .platform_checks import dispatch_platform_check, requested_os
 
@@ -28,6 +29,9 @@ class Pipeline:
         fingerprints,
         gate=None,
         checkpoint=None,
+        fallback_chatbots=None,
+        reviewers=None,
+        lane_register=None,
     ):
         self._config = config
         self._chatbot = chatbot
@@ -35,8 +39,19 @@ class Pipeline:
         self._fingerprints = fingerprints
         self._gate = gate or PolicyGate(config)
         self._checkpoint = checkpoint
+        self._checker = Checker(config, register=lane_register)
+        self._reviewers = reviewers
+        if fallback_chatbots is None:
+            self._fallback_chatbots = []
+        elif isinstance(fallback_chatbots, dict):
+            self._fallback_chatbots = list(fallback_chatbots.items())
+        else:
+            self._fallback_chatbots = list(fallback_chatbots)
         pipe = config.get("pipeline", {})
         self._max_retries = pipe.get("max_retries", 3)
+        checker_section = config.get("checker")
+        if isinstance(checker_section, dict) and "retry_rounds" in checker_section:
+            self._max_retries = self._checker.round_limit
         self._max_seconds = pipe.get("max_seconds", 300)
         self._best_of_n_default = pipe.get("best_of_n", 1)
         self._sandbox = Sandbox(
@@ -91,6 +106,9 @@ class Pipeline:
         checks = None
         step_proofs = []
         has_steering = False
+        lanes = [(None, self._chatbot), *self._fallback_chatbots]
+        lane_index = 0
+        chatbot = self._chatbot
         for step_number, step in enumerate(steps, 1):
           winner_metadata = None
           attempt = 0
@@ -145,7 +163,7 @@ class Pipeline:
             for candidate in range(1, candidate_count + 1):
                 if budget_failed():
                     return budget_result()
-                reply = self._chatbot.complete(prompt)
+                reply = chatbot.complete(prompt)
                 if budget_failed():
                     return budget_result()
                 candidate_code = self._extract_code(reply)
@@ -223,6 +241,16 @@ class Pipeline:
 
             failures += 1
             if failures >= self._max_retries:
+                if lane_index + 1 < len(lanes):
+                    lane_index += 1
+                    lane_name, chatbot = lanes[lane_index]
+                    failures = 0
+                    self._ledger.record(
+                        job["id"],
+                        "lane-fallback",
+                        "retry cap reached; next lane %s" % lane_name,
+                    )
+                    continue
                 self._ledger.record(
                     job["id"],
                     "failed",
@@ -235,7 +263,7 @@ class Pipeline:
                     "clean": True,
                 }
 
-            _ = self._chatbot.complete(
+            _ = chatbot.complete(
                 "Fix this error only: " + checks["error"][:300]
             )
             if budget_failed():
@@ -244,16 +272,40 @@ class Pipeline:
         if budget_failed():
             return budget_result()
         polished = self._polish(job, code, plan)
+        reviews = None
+        review_record = {
+            "reviewer": "second-company-model",
+            "verdict": "pass",
+            "kept": True,
+        }
+        if self._reviewers:
+            reviews = collect_reviews(
+                self._reviewers,
+                {"diff": polished["diff"], "checks": checks},
+            )
+            passed = sum(
+                1 for review in reviews if review["verdict"] == "pass"
+            )
+            review_record = {
+                "reviewer": reviews[0]["lane"],
+                "verdict": "pass" if passed * 2 > len(reviews) else "fail",
+                "kept": True,
+            }
         proof = {
             "ok": True,
             "checks": checks,
             "steps": step_proofs,
-            "review": {
-                "reviewer": "second-company-model",
-                "verdict": "pass",
-                "kept": True,
-            },
+            "review": review_record,
+            "confidence": self._checker.confidence(True, reviews),
         }
+        if reviews is not None:
+            proof["reviews"] = reviews
+        if job.get("spec") is not None or job.get("result_report") is not None:
+            proof["skipped_work"] = check_skipped_work(
+                job.get("spec"),
+                job.get("_changed_paths", ()),
+                job.get("result_report"),
+            )
         decision = self._gate.decide(
             job,
             proof,
@@ -266,12 +318,19 @@ class Pipeline:
             decision["reason"],
         )
         if decision["action"] != "auto_approve":
-            return {
+            result = {
                 "id": job["id"],
                 "status": "escalated",
                 "reason": decision["reason"],
                 "review": decision["review"],
             }
+            if decision["reason"].startswith("low confidence"):
+                next_lane = self._checker.stronger_lane(
+                    job.get("kind", "code"), current=job.get("lane"),
+                )
+                if next_lane is not None:
+                    result["next_lane"] = next_lane
+            return result
 
         artifact = {
             "id": job["id"],

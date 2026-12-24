@@ -71,5 +71,6 @@
     "auth_token_env": "TWILIO_TOKEN",
     "from_number": ""
   },
-  "server": {"host": "127.0.0.1", "port": 8085}
+  "server": {"host": "127.0.0.1", "port": 8085},
+  "checker": {"retry_rounds": 3, "pass_confidence": 0.8}
 }
