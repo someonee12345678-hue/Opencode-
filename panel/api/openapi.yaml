@@ -1074,6 +1074,31 @@ components:
             - type: boolean
             - type: string
               const: unknown
+        merge_readiness:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [lanes]
+              properties:
+                lanes:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [lane, marked_ready, merged_without_fix_rounds, rate]
+                    properties:
+                      lane:
+                        type: string
+                      marked_ready:
+                        type: integer
+                        minimum: 0
+                      merged_without_fix_rounds:
+                        type: integer
+                        minimum: 0
+                      rate:
+                        type: [number, "null"]
+            - type: string
+              const: unknown
     UsageLane:
       type: object
       additionalProperties: false

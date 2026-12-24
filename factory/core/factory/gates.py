@@ -14,6 +14,16 @@ class PolicyGate:
         self._max_diff = (
             config.get("pipeline", {}).get("max_diff_lines", 400)
         )
+        checker = config.get("checker", {})
+        threshold = (
+            checker.get("pass_confidence", 0.8)
+            if isinstance(checker, dict) else 0.8
+        )
+        if (not isinstance(threshold, (int, float))
+                or isinstance(threshold, bool)
+                or not 0.0 <= threshold <= 1.0):
+            raise ValueError("checker pass_confidence must be between 0 and 1")
+        self._pass_confidence = float(threshold)
 
     def decide(
         self,
@@ -61,6 +71,23 @@ class PolicyGate:
             return {
                 "action": "escalate",
                 "reason": "locked test changed",
+                "review": review,
+            }
+        skipped_work = proof.get("skipped_work")
+        if skipped_work is not None and not skipped_work.get("ok"):
+            return {
+                "action": "escalate",
+                "reason": "unreported skip or change",
+                "review": review,
+            }
+        confidence = proof.get("confidence")
+        if confidence is not None and confidence < self._pass_confidence:
+            return {
+                "action": "escalate",
+                "reason": (
+                    "low confidence %.2f below threshold %.2f"
+                    % (confidence, self._pass_confidence)
+                ),
                 "review": review,
             }
         if not self._auto:

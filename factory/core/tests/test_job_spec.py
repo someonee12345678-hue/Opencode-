@@ -80,7 +80,9 @@ def test_pipeline_plan_check_runs_before_generate(config, workspace):
     assert result["uncovered"] == ["deploy the rocket safely"]
     assert "artifact" not in result
 
-    passing = {"id": "spec2", "text": "build a quote checker", "spec": SPEC}
+    # Every result with a spec also reports what it skipped or changed (B15 checker).
+    passing = {"id": "spec2", "text": "build a quote checker", "spec": SPEC,
+               "result_report": {"changed": [], "skipped": []}}
     result = pipeline.run(passing)
     assert result["status"] == "packaged"
 
