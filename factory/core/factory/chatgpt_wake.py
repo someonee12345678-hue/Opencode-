@@ -296,7 +296,7 @@ def _ensure_draft(api, default_branch, owner):
             raise ValueError("existing pull request is not a draft")
     else:
         pull = api.call("POST", "/pulls", {
-            "title": "ChatGPT wake", "head": "chatgpt/wake",
+            "title": "ChatGPT wake: do not merge", "head": "chatgpt/wake",
             "base": default_branch, "draft": True,
             "body": "ChatGPT wake job publication.",
         })
