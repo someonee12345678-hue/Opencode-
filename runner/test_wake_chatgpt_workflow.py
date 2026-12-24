@@ -13,7 +13,9 @@ class WakeWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(permissions)
         self.assertEqual(permissions.group(1).splitlines(),
                          ["  contents: write", "  pull-requests: write"])
-        self.assertIn("queue: max", text)
+        # Runs may overlap: the publisher writes with the file sha and retries,
+        # so no concurrency group (which would drop a pending wake) is used.
+        self.assertNotIn("concurrency:", text)
         self.assertIn("persist-credentials: false", text)
         self.assertIn("python3 -m factory.chatgpt_wake", text)
         self.assertNotIn("secrets.", text)
