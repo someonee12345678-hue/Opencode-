@@ -6,7 +6,14 @@ const sources = ["nodes", "queue", "approvals", "usage", "logs", "morning-report
 const sample = document.querySelector("#sample");
 const connection = document.querySelector("#connection");
 const token = document.querySelector("#paired");
+const forgetToken = document.querySelector("#forget-token");
+const tokenPrompt = document.querySelector("#token-prompt");
+const tokenPromptForm = document.querySelector("#token-prompt-form");
+const tokenPromptInput = document.querySelector("#token-prompt-input");
+const tokenPromptError = document.querySelector("#token-prompt-error");
+const tokenPromptCancel = document.querySelector("#token-prompt-cancel");
 const markRead = document.querySelector("#mark-read");
+const tokenStorageKey = "panel-write-token";
 let reportTime = null;
 let generation = 0;
 let checkpoint = null;
@@ -16,6 +23,74 @@ try {
 } catch (_) {
   // The report still works for the default window without browser storage.
 }
+function showTokenPromptError(message) {
+  tokenPromptError.textContent = message;
+  tokenPromptError.hidden = !message;
+  if (message) tokenPromptInput.setAttribute("aria-invalid", "true");
+  else tokenPromptInput.removeAttribute("aria-invalid");
+}
+
+function openTokenPrompt() {
+  if (typeof tokenPrompt.showModal === "function") tokenPrompt.showModal();
+  else tokenPrompt.setAttribute("open", "");
+  tokenPromptInput.focus();
+}
+
+function closeTokenPrompt() {
+  if (typeof tokenPrompt.close === "function") tokenPrompt.close();
+  else tokenPrompt.removeAttribute("open");
+}
+
+function storeToken() {
+  try {
+    if (token.value) localStorage.setItem(tokenStorageKey, token.value);
+    else localStorage.removeItem(tokenStorageKey);
+    return true;
+  } catch (_) {
+    connection.textContent = "Browser storage is unavailable; the token will not persist.";
+    return false;
+  }
+}
+
+try {
+  token.value = localStorage.getItem(tokenStorageKey) ?? "";
+} catch (_) {
+  connection.textContent = "Browser storage is unavailable; a token can only be used for this visit.";
+}
+if (!token.value) openTokenPrompt();
+
+token.addEventListener?.("input", storeToken);
+forgetToken?.addEventListener?.("click", () => {
+  token.value = "";
+  tokenPromptInput.value = "";
+  storeToken();
+  token.dispatchEvent?.(new Event("change"));
+});
+tokenPromptForm.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!tokenPromptInput.value.trim()) {
+    showTokenPromptError("Enter a token, or continue without one.");
+    tokenPromptInput.focus();
+    return;
+  }
+  token.value = tokenPromptInput.value;
+  storeToken();
+  tokenPromptInput.value = "";
+  showTokenPromptError("");
+  closeTokenPrompt();
+  token.dispatchEvent?.(new Event("change"));
+});
+tokenPromptCancel.addEventListener("click", () => {
+  tokenPromptInput.value = "";
+  showTokenPromptError("");
+  closeTokenPrompt();
+  connection.textContent = "No paired token entered; the panel remains read-only.";
+});
+tokenPrompt.addEventListener("cancel", () => {
+  tokenPromptInput.value = "";
+  showTokenPromptError("");
+  connection.textContent = "No paired token entered; the panel remains read-only.";
+});
 
 function flowRunNodeNeedsApproval(run, node) {
   return Boolean(node.output === "needs_approval" ||

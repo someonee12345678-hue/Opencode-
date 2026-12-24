@@ -1,5 +1,28 @@
 # Panel router
 
+For the shared panel/factory job record, cross-lane checkpoints, HTTP and MCP
+client protocol, see [INTEROP.md](INTEROP.md).
+
+## Run it on your phone
+
+In Termux, paste this command. It installs Git and clones the
+repository on a clean home; reruns use the existing checkout, which the
+installer fast-forward updates:
+
+```sh
+(set -e; pkg update -y; pkg install -y git; mkdir -p "$HOME/repos"; if [ ! -d "$HOME/repos/Opencode-/.git" ]; then if [ -e "$HOME/repos/Opencode-" ]; then printf '%s\n' "$HOME/repos/Opencode- exists but is not a git checkout." >&2; exit 1; fi; git clone --depth 1 https://github.com/someonee12345678-hue/Opencode-.git "$HOME/repos/Opencode-"; fi; bash "$HOME/repos/Opencode-/phone/install_panel.sh")
+```
+
+The installer installs the required Termux packages, clones or fast-forward
+updates this repository, and creates a private state directory and write token
+outside the checkout. It starts the panel and adds a Termux:Boot script so it
+starts after reboot; install the Termux:Boot and Termux:API Android apps to use
+those features. Open `http://localhost:8765/` on the phone.
+To enter the paired write token in the browser, copy it without displaying it
+with `termux-clipboard-set < "$HOME/.local/state/opencode-panel/write-token"`,
+paste it into the prompt, then clear the clipboard with
+`termux-clipboard-set </dev/null`. Do not use `cat` to display the token.
+
 ## Flows
 
 Flow definitions are configuration, not a place for secrets, case files or
@@ -13,7 +36,9 @@ outside the repository for versioned flow storage. The normal API server
 connects the flow runner to the controller on its owner thread; set
 `PANEL_CONTROLLER_STATE_DIR` to a separate private, persistent directory
 outside the repository for controller and run state. A run whose saved
-definition has changed is not replayed.
+definition has changed is not replayed. `python -m panel.app` also
+connects a flow runner and dispatcher, using private state outside the
+repository.
 
 The runner executes checks, parallel split/join, capped retries, HTTP
 requests, and approval-bound merge/publish effects through trusted callbacks.
@@ -64,6 +89,8 @@ An unknown or weak task cell is never eligible. The map's `ok` coding cells
 are operational evidence, not certification or a measured quality score.
 The `uses` list records known uses but is not a routing filter: callers must
 distinguish builds from reviews and research within the broad envelope kinds.
+Muse remains available for unrelated reviews, but its `blocked_sources` entry
+keeps Folder Agent jobs, handoffs, and backups from routing to it.
 
 ## Add a lane
 
@@ -282,9 +309,10 @@ is a snapshot, not a reservation for concurrent or in-flight work.
 
 Open `http://localhost:8765/` on the same device for the six-screen interface.
 The sample-data switch uses fictional fixtures and disables approval writes.
-For live approvals, enter the paired token in the page; it is not saved by
-the interface. The page refreshes on panel events and periodically to pick up
-external ledger or controller changes.
+For live approvals, enter the paired token in the page; it is stored in this
+browser's local storage on this device. Use only on a trusted device and choose
+**Forget token** to remove it. The page refreshes on panel events and
+periodically to pick up external ledger or controller changes.
 
 Set `PANEL_CONTROLLER_STATE_DIR` to the controller's existing private state
 directory to include its completed, failed and newly stalled jobs in the
