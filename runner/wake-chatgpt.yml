@@ -1,0 +1,35 @@
+name: ChatGPT wake
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number (blank selects the oldest eligible issue)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: chatgpt-wake
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out the trusted default branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Publish the wake
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+          PYTHONPATH: factory/core
+        run: python3 -m factory.chatgpt_wake

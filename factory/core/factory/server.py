@@ -22,6 +22,7 @@ from .adapters.phone_bridge import PhoneBridgeLane
 from .adapters.browser_lane import BrowserFallbackLane
 from .control import JobControls, controls_from_environment
 from .clarification import clarify
+from .chatgpt_dispatch import ChatGPTDispatch
 from .github_lane import GitHubLane
 from .pipeline import Pipeline
 from .publish import PublishRefused, Publisher
@@ -36,6 +37,8 @@ from .workspace import WorkspaceError, WorkspaceManager
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from panel.register import LaneScoreStore, default_lane_score_path
+from panel.register import load_register
+from panel.router import Router
 
 
 def verify_pr_test_manifest(workspace_manager, recipe_store, repository, job, pr,
@@ -315,6 +318,19 @@ class FactoryApp:
             github.get("poll_seconds", 30)
         )
         self._last_github_poll = 0.0
+        wake = config.get("chatgpt_wake", {})
+        self.chatgpt_dispatch = None
+        if wake.get("enabled") is True and wake.get("publisher_pacing_verified") is True:
+            duration = wake.get("deadline_seconds")
+            if (isinstance(duration, bool) or not isinstance(duration, (int, float))
+                    or not math.isfinite(duration) or duration <= 0):
+                raise ValueError("invalid ChatGPT wake deadline")
+            if (not isinstance(wake.get("owner"), str) or not wake["owner"]
+                    or wake.get("wake_branch") != "chatgpt/wake"
+                    or not isinstance(wake.get("ref"), str) or not wake["ref"]
+                    or not isinstance(wake.get("token_env"), str) or not wake["token_env"]):
+                raise ValueError("invalid ChatGPT wake configuration")
+            self.chatgpt_dispatch = ChatGPTDispatch(wake, self.queue)
         self.self_audit = SelfAudit(
             self.fingerprints,
             self.ledger,
@@ -403,6 +419,19 @@ class FactoryApp:
         payload = envelope["payload"]
         if not isinstance(payload, dict):
             raise ValueError("invalid payload")
+        if payload.get("target") == "chatgpt":
+            number = payload.get("issue_number")
+            if (self.chatgpt_dispatch is None or set(payload) != {"target", "issue_number"}
+                    or type(number) is not int or number < 1
+                    or envelope.get("kind") not in ("code", "report")):
+                raise ValueError("invalid or disabled ChatGPT wake")
+            job = {
+                "id": key, "origin": "panel", "target": "chatgpt",
+                "required_resources": ["github"], "privacy": "public",
+                "kind": envelope["kind"], "issue_number": number,
+                "_chatgpt_wake": True,
+            }
+            return self.queue.enqueue(job)
         text = payload.get("text")
         target = payload.get("target", "github")
         if not isinstance(text, str) or not text.strip():
@@ -482,6 +511,8 @@ class FactoryApp:
 
     def _run_job(self, job):
         self._assert_lease()
+        if job.get("_chatgpt_wake") is True:
+            return self._run_chatgpt_wake(job)
         if self._lane(job) == "browser":
             return self._run_browser_job(job)
         if self._lane(job) == "phone":
@@ -693,6 +724,46 @@ class FactoryApp:
                    for prefix in protected if prefix):
                 return False
         return True
+
+    def _run_chatgpt_wake(self, job):
+        if self.chatgpt_dispatch is None:
+            return self._wait(job, "ChatGPT wake disabled")
+        claim, _ = self._lease_context.value
+        job.setdefault("_chatgpt_deadline",
+                       job["_queued"] + self._config["chatgpt_wake"]["deadline_seconds"])
+        outcome = self.chatgpt_dispatch.process(claim)
+        status = outcome["status"]
+        if status == "deadline":
+            return self._chatgpt_fallback(job)
+        if status == "result_recorded":
+            return {"id": job["id"], "status": status, "comment_id": outcome["comment_id"]}
+        return self._wait(job, "ChatGPT wake: " + status)
+
+    def _chatgpt_fallback(self, job):
+        class NoPayloadLedger:
+            def append(self, **kwargs):
+                pass
+
+        lanes = load_register()
+        source = next((lane for lane in lanes if lane["name"] == "chatgpt"), None)
+        backup = source.get("backup") if source else None
+        candidates = [lane for lane in lanes if lane["name"] == backup]
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        envelope = {
+            "version": "adapter/1", "id": job["id"], "idempotency_key": job["id"],
+            "kind": job["kind"], "target": "panel", "privacy": "public",
+            "payload": {}, "payload_ref": None, "priority": 0, "deadline": None,
+            "approval": "none", "reply_to": "queue", "created": now,
+        }
+        choice = Router(candidates, NoPayloadLedger()).route(envelope, legal=True)
+        if choice.get("status") == "manual":
+            result = {"id": job["id"], "status": "manual_handoff",
+                      "lane": choice["lane"], "issue_number": job["issue_number"]}
+        else:
+            result = {"id": job["id"], "status": "handoff_blocked",
+                      "reason": "no eligible manual backup", "issue_number": job["issue_number"]}
+        self.ledger.record(job["id"], result["status"], "ChatGPT wake deadline")
+        return result
 
     def _wait(self, job, reason, **details):
         job["_retry_after"] = time.time() + max(1.0, self._github_interval)
