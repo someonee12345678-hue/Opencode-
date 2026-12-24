@@ -3,8 +3,14 @@ info:
   title: Local Panel API
   version: 1.0.0
   description: >-
-    Local panel API. Flow definitions may contain private configuration and
-    content; every flow endpoint requires the paired panel token.
+    Read-mostly, local panel data contract. Responses contain metadata only;
+    job payloads and child content are never served. Panel writes may include
+    Idempotency-Key; a private action store is created in the user's state
+    directory by default and may be configured explicitly. Reused
+    keys with different request bytes return 409. Interrupted actions and
+    approval retries after restart return 409 idempotency_uncertain rather than
+    repeating a possibly completed effect. Flow definitions may contain private
+    configuration and content; every flow endpoint requires the paired panel token.
 servers:
   - url: http://localhost:{port}
     description: Local-only default
@@ -89,6 +95,42 @@ paths:
           description: Job is already in that pause state, or its note buffer is full.
         "503":
           description: No factory control backend is connected.
+  /v1/queue/{job_id}/takeover:
+    post:
+      operationId: requestTakeover
+      summary: Request an approval-gated takeover
+      description: >-
+        Creates a pending approval only. No backend is configured by default.
+        Even with a callback configured, approval currently refuses the action
+        because trusted routing, capability and legal classification are absent.
+      security:
+        - PanelWriteToken: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lane]
+              properties:
+                lane:
+                  type: string
+      responses:
+        "201":
+          description: Pending approval, not a completed handoff.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          description: Handoff backend or audit unavailable.
   /v1/lanes:
     get:
       operationId: getLanes
@@ -188,10 +230,10 @@ paths:
   /v1/usage:
     get:
       operationId: getUsage
-      summary: Get lane usage, including available live meter readings
+      summary: Get lane usage and rolling measured lane performance
       responses:
         "200":
-          description: Used and remaining allowance, or unknown when unreported.
+          description: Quotas and recent ledger/factory measurements; unavailable values are unknown.
           content:
             application/json:
               schema:
@@ -609,7 +651,7 @@ components:
     MorningReport:
       type: object
       additionalProperties: false
-      required: [since, generated_at, jobs_run, pull_requests_opened, scrape_results, failures, stalls, logs]
+      required: [since, generated_at, jobs_run, pull_requests_opened, scrape_results, failures, stalls, logs, lane_measurements]
       properties:
         since:
           type: string
@@ -631,6 +673,100 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LogRecord"
+        lane_measurements:
+          $ref: "#/components/schemas/LaneMeasurementReport"
+    LaneMeasurementReport:
+      type: object
+      additionalProperties: false
+      required: [available, measurements]
+      properties:
+        available:
+          oneOf:
+            - type: boolean
+            - type: string
+              const: unknown
+        measurements:
+          oneOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/LaneMeasurementEvent"
+            - type: "null"
+    LaneMeasurementEvent:
+      type: object
+      additionalProperties: false
+      required: [time, lane, kind, outcome, duration_seconds, reported_tokens, reported_requests, retries]
+      properties:
+        time:
+          type: string
+          format: date-time
+        lane:
+          type: string
+        kind:
+          type: string
+        outcome:
+          type: string
+          enum: [passed, failed, unknown]
+        duration_seconds:
+          $ref: "#/components/schemas/MeasurementValue"
+        reported_tokens:
+          $ref: "#/components/schemas/MeasurementValue"
+        reported_requests:
+          $ref: "#/components/schemas/MeasurementValue"
+        retries:
+          $ref: "#/components/schemas/MeasurementValue"
+    LaneMeasurementSummary:
+      type: object
+      additionalProperties: false
+      required: [lane, kind, score, sample_count, window_size, source, duration_seconds, duration_seconds_mean, duration_samples, reported_tokens, reported_tokens_samples, reported_requests, reported_requests_samples, retries, retries_samples]
+      properties:
+        lane:
+          type: string
+        kind:
+          type: string
+        score:
+          oneOf:
+            - type: number
+              minimum: 0
+              maximum: 1
+            - type: string
+              const: unknown
+        sample_count:
+          type: integer
+          minimum: 0
+        window_size:
+          type: integer
+          minimum: 1
+        source:
+          type: string
+          enum: [factory_merge, router_ledger, mixed]
+        duration_seconds:
+          $ref: "#/components/schemas/MeasurementValue"
+        duration_seconds_mean:
+          $ref: "#/components/schemas/MeasurementValue"
+        duration_samples:
+          type: integer
+          minimum: 0
+        reported_tokens:
+          $ref: "#/components/schemas/MeasurementValue"
+        reported_tokens_samples:
+          type: integer
+          minimum: 0
+        reported_requests:
+          $ref: "#/components/schemas/MeasurementValue"
+        reported_requests_samples:
+          type: integer
+          minimum: 0
+        retries:
+          $ref: "#/components/schemas/MeasurementValue"
+        retries_samples:
+          type: integer
+          minimum: 0
+    MeasurementValue:
+      oneOf:
+        - type: number
+          minimum: 0
+        - type: string
+          const: unknown
     ReportJobs:
       type: [array, "null"]
       items:
@@ -721,6 +857,8 @@ components:
           type: [string, "null"]
           format: date-time
         target_repo:
+          type: string
+        parent_id:
           type: string
         control:
           $ref: "#/components/schemas/JobControlState"
@@ -822,7 +960,7 @@ components:
           $ref: "#/components/schemas/ActionTarget"
         action_status:
           type: string
-          enum: [completed, not_connected, failed, declined]
+          enum: [completed, not_connected, failed, declined, refused]
         audit_status:
           type: string
           const: failed
@@ -830,6 +968,7 @@ components:
       oneOf:
         - $ref: "#/components/schemas/LaneSwitchTarget"
         - $ref: "#/components/schemas/RequeueTarget"
+        - $ref: "#/components/schemas/TakeoverTarget"
     LaneSwitchTarget:
       type: object
       additionalProperties: false
@@ -845,6 +984,15 @@ components:
       required: [job_id]
       properties:
         job_id:
+          type: string
+    TakeoverTarget:
+      type: object
+      additionalProperties: false
+      required: [job_id, lane]
+      properties:
+        job_id:
+          type: string
+        lane:
           type: string
     ActionRequest:
       oneOf:
@@ -884,16 +1032,28 @@ components:
           enum: [approved, declined]
         action_status:
           type: string
-          enum: [completed, not_connected, failed, declined]
+          enum: [completed, not_connected, failed, declined, refused]
     UsageResponse:
       type: object
       additionalProperties: false
-      required: [lanes]
+      required: [lanes, measurements, ledger_available]
       properties:
         lanes:
           type: array
           items:
             $ref: "#/components/schemas/UsageLane"
+        measurements:
+          oneOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/LaneMeasurementSummary"
+            - type: string
+              const: unknown
+        ledger_available:
+          oneOf:
+            - type: boolean
+            - type: string
+              const: unknown
     UsageLane:
       type: object
       additionalProperties: false

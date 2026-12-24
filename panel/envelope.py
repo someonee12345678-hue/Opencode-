@@ -37,7 +37,7 @@ def _timestamp(value):
 
 def validate(envelope):
     """Validate an envelope; return it unchanged or raise ValueError."""
-    if not isinstance(envelope, dict) or set(envelope) - (FIELDS | {"sig"}):
+    if not isinstance(envelope, dict) or set(envelope) - (FIELDS | {"sig", "parent_id"}):
         raise ValueError("invalid envelope fields")
     if FIELDS - set(envelope):
         raise ValueError("missing envelope fields")
@@ -48,6 +48,13 @@ def validate(envelope):
             UUID(envelope[field])
         except (ValueError, TypeError, AttributeError) as exc:
             raise ValueError(f"{field} must be a UUID") from exc
+    if envelope.get("parent_id") is not None:
+        try:
+            UUID(envelope["parent_id"])
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("parent_id must be a UUID or null") from exc
+        if envelope["parent_id"] == envelope["id"]:
+            raise ValueError("job cannot be its own parent")
     for field, choices in (
         ("kind", KINDS),
         ("target", {"panel", "laptop", "phone", "any"}),

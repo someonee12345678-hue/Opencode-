@@ -1,7 +1,9 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from panel.api import PanelData
 from panel.controller import Controller
@@ -16,6 +18,12 @@ class CriticTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name)
+        score_env = patch.dict(
+            os.environ,
+            {"PANEL_LANE_SCORE_PATH": str(self.path / "lane-scores.sqlite")},
+        )
+        score_env.start()
+        self.addCleanup(score_env.stop)
         self.lanes = [lane("author", backup="reviewer", provider="author-provider"),
                       lane("reviewer", backup="author", provider="reviewer-provider")]
         self.router = Router(self.lanes, Ledger(self.path / "routing.jsonl"))

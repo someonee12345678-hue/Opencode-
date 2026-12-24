@@ -325,7 +325,8 @@ class PinnedPhoneTests(unittest.TestCase):
         self.addCleanup(self.controller.db.close)
         self.controller.db.execute(
             "CREATE TABLE jobs (id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE, envelope TEXT, "
-            "state TEXT, lane TEXT, created TEXT, progress TEXT, approved INTEGER DEFAULT 0, result TEXT)"
+            "state TEXT, lane TEXT, created TEXT, progress TEXT, approved INTEGER DEFAULT 0, result TEXT, "
+            "takeover_lane TEXT, handoff_note TEXT)"
         )
         self.backup = dict(PHONE, name="backup", provider="other", target="panel")
         self.controller.lanes = [PHONE, self.backup]

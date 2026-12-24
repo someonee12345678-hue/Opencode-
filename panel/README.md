@@ -72,6 +72,31 @@ released lock and retain its pending pause and notes. Queue lease recovery is
 responsible for deciding when to retry; an expired lease alone does not displace
 a live owner. Lock files must remain in place while either process is running.
 
+Browser writes use `Idempotency-Key`. By default the panel creates a private
+`~/.local/state/opencode-panel` directory and `panel-actions.sqlite3` (0700 and
+0600 respectively). Alternatively set `PANEL_CONTROLLER_STATE_DIR` to an
+existing private (0700), persistent directory outside the repository. The
+directory and its database must be owned by the current user. If the store
+cannot be used safely, keyed writes fail with `503 idempotency_unavailable`. A matching retry
+returns the recorded response; reusing a key for different request bytes returns
+409. A crash during an action leaves an uncertain reservation that is never
+automatically replayed. Approvals are currently in memory, so approval retries
+after a panel restart also return `409 idempotency_uncertain`; inspect the
+backend and request a new action only after reconciling its outcome. Do not
+delete the database to clear uncertainty. Callback delivery from adapters uses
+its own signature/replay protocol, not this browser-write protocol.
+
+Takeovers require a paired write token and an explicit destination lane; they
+create a pending approval and never hand off immediately. Only public jobs and
+enabled, non-owner-only destinations can be requested. No takeover backend is
+connected by default, so requests return 503. Even if a callback is supplied,
+approved takeovers are refused without invoking it: queue snapshots lack the
+trusted job kind and legal classification needed to enforce routing policy.
+A future integration must validate these against the router and ensure the old
+worker has stopped all effects before transferring work; lease expiry or a
+fencing token alone does not stop in-flight effects. There is no built-in actual
+lease transfer or cancellation.
+
 This is an offline routing core, not a transport or a model client. The owner
 has identified Codex, ChatGPT, Copilot Agent, Folder Agent, Qwen Paste and
 the manual, review-only Muse lane and manual GLM 5.3 phone lane as on.
@@ -139,6 +164,19 @@ needs a `tier`. List `allowed_tiers` from lowest to highest; when escalation
 is disallowed, same-tier and lower-tier backups remain eligible. The budget
 reserve, allowed tiers, escalation and top-tier
 approval gates then apply before execution.
+
+The persistent `LaneScoreStore` shares its default database with the factory's
+merge-ready PR scoring. Its preference score is the mean of the latest 50
+observations per lane and job kind (configurable with `window_size`), not a
+certification: factory outcomes retain their merge-ready scores, while router
+ledger outcomes count only an explicit `passed: true` as a pass and a retry-safe
+failure as a failure. Results without a reported pass, uncertain outcomes, and
+missing provider telemetry remain unknown. The router ledger records attempt
+duration, reported token/request counts and known retries without payloads.
+`LaneScoreStore.ingest_ledger(path)` idempotently imports public and Micah
+measurements; child records are excluded. `summaries()` exposes only rolling
+aggregates, and `load_register(score_store=store)` can attach those aggregates
+to lane rows without changing the static register.
 
 The caller is responsible for authenticating approvals before setting
 `approved_by`, verifying control-job signatures through `verify_signature`,
@@ -239,8 +277,25 @@ The node must persist its sequence across restarts. `progress_version` increases
 only when work advances, not on every heartbeat. Health fields are short,
 redacted labels, never logs. Unseen nodes and nodes silent for 90 seconds are
 grey; a fresh error is amber. Jobs and nodes without progress for 24 hours
-appear in `stalled()`. An optional `notifier` callback receives that list on
-each maintenance cycle until progress resumes.
+appear in `stalled()`. An optional `notifier` callback receives newly stalled
+items; repeated maintenance cycles do not repeat an active alert. Alerts are
+off by default. To enable the default notifier, set the single configuration
+line `PANEL_ALERTS_ISSUE=<pinned-issue-number>` and make
+`PANEL_GITHUB_TOKEN` (or `GH_TOKEN`/`GITHUB_TOKEN`) available to the controller
+with issue-comment write permission. The notifier mentions the repository
+owner; it does not verify GitHub's pin state. `PANEL_GITHUB_REPOSITORY` selects
+the repository and defaults to
+`someonee12345678-hue/Opencode-`. GitHub comments contain fixed stall or
+recovery text only; identifiers and job content are never included.
+Notifications deduplicate each active stall episode and rate-limit output to
+one batch per minute. Recovery notices are emitted when verified progress
+resumes or a stalled job reaches a terminal state. To also send those notices
+to a webhook, set `PANEL_STALL_WEBHOOK_URL` to an HTTPS endpoint. This is an
+independent second channel, not a replacement for GitHub comments; it receives
+the same fixed text. Delivery errors never log credentials or request details.
+The standalone notifier can also be injected as the controller's `notifier`;
+custom callbacks continue to receive lists of new stall items, and may provide
+a `cleared(item)` method to receive recovery notices.
 Laptop and phone lanes are eligible only while their corresponding node is
 fresh. A lane can specify `node_id`; otherwise its target (`laptop` or `phone`)
 is the node ID. Silent local jobs remain queued or use another eligible lane
@@ -277,6 +332,13 @@ Responses contain metadata only and never include job payloads. The OpenAPI
 contract and fictional fixtures are in `panel/api/openapi.yaml` and
 `panel/api/fixtures/`.
 
+`/v1/usage` includes rolling measurements by lane and kind alongside quota
+readings. Summaries report the sample window, source, score, duration and any
+reported token/request/retry totals; missing telemetry is `unknown`.
+`/v1/morning-report` includes public and Micah lane attempts in the requested
+time range, with their duration, reported tokens/requests and retries. Both
+remain usable when score storage or the ledger is unavailable.
+
 The API and controller read the GitHub meters when `PANEL_GITHUB_TOKEN` is
 provided in their environment. Set `PANEL_GITHUB_REPOSITORY` to the repository
 containing Muse issues if different from this one, and optionally
@@ -306,6 +368,10 @@ For live approvals, enter the paired token in the page; it is stored in this
 browser's local storage on this device. Use only on a trusted device and choose
 **Forget token** to remove it. The page refreshes on panel events and
 periodically to pick up external ledger or controller changes.
+
+Offline steering notes cannot be queued, to avoid saving their contents; send
+them again when online. Other queued offline actions persist in the browser and
+may contain job, lane or approval metadata. Use a trusted device.
 
 Set `PANEL_CONTROLLER_STATE_DIR` to the controller's existing private state
 directory to include its completed, failed and newly stalled jobs in the

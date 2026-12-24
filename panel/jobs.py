@@ -62,7 +62,7 @@ class JobStore:
 
     def __init__(self, path):
         self.path = Path(path).expanduser()
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if self.path.parent.stat().st_mode & 0o077:
             raise ValueError("job store directory must be private")
         repository = Path(__file__).resolve().parent.parent

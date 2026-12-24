@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import threading
+from math import isfinite
 from pathlib import Path
 
 from panel.envelope import KINDS
@@ -14,13 +15,43 @@ OUTCOME_SCORES = {
     "merged_after_changes": 0.5,
     "closed": 0.0,
 }
+DEFAULT_SCORE_WINDOW = 50
+_LEDGER_OUTCOME_SCORES = {"passed": 1.0, "failed": 0.0}
+_MEASUREMENT_FIELDS = {
+    "duration_seconds", "reported_tokens", "reported_requests", "retries",
+}
+
+
+def _validated_measurement(measurement):
+    if measurement is None:
+        measurement = {}
+    if not isinstance(measurement, dict) or set(measurement) - _MEASUREMENT_FIELDS:
+        raise ValueError("invalid measurement fields")
+    values = []
+    for name in ("duration_seconds", "reported_tokens", "reported_requests", "retries"):
+        value = measurement.get(name, "unknown")
+        if value == "unknown":
+            values.append(None)
+        elif name == "duration_seconds":
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not isfinite(value) or value < 0):
+                raise ValueError("invalid measurement value")
+            values.append(float(value))
+        elif type(value) is int and value >= 0:
+            values.append(value)
+        else:
+            raise ValueError("invalid measurement value")
+    return tuple(values)
 
 
 class LaneScoreStore:
     """Durable, idempotent per-lane/per-kind lifecycle outcomes."""
 
-    def __init__(self, path=None):
+    def __init__(self, path=None, *, window_size=DEFAULT_SCORE_WINDOW):
+        if type(window_size) is not int or window_size < 1:
+            raise ValueError("window_size must be a positive integer")
         self.path = Path(path) if path is not None else default_lane_score_path()
+        self.window_size = window_size
         self._lock = threading.RLock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(self.path, timeout=30) as db:
@@ -34,7 +65,49 @@ class LaneScoreStore:
                     outcome TEXT NOT NULL, score REAL NOT NULL,
                     PRIMARY KEY (lane, kind, outcome_key)
                 );
+                CREATE TABLE IF NOT EXISTS lane_score_samples (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    lane TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
+                    sample_key TEXT NOT NULL, outcome TEXT NOT NULL, score REAL NOT NULL,
+                    duration_seconds REAL, reported_tokens INTEGER,
+                    reported_requests INTEGER, retries INTEGER,
+                    UNIQUE (lane, kind, source, sample_key)
+                );
+                CREATE TABLE IF NOT EXISTS lane_measurement_events (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    lane TEXT NOT NULL, kind TEXT NOT NULL, sample_key TEXT NOT NULL,
+                    outcome TEXT NOT NULL, duration_seconds REAL, reported_tokens INTEGER,
+                    reported_requests INTEGER, retries INTEGER,
+                    UNIQUE (lane, kind, sample_key)
+                );
             """)
+            self._ensure_telemetry_columns(db)
+            self._migrate_legacy_outcomes(db)
+
+    @staticmethod
+    def _ensure_telemetry_columns(db):
+        columns = {row[1] for row in db.execute("PRAGMA table_info(lane_score_samples)")}
+        for name, sql_type in (
+            ("duration_seconds", "REAL"),
+            ("reported_tokens", "INTEGER"),
+            ("reported_requests", "INTEGER"),
+            ("retries", "INTEGER"),
+        ):
+            if name not in columns:
+                db.execute(f"ALTER TABLE lane_score_samples ADD COLUMN {name} {sql_type}")
+
+    @staticmethod
+    def _migrate_legacy_outcomes(db):
+        """Make scores written by earlier factory versions visible to the window."""
+        rows = db.execute(
+            "SELECT lane, kind, outcome_key, outcome, score FROM lane_score_outcomes"
+        ).fetchall()
+        db.executemany(
+            "INSERT OR IGNORE INTO lane_score_samples "
+            "(lane, kind, source, sample_key, outcome, score) VALUES (?, ?, ?, ?, ?, ?)",
+            [(lane, kind, "factory_merge", key, outcome, score)
+             for lane, kind, key, outcome, score in rows],
+        )
 
     @staticmethod
     def _identity(lane, kind):
@@ -79,31 +152,170 @@ class LaneScoreStore:
                 "SELECT score FROM lane_score_outcomes WHERE lane=? AND kind=? AND outcome_key=?",
                 (lane, kind, idempotency_key),
             ).fetchone()
-            if old:
-                row = db.execute(
-                    "SELECT AVG(score) FROM lane_score_outcomes WHERE lane=? AND kind=?",
-                    (lane, kind),
-                ).fetchone()
-                return {"recorded": False, "score": float(row[0])}
-            score = OUTCOME_SCORES[outcome]
-            db.execute(
-                "INSERT INTO lane_score_outcomes VALUES (?, ?, ?, ?, ?)",
-                (lane, kind, idempotency_key, outcome, score),
+            if old is None:
+                score = OUTCOME_SCORES[outcome]
+                db.execute(
+                    "INSERT INTO lane_score_outcomes VALUES (?, ?, ?, ?, ?)",
+                    (lane, kind, idempotency_key, outcome, score),
+                )
+                db.execute(
+                    "INSERT OR IGNORE INTO lane_score_samples "
+                    "(lane, kind, source, sample_key, outcome, score) "
+                    "VALUES (?, ?, 'factory_merge', ?, ?, ?)",
+                    (lane, kind, idempotency_key, outcome, score),
+                )
+            return {
+                "recorded": old is None,
+                "score": self._rolling_score(db, lane, kind),
+            }
+
+    def record_observation(self, lane, kind, outcome, idempotency_key, *,
+                           source="router_ledger", measurement=None):
+        """Record a bounded, idempotent runtime pass/fail observation."""
+        self._identity(lane, kind)
+        if source != "router_ledger":
+            raise ValueError("unknown measurement source")
+        if outcome not in {*_LEDGER_OUTCOME_SCORES, "unknown"}:
+            raise ValueError("unknown measurement outcome")
+        if not isinstance(idempotency_key, str) or not idempotency_key:
+            raise ValueError("idempotency key is required")
+        metrics = _validated_measurement(measurement)
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            db.execute("BEGIN IMMEDIATE")
+            telemetry = db.execute(
+                "INSERT OR IGNORE INTO lane_measurement_events "
+                "(lane, kind, sample_key, outcome, duration_seconds, reported_tokens, "
+                "reported_requests, retries) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (lane, kind, idempotency_key, outcome, *metrics),
             )
-            value = db.execute(
-                "SELECT AVG(score) FROM lane_score_outcomes WHERE lane=? AND kind=?",
-                (lane, kind),
-            ).fetchone()[0]
-            return {"recorded": True, "score": float(value)}
+            if outcome in _LEDGER_OUTCOME_SCORES:
+                score = _LEDGER_OUTCOME_SCORES[outcome]
+                db.execute(
+                    "INSERT OR IGNORE INTO lane_score_samples "
+                    "(lane, kind, source, sample_key, outcome, score, duration_seconds, "
+                    "reported_tokens, reported_requests, retries) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (lane, kind, source, idempotency_key, outcome, score, *metrics),
+                )
+            return {
+                "recorded": telemetry.rowcount == 1,
+                "score": self._rolling_score(db, lane, kind),
+            }
+
+    def ingest_ledger(self, path):
+        """Import sanitized terminal observations from the panel routing ledger."""
+        imported = duplicates = skipped = 0
+        try:
+            source = Path(path).open(encoding="utf-8")
+        except OSError:
+            return {"available": False, "imported": 0, "duplicates": 0, "skipped": 0}
+        try:
+            with source:
+                for line in source:
+                    try:
+                        record = json.loads(line)
+                        if not isinstance(record, dict):
+                            raise ValueError
+                        if record.get("event") != "lane_measurement":
+                            continue
+                        if record.get("privacy") not in {"public", "micah"}:
+                            skipped += 1
+                            continue
+                        lane, kind, key, outcome = (
+                            record.get("lane"), record.get("kind"),
+                            record.get("reference"), record.get("error"),
+                        )
+                        if outcome not in {*_LEDGER_OUTCOME_SCORES, "unknown"}:
+                            raise ValueError("unknown measurement outcome")
+                        result = self.record_observation(
+                            lane, kind, outcome, key, measurement=record.get("measurement"),
+                        )
+                    except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+                        skipped += 1
+                        continue
+                    if result["recorded"]:
+                        imported += 1
+                    else:
+                        duplicates += 1
+        except (OSError, UnicodeError, sqlite3.Error):
+            return {"available": False, "imported": imported,
+                    "duplicates": duplicates, "skipped": skipped}
+        return {
+            "available": True, "imported": imported,
+            "duplicates": duplicates, "skipped": skipped,
+        }
+
+    def _rolling_rows(self, db, lane, kind):
+        return db.execute(
+            "SELECT source, score, duration_seconds, reported_tokens, "
+            "reported_requests, retries FROM lane_score_samples "
+            "WHERE lane=? AND kind=? ORDER BY sequence DESC LIMIT ?",
+            (lane, kind, self.window_size),
+        ).fetchall()
+
+    def _rolling_telemetry_rows(self, db, lane, kind):
+        return db.execute(
+            "SELECT outcome, duration_seconds, reported_tokens, "
+            "reported_requests, retries FROM lane_measurement_events "
+            "WHERE lane=? AND kind=? ORDER BY sequence DESC LIMIT ?",
+            (lane, kind, self.window_size),
+        ).fetchall()
+
+    def _rolling_score(self, db, lane, kind):
+        rows = self._rolling_rows(db, lane, kind)
+        return (sum(row[1] for row in rows) / len(rows)) if rows else 0.5
+
+    def summary(self, lane, kind):
+        self._identity(lane, kind)
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            score_rows = self._rolling_rows(db, lane, kind)
+            telemetry_rows = self._rolling_telemetry_rows(db, lane, kind)
+        if not score_rows and not telemetry_rows:
+            return None
+        sources = {row[0] for row in score_rows}
+        if telemetry_rows:
+            sources.add("router_ledger")
+        def total(index):
+            values = [row[index] for row in telemetry_rows if row[index] is not None]
+            return sum(values) if values else "unknown"
+
+        durations = [row[1] for row in telemetry_rows if row[1] is not None]
+        return {
+            "lane": lane,
+            "kind": kind,
+            "score": (
+                sum(row[1] for row in score_rows) / len(score_rows)
+                if score_rows else "unknown"
+            ),
+            "sample_count": len(score_rows),
+            "window_size": self.window_size,
+            "source": next(iter(sources)) if len(sources) == 1 else "mixed",
+            "duration_seconds": sum(durations) if durations else "unknown",
+            "duration_seconds_mean": sum(durations) / len(durations) if durations else "unknown",
+            "duration_samples": len(durations),
+            "reported_tokens": total(2),
+            "reported_tokens_samples": sum(row[2] is not None for row in telemetry_rows),
+            "reported_requests": total(3),
+            "reported_requests_samples": sum(row[3] is not None for row in telemetry_rows),
+            "retries": total(4),
+            "retries_samples": sum(row[4] is not None for row in telemetry_rows),
+        }
+
+    def summaries(self):
+        """Return recent, privacy-safe lane/kind measurements for reporting."""
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            pairs = db.execute(
+                "SELECT lane, kind FROM lane_score_samples "
+                "UNION SELECT lane, kind FROM lane_measurement_events ORDER BY lane, kind"
+            ).fetchall()
+        return [summary for lane, kind in pairs
+                if (summary := self.summary(lane, kind)) is not None]
 
     def score(self, lane, kind):
         self._identity(lane, kind)
         with self._lock, sqlite3.connect(self.path, timeout=30) as db:
-            row = db.execute(
-                "SELECT AVG(score) FROM lane_score_outcomes WHERE lane=? AND kind=?",
-                (lane, kind),
-            ).fetchone()
-        return float(row[0]) if row and row[0] is not None else 0.5
+            rows = self._rolling_rows(db, lane, kind)
+        return sum(row[1] for row in rows) / len(rows) if rows else 0.5
 
 
 def default_lane_score_path():
@@ -115,7 +327,7 @@ def default_lane_score_path():
     return root / "opencode" / "lane-scores.sqlite3"
 
 
-def load_register(path=None):
+def load_register(path=None, *, score_store=None):
     path = Path(path) if path is not None else Path(__file__).with_name("register.json")
     with path.open(encoding="utf-8") as source:
         lanes = json.load(source)["lanes"]
@@ -136,4 +348,14 @@ def load_register(path=None):
             for value in lane["capabilities"].values()
         ):
             raise ValueError("invalid capability cells")
+    if score_store is not None:
+        measurements = {}
+        for item in score_store.summaries():
+            measurements.setdefault(item["lane"], {})[item["kind"]] = {
+                key: value for key, value in item.items()
+                if key not in {"lane", "kind"}
+            }
+        for lane in lanes:
+            if lane["name"] in measurements:
+                lane["measurements"] = measurements[lane["name"]]
     return lanes

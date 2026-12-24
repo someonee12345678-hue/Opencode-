@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from panel.register import _validated_measurement
+
 
 MUSE_CAP = 200_000_000
 _NUMBER = r"(\d[\d,]*(?:\.\d+)?)\s*(million|thousand|[mk])?"
@@ -18,6 +20,96 @@ _TOKENS = re.compile(r"(?im)^\s*(?:[-*]\s*)?(?:\*\*)?tokens\s+used(?:\*\*)?\s*:\
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
+
+
+class LaneMeasurementUsage:
+    """Expose recent router/factory measurements without presenting them as quota."""
+
+    def __init__(self, score_store, *, ledger_path=None):
+        self.score_store = score_store
+        self.ledger_path = ledger_path
+
+    def _ledger_available(self):
+        if self.ledger_path is None:
+            return "unknown"
+        try:
+            with open(self.ledger_path, encoding="utf-8"):
+                return True
+        except (OSError, UnicodeError):
+            return "unknown"
+
+    def readings(self):
+        ledger_available = self._ledger_available()
+        if self.score_store is not None and self.ledger_path is not None:
+            try:
+                ledger_available = self.score_store.ingest_ledger(self.ledger_path)["available"]
+            except Exception:
+                ledger_available = "unknown"
+        try:
+            measurements = self.score_store.summaries() if self.score_store is not None else "unknown"
+        except Exception:
+            measurements = "unknown"
+        return {
+            "measurements": measurements,
+            "ledger_available": ledger_available,
+        }
+
+    def morning_report(self, since, now=None):
+        if self.ledger_path is None:
+            return {"available": "unknown", "measurements": None}
+        if not isinstance(since, datetime) or since.tzinfo is None:
+            raise ValueError("since must be a timezone-aware datetime")
+        now = now or datetime.now(timezone.utc)
+        if not isinstance(now, datetime) or now.tzinfo is None:
+            raise ValueError("now must be a timezone-aware datetime")
+        since = since.astimezone(timezone.utc)
+        now = now.astimezone(timezone.utc)
+        if since > now:
+            return {"available": True, "measurements": []}
+
+        records = {}
+        try:
+            with open(self.ledger_path, encoding="utf-8") as source:
+                for line in source:
+                    try:
+                        item = json.loads(line)
+                        if (not isinstance(item, dict)
+                                or item.get("event") != "lane_measurement"
+                                or item.get("privacy") not in {"public", "micah"}):
+                            continue
+                        stamp = datetime.fromisoformat(item["time"].replace("Z", "+00:00"))
+                        if stamp.tzinfo is None:
+                            continue
+                        stamp = stamp.astimezone(timezone.utc)
+                        if not since <= stamp <= now:
+                            continue
+                        lane, kind, outcome = item.get("lane"), item.get("kind"), item.get("error")
+                        if (not isinstance(lane, str) or not lane
+                                or not isinstance(kind, str) or not kind
+                                or outcome not in {"passed", "failed", "unknown"}):
+                            continue
+                        values = _validated_measurement(item.get("measurement"))
+                        key = (item.get("reference"), lane, kind)
+                        records[key] = {
+                            "time": stamp.isoformat(),
+                            "lane": lane,
+                            "kind": kind,
+                            "outcome": outcome,
+                            "duration_seconds": values[0] if values[0] is not None else "unknown",
+                            "reported_tokens": values[1] if values[1] is not None else "unknown",
+                            "reported_requests": values[2] if values[2] is not None else "unknown",
+                            "retries": values[3] if values[3] is not None else "unknown",
+                        }
+                    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+                        continue
+        except (OSError, UnicodeError):
+            return {"available": "unknown", "measurements": None}
+        return {
+            "available": True,
+            "measurements": sorted(
+                records.values(), key=lambda item: (item["time"], item["lane"], item["kind"]),
+            )[-1000:],
+        }
 
 
 class GitHubUsage:
