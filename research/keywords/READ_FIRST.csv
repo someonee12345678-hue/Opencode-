@@ -1,0 +1,296 @@
+question,fit,arxiv_id,date,title,all_questions,matched_phrases
+Q01,9,2612.13262,2026-12-08,Evaluating Multilingual Sycophancy in Frontier Large Language Models,Q01,multi-turn;sycophancy;sycophantic
+Q01,9,2612.26814,2026-12-16,Ask2Solve: Teaching Coding Agents to Ask in Multi-Turn Conversations,Q01;Q16;Q21,multi-turn conversations;multi-turn
+Q01,8,2612.12830,2026-12-08,"LLM Sycophancy Follows Who Claims to Know, Not Who Is Judged to Know",Q01,sycophancy;sycophantic
+Q01,7,2612.13486,2026-12-08,Knowing or Deferring? Decomposing Subject-Level Sycophancy in LLMs,Q01,override;sycophancy
+Q01,6,2608.22697,2026-12-11,Does Rank Still Matter? Position Bias When AI Agents Shop on Our Behalf,Q01;Q30,position bias
+Q01,5,2606.13931,2026-06-11,DLawBench: Evaluating LLMs Through Multi-Turn Legal Consultation,Q01;Q15,multi-turn;sycophancy
+Q01,5,2612.15189,2026-12-09,CoSTA: Conversation State-Aware Routing for Multi-Turn Assistants,Q01;Q08,multi-turn conversations;multi-turn
+Q01,3,2611.41440,2026-11-30,"SurvAIval: Measuring Self-Preservation in Multi-Turn, Tool-Using AI Agents",Q01;Q09,multi-turn
+Q01,3,2612.07555,2026-12-04,"Private in Isolation, Revealing in Sequence: Privacy Games for Multi-Turn LLM Prompts",Q01;Q15;Q27,multi-turn
+Q01,3,2612.14444,2026-12-09,Double Take: Verifiable Perception Data and Multi-Turn GRPO for Visual Self-Reflection,Q01;Q12,multi-turn
+Q02,6,2611.10463,2026-11-07,LongCapHarness: Capability-Guided Auto-Harnessing for Long-Context Reasoning,Q02,long-context reasoning
+Q02,6,2611.39321,2026-11-29,Preview-Guided Memory: Learning to Reread for Long-Context Reasoning,Q02;Q03,long-context reasoning
+Q02,6,2612.28085,2026-12-17,Closed-Book Thinking: Cutting the Decoding Cost of Long-Context Reasoning with Notes,Q02;Q08,long-context reasoning
+Q02,4,2611.28995,2026-11-21,S$^2$LMR: Supervised Sequential Long-Context Multi-Step Retriever,Q02;Q14,long-context reasoning;needle-in-a-haystack
+Q02,3,2611.33625,2026-11-25,State Space Attention: Learning Context-Dependent Memory Retention,Q02;Q23,context length;long-context reasoning
+Q02,2,2611.30090,2026-11-23,Post-Training Agents for Long-Document Reasoning,Q02;Q09;Q14,long-context evaluation
+Q02,2,2612.02014,2026-12-01,Beyond Reweighting: Architectural Post-Training for Reasoning LLMs,Q02;Q21;Q22,long-context reasoning
+Q02,2,2612.02036,2026-12-01,SealKV: Accurate Low-Bit KV Compression for Faster LLM Inference,Q02;Q03;Q04,long-context reasoning
+Q03,9,2611.40585,2026-11-30,When Nothing Announces the Change: Derivation-Certificate Memory under Silent Environment Drift,Q03;Q19,environment drift;certificate
+Q03,6,2612.16618,2026-12-10,MAGNET: Accurate and Efficient Multi-Hop Question Answering via Evidence-Conditioned State Tracking,Q03;Q14,state tracking
+Q03,4,2611.19202,2026-11-14,Omni-Workspace: Benchmarking Omni-Modal AI Assistants on Multimodal Workspace Tasks,Q03;Q06;Q29,state drift;state tracking
+Q03,3,2612.01288,2026-12-01,CARVE: Efficient Cache-Fused RAG with Task-Aware Recomputation and KV-Scaling,Q03;Q04,recomputation
+Q03,3,2612.07766,2026-12-04,Which Facts Deserve a Second Look? Certificate-Guided Evidence Reinspection for Neuro-Symbolic LLM Reasoning,Q03;Q15;Q17,certificate
+Q03,3,2612.16864,2026-12-10,Tree-MSA: Eliminating Prefix Recomputation in Production-Scale Agent RL with MiniMax Sparse Attention,Q03,recomputation
+Q03,2,2611.40640,2026-11-30,BTAE: Bottom-Up Traceable Agentic Engineering via Deterministic Knowledge Graphs and Four-Dimensional Epistemic Governance,Q03;Q17;Q21,merkle
+Q03,2,2611.41253,2026-11-30,Small Models Think Better When They Reflect Polycontexturally,Q03;Q17;Q23;Q30,state tracking
+Q03,2,2611.41720,2026-11-30,"Fast to Start, Slow to Finish: Revisiting Position-Independent Caching for Reasoning Models",Q03;Q04;Q17,recomputed;recomputation
+Q03,2,2612.13894,2026-12-08,git-signoff: Bringing Human Accountability Back to Agent-Powered Research,Q03;Q19;Q21,attestation
+Q04,11,2612.14019,2026-12-08,KVBytePack: Diagnosing Byte-Level Prompt-Cache Breaks and Modeling Byte-Exact KV-Cache Compression,Q04,prompt-cache;cache hit rates;kv-cache
+Q04,11,2612.29390,2026-12-17,Prefix-Cache Thrashing: Stability Limits and Admission Control in LLM Agent Serving,Q04,prefix-cache;prefix caches;cache hit rates;kv-cache
+Q04,9,2612.28635,2026-12-17,A Compiler for Position-independent KV Cache Reuse,Q04,kv cache reuse;kv cache
+Q04,7,2611.26020,2026-11-19,FrontierReplay: Split-Free Exact Prefix Caching for Hybrid Language Models,Q04,prefix caching;kv cache
+Q04,7,2611.40264,2026-11-30,PrefixChain: Compact Prefix Caching for Hybrid LLMs,Q04;Q07;Q28,prefix caching;kv cache
+Q04,6,2611.40469,2026-11-30,KVSeal: Serving Long-Context LLMs with Losslessly Compressed KV Caches,Q04,kv cache;kv caches
+Q04,6,2611.40702,2026-11-30,Synchronous Verified Semantic Caching: An Empirical Study,Q04;Q10;Q11,semantic caching
+Q04,6,2612.28038,2026-12-17,"Mark Now, Sweep Later: Scheduling Context Edits under Prefix Caching in LLM Agents",Q04;Q07;Q21,prefix caching
+Q04,4,2611.10240,2026-11-06,PACE: Keeping the Right Tokens in the KV Cache Is Not Enough for Long-Horizon LLM Agents,Q04;Q05;Q09,kv-cache;kv cache
+Q04,4,2611.29006,2026-11-21,NoHairCache: Calibrate-Once KV Cache Eviction with One Power-Law Exponent,Q04;Q15,kv-cache;kv cache
+Q05,8,2612.13312,2026-12-08,Mathematics as a Search Space: Discovering Algorithms for Visual Token Reduction,Q05,token reduction;token budget
+Q05,6,2610.31972,2026-10-22,Reproducible Evaluation as the Substrate for Safe Prompt Compression in Production Agents,Q05;Q18;Q21,prompt compression
+Q05,6,2611.02766,2026-11-02,EffComp: Efficient Prompt Compression via Hybrid Reinforcement & Supervised Learning,Q05;Q12;Q14,prompt compression
+Q05,6,2611.06500,2026-11-04,Tools Need Not Speak in Text: Latent Context Compression for Agents,Q05;Q22,context compression
+Q05,6,2611.07976,2026-11-05,QRAE: Query-Relevant Attention Entropy for Context Compression in DeepSearch Agents,Q05;Q22,context compression
+Q05,6,2611.30130,2026-11-23,When Does Optical Context Compression Pay Off? A Decode-Aware Cost Analysis of Reasoning VLMs,Q05;Q30,context compression
+Q05,6,2612.00825,2026-12-01,How Does Soft Context Compression Adapt to New Knowledge? Test-Time Refinement on Top of Supervised Training,Q05;Q07,context compression
+Q05,6,2612.12493,2026-12-08,Recoverable Context Compression for Long-Horizon LLM Agents,Q05;Q09;Q28,context compression
+Q05,6,2612.12523,2026-12-08,"Tool-Prune: Calibrated Schema Pruning, Sub-Millisecond Offline Quantized Retrieval, and Confidence-Gated Tool Routing for AI Agents",Q04;Q05;Q20;Q22;Q23,schema pruning
+Q05,6,2612.14381,2026-12-09,"CARTA: Coordinating Session Admission, Context Compaction, and Cache Eviction for Memory-Constrained LLM Agent Serving",Q04;Q05;Q06;Q21;Q23,context compaction
+Q06,18,2611.20144,2026-11-15,HEAMS: Holistic Evaluation of Agent Memory Systems,Q06,agent memory;memory system;memory systems
+Q06,18,2612.28144,2026-12-17,Losing Track of Sources: Measuring and Preventing Revocation Errors in Agent Memory Systems,Q06;Q27,agent memory;memory system;memory systems
+Q06,16,2611.12068,2026-11-09,MIRIX-2.0: Multi-Agent Memory System,Q06;Q18;Q20,agent memory;long-term memory;memory system;memory agents
+Q06,16,2612.29028,2026-12-17,MemDirector: Instance-Conditioned Policy Routing for Adaptive Long-Term Memory Management,Q06;Q18,long-term memory;shared memory;memory management;memory systems
+Q06,14,2611.15729,2026-11-11,"DISCERN: Preserve at Write, Resolve at Read for Persistent LLM-Agent Memory",Q06;Q11;Q13,agent memory;episodic memory;cross-session;memory systems;memory benchmark
+Q06,12,2610.41056,2026-10-29,"Accept Changes, Reject Attacks: Robust Memory Management for LLM Agents",Q06,long-term memory;memory management;memory poisoning;memory systems
+Q06,12,2611.20759,2026-11-16,Instant Weight-Space Consolidation for Long-Term Memory in LLMs,Q06;Q12,long-term memory;persistent memory;cross-session;memory systems
+Q06,12,2611.41223,2026-11-30,"Towards Trustworthy AI Agents through Ontologies, Knowledge Graphs and Agent Memory Management. A Joint Statement from the Olympia AI Data Infrastructure Summit 2026",Q06;Q17,agent memory;memory management
+Q06,12,2611.41580,2026-11-30,OmniMemBench: Towards Scalable Evaluation of Long-Term Omni-Modal Agent Memory,Q06,agent memory;long-term memory;memory systems;memory benchmark
+Q06,10,2611.41382,2026-11-30,Deterministic Conflict Resolution for Shared Memory in Multi-Agent LLM Systems,Q06;Q12;Q13;Q17;Q20,agent memory;persistent memory;shared memory
+Q07,12,2612.01132,2026-12-01,Mitigating Knowledge Conflicts in Retrieval-Augmented Generation via Inference-Time Representation Editing,Q07;Q14,knowledge conflict;knowledge conflicts
+Q07,6,2610.34977,2026-10-26,Adaptive Memory Index Evolution for Agents,Q06;Q07;Q09,index evolution
+Q07,6,2611.39979,2026-11-29,Adaptive Temporal Retrieval for Time-Sensitive Question Answering,Q07;Q14,time-sensitive
+Q07,6,2611.41125,2026-11-30,Biomedical Evidence Conflicts: A Dataset and Benchmark for Multi-Source Question Answering,Q07;Q13;Q14,evidence conflicts
+Q07,3,2608.09393,2026-08-10,Temporal Misgrounding in Legal RAG: A Versioned-Corpus Benchmark for French Tax Law,Q07;Q11;Q15,versioned
+Q07,3,2612.17023,2026-12-10,"RSIGames-PlayBench: Versioned Real-Time Game Evaluation Data, Score Recalculation, and Evidence Boundaries",Q07,versioned
+Q07,2,2605.30589,2026-05-28,ImmigrationQA: A Source-Grounded Dataset and Small-Model Adaptation for U.S. Immigration Law,Q07;Q15,time-sensitive
+Q07,2,2608.09106,2026-08-10,LexKairos: Benchmarking Legal Temporal Capabilities in LLMs,Q07;Q15,time-sensitive
+Q07,2,2611.25235,2026-11-18,Some Memories Must Fade: Persistence and Decay of User Memories in Model Parameters,Q06;Q07;Q13;Q24,outdated information
+Q07,2,2612.02208,2026-12-01,GovernRAG: Governance of Retrieval and Response Generation,Q07;Q13;Q14,document versioning
+Q08,13,2612.07500,2026-12-04,Three Types of Cost-Aware LLM Routing,Q08;Q23,llm routing;cost-aware;model selection
+Q08,9,2612.02027,2026-12-01,Trajectory-Cost Optimization for Multi-Stage LLM Routing with Finite-Sample Deployment Guarantees,Q08;Q15,llm routing;cost-aware;escalation
+Q08,6,2612.00644,2026-12-01,SpecRouter: Reusable Payoff Prediction for Cost-Aware Speculative Decoding,Q08;Q23,cost-aware
+Q08,6,2612.05769,2026-12-03,Agentic AI over Edge-Cloud Networks: Task-Centric Microservice Orchestration under Communication Constraints,Q08,edge-cloud
+Q08,6,2612.12473,2026-12-08,FactorRoute: Cost-Aware Conformal Routing of Large Language Models,Q08;Q13,cost-aware
+Q08,6,2612.14735,2026-12-09,Governing AI Agent Swarms via Cost-Aware Multi-Task Peer Prediction,Q08,cost-aware
+Q08,6,2612.16328,2026-12-10,HarnessWeaver: Continual Self-Improvement through Task-Conditioned Harness Composition and Model Routing,Q08;Q22;Q24,model routing
+Q08,6,2612.17256,2026-12-10,Anytime-Valid LLM Evaluation with Cost-Aware Adaptive Generation Depth,Q08,cost-aware
+Q08,6,2612.28329,2026-12-17,Hiding the MoE All-Reduce Behind the CPU Experts: Early Reduction for Multi-GPU Tensor-Parallel Hybrid Inference,Q08,hybrid inference
+Q08,3,2611.41071,2026-11-30,When the Winner's Curse Protects: Exact Update Audits After LLM Model Selection,Q08;Q09;Q22,model selection
+Q09,12,2611.38108,2026-11-27,StateForge: Synthesizing Verifiable Long-Horizon Data for Tool-Using Agents via State-Change Supervision,Q09;Q12,tool-using;tool-using agents;long-horizon
+Q09,10,2612.00565,2026-11-30,Policy-Constrained Causal Repair for Tool-Using Agents,Q09;Q17,retry;tool-using;tool-using agents
+Q09,10,2612.28569,2026-12-17,CapProof: Proof-Carrying Authorization for Stateful Tool-Using Agents,Q09;Q20,retry;tool-using;tool-using agents
+Q09,9,2611.30412,2026-11-23,DMC-5: Dual-Model Collaboration with Cache-aware Context Compression for Long-horizon Agents,Q04;Q05;Q09,long-horizon;long-horizon agents
+Q09,9,2611.39666,2026-11-29,BehaviorPilot: Behavior-Guided Data Synthesis for Tool-Using Agents,Q09,tool-using;tool-using agents
+Q09,9,2611.40408,2026-11-30,Pushing the Error Frontier: Recursive Self-Improvement of Long-Horizon Agents via Frontier-Aligned Self-Distillation,Q09;Q24,long-horizon;long-horizon agents
+Q09,9,2612.01860,2026-12-01,"RectifyFlow: Plan Upfront, Rectify Selectively for Cost-Efficient Edge-Cloud Tool-Using Agents",Q08;Q09;Q22,tool-using;tool-using agents
+Q09,9,2612.06137,2026-12-03,"Signals, Not Verdicts: Stateful Runtime Protection for Tool-Using Agents",Q09;Q15;Q27,tool-using;tool-using agents
+Q09,9,2612.15367,2026-12-09,CATCH: Counterfactual Assessment of Trajectory Context Handling for Long-Horizon Agents,Q05;Q09,long-horizon;long-horizon agents
+Q09,8,2612.05702,2026-12-03,A Survey for LLM Agent Trajectory Analysis: From Failure Attribution to Enhancement,Q09;Q12;Q21,failure attribution;failure taxonomy
+Q10,7,2612.26652,2026-12-16,The Calibration Forward Is Part of the Artifact: Build Nondeterminism and Calibration-Execution Sensitivity in Weight-Only LLM Quantization,Q10;Q23,reproducibility;nondeterminism
+Q10,6,2612.06134,2026-12-03,StageGate-RSI: Stage-Decoupled Attribution and Statistically Gated Recursive Self-Improvement for Agentic Vulnerability Discovery,Q10;Q12;Q24;Q26,statistically gated
+Q10,6,2612.13930,2026-12-08,Agreement and Run-to-Run Stability of LLM-Generated Programming Skill Profiles: An Exploratory Study,Q10,run-to-run
+Q10,6,2612.14597,2026-12-09,Exact Request Reuse for Regression Testing in Retrieval-Augmented Generation,Q10;Q14,regression testing
+Q10,4,2612.16401,2026-12-10,From Monolithic Optimization to Deterministic Governance: The Main Driver and Trust Guarantee for Stably Exceeding Experts in Agentic GraphRAG,Q10;Q14;Q17;Q20,run-to-run;non-determinism
+Q10,3,2611.37664,2026-11-27,A Comparative Reproducibility Study of Jev and Leading Reranking Models,Q10;Q14,reproducibility
+Q10,2,2611.39847,2026-11-29,Where Self-Evolving Memory Systems Lose Their Gains: Failure Modes of the Evolution Loop,Q06;Q09;Q10,run-to-run
+Q10,2,2612.05991,2026-12-03,"Testing a Safety-Critical Matching Component of an LLM-Based Simulated Patient: Blind Test Sets, Overfitted Cut-offs and a Cascade",Q03;Q10,regression test
+Q10,2,2612.13974,2026-12-08,Choosing the Second Check: Provenance-Guided Verification for AI Agents,Q10;Q12;Q20,statistical power
+Q10,2,2612.16603,2026-12-10,PicoVMs: Agent Environments as Deterministic State Machines,Q06;Q10;Q17,nondeterminism
+Q11,14,2612.26537,2026-12-16,Knowing How to Respond: Response-Strategy Alignment and LLM-as-a-Judge Reliability,Q11;Q16,llm-as-a-judge;llm judges;judge reliability
+Q11,12,2612.01182,2026-12-01,Evaluating Jev-Style Decision Models Against LLM Judges for Data Selection,Q11;Q22,llm judge;llm judges
+Q11,12,2612.27710,2026-12-17,Do LLM Judges Agree With Experts? An LLM-as-a-Judge Audit of Medical AI Agent Benchmarks,Q11;Q12,llm-as-a-judge;llm judges
+Q11,12,2612.29341,2026-12-17,"To Fool a Judge, Fool Yourself: CoT and White-Box Monitors Can Miss Biases Learned via RL with LLM Judges",Q11,llm judge;llm judges
+Q11,9,2611.07123,2026-11-04,PromptOps: Iterative Prompt Optimization for LLM-as-a-Judge Systems,Q11;Q18;Q26,llm-as-a-judge;llm judges;rubric
+Q11,7,2610.19992,2026-10-14,"SoK: Grading Open-Text Legal Answers, from Law School Exams to Trustworthy Rubric Judges",Q11;Q15;Q25,llm judge;llm judges;rubric
+Q11,6,2604.20726,2026-04-22,Exploiting LLM-as-a-Judge Disposition on Free Text Legal QA via Prompt Optimization,Q11;Q15;Q18,llm-as-a-judge
+Q11,6,2612.00337,2026-11-30,SLED: Evaluating LLMs as Answerers and Judges for Low-Resource Domain-Specific Legal QAs,Q11;Q15,llm judge;llm judges;judge reliability
+Q11,6,2612.15729,2026-12-09,Auditing Evidence Use in LLM Judges: An Evidence-Contract Pilot,Q11;Q13,llm judges
+Q11,6,2612.27948,2026-12-17,"Evaluating Process Rules for AI Coding Agents: A Three-Layer Framework for Compliance, Transfer, and Judge Reliability",Q11;Q21,judge reliability
+Q12,11,2609.10293,2026-09-09,GANDR: Claim Auditing for Verifiable Legal Answer Generation,Q12;Q15,claim verification;claim auditing;verifiable
+Q12,8,2612.14537,2026-12-09,Beyond Hallucinated References: A Benchmark of RAG and Agentic Approaches for Claim Verification,Q12;Q14,citation verification;claim verification
+Q12,8,2612.16303,2026-12-10,Scale or Scrutiny? Evaluating a Conversational Fact-Checking Assistant with LLM Simulators and Professional Fact-Checkers,Q12,fact-checking;groundedness
+Q12,8,2612.28536,2026-12-17,Copying Verbatim Is Not Trivial: Token Misalignment in Substring-Constrained Decoding,Q12;Q17,verbatim;grounded generation
+Q12,6,2611.39468,2026-11-29,"Plausible but Ungrounded: Etiology, Detection, and Verification Limits of LLM Hallucination",Q11;Q12;Q30,attribution;claim verification;hallucination
+Q12,6,2612.00409,2026-11-30,Source Exclusion and Datamarking in Scientific Claim Verification under Prompt Injection,Q12;Q19,claim verification
+Q12,6,2612.01614,2026-12-01,Bayesian Graphical Memory for Active Evidence Retrieval in Large Language Models,Q12,evidence retrieval
+Q12,6,2612.12651,2026-12-08,Measuring the Mistakes: Evaluating Code Hallucinations in LLMs,Q12,hallucination;hallucinations
+Q12,6,2612.13449,2026-12-08,"Noesis: Enterprise Knowledge Retrieval Without Confabulation -- Conversations, Cross-Domain Synthesis, and Numerical Reasoning at Any Model Scale",Q01;Q12;Q14,numerical reasoning
+Q12,6,2612.27893,2026-12-17,Attitudinal and Behavioral Correlates of Verbatim AI-Output Submission: A Survey of 535 Japanese University Students,Q12;Q25,verbatim
+Q13,12,2612.13306,2026-12-08,"Explain First, Abstain Less: How Reasoning RL Bypasses Format-Bound Abstention",Q13,abstention;abstain
+Q13,10,2611.40870,2026-11-30,Teaching Pretrained Language Models to Abstain on Unseen Radio Signals via Complementary Candidate Lists,Q13,abstention;abstain;overconfident
+Q13,8,2610.29961,2026-10-21,"Commit or Abstain? System One Decision Models, LLMs, and Missing Legal Authority",Q13;Q15,abstention;abstain
+Q13,8,2611.40653,2026-11-30,Answer or Abstain: The Sample Cost of a Confidence Threshold,Q13,abstention;abstain
+Q13,8,2612.05236,2026-12-03,"Risk-Aware Decision-Making in LLM Agents: Evaluating Abstention, Verification, and Evidence Freshness",Q03;Q13;Q16,abstention;abstain
+Q13,8,2612.16699,2026-12-10,"Under Insufficient Evidence, Decision Models Become Confidently Wrong, and a Decision Sink Fixes It",Q13,insufficient evidence;insufficient context
+Q13,6,2610.06439,2026-10-05,Better Call Reward: Reward Hacking as Strategic Abstention in Legal Reasoning Models,Q13;Q15;Q21,abstention
+Q13,6,2612.06243,2026-12-03,Take It with a Grain of Salt: When Watermarking Undermines Uncertainty Quantification for LLMs,Q13;Q30,uncertainty quantification
+Q13,6,2612.12539,2026-12-08,"Nullspan: Single-Pass Grounded Extraction, Calibrated Abstention, and Tree-Isolated 8K Typed Decisions with Zero Output Tokens",Q13;Q19,abstention
+Q13,6,2612.27759,2026-12-17,Knowing Why Not to Answer: Evaluating Diagnostic Abstention of Video Agents over Long Egocentric Recordings,Q06;Q13,abstention
+Q14,14,2612.01982,2026-12-01,"Evaluating Sparse, Dense, and Hybrid Retrieval-Augmented Generation for Sinhala Question Answering",Q14;Q26,hybrid retrieval;retrieval-augmented generation;question answering;retrieval quality
+Q14,13,2612.06892,2026-12-04,Reranking Misses the Bridge: Diagnosing Multi-Hop RAG Failures with Grounded-Bridge Reranking,Q14,reranker;reranking;multi-hop;retrieval-augmented generation;question answering
+Q14,11,2611.40413,2026-11-30,SieveVL: A Sub-Billion Dual-Granularity Evidence Reranker and Localizer for Multimodal Retrieval-Augmented Generation,Q13;Q14,reranker;reranking;retrieval-augmented generation
+Q14,11,2611.41116,2026-11-30,"Reranker Helps, but Not Enough: Towards Strong Poisoning Attacks Against Retrieval-Augmented Generation",Q14;Q18,reranker;retrieval-augmented generation;retrieval quality
+Q14,11,2611.41367,2026-11-30,"Conflict-Aware Retrieval-Augmented Generation: Knowledge Conflict Detection, Reranking, and Adaptive Context Selection",Q05;Q07;Q11;Q14,reranker;reranking;retrieval-augmented generation
+Q14,11,2612.29110,2026-12-17,J2List: Two-Level Listwise Scoring with JEV for Long-Document Reranking,Q14,reranker;reranking;long-document
+Q14,10,2612.05414,2026-12-03,Ontology-RAG: Zero-LLM-Index Subject-Document Ontologies and Receiver-Typed VirtualSet Traversal for Multi-Hop Reasoning,Q14,rerank;multi-hop retrieval;cross-document;multi-hop;retrieval-augmented generation
+Q14,10,2612.05915,2026-12-03,MESH: Towards Efficient and Accurate Multi-Hop Retrieval of Enterprise Information for Confidential AI Systems,Q03;Q14;Q27,multi-hop retrieval;multi-hop;question answering
+Q14,9,2605.28120,2026-05-27,LegalGraphRAG: Multi-Agent Graph Retrieval-Augmented Generation for Reliable Legal Reasoning,Q14;Q15;Q20,graphrag;retrieval-augmented generation
+Q14,9,2612.14996,2026-12-09,CompassRAG: Navigating Multi-Turn GraphRAG with Dynamic Evidence Memory and Retrieval,Q01;Q14,graphrag;multi-hop;retrieval-augmented generation;question answering
+Q15,26,2606.23716,2026-06-16,Legal Reasoning Is Not Lawyering: Rethinking Legal Benchmarks for Pro Se Access to Justice,Q15,legal reasoning;legal ai;access to justice;pro se;legal
+Q15,23,2605.14665,2026-05-14,Falkor-IRAC: Graph-Constrained Generation for Verified Legal Reasoning in Indian Judicial AI,Q12;Q15,legal reasoning;legal ai;statutory;statute;precedent;judicial;court;access to justice;legal
+Q15,20,2608.21089,2026-08-21,Can Legal AI Know When It Is Wrong? And Do Students Know When It Is?,Q12;Q13;Q15;Q25,legal research;legal ai;statutory;precedent;court;access to justice;legal;law
+Q15,20,2610.00087,2026-09-07,Legal text classification in Korean sexual offense cases: from traditional machine learning to large language models with XAI insights,Q15;Q24,legal ai;legal text;legal document;legal documents;legal case;legal
+Q15,20,2610.38336,2026-10-28,Statutory Article Retrieval from Arabic Judicial Narratives: Family Law and Law of Evidence in Saudi Arabia,Q15,legal reasoning;statutory;statute;judicial;family law;legal;law
+Q15,19,2606.21155,2026-06-19,Who Checks the Citations? Benchmarking Legal Hallucination Detection,Q12;Q15,legal documents;court;pro se;legal citation;legal hallucination;legal
+Q15,19,2608.06828,2026-08-07,Rhetorical-Role-Aware Retrieval-Augmented Generation for Legal Question Answering over Indian Supreme Court Judgments,Q14;Q15,legal question;legal ai;legal documents;court;legal
+Q15,19,2611.21823,2026-11-16,TUSI: A Citation-Grounded Graph-Based Benchmark for Retrieval-Augmented Generation in Persian Legal Question Answering,Q14;Q15,legal reasoning;legal question;legal documents;statutory;court;legal;law
+Q15,18,2606.18158,2026-06-16,The Measurement Gap in the Automation of EU Law: Benchmarking Doctrinal Legal Reasoning under the EU AI Act,Q15,legal reasoning;legal text;judicial;legal;law
+Q15,17,2605.24454,2026-05-23,Decompose-and-Refine: Structured Legal Question Answering with Parametric Retrieval,Q14;Q15,legal reasoning;legal question;statutory;statute;legal;law
+Q16,12,2612.17115,2026-12-10,Does One Question Suffice? Single-Turn Clarification for Underspecified Code Generation,Q16,clarification;underspecified
+Q16,7,2611.19643,2026-11-14,SG-LegalClarify: A Large-Scale Benchmark for Legal Reasoning and Ambiguity Recognition in Singapore Law,Q15;Q16,clarification;underspecified;ambiguity
+Q16,6,2608.20220,2026-08-20,InsufficiencyBench: Evaluating LLM legal advice on underspecified user queries,Q15;Q16,underspecified
+Q16,6,2612.02306,2026-12-01,FairSummEval: Unified Evaluator for Fairness in Abstractive Multi-document Summarization,Q16,multi-document summarization
+Q16,5,2611.18905,2026-11-13,"Ask Precisely, Assume Wisely: Interactive Evaluation of Ambiguity Resolution in Large Language Models",Q16,clarification;ambiguity
+Q16,4,2611.37957,2026-11-27,MultiVerse: A Trustworthy Tool-Use Benchmark for Real-World Task Delegation under Harnesses,Q16;Q18;Q20,clarification;missing information
+Q16,4,2612.07105,2026-12-04,UrbanAgentBench : Evaluating Multimodal Agents for Real-world Urban Task Solving in Fragmented Spatial Environments,Q09;Q16,clarification;missing information
+Q16,3,2612.15174,2026-12-09,Separating Ambiguity from Ignorance: Explaining Data Influence by Uncertainty Reduction,Q16,ambiguity
+Q16,3,2612.16296,2026-12-10,RoCA: Recover-or-Calibrate Ambiguity-Aware Decoding for Hallucination Mitigation in Large Vision-Language Models,Q12;Q16,ambiguity
+Q16,2,2609.23726,2026-09-20,GRACE: Grounded Adversarial Reasoning over Canadian Law,Q12;Q15;Q16,incomplete information
+Q17,14,2610.31062,2026-10-22,SCOPE: Compiling Natural-Language Policies into Neurosymbolic Predicate Programs,Q11;Q17;Q18;Q20,deterministic;neurosymbolic;policy enforcement;guardrail;compiling
+Q17,12,2612.12682,2026-12-08,Adaptive SLM-Based Guardrails via Hybrid Loss LoRA Fine-tuning for Adversarial Robustness,Q17;Q23;Q24,guardrail;guardrails
+Q17,8,2612.15388,2026-12-09,cognition: Neurosymbolic Foundation for Trustworthy Autonomous Agents,Q15;Q17;Q20;Q27,neurosymbolic;policy enforcement
+Q17,8,2612.17197,2026-12-10,"Membrane Intelligence | Heart QC and DIWER: Architecture Level Hallucination Control Through Deterministic Governance, Evidence Reasoning, and Auditable Large Language Models",Q12;Q17,deterministic;guardrails;auditable
+Q17,8,2612.26529,2026-12-16,"Long-Horizon Security, Short-Horizon Benchmarks: A Critical Review of AI Agent Guardrail Evaluation",Q09;Q17,guardrail;guardrails
+Q17,8,2612.27884,2026-12-17,NebulaGuard: A Unified Content-Safety and Action-Risk Guardrail for Mobile GUI Agents,Q17,guardrail;guardrails
+Q17,7,2605.16280,2026-04-10,Beyond Imperfect Alternatives with Rulemapping: A Neuro-Symbolic Case Study on Online Hate Speech,Q15;Q17,deterministic;neuro-symbolic
+Q17,7,2612.02318,2026-12-01,AETHON: Deterministic Pre-Inference Defense for LLM Prompt Injection,Q17;Q19,deterministic;rule-based;guardrail;auditable
+Q17,7,2612.05654,2026-12-03,TensorLean: Formal Verification of Production GPU Kernels,Q17,formal verification;compiled
+Q17,7,2612.06695,2026-12-04,Conflict-Aware Neuro-Symbolic Fusion for Interpretable Multi-Omics Cancer Prognosis,Q17,deterministic;neuro-symbolic
+Q18,8,2611.04342,2026-11-03,Beyond Fine-Tuning: Evaluating Prompt Engineering and Prompt Tuning for Roman Urdu Hate Speech Detection,Q18,prompt optimization;prompt engineering
+Q18,8,2611.20156,2026-11-15,Risk-certified prompt optimization for LLM-as-a-judge guardrails,Q11;Q17;Q18;Q19,prompt optimization;automatic prompt
+Q18,8,2611.35282,2026-11-25,Prompt Optimization Makes Reward Hacking Legible,Q18;Q21,system prompt;prompt optimization
+Q18,8,2611.36061,2026-11-26,Simplicity is Enough: ReAct Agents for Prompt Optimization,Q12;Q14;Q18;Q22,instruction following;prompt optimization
+Q18,8,2612.06258,2026-12-03,PLAIDEval: A Prompt-Level Axis-controlled Instruction Dataset for Instruction Following with Uniform Evaluation Verifiers,Q18,instruction following;instruction-following
+Q18,8,2612.07398,2026-12-04,Rethinking Agent Skill Orchestration: Do we Need to Compile Skills Before Each Execution?,Q18,agent skills;agent skill
+Q18,8,2612.12725,2026-12-08,What Makes an Agent Skill Effective?,Q18;Q21,agent skills;agent skill
+Q18,8,2612.15968,2026-12-10,MEMO: Memory-Guided Error Momentum for Prompt Optimization in Long-Context Reasoning,Q02;Q06;Q18,prompt optimization;automatic prompt
+Q18,6,2611.16414,2026-11-12,Small Language Models for Inference-Capability Routing: Effects of Model Capacity and Prompt Optimization on Downstream Quality and Efficiency,Q18;Q22;Q23,prompt optimization
+Q18,6,2612.00909,2026-12-01,Evaluating KV-Cache Eviction Policies for LLM Agents: The Effect on the Shared System Prompt,Q04;Q18;Q21;Q22,system prompt
+Q19,12,2611.34188,2026-11-25,MINE: A Training-Free Defense against Indirect Prompt Injection via Mutual Information and Embedding Variance,Q02;Q14;Q19,prompt injection;indirect prompt injection
+Q19,12,2611.37071,2026-11-27,DefenseComposer: Knowledge-Guided Defense Stacking Against Indirect Prompt Injection,Q19,prompt injection;indirect prompt injection
+Q19,7,2612.15133,2026-12-09,"Knowledge Access Control for Large Language Models: Foundations, Frameworks, and Techniques",Q19,permission;access control
+Q19,6,2611.01700,2026-11-01,MemHarmBench: Evaluating Cross-Session Prompt Injection in Memory-Persistent AI Agents,Q06;Q19,prompt injection
+Q19,6,2611.11861,2026-11-09,Scaling Adaptive Prompt Injection Attacks with Agent Swarms,Q18;Q19,prompt injection
+Q19,6,2611.40914,2026-11-30,Access Control for Agentic AI: From Permissions to Effects,Q19;Q23,access control
+Q19,6,2612.06948,2026-12-04,SoK: Security Benchmarking for Autonomous AI Agents,Q06;Q18;Q19;Q20,prompt injection;indirect prompt injection;agent security
+Q19,6,2612.13308,2026-12-08,KeyholeBench: Reducing Evaluation Awareness with Least Privilege,Q11;Q16;Q19,least privilege
+Q19,6,2612.14246,2026-12-09,BadCarrier: Exploiting GraphRAG Retrieval Interfaces for Prompt Injection,Q14;Q19,prompt injection
+Q19,6,2612.15715,2026-12-09,"What the DOM Forgets: Provenance, Relevance, and Browser-Agent Security",Q12;Q19,agent security
+Q20,19,2612.28759,2026-12-17,What Do Additional Agents Buy? A Controlled Comparison of Single- & Multi-Agent Systems,Q20;Q21;Q22;Q30,multi-agent system;multi-agent systems;single-agent;subagent;multi-agent
+Q20,15,2610.31743,2026-10-22,Not Every Agent Needs the Strongest Model: Unified Prompt-Model Optimization for Heterogeneous LLM-based Multi-Agent Systems,Q08;Q18;Q20,multi-agent system;multi-agent systems;multi-agent
+Q20,15,2611.39555,2026-11-29,Ontology-Governed Epistemic Authorization in Heterogeneous LLM Multi-Agent Systems,Q20,multi-agent system;multi-agent systems;multi-agent
+Q20,13,2611.11266,2026-11-08,ErosionBench: Probing Alignment Decay in Enterprise Multi-Agent Systems,Q06;Q19;Q20,multi-agent systems;multi-agent llm;single agent;multi-agent
+Q20,13,2612.00411,2026-11-30,FormalClaw: Reliable Agent Communication through Verification-Grounded Protocol,Q17;Q20,multi-agent coordination;single-agent;agent coordination;agent communication;multi-agent
+Q20,11,2611.39755,2026-11-29,Multi-Agent System for Orchestrating Retrieval and Multimodal Reasoning in Cloud Environments,Q12;Q20,multi-agent system;single-agent;multi-agent
+Q20,11,2611.40554,2026-11-30,Multi-Level Analysis of Communication in Multi-Agent LLM Games,Q16;Q20,multi-agent systems;multi-agent llm;multi-agent
+Q20,11,2611.40996,2026-11-30,Can the Audit Trail Be Trusted? Testing Clinical Governance Requirements in a Contained Multi-Agent LLM Pipeline,Q12;Q19;Q20,multi-agent llm;handoff;multi-agent
+Q20,9,2610.34722,2026-10-26,CEPO: A General Framework for Improving Prompt Optimization in Multi-Agent Systems,Q18;Q20,multi-agent systems;multi-agent
+Q20,9,2611.31307,2026-11-22,When Successful Collaboration Becomes an Attack Surface: Insider Memory Poisoning in Multi-Agent Systems,Q06;Q20,multi-agent systems;multi-agent
+Q21,19,2612.00862,2026-12-01,LegoReview: Scaling Code Review Data with Verification from Pull Request Histories,Q21,coding agents;swe-bench;issue resolution;code review;pull request;maintainability
+Q21,14,2611.41619,2026-11-30,Model or Scaffold? Decomposing the Ability of AI Coding Agents with Explanatory Item Response Theory,Q21,coding agent;coding agents;swe-bench
+Q21,14,2612.05657,2026-12-03,HarnessTax: How Much Does the Harness Matter for Coding Agents?,Q18;Q21;Q22,coding agent;coding agents;swe-bench
+Q21,14,2612.14604,2026-12-09,Automated Diagnosis and Repair of Failing Tests in Continuous Integration: A Production System,Q21,coding agent;coding agents;pull request;pull requests;continuous integration
+Q21,14,2612.14924,2026-12-09,OpenFrogNano: Training 4B Coding Agents via Loop RL,Q21;Q24,coding agent;coding agents;swe-bench
+Q21,14,2612.28893,2026-12-17,Responses to Newcomers amid the Rise of Generative AI: From First Pull Requests to Subsequent Contributions,Q21,coding agent;pull request;pull requests
+Q21,12,2612.01824,2026-12-01,ReleaseSynth: Scaling Data from Software Evolution for Long-Horizon Coding Agents,Q09;Q21;Q26,coding agents;swe-bench;issue resolution;pull requests
+Q21,12,2612.05271,2026-12-03,VeilPRBench: Can Code Review Agents Catch Vulnerabilities in Pull Requests That Resolve Real Issues?,Q21,code review;pull requests
+Q21,12,2612.07455,2026-12-04,"Verified Experience and Shared Skills for Safe, Speedy, Self-Evolving Coding Agents",Q09;Q21,coding agent;coding agents
+Q21,12,2612.07624,2026-12-04,Jinx: Explainable Duplicate Warnings for Pull Requests from Coding Agents,Q11;Q21,coding agents;pull requests
+Q22,9,2612.13801,2026-12-08,MiniMax Code: Harness Engineering for Agent Efficiency,Q05;Q22,harness;agent efficiency
+Q22,8,2612.17119,2026-12-10,CAFE: Cost-efficient Agentic Explanation of SAE Features via Stagnation-aware Early Stopping,Q20;Q22,token consumption;early stopping
+Q22,6,2611.37149,2026-11-27,RELAY: Readout-Driven Early Stopping and Visual Relay for Multimodal Multi-Agent Reasoning,Q09;Q20;Q22;Q30,early stopping
+Q22,6,2612.05359,2026-12-03,UADT: Uplift-Aware Decision Transformer for Budget-Constrained Sequential Marketing Incentive Allocation,Q22,budget-constrained
+Q22,6,2612.28610,2026-12-17,Budget-Aware State Criticality via Optimal Interventions under Decaying Agency,Q22,budget-aware
+Q22,5,2611.40368,2026-11-30,"Everything Is a Commit: git-harness, a Git-Native Coding Agent Harness",Q03;Q05;Q20;Q21;Q22,harness;api cost
+Q22,4,2611.22605,2026-11-17,Simplicity Goes Far: Auditing Prompt Optimizers with Demonstration-Conditioned Prompt Search,Q18;Q22,token usage;api cost
+Q22,3,2611.03868,2026-11-02,EvoGroup: A Self-Evolving Harness for Group Agents in Shared Contexts,Q06;Q09;Q22,harness
+Q22,3,2611.36706,2026-11-26,MemRSI: Learning Self-Improving Memory Agents via Recursive Policy-Harness Evolution,Q06;Q22;Q24,harness
+Q22,3,2612.06756,2026-12-04,CoEvo-RSI: A Recursive Self-Improvement Framework for Long-Horizon Model--Harness Co-Evolution,Q09;Q22;Q24,harness
+Q23,12,2605.05532,2026-05-07,A Few Good Clauses: Comparing LLMs vs Domain-Trained Small Language Models on Structured Contract Extraction,Q15;Q23,small language model;small language models
+Q23,12,2612.01295,2026-12-01,Recall Before Glimpse: A Memory-based Device-Cloud Collaborative System for Online Video Understanding on Mobile Devices,Q06;Q08;Q23,mobile device;mobile devices
+Q23,9,2611.39994,2026-11-29,Glimpse: Exploiting Draft Attention for Bandwidth-Efficient Verification in Mobile Edge Speculative Decoding,Q23,edge devices;speculative decoding;npu
+Q23,9,2612.16478,2026-12-10,Outlier-Preserved Quantization for Speculative Decoding,Q23,quantization;speculative decoding
+Q23,9,2612.27983,2026-12-17,Contention-Aware On-Device LLM Inference with Quality-Predicted KV Cache Compression,Q04;Q10;Q23,on-device;llama.cpp;thermal
+Q23,8,2611.40182,2026-11-30,Characterizing Energy Consumption in Large Language Models through Design Space Exploration on CPU--GPU Platforms for AI Infrastructure Co-Design,Q23,llama.cpp;energy consumption
+Q23,8,2612.01130,2026-12-01,"Benchmarking Small Language Models for Legal Retrieval-Augmented Generation: Structural Validity, Citation Compliance, and Inference Efficiency",Q14;Q15;Q23,small language models;llama.cpp
+Q23,8,2612.13071,2026-12-08,Importance-Matrix Control and the Recovery of Unlearned Behavior in llama.cpp,Q23,quantization;quantized;llama.cpp
+Q23,8,2612.13901,2026-12-08,ELIAS: Efficient LLM Inference via Adaptive Speculative Decoding in the Collaborative Edge-Cloud Continuum,Q08;Q23,edge devices;speculative decoding
+Q23,8,2612.28037,2026-12-17,"How Much Can Small Language Models Learn on the Job? Measuring the Learning Potential of Notes, Retrieval and LoRA for Tool Use",Q23;Q24,on-device;small language models
+Q24,12,2612.14931,2026-12-09,"Lock the Start, Soften the Rest: Split-Position Knowledge Distillation for Input-Free Continual Learning",Q24,knowledge distillation;continual learning
+Q24,9,2612.06733,2026-12-04,Qu-LoRA: Discovering and Overcoming the Frozen-Adapter Bottleneck in LoRA-Based Continual Learning,Q24,lora;continual learning
+Q24,9,2612.12846,2026-12-08,TopoLearner: Topological Continual Learning for Large Language Models,Q24,lora;continual learning;catastrophic forgetting
+Q24,9,2612.15207,2026-12-09,"Rank Directions Matter: Retaining, Reallocating, and Reactivating LoRA Directions for Continual Learning",Q24,lora;continual learning
+Q24,8,2612.00939,2026-12-01,"Mixture of Policies: Routing Generalist, Specialist, and Self-Improving Policies for BEHAVIOR-1K 2026",Q21;Q24,lora;self-improvement;self-improving
+Q24,8,2612.14792,2026-12-09,Trust-Region Guided Selective Representation Transfer for Prompt-Based Continual Learning,Q24,continual learning;catastrophic forgetting
+Q24,8,2612.16785,2026-12-10,Optimizer State as Implicit Protection Against Catastrophic Forgetting,Q24,continual learning;catastrophic forgetting
+Q24,7,2611.41288,2026-11-30,"BioMed Harness: A Traceable, Self-Improving Agentic Platform for Liquid-Biopsy Biomarker Discovery and Patient Data Analytics",Q22;Q24,self-improvement;self-improving
+Q24,7,2612.00510,2026-11-30,"Self-Improving AI Agents on Heterogeneous Edge-Cloud Hardware: Fundamentals, Framework, and Case Study",Q08;Q24,self-improvement;self-improving
+Q24,7,2612.06167,2026-12-03,Waiting for Gödel: Do Self-Improving Agents Improve at Improving?,Q07;Q24,self-improvement;self-improving
+Q25,8,2611.36378,2026-11-26,PlayCompass: Recursive Self-Improvement for Game Generation with Visually Grounded Evolving Rubrics,Q21;Q24;Q25,game development;game generation
+Q25,6,2611.36351,2026-11-26,GameAtlas: Bringing LLM Agents Back to Basics in Visual Coding and Spatial Reasoning for Game Development,Q11;Q21;Q25,game development
+Q25,4,2612.16227,2026-12-10,Modeling the Dynamic Interplay of Students' Empathic Responses and Problem Solving During Interaction with a Role-Playing AI Agent,Q25,educational;students
+Q25,4,2612.28067,2026-12-17,EduAgent: A Visual Feedback Agent for Teaching Python to Novices,Q25,tutoring;educational;students
+Q25,3,2612.15956,2026-12-10,Does Answer Correctness Mean Knowledge Mastery? LLMs-Assisted Code Annotation for Knowledge Diagnosis,Q25,programming education;students
+Q25,3,2612.16506,2026-12-10,Rubric Decomposition and Text Grounding for Interpretable Educational Free-Text Scoring,Q11;Q25,educational
+Q25,3,2612.26618,2026-12-16,Multimodal Learning Analytics in Open-Ended Learning Environments,Q25,k-12;educational
+Q25,3,2612.26865,2026-12-16,Trading Loops for Layers: Distilling Recurrent-Depth Transformers into Feed-Forward Students,Q25,students
+Q25,3,2612.27941,2026-12-17,Using LLM-Generated Scale Responses in Structural Equation Modeling: A Tutorial From Generation to Psychometric Checks,Q25,children;youth
+Q25,3,2612.28743,2026-12-17,What Should Students of Machine Learning Still Learn?,Q25,students
+Q26,6,2610.23141,2026-10-16,LexPilot: Benchmarking the Proactive Interaction Ability of Legal LLMs with Laypeople in Chinese Civil Case Consultation,Q12;Q15;Q16;Q26,laypeople
+Q26,6,2612.06559,2026-12-03,"Nacra: Toward Large-Scale, Open-Source Infrastructure for Agent Evaluation and RL Environments",Q11;Q21;Q26,agent evaluation
+Q26,6,2612.14408,2026-12-09,Transformal: Towards Semantically Faithful Formal Repository Translation in the Wild,Q26,in the wild
+Q26,6,2612.16742,2026-12-10,"When the Gain Is in the Ruler: Criteria, Sampling, and Models: Quantifying Measurement Sensitivity in Post-Training and Agent Evaluation",Q26,agent evaluation
+Q26,6,2612.28670,2026-12-17,$M^3$-DETECT: Black-Box Auditing of Benchmark Contamination in Medical Multimodal Large Language Models,Q18;Q26,benchmark contamination
+Q26,5,2612.15411,2026-12-09,From Predicting to Deciding:A Causal Agentic Framework for Conversational Intervention Analysis in Retail,Q12;Q26,ablation;evaluation methodology;plain language
+Q26,4,2608.13369,2026-08-13,"Credible, Not Always Correct: How Reddit Users Verify AI-Generated Legal Advice",Q15;Q26,lay users;laypeople
+Q26,4,2612.12570,2026-12-08,"E-CONAN for Textual Generative Models Evaluation, SAMER as a Case Study",Q26,human evaluation;text simplification
+Q26,3,2604.16270,2026-04-17,"From Benchmarking to Reasoning: A Dual-Aspect, Large-Scale Evaluation of LLMs on Vietnamese Legal Text",Q15;Q26,readability;text simplification
+Q26,3,2611.22461,2026-11-17,Surfacing Disagreement Beats Resolving It: A Gated Ablation Study of Provenance-Weighted Memory for Multi-Agent Debate,Q06;Q12;Q20;Q26;Q30,ablation
+Q27,10,2610.32073,2026-10-23,"Guided Zero-Shot Anomaly Explanation for Anonymized Crowd Video Monitoring: Context, Categorization, and Spatial Localization",Q18;Q27,anonymization;anonymized;privacy-preserving
+Q27,10,2612.00074,2026-11-30,Polaris-Mist: Enterprise Semantic Redaction via Unmasked Bidirectional LLMs and Punctuation-Isolated CRFs,Q27,redaction;de-identification;pii
+Q27,6,2612.01883,2026-12-01,Who Is in the Image? Benchmarking Any Identity Anonymization in Multimodal Large Language Models,Q18;Q27,anonymization
+Q27,6,2612.13614,2026-12-08,Heimdal: A PII Masking Model That Outperforms OpenAI's Privacy Filter and GLiNER2,Q27,pii
+Q27,4,2612.13226,2026-12-08,Securing LLM-Based Resume Parsing Systems from Adversarial Document Threats,Q17;Q27,redaction;pii
+Q27,2,2612.14070,2026-12-08,CoINA: Bridging Privacy and Performance in Multi-Domain Service Function Chain Partitioning with Communication-Native Attention,Q20;Q27,privacy-preserving
+Q27,2,2612.27546,2026-12-16,Mobilizing Patient Outcome Analysis by Small Language Models,Q23;Q27,privacy-preserving
+Q28,6,2611.22191,2026-11-17,RISA: Recoverable Sparse Attention for Block-Diffusion Language Models,Q28,diffusion language models
+Q28,6,2611.32063,2026-11-24,Integral DeltaNet: Improved Linear Attention with Adaptive Memory Integration,Q28,linear attention
+Q28,6,2611.36893,2026-11-27,WEAVE: Compressing State Changes Along Native Evolution in Linear Attention LLMs,Q04;Q28,linear attention
+Q28,6,2611.39463,2026-11-29,Sampler Drift and Learning Error in Self-Distilled Masked Diffusion Language Models,Q28,diffusion language models
+Q28,6,2612.01902,2026-12-01,PickPack: Scaling Context Extension To Millions Of Tokens With Sparse Attention,Q20;Q28,context extension
+Q28,6,2612.07680,2026-12-04,Rider: Effective Acceleration of Rollback-Capable Diffusion Language Models,Q09;Q28,diffusion language models
+Q28,6,2612.13589,2026-12-08,Not All Errors Are Final: Hallucination Mitigation as Trajectory Search in Diffusion Language Models,Q12;Q28,diffusion language models
+Q28,6,2612.16095,2026-12-10,Teaching Masked Diffusion Language Models to Say Nothing,Q13;Q28,diffusion language models
+Q28,6,2612.28745,2026-12-17,Two-Stage Hidden-State Safety Monitoring for Masked Diffusion Language Models,Q19;Q28,diffusion language models
+Q28,6,2612.28946,2026-12-17,Hallucination Detection in Diffusion Language Models via Sparse Token Informativeness,Q12;Q28,diffusion language models
+Q29,18,2612.05121,2026-12-03,MMSearchArt: Training Unified Multimodal Deep Research Agents with Scalable Synthetic Task Mixtures,Q29,deep research;research agent;research agents
+Q29,12,2612.27067,2026-12-16,MolmoWeb2: Advancing Open Visual Web Agents with Reinforcement Learning,Q09;Q11;Q23;Q29,web agent;web agents
+Q29,8,2611.10156,2026-11-06,DeepResearch RewardBench: Evaluating Reward Models for Deep Research Report,Q29,deep research;research agents
+Q29,8,2612.29038,2026-12-17,daVinci-Searcher: Eliciting Deep Research Capabilities Data Efficiently,Q29;Q30,deep research;research agents
+Q29,6,2507.00938,2026-12-06,WebArxiv: A Reproducible Benchmark for Evaluating Multimodal Web Agents on arXiv Tasks,Q29,web agents
+Q29,6,2611.15600,2026-11-11,MemCredit: From Relevance to Utility for Decision-Time Memory in Long-Horizon Web Agents,Q05;Q06;Q09;Q29,web agents
+Q29,6,2612.00750,2026-12-01,Agentic Group Evolution For Frontier Scientific Discovery,Q20;Q29,scientific discovery
+Q29,6,2612.01212,2026-12-01,MedResearch: A Screening-Guided Agent for Medical Deep Research,Q29,deep research
+Q29,6,2612.05089,2026-12-03,In a New Light: Recursive Goal Branching for Scientific Discovery,Q29,scientific discovery
+Q29,6,2612.16826,2026-12-10,"EvidenceQuest: A Woven, Deterministically Graded Benchmark for Reproducible Evaluations of Web Agents",Q09;Q11;Q29,web agents
+Q30,6,2612.05094,2026-12-03,FoveaFocus: Foveated Width-and-Depth Visual Test-Time Scaling for GUI Grounding,Q30,test-time scaling
+Q30,5,2611.39096,2026-11-28,Stance Entropy and Judge Evaluation in Multi-Agent Debates,Q20;Q30,majority voting;debate
+Q30,3,2606.18021,2026-06-16,LegalHalluLens: Typed Hallucination Auditing and Calibrated Multi-Agent Debate for Trustworthy Legal AI,Q12;Q15;Q20;Q26;Q30,debate
+Q30,3,2607.09099,2026-07-10,L-MAD: A Systematic Evaluation of Multi-Agent Debate Structures in Legal Reasoning,Q15;Q20;Q30,debate
+Q30,3,2612.15896,2026-12-09,Beyond Debate Collapse: Evidential Aggregation in Multi-Agent Debate under Epistemic Uncertainty,Q20;Q30,debate
+Q30,3,2612.28226,2026-12-17,LOKI: Debate Network Safety via Local Kernels,Q20;Q30,debate
+Q30,2,2612.12448,2026-12-08,Kinex: One Self-Improving Agent for Every Robot,Q21;Q22;Q24;Q30,reasoning effort
+Q30,2,2612.13552,2026-12-08,Training Language Models to Orchestrate Their Own Exploration,Q20;Q30,test-time compute
+Q30,2,2612.17271,2026-12-10,Intervened partial replay for multi-turn agent trajectory repair,Q01;Q09;Q30,best-of-n
+Q30,2,2612.26870,2026-12-16,ReValue: Betting Against the Majority in Prediction Markets Reduces Conformity and Improves Multi-Agent Reasoning,Q20;Q30,majority voting
