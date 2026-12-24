@@ -16,27 +16,28 @@
     <div class="header-row">
       <h1>Control panel</h1>
       <label class="sample-toggle"><input id="sample" type="checkbox"> Sample data</label>
+      <button id="more-button" type="button" aria-haspopup="menu" aria-controls="more-menu" aria-expanded="false">More</button>
     </div>
     <p id="connection" role="status">Connecting…</p>
   </header>
   <nav aria-label="Panel screens">
     <button type="button" data-tab="nodes" aria-current="page"><span aria-hidden="true">◉</span>Nodes</button>
     <button type="button" data-tab="queue"><span aria-hidden="true">≡</span>Queue</button>
-    <button type="button" data-tab="swarm"><span aria-hidden="true">⬡</span>Swarm</button>
     <button type="button" data-tab="approvals"><span aria-hidden="true">✓</span>Approvals</button>
     <button type="button" data-tab="usage"><span aria-hidden="true">◔</span>Usage</button>
     <button type="button" data-tab="logs"><span aria-hidden="true">☰</span>Logs</button>
     <button type="button" data-tab="morning-report"><span aria-hidden="true">☀</span>Morning<br>report</button>
-    <button type="button" data-tab="projects"><span aria-hidden="true">▣</span>Projects</button>
-    <button type="button" data-tab="bots"><span aria-hidden="true">◇</span>Bots</button>
-    <button type="button" data-tab="fix-it"><span aria-hidden="true">⚒</span>Fix-it</button>
-    <button type="button" data-tab="conductor"><span aria-hidden="true">⇄</span>Conductor</button>
-    <button type="button" data-tab="health"><span aria-hidden="true">♡</span>Health</button>
-    <button type="button" data-tab="context"><span aria-hidden="true">▤</span>Context</button>
-    <button type="button" id="flows-tab" data-tab="flows" aria-controls="flows">
-      <span aria-hidden="true">⑂</span>Flows
-    </button>
   </nav>
+  <div id="more-menu" class="more-menu" role="menu" aria-label="More panel screens" hidden>
+    <button type="button" role="menuitem" data-more-tab="swarm"><span aria-hidden="true">⬡</span>Swarm</button>
+    <button type="button" role="menuitem" data-more-tab="projects"><span aria-hidden="true">▣</span>Projects</button>
+    <button type="button" role="menuitem" data-more-tab="bots"><span aria-hidden="true">◇</span>Bots</button>
+    <button type="button" role="menuitem" data-more-tab="fix-it"><span aria-hidden="true">⚒</span>Fix-it</button>
+    <button type="button" role="menuitem" data-more-tab="conductor"><span aria-hidden="true">⇄</span>Conductor</button>
+    <button type="button" role="menuitem" data-more-tab="health"><span aria-hidden="true">♡</span>Health</button>
+    <button type="button" role="menuitem" data-more-tab="context"><span aria-hidden="true">▤</span>Context</button>
+    <button type="button" role="menuitem" id="flows-tab" data-more-tab="flows"><span aria-hidden="true">⑂</span>Flows</button>
+  </div>
   <main>
     <form id="command-form" class="command-form">
       <label for="command">Slash command</label>
@@ -65,7 +66,6 @@
     <div id="offline-status" role="status"></div>
     <section id="nodes"><h2>Nodes</h2><div class="content"></div></section>
     <section id="queue" hidden><h2>Queue</h2><div class="content"></div></section>
-    <section id="swarm" hidden><h2>Swarm</h2><p>Current jobs and the nodes reporting them. Select a destination lane to request approval for a takeover, not an immediate handoff.</p><div class="content"></div></section>
     <section id="approvals" hidden>
       <h2>Approvals</h2>
       <div class="pairing">
@@ -84,6 +84,7 @@
       <div class="content"></div>
       <button id="mark-read" type="button">Mark report read</button>
     </section>
+    <section id="swarm" hidden><h2>Swarm</h2><p>Current jobs and the nodes reporting them. Select a destination lane to request approval for a takeover, not an immediate handoff.</p><div class="content"></div></section>
     <section id="projects" hidden><h2>Projects</h2><div class="content"></div></section>
     <section id="bots" hidden><h2>Bots</h2><div class="content"></div></section>
     <section id="fix-it" hidden><h2>Fix-it</h2><div class="content"></div></section>

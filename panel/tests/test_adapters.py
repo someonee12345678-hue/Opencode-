@@ -137,6 +137,53 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(adapter.run(job(privacy="micah", payload=task["payload"]))["status"], "failed")
         self.assertEqual(len(client.issues), 1)
 
+    def test_issue_pull_request_ledger_retry_and_stall_alert(self):
+        client = IssueClient()
+        client.pull = {"number": 2, "created_at": "2026-01-01T00:00:00Z"}
+        adapter = GitHubIssueAdapter("issue", self.ledger, client=client)
+        task = job(payload={"title": "Task", "body": "Please make a change."})
+        append = self.ledger.append
+        with patch.object(self.ledger, "append", side_effect=[OSError(), None]) as mock:
+            answer = adapter.run(task)
+        self.assertEqual(answer["status"], "done")
+        self.assertEqual(mock.call_count, 2)
+        self.assertTrue(all(call.kwargs["event"] == "pull_request_opened"
+                            for call in mock.call_args_list))
+
+        def fail_pr_record(**record):
+            if record["event"] == "pull_request_opened":
+                raise OSError()
+            return append(**record)
+
+        with patch.object(self.ledger, "append", side_effect=fail_pr_record) as mock:
+            answer = adapter.run(task)
+        self.assertEqual(answer["status"], "done")
+        self.assertEqual(answer["output"]["pull_request"], client.pull)
+        self.assertEqual([call.kwargs["event"] for call in mock.call_args_list],
+                         ["pull_request_opened", "pull_request_opened", "stall_alert"])
+        self.assertEqual(self.records()[-1]["error"], "pull_request_record_failed")
+        self.assertEqual(self.records()[-1]["reference"], "2")
+        self.assertEqual(self.records()[-1]["next"], "reconcile")
+
+    def test_issue_invalid_pull_request_timestamp_records_stall(self):
+        client = IssueClient()
+        client.pull = {"number": 2, "created_at": "invalid"}
+        adapter = GitHubIssueAdapter("issue", self.ledger, client=client)
+        task = job(payload={"title": "Task", "body": "Please make a change."})
+        answer = adapter.run(task)
+        self.assertEqual(answer["status"], "done")
+        self.assertEqual(self.records()[-1]["event"], "stall_alert")
+        self.assertEqual(self.records()[-1]["reference"], "2")
+
+    def test_issue_pull_request_stall_alert_failure_is_not_silenced(self):
+        client = IssueClient()
+        client.pull = {"number": 2, "created_at": "2026-01-01T00:00:00Z"}
+        adapter = GitHubIssueAdapter("issue", self.ledger, client=client)
+        task = job(payload={"title": "Task", "body": "Please make a change."})
+        with patch.object(self.ledger, "append", side_effect=OSError()):
+            with self.assertRaises(OSError):
+                adapter.run(task)
+
     def test_factory_queue_replay_result_and_public_only(self):
         client = FactoryClient()
         adapter = FactoryAdapter("factory", self.ledger, client=client)

@@ -87,6 +87,10 @@ class ControllerTests(unittest.TestCase):
         delete = job(kind="control", payload={"action": "delete_model"}, sig="signature")
         self.assertEqual(self.controller.submit(delete), "approval")
         self.assertEqual(self.controller.approvals(), [delete["id"]])
+        self.assertEqual(self.controller.approval_items()[0]["requested_by"],
+                         "unknown — not recorded")
+        self.assertEqual(self.controller.approval_items()[0]["approval_effect"],
+                         "Run the delete_model control action.")
         self.controller.run_queue(execute=lambda *_: self.fail("unapproved"), allowance=available,
                                   verify_signature=lambda _: True)
         with self.assertRaises(PermissionError):
@@ -96,6 +100,46 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.controller.jobs()[0]["state"], "queued")
         with self.assertRaises(ValueError):
             self.controller.submit(job(kind="control", payload={"action": "unclassified"}, sig="signature"))
+
+    def test_approval_metadata_survives_restart_and_legacy_rows_stay_unknown(self):
+        task = job(approval="micah")
+        self.controller.submit(task)
+        expected = self.controller.approval_items()[0]
+        self.controller.close()
+        self.controller = self.make_controller()
+        self.assertEqual(self.controller.approval_items()[0], expected)
+
+        with self.controller.db:
+            self.controller.db.execute(
+                "UPDATE jobs SET requested_by=NULL,approval_effect=NULL WHERE id=?",
+                (task["id"],),
+            )
+        self.controller.close()
+        self.controller = self.make_controller()
+        legacy = self.controller.approval_items()[0]
+        self.assertEqual(legacy["requested_by"], "unknown — not recorded")
+        self.assertEqual(legacy["approval_effect"], "unknown — not recorded")
+
+    def test_approval_metadata_does_not_mutate_signed_envelope(self):
+        self.controller.close()
+        for item in self.lanes:
+            item["capabilities"]["control"] = "ok"
+        self.controller = self.make_controller(
+            approval_verifier=lambda _job_id, proof: proof == "verified",
+        )
+        task = job(kind="control", payload={"action": "pause_queue"},
+                   sig="signed-example", approval="micah")
+        self.controller.submit(task)
+        stored = self.controller.db.execute(
+            "SELECT envelope FROM jobs WHERE id=?", (task["id"],),
+        ).fetchone()[0]
+        self.assertEqual(json.loads(stored), task)
+        self.controller.decide(task["id"], approve=True, proof="verified")
+        self.controller.run_queue(
+            execute=lambda *_: "done", allowance=available,
+            verify_signature=lambda candidate: candidate == task,
+        )
+        self.assertEqual(self.controller.jobs()[0]["state"], "done")
 
     def test_ordinary_work_does_not_wait_for_approval(self):
         self.assertEqual(self.controller.submit(job()), "queued")

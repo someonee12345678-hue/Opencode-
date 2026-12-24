@@ -1,6 +1,6 @@
 {
   "chatbot": {"adapter": "mock"},
-  "telephony": {"adapter": "mock", "webhook_secret": "test-secret"},
+  "telephony": {"adapter": "mock", "secret_env": "FACTORY_WEBHOOK_SECRET"},
   "storage": {
     "ledger": "data/ledger.jsonl",
     "fingerprints": "data/fingerprints.json"

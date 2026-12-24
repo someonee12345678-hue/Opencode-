@@ -326,7 +326,7 @@ class PinnedPhoneTests(unittest.TestCase):
         self.controller.db.execute(
             "CREATE TABLE jobs (id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE, envelope TEXT, "
             "state TEXT, lane TEXT, created TEXT, progress TEXT, approved INTEGER DEFAULT 0, result TEXT, "
-            "takeover_lane TEXT, handoff_note TEXT)"
+            "takeover_lane TEXT, handoff_note TEXT, requested_by TEXT, approval_effect TEXT)"
         )
         # Mirrors Controller.__init__'s flow policy table, which run_queue reads.
         self.controller.db.execute(

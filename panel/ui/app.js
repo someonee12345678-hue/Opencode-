@@ -399,16 +399,17 @@ function renderCommandSuggestions(data = {}) {
 function approvalItems(content, items) {
   if (!items.length) content.append(element("p", "No approvals."));
   for (const item of [...items].sort((a, b) => priority(a) - priority(b))) {
+    const {requested_by, approval_effect, ...details} = item;
     const container = card("Approval", {
       what: item.kind ?? "unknown",
-      "who asked": item.requested_by ?? "unknown — not provided",
-      "approving does": item.approval_effect ?? "unknown — not provided",
-      ...item
+      "who asked": requested_by ?? "unknown — not provided",
+      "approving does": approval_effect ?? "unknown — not provided",
+      ...details
     });
     if (item.action_status === "not_connected") container.append(element("p", "Not connected yet — action did not run.", "status-attention"));
     if (item.action_status === "failed") container.append(element("p", "Action failed or outcome unknown; check before retrying.", "status-problem"));
     if (item.audit_status === "failed") container.append(element("p", "Audit record could not be written.", "status-problem"));
-    if (item.status === "pending") {
+    if (item.status === "pending" && item.approval_source !== "controller") {
       const actions = element("div", undefined, "actions");
       for (const action of ["approve", "decline"]) {
         const button = element("button", action === "approve" ? "Approve" : "Decline");
@@ -418,6 +419,10 @@ function approvalItems(content, items) {
         actions.append(button);
       }
       container.append(actions);
+    } else if (item.status === "pending") {
+      container.append(element("p",
+        "This controller approval requires its configured owner verifier.",
+        "status-attention"));
     }
     content.append(container);
   }
@@ -759,6 +764,28 @@ function selectScreen(name) {
 }
 for (const button of document.querySelectorAll("nav button")) {
   button.addEventListener("click", () => selectScreen(button.dataset.tab));
+}
+const moreButton = document.querySelector("#more-button");
+const moreMenu = document.querySelector("#more-menu");
+if (moreButton && moreMenu) {
+  moreButton.addEventListener("click", () => {
+    const opening = moreMenu.hidden;
+    moreMenu.hidden = !opening;
+    moreButton.setAttribute("aria-expanded", String(opening));
+  });
+  for (const button of document.querySelectorAll("[data-more-tab]")) {
+    button.addEventListener("click", () => {
+      const name = button.dataset.moreTab;
+      if (!name) return;
+      for (const other of document.querySelectorAll("nav button")) other.removeAttribute("aria-current");
+      for (const screenName of screens) {
+        const section = document.getElementById(screenName);
+        if (section) section.hidden = screenName !== name;
+      }
+      moreMenu.hidden = true;
+      moreButton.setAttribute("aria-expanded", "false");
+    });
+  }
 }
 sample.addEventListener("change", () => {
   if (sample.checked) {
@@ -2302,9 +2329,12 @@ if (flowUI) {
     document.querySelector("#flow-sheet").hidden = true;
   });
   initializeCanvasGestures();
-  document.querySelector("#flows-tab").addEventListener("click", () => {
-    if (token.value && !sample.checked) refreshFlowList();
-  });
+  const flowsTab = document.querySelector("#flows-tab");
+  if (flowsTab) {
+    flowsTab.addEventListener("click", () => {
+      if (token.value && !sample.checked) refreshFlowList();
+    });
+  }
   token.addEventListener?.("change", () => {
     if (!token.value) {
       flowMetadata = [];

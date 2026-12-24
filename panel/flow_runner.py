@@ -572,6 +572,9 @@ class FlowRunner:
         prior = next((job for job in jobs if job["id"] == stable_job_id), None)
         if prior is None:
             envelope = self._make_envelope(run_id, node, flow)
+            flow_id = self.db.execute(
+                "SELECT flow_id FROM flow_runs WHERE run_id=?", (run_id,),
+            ).fetchone()[0]
             try:
                 submit_flow = getattr(self.controller, "submit_flow_job", None)
                 if callable(submit_flow):
@@ -582,9 +585,10 @@ class FlowRunner:
                         declared_engine=declared_engine,
                         declared_job_legal=declared_job_legal,
                         requested_lane=requested_lane,
+                        requested_by=f"Flow {flow_id}",
                     )
                 else:
-                    self.controller.submit(envelope)
+                    self.controller.submit(envelope, requested_by=f"Flow {flow_id}")
             except Exception:
                 jobs = self._controller_jobs()
                 if jobs is None:
@@ -602,9 +606,10 @@ class FlowRunner:
                                 declared_engine=declared_engine,
                                 declared_job_legal=declared_job_legal,
                                 requested_lane=requested_lane,
+                                requested_by=f"Flow {flow_id}",
                             )
                         else:
-                            self.controller.submit(envelope)
+                            self.controller.submit(envelope, requested_by=f"Flow {flow_id}")
                     except Exception:
                         jobs = self._controller_jobs()
                         if jobs is None:

@@ -219,6 +219,9 @@ class FlowRunnerTests(unittest.TestCase):
         result = self.runner.start(flow, run_id=run_id)
         self.assertEqual(result["status"], "needs_approval")
         job_id = self.controller.approvals()[0]
+        approval = self.controller.approval_items()[0]
+        self.assertEqual(approval["requested_by"], "Flow approval-flow")
+        self.assertEqual(approval["approval_effect"], "Run the approved flow task.")
         with self.assertRaises(PermissionError):
             self.controller.decide(job_id, approve=True, proof="unverified")
         self.controller.decide(job_id, approve=True, proof="verified")

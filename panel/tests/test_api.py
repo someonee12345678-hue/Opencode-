@@ -747,6 +747,10 @@ class PanelAPITests(unittest.TestCase):
         status, pending = request(self.server, "/v1/approvals", method="POST",
                                   body=payload, token="paired-example")
         self.assertEqual((status, pending["status"], calls), (201, "pending", []))
+        self.assertEqual(pending["requested_by"], "Panel API")
+        self.assertEqual(pending["approval_effect"],
+                         "Enable the selected lane." if payload["target"]["on"]
+                         else "Disable the selected lane.")
         path = "/v1/approvals/" + pending["id"]
         status, decision = request(self.server, path, method="POST",
                                    body={"action": "approve"}, token="paired-example")
@@ -768,6 +772,57 @@ class PanelAPITests(unittest.TestCase):
         self.assertEqual(self.data.approvals()["approvals"][-1]["action_status"], "not_connected")
         self.assertEqual(self.data.logs(100)["logs"][-1]["next"], "not_connected")
 
+    def test_api_serves_persisted_controller_approvals_as_read_only_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            controller = Controller(Path(directory) / "state", lanes=[])
+            self.addCleanup(controller.close)
+            public = job(approval="micah")
+            private = job(
+                privacy="kid", target="laptop", payload={}, payload_ref="private-reference",
+                approval="micah",
+            )
+            controller.submit(public, requested_by="Flow flow-example")
+            controller.submit(private, requested_by="Flow child-flow")
+            self.data = PanelData(controller_state_dir=controller.state_dir)
+            self.server.data = self.data
+
+            status, body = request(self.server, "/v1/approvals")
+            self.assertEqual(status, 200)
+            by_id = {item["id"]: item for item in body["approvals"]}
+            self.assertEqual(by_id[public["id"]]["requested_by"], "Flow flow-example")
+            self.assertEqual(by_id[public["id"]]["approval_effect"], "Run the approved flow task.")
+            self.assertEqual(by_id[public["id"]]["approval_source"], "controller")
+            self.assertEqual(by_id[private["id"]]["requested_by"], "unknown — not recorded")
+            self.assertEqual(by_id[private["id"]]["approval_effect"], "Run the approved job.")
+            self.assertNotIn("private-reference", json.dumps(body))
+
+            self.assertEqual(
+                request(self.server, f"/v1/approvals/{public['id']}", method="POST",
+                        body={"action": "approve"}, token="paired-example")[0],
+                403,
+            )
+
+    def test_api_displays_legacy_controller_approval_without_attribution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "legacy-state"
+            state.mkdir(mode=0o700)
+            task = job(approval="micah")
+            with sqlite3.connect(state / "controller.sqlite3") as db:
+                db.execute(
+                    "CREATE TABLE jobs (id TEXT, idempotency_key TEXT, envelope TEXT, "
+                    "state TEXT, lane TEXT, created TEXT, progress TEXT, approved INTEGER, result TEXT)",
+                )
+                db.execute(
+                    "INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?)",
+                    (task["id"], task["idempotency_key"], json.dumps(task), "approval",
+                     None, timestamp(), timestamp(), 0, None),
+                )
+            self.server.data = PanelData(controller_state_dir=state)
+            items = request(self.server, "/v1/approvals")[1]["approvals"]
+            item = next(value for value in items if value["id"] == task["id"])
+            self.assertEqual(item["requested_by"], "unknown — not recorded")
+            self.assertEqual(item["approval_effect"], "unknown — not recorded")
+
     def test_requeue_only_accepts_failed_jobs_and_records_ledger(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "routing.jsonl"
@@ -778,6 +833,8 @@ class PanelAPITests(unittest.TestCase):
             status, approval = request(self.server, "/v1/approvals", method="POST",
                                        body=payload, token="paired-example")
             self.assertEqual(status, 201)
+            self.assertEqual(approval["requested_by"], "Panel API")
+            self.assertEqual(approval["approval_effect"], "Re-queue the failed job.")
             self.assertEqual(json.loads(path.read_text().splitlines()[0])["reference"], "failed-example")
             payload["target"]["job_id"] = "missing"
             self.assertEqual(request(self.server, "/v1/approvals", method="POST",
@@ -786,6 +843,39 @@ class PanelAPITests(unittest.TestCase):
             payload["target"]["job_id"] = "failed-example"
             self.assertEqual(request(self.server, "/v1/approvals", method="POST",
                                      body=payload, token="paired-example")[0], 503)
+
+    def test_takeover_approval_records_who_asked_and_what_it_does(self):
+        self.server.takeover = Mock(return_value=True)
+        target_lane = next(lane["name"] for lane in self.data._lanes
+                           if lane["on"] and not lane.get("owner_only"))
+        self.data.set_queue([{"job_id": "running-example", "lane": "sample",
+                              "privacy": "public", "status": "running"}])
+        path = "/v1/queue/running-example/takeover"
+        status, approval = request(self.server, path, method="POST",
+                                   body={"lane": target_lane}, token="paired-example")
+        self.assertEqual(status, 201)
+        self.assertEqual(approval["requested_by"], "Panel API")
+        self.assertEqual(approval["approval_effect"],
+                         f"Move the job to the {target_lane} lane.")
+        # A second pending takeover for the same job is refused.
+        self.assertEqual(request(self.server, path, method="POST",
+                                 body={"lane": target_lane}, token="paired-example")[0], 400)
+        listed = request(self.server, "/v1/approvals")[1]["approvals"]
+        item = next(value for value in listed if value["id"] == approval["id"])
+        self.assertEqual(item["requested_by"], "Panel API")
+        self.assertEqual(item["approval_effect"], f"Move the job to the {target_lane} lane.")
+        status, decision = request(
+            self.server, "/v1/approvals/" + approval["id"], method="POST",
+            body={"action": "approve"}, token="paired-example")
+        # Queue snapshots carry no trusted job kind, so the handoff is refused, not run.
+        self.assertEqual((status, decision["action_status"]), (200, "refused"))
+        self.server.takeover.assert_not_called()
+        # Private jobs cannot be taken over.
+        self.data.set_queue([{"job_id": "kid-example", "lane": "sample",
+                              "privacy": "kid", "status": "running"}])
+        self.assertEqual(request(self.server, "/v1/queue/kid-example/takeover",
+                                 method="POST", body={"lane": target_lane},
+                                 token="paired-example")[0], 400)
 
     def test_malformed_ledger_line_does_not_hide_valid_records(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1010,6 +1100,51 @@ class PanelAPITests(unittest.TestCase):
             self.assertEqual([item["id"] for item in report["pull_requests_opened"]], ["42"])
             self.assertEqual([item["id"] for item in report["scrape_results"]], ["scrape-example"])
             self.assertNotIn("child-example", json.dumps(report))
+
+    def test_morning_report_includes_windowed_stall_alerts_beyond_log_tail(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            ledger = Ledger(path)
+            now = timestamp()
+            ledger.append(
+                event="stall_alert", lane="factory", kind="code", privacy="public",
+                error="pull_request_record_failed", next_action="reconcile",
+                reference="42", occurred_at=now,
+            )
+            ledger.append(
+                event="stall_alert", lane="factory", kind="code", privacy="kid",
+                error="pull_request_record_failed", next_action="reconcile",
+                reference="private-43", occurred_at=now,
+            )
+            ledger.append(
+                event="stall_alert", lane="factory", kind="code", privacy="public",
+                error="pull_request_record_failed", next_action="reconcile",
+                reference="old-44", occurred_at=timestamp(timedelta(days=-2)),
+            )
+            ledger.append(
+                event="stall_alert", lane="factory", kind="code", privacy="public",
+                error="other_stall", next_action="reconcile",
+                reference="other-45", occurred_at=now,
+            )
+            for _ in range(1001):
+                ledger.append(
+                    event="decision", lane="factory", kind="code", privacy="public",
+                    error=None, next_action="selected", occurred_at=now,
+                )
+
+            data = PanelData(
+                ledger_path=path,
+                controller_state_dir=Path(directory) / "missing-controller",
+            )
+            report = data.morning_report(datetime.now(timezone.utc) - timedelta(hours=1))
+            self.assertIsNone(report["jobs_run"])
+            self.assertEqual(report["stalls"], [{
+                "id": "42", "privacy": "public",
+                "state": "pull_request_record_failed",
+                "last_progress": now,
+            }])
+            self.assertNotIn("private-43", json.dumps(report))
+            self.assertNotIn("old-44", json.dumps(report))
 
     def test_morning_report_only_includes_new_public_stalls(self):
         with tempfile.TemporaryDirectory() as directory:

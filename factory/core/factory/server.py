@@ -405,11 +405,9 @@ class FactoryApp:
         return ""
 
     def webhook(self, headers, body):
-        secret = (
-            self._config
-            .get("telephony", {})
-            .get("webhook_secret", "")
-        )
+        telephony = self._config.get("telephony", {})
+        secret_env = telephony.get("secret_env", "FACTORY_WEBHOOK_SECRET")
+        secret = os.environ.get(secret_env, "") if isinstance(secret_env, str) else ""
         signature = self._header(
             headers,
             "X-Factory-Signature",

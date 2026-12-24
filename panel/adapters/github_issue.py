@@ -22,12 +22,19 @@ class GitHubIssueAdapter(Adapter):
         number = pull.get("number") if isinstance(pull, dict) else None
         created_at = pull.get("created_at") if isinstance(pull, dict) else None
         if type(number) is int and number > 0 and isinstance(created_at, str):
-            try:
-                self.ledger.append(
-                    event="pull_request_opened", lane=self.lane, kind=job["kind"],
-                    privacy="public", error=None, next_action="recorded",
-                    reference=str(number), occurred_at=created_at,
-                )
-            except (OSError, ValueError):
-                pass
+            for attempt in range(2):
+                try:
+                    self.ledger.append(
+                        event="pull_request_opened", lane=self.lane, kind=job["kind"],
+                        privacy="public", error=None, next_action="recorded",
+                        reference=str(number), occurred_at=created_at,
+                    )
+                    break
+                except (OSError, ValueError):
+                    if attempt == 1:
+                        self.ledger.append(
+                            event="stall_alert", lane=self.lane, kind=job["kind"],
+                            privacy="public", error="pull_request_record_failed",
+                            next_action="reconcile", reference=str(number),
+                        )
         return result(job, "done", output={"issue": issue, "pull_request": pull})

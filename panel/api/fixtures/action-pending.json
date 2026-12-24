@@ -4,5 +4,8 @@
   "target": {"lane": "sample-lane", "on": true},
   "privacy": "public",
   "status": "pending",
-  "requested_at": "2026-12-20T06:00:00Z"
+  "requested_at": "2026-12-20T06:00:00Z",
+  "requested_by": "Panel API",
+  "approval_effect": "Enable the selected lane.",
+  "approval_source": "panel_action"
 }

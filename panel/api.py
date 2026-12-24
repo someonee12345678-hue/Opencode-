@@ -27,6 +27,7 @@ except ModuleNotFoundError as exc:
 from panel.envelope import KINDS, PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.flow_store import FlowConflict, FlowNotFound, FlowStore, FlowStoreError
 from panel.ledger import Ledger
+from panel.controller import Controller
 from panel.jobs import JobStore
 from panel.register import (
     LaneScoreStore,
@@ -44,6 +45,7 @@ _MAX_CALLBACK_BODY = 1024 * 1024
 _MAX_FLOW_BODY = 512 * 1024
 _MAX_JOB_BODY = 64 * 1024
 _FLOW_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
+_FLOW_REQUESTER = re.compile(r"Flow [A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 _DAY = timedelta(days=1)
 
 
@@ -77,6 +79,30 @@ def _text(value, field, *, nullable=False):
     if not isinstance(value, str) or not value:
         raise ValueError(f"{field} must be a non-empty string")
     return value
+
+
+def _approval_effect(kind, target, privacy):
+    if privacy == "kid":
+        return "Effect details hidden for privacy."
+    if kind == "lane_switch" and isinstance(target, dict):
+        return "Enable the selected lane." if target.get("on") is True else "Disable the selected lane."
+    if kind == "requeue" and isinstance(target, dict):
+        return "Re-queue the failed job."
+    if kind == "takeover" and isinstance(target, dict):
+        lane = target.get("lane")
+        if isinstance(lane, str) and lane:
+            return f"Move the job to the {lane} lane."
+    return "Effect details are not recorded."
+
+
+def _approval_requester(value, privacy):
+    if privacy == "kid":
+        return "unknown — not recorded"
+    if value == "Panel API":
+        return value
+    if isinstance(value, str) and _FLOW_REQUESTER.fullmatch(value):
+        return value
+    return "unknown — not recorded"
 
 
 class PanelData:
@@ -209,13 +235,57 @@ class PanelData:
         requested_at = approval.get("requested_at")
         if _parse_time(requested_at) is None:
             raise ValueError("requested_at must be an ISO-8601 timestamp")
-        return {
+        kind = _text(approval.get("kind"), "kind")
+        target = approval.get("target")
+        if target is not None:
+            if not isinstance(target, dict):
+                raise ValueError("target must be an object")
+            if kind == "lane_switch":
+                if (set(target) != {"lane", "on"}
+                        or not isinstance(target["lane"], str) or not target["lane"]
+                        or type(target["on"]) is not bool):
+                    raise ValueError("invalid lane switch target")
+            elif kind == "requeue":
+                if (set(target) != {"job_id"}
+                        or not isinstance(target["job_id"], str) or not target["job_id"]):
+                    raise ValueError("invalid re-queue target")
+            elif kind == "takeover":
+                if (set(target) != {"job_id", "lane"}
+                        or not isinstance(target["job_id"], str) or not target["job_id"]
+                        or not isinstance(target["lane"], str) or not target["lane"]):
+                    raise ValueError("invalid takeover target")
+            else:
+                raise ValueError("target is unsupported for this approval")
+        requested_by = _approval_requester(
+            approval.get("requested_by", "unknown — not recorded"), privacy,
+        )
+        # Never reflect externally supplied effect prose; render only a bounded
+        # description derived from the validated action and privacy class.
+        approval_effect = _approval_effect(kind, target, privacy)
+        approval_source = approval.get("approval_source", "panel_action")
+        if approval_source not in {"panel_action", "controller"}:
+            raise ValueError("invalid approval_source")
+        result = {
             "id": _text(approval.get("id"), "id"),
-            "kind": _text(approval.get("kind"), "kind"),
+            "kind": kind,
             "privacy": privacy,
             "status": status,
             "requested_at": requested_at,
+            "requested_by": requested_by,
+            "approval_effect": approval_effect,
+            "approval_source": approval_source,
         }
+        if target is not None:
+            result["target"] = dict(target)
+        for field in ("action_status", "audit_status"):
+            value = approval.get(field)
+            if value is not None:
+                allowed = ({"completed", "not_connected", "failed", "declined"}
+                           if field == "action_status" else {"failed"})
+                if value not in allowed:
+                    raise ValueError(f"invalid {field}")
+                result[field] = value
+        return result
 
     def set_nodes(self, nodes):
         cleaned = [self._clean_node(item) for item in nodes]
@@ -267,7 +337,7 @@ class PanelData:
                 "reference": record["reference"],
             }]))
 
-    def request_action(self, kind, target):
+    def request_action(self, kind, target, *, requested_by="Panel API"):
         controller_jobs = self._load_controller_jobs() or []
         with self._lock:
             if kind == "lane_switch" and isinstance(target, dict) and set(target) == {"lane", "on"}:
@@ -306,17 +376,29 @@ class PanelData:
                 privacy = jobs[0]["privacy"] if jobs else failures[0]["privacy"]
             else:
                 raise ValueError("invalid action")
+            if _approval_requester(requested_by, privacy) != requested_by:
+                raise ValueError("requested_by must be a non-empty string")
             item = {"id": str(uuid4()), "kind": kind, "target": dict(target),
-                    "privacy": privacy, "status": "pending", "requested_at": _utc_now().isoformat()}
+                    "privacy": privacy, "status": "pending", "requested_at": _utc_now().isoformat(),
+                    "requested_by": requested_by,
+                    "approval_effect": _approval_effect(kind, target, privacy),
+                    "approval_source": "panel_action"}
             self._audit_action(item, "action_requested", "pending")
             self._approvals.append(item)
             self._changed()
-            return dict(item)
+            exposed = dict(item)
+            if privacy == "kid":
+                exposed.pop("target", None)
+            return exposed
 
     def decide_approval(self, approval_id, action, actions=None, takeover=None):
         with self._lock:
+            if any(item["id"] == approval_id for item in self._controller_approvals()):
+                return None, "owner_verifier_required"
             for item in self._approvals:
                 if item["id"] == approval_id:
+                    if item.get("approval_source") == "controller":
+                        return None, "owner_verifier_required"
                     if item["status"] != "pending":
                         return None, "conflict"
                     item["status"] = "approved" if action == "approve" else "declined"
@@ -599,7 +681,36 @@ class PanelData:
 
     def approvals(self):
         with self._lock:
-            return {"approvals": [dict(item) for item in self._approvals]}
+            actions = []
+            for item in self._approvals:
+                exposed = dict(item)
+                if item["privacy"] == "kid":
+                    exposed.pop("target", None)
+                actions.append(exposed)
+            return {"approvals": [*self._controller_approvals(), *actions]}
+
+    def _controller_approvals(self):
+        if self._controller_db is None:
+            return []
+        try:
+            uri = self._controller_db.resolve().as_uri() + "?mode=ro"
+            with sqlite3.connect(uri, uri=True) as db:
+                try:
+                    rows = db.execute(
+                        "SELECT id,envelope,created,requested_by,approval_effect FROM jobs "
+                        "WHERE state='approval' ORDER BY created,id",
+                    ).fetchall()
+                except sqlite3.OperationalError:
+                    rows = [
+                        (*row, None, None)
+                        for row in db.execute(
+                            "SELECT id,envelope,created FROM jobs "
+                            "WHERE state='approval' ORDER BY created,id",
+                        ).fetchall()
+                    ]
+            return Controller.approval_items_from_rows(rows)
+        except (OSError, sqlite3.Error):
+            return []
 
     def usage(self):
         readings = {}
@@ -733,6 +844,8 @@ class PanelData:
             if (not isinstance(record, dict) or record.get("event") != event
                     or record.get("privacy") not in {"public", "micah"}):
                 continue
+            if event == "stall_alert" and record.get("error") != "pull_request_record_failed":
+                continue
             reference = record.get("reference")
             if not isinstance(reference, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", reference):
                 continue
@@ -742,7 +855,10 @@ class PanelData:
             items.setdefault(reference, {
                 "id": reference,
                 "privacy": record["privacy"],
-                "state": "opened" if event == "pull_request_opened" else "recorded",
+                "state": {
+                    "pull_request_opened": "opened",
+                    "stall_alert": "pull_request_record_failed",
+                }.get(event, "recorded"),
                 "last_progress": record["time"],
             })
         return list(items.values())
@@ -779,6 +895,13 @@ class PanelData:
                         stalls.append(item)
             except sqlite3.Error:
                 pass
+        alerts = self._report_activity("stall_alert", since, now)
+        if alerts is not None:
+            if stalls is None:
+                stalls = []
+            seen = {(item["id"], item["last_progress"]) for item in stalls}
+            stalls.extend(item for item in alerts
+                          if (item["id"], item["last_progress"]) not in seen)
         records = [record for record in self.logs(1000)["logs"]
                    if since <= _parse_time(record["time"]) <= now]
         return {
@@ -1784,6 +1907,8 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not_found"})
         elif error == "conflict":
             self._json(409, {"error": "approval_not_pending"})
+        elif error == "owner_verifier_required":
+            self._json(403, {"error": "owner_verifier_required"})
         else:
             self._json(200, result)
 
