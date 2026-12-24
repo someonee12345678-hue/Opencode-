@@ -12,6 +12,7 @@ import time
 
 from .adapters.sandbox import Sandbox
 from .gates import PolicyGate
+from .job_spec import JobSpec
 from .platform_checks import dispatch_platform_check, requested_os
 
 
@@ -76,6 +77,24 @@ class Pipeline:
             self._ledger.record(job["id"], "failed", "invalid steps")
             return {"id": job["id"], "status": "failed",
                     "reason": "invalid steps", "clean": True}
+
+        job_spec = None
+        if job.get("spec") is not None:
+            try:
+                job_spec = JobSpec.from_dict(job["spec"])
+            except ValueError:
+                self._ledger.record(job["id"], "failed", "invalid job spec")
+                return {"id": job["id"], "status": "failed",
+                        "reason": "invalid job spec", "clean": True}
+            plan_check = job_spec.check_plan(plan)
+            if not plan_check["ok"]:
+                self._ledger.record(
+                    job["id"], "plan-check-failed",
+                    "uncovered: " + "; ".join(plan_check["uncovered"])[:80],
+                )
+                return {"id": job["id"], "status": "failed",
+                        "reason": "plan does not cover acceptance criteria",
+                        "clean": True, "uncovered": plan_check["uncovered"]}
 
         def budget_failed():
             return time.monotonic() >= deadline
@@ -254,6 +273,11 @@ class Pipeline:
                 "kept": True,
             },
         }
+        if job_spec is not None and job_spec.locked_tests:
+            touched = job_spec.locked_tests_in_paths(
+                job.get("_changed_paths", ())
+            )
+            proof["locked_tests"] = {"ok": not touched, "changed": touched}
         decision = self._gate.decide(
             job,
             proof,
