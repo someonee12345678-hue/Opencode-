@@ -104,6 +104,7 @@ class PanelData:
         self._logs = []
         self._critic_logs = deque(maxlen=1000)
         self._lane_progress = {}
+        self._component_health = {}
         self._revision = 0
         self._listeners = set()
         self.set_nodes(nodes)
@@ -372,6 +373,31 @@ class PanelData:
             self._lane_progress[lane] = last_progress
             self._changed()
 
+    def set_component_health(self, component, state, failures=0):
+        if (not isinstance(component, str)
+                or not re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", component)
+                or not isinstance(state, str)
+                or state not in {"running", "disabled", "restarting", "stalled"}
+                or type(failures) is not int or failures < 0):
+            raise ValueError("invalid component health")
+        with self._lock:
+            self._component_health[component] = {
+                "state": state,
+                "failures": failures,
+            }
+            self._changed("health_changed")
+
+    def health(self):
+        with self._lock:
+            components = {
+                name: dict(value) for name, value in self._component_health.items()
+            }
+        return {
+            "ok": all(item["state"] in {"running", "disabled"}
+                      for item in components.values()),
+            "components": components,
+        }
+
     def nodes(self):
         with self._lock:
             result = []
@@ -540,6 +566,12 @@ class PanelData:
                         "id": lane,
                         "last_progress": last_progress,
                     })
+            items.extend({
+                "type": "component",
+                "id": name,
+                "failures": value["failures"],
+            } for name, value in self._component_health.items()
+                if value["state"] == "stalled")
             return {"items": items}
 
     def logs(self, tail):
@@ -674,6 +706,10 @@ class PanelHTTPServer(ThreadingHTTPServer):
     def __init__(self, address, data, write_token, webhook_adapter=None, actions=None,
                  flow_store=None, flow_runner=None, flow_state_dir=None,
                  flow_dispatcher=None):
+        if (not isinstance(address, tuple) or len(address) != 2
+                or not isinstance(address[0], str)
+                or address[0] not in {"localhost", "127.0.0.1"}):
+            raise ValueError("panel API must bind to localhost")
         self.data = data
         self.write_token = write_token
         self.webhook_adapter = webhook_adapter
@@ -1182,6 +1218,10 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             "/": ("ui/index.html", "text/html; charset=utf-8"),
             "/theme.css": ("ui/theme.css", "text/css; charset=utf-8"),
             "/app.js": ("ui/app.js", "text/javascript; charset=utf-8"),
+            "/manifest.webmanifest": ("ui/manifest.webmanifest", "application/manifest+json; charset=utf-8"),
+            "/icon.svg": ("ui/icon.svg", "image/svg+xml; charset=utf-8"),
+            "/icon-192.png": ("ui/icon-192.png", "image/png"),
+            "/icon-512.png": ("ui/icon-512.png", "image/png"),
         }
         fixtures = {"nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"}
         if parsed.path.startswith("/fixtures/") and parsed.path.endswith(".json"):
@@ -1210,6 +1250,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             "/v1/approvals": self.server.data.approvals,
             "/v1/usage": self.server.data.usage,
             "/v1/stalled": self.server.data.stalled,
+            "/v1/health": self.server.data.health,
         }
         if parsed.path == "/v1/logs":
             query = parse_qs(parsed.query, keep_blank_values=True)
@@ -1446,7 +1487,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self.server.data.unsubscribe(listener)
 
 
-def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
+def create_server(*, host="localhost", port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
                   flow_store=None, flow_state_dir=None, flow_runner=None,
                   flow_dispatcher=None):
     """Create a local API server.
@@ -1454,8 +1495,10 @@ def create_server(*, port=8765, data=None, write_token=None, webhook_adapter=Non
     Flow runner mutations are unavailable unless ``flow_dispatcher`` is injected.
     It must synchronously marshal the callback onto the runner/controller owner thread.
     """
+    if not isinstance(host, str) or host not in {"localhost", "127.0.0.1"}:
+        raise ValueError("panel API must bind to localhost")
     token = write_token if write_token is not None else os.environ.get("PANEL_WRITE_TOKEN")
-    return PanelHTTPServer(("localhost", port), data or PanelData(), token, webhook_adapter,
+    return PanelHTTPServer((host, port), data or PanelData(), token, webhook_adapter,
                            actions, flow_store, flow_runner, flow_state_dir, flow_dispatcher)
 
 

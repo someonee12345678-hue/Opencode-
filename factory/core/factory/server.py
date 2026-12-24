@@ -373,6 +373,9 @@ class FactoryApp:
         self._active = {}
         self._active_lock = threading.Lock()
         self._stop = threading.Event()
+        self._worker_lock = threading.Lock()
+        self._worker_thread = None
+        self._poll_threads = {}
 
     @staticmethod
     def _header(headers, name):
@@ -826,12 +829,16 @@ class FactoryApp:
                 self._active[lane] -= 1
 
     def start_worker(self, interval=0.5):
+        """Start isolated queue and intake loops without duplicating live threads."""
         def poll(callback, delay):
             while not self._stop.is_set():
                 try:
                     callback()
                 except Exception:
-                    self.ledger.record("worker", "error", "intake polling failed")
+                    try:
+                        self.ledger.record("worker", "error", "intake polling failed")
+                    except Exception:
+                        return
                 self._stop.wait(delay)
 
         def loop():
@@ -843,22 +850,53 @@ class FactoryApp:
                     else:
                         pool.submit(self._execute_claimed, job, interval)
 
-        threading.Thread(
-            target=poll, args=(self.poll_watcher_once, interval), daemon=True,
-        ).start()
-        if self._github_enabled:
-            threading.Thread(
-                target=poll,
-                args=(self.poll_github_once, max(self._github_interval, interval)),
-                daemon=True,
-            ).start()
+        def guarded_loop():
+            try:
+                loop()
+            except Exception:
+                return
 
-        thread = threading.Thread(
-            target=loop,
-            daemon=True,
-        )
-        thread.start()
-        return thread
+        with self._worker_lock:
+            if self._stop.is_set():
+                raise RuntimeError("factory worker has been stopped")
+            for name, callback, delay in (
+                ("watcher", self.poll_watcher_once, interval),
+                ("github", self.poll_github_once, max(self._github_interval, interval)),
+            ):
+                if name == "github" and not self._github_enabled:
+                    continue
+                thread = self._poll_threads.get(name)
+                if thread is None or not thread.is_alive():
+                    thread = threading.Thread(
+                        target=poll, args=(callback, delay), daemon=True,
+                        name=f"factory-{name}-poller",
+                    )
+                    self._poll_threads[name] = thread
+                    thread.start()
+            if self._worker_thread is None or not self._worker_thread.is_alive():
+                self._worker_thread = threading.Thread(
+                    target=guarded_loop, daemon=True, name="factory-queue-worker",
+                )
+                self._worker_thread.start()
+            return self._worker_thread
+
+    @property
+    def worker_thread(self):
+        return self._worker_thread
+
+    @property
+    def worker_threads(self):
+        return {**self._poll_threads, "queue": self._worker_thread}
+
+    def stop_worker(self, timeout=None):
+        """Stop all loops and wait for active jobs and intake polls to finish."""
+        self._stop.set()
+        threads = list(self.worker_threads.values())
+        deadline = None if timeout is None else time.monotonic() + timeout
+        for thread in threads:
+            if thread is not None and thread is not threading.current_thread():
+                thread.join(None if deadline is None else max(0, deadline - time.monotonic()))
+        return all(thread is None or not thread.is_alive() for thread in threads)
 
     def poll_watcher_once(self):
         return self.watcher.poll_once()
@@ -947,7 +985,13 @@ def main():
         "(mock mode: no credentials needed)"
         % (server.server_address[0], server.server_address[1])
     )
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        app.stop_worker()
 
 
 if __name__ == "__main__":
