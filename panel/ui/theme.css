@@ -130,9 +130,19 @@ progress.low { accent-color: var(--attention); }
 #flow-canvas .flow-canvas-node { cursor: grab; }
 #flow-canvas .flow-canvas-node:active { cursor: grabbing; }
 #flow-canvas .flow-canvas-node.selected .flow-node-box { stroke: var(--accent); stroke-width: 4; }
+#flow-canvas .flow-canvas-node.run-started .flow-node-box,
+#flow-canvas .flow-canvas-node.run-waiting .flow-node-box { stroke: var(--attention); stroke-width: 4; }
+#flow-canvas .flow-canvas-node.run-done .flow-node-box,
+#flow-canvas .flow-canvas-node.run-completed .flow-node-box { stroke: var(--ok); stroke-width: 4; }
+#flow-canvas .flow-canvas-node.run-failed .flow-node-box,
+#flow-canvas .flow-canvas-node.run-stalled .flow-node-box,
+#flow-canvas .flow-canvas-node.run-uncertain .flow-node-box { stroke: var(--problem); stroke-width: 4; }
+#flow-canvas .flow-canvas-node.run-approval .flow-node-box { stroke: var(--attention); stroke-width: 5; }
 #flow-canvas .flow-canvas-node text { fill: var(--text); pointer-events: none; }
 #flow-canvas .flow-node-kind { fill: var(--muted); font-size: 12px; }
 #flow-canvas .flow-node-id { font-size: 15px; font-weight: 700; }
+#flow-canvas .flow-run-state { fill: var(--muted); font-size: 11px; font-weight: 700; }
+#flow-canvas .flow-run-state.approval { fill: var(--attention); }
 #flow-canvas .flow-port { fill: var(--accent); stroke: var(--surface); stroke-width: 2; cursor: crosshair; }
 #flow-canvas .flow-port.pending { fill: var(--attention); r: 9px; }
 #flow-canvas .flow-port-label { fill: var(--muted); font-size: 10px; pointer-events: none; }
@@ -149,6 +159,12 @@ progress.low { accent-color: var(--attention); }
 .flow-import p { color: var(--muted); font-size: .9rem; margin-bottom: 0; }
 #flow-validation, #flow-status { min-height: 1.5rem; color: var(--muted); overflow-wrap: anywhere; }
 #flow-runs { overflow-wrap: anywhere; }
+.flow-run-list { display: grid; gap: .5rem; }
+.flow-run-select { width: 100%; text-align: left; }
+.flow-run-select[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+.flow-run-details { margin-top: .75rem; }
+.flow-run-details h4 { margin: 0 0 .4rem; }
+.flow-run-approval { padding: .75rem; border-left: 4px solid var(--attention); background: var(--surface); }
 @media (min-width: 42rem) {
   .flow-toolbar { align-items: center; }
   .flow-toolbar label { flex: 0 0 auto; }

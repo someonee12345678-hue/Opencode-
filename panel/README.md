@@ -31,19 +31,26 @@ the repository. A flow does not override the router's privacy rules: in
 particular, Qwen paste cannot receive legal content, even as a backup.
 
 The Flows screen and `/v1/flows` endpoints use the paired token for reads as
-well as writes. `python -m panel.app` connects a flow runner and dispatcher,
-using private state outside the repository. The standalone
-`python -m panel.api` server does not connect a runner, so run requests return
-503 unless a trusted integration supplies one and dispatches its callbacks on
-the controller's owner thread. Set `PANEL_FLOW_STATE_DIR` for the standalone
-API's private, persistent versioned flow storage.
+well as writes. Set `PANEL_FLOW_STATE_DIR` to a private, persistent directory
+outside the repository for versioned flow storage. The normal API server
+connects the flow runner to the controller on its owner thread; set
+`PANEL_CONTROLLER_STATE_DIR` to a separate private, persistent directory
+outside the repository for controller and run state. A run whose saved
+definition has changed is not replayed. `python -m panel.app` also
+connects a flow runner and dispatcher, using private state outside the
+repository.
 
-The current runner is incomplete: lane selection, checks, parallel execution,
-retries, HTTP, merge and publish do not execute. Non-manual triggers need
-trusted integrations, waiting runs need an explicit resume, and approval
-nodes do not create independent approval requests. These paths stop rather
-than report success; the sample flows are not the three requested end-to-end
-starter workflows.
+The runner executes checks, parallel split/join, capped retries, HTTP
+requests, and approval-bound merge/publish effects through trusted callbacks.
+Non-manual triggers require a stable verified event ID and a trusted trigger
+adapter. HTTP, check and effect callbacks are also trusted integration
+boundaries; missing integrations stop rather than report success. Merge and
+publish effects never make a real merge or publish: only the injected sink may
+create a draft or approval request after an owner approval. The editor
+displays available run states and can load a Flow/1 starter JSON file as a
+draft. The default server has no trusted flow-job classifier, so it
+conservatively excludes DeepSeek and Qwen paste until a trusted integration
+supplies one.
 
 ## Running-job controls
 

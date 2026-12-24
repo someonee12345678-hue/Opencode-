@@ -47,10 +47,6 @@ _FLOW_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 _DAY = timedelta(days=1)
 
 
-class _UnsafeLegalRoute(ValueError):
-    pass
-
-
 class _UntrustedLegalClassification(ValueError):
     pass
 
@@ -127,6 +123,7 @@ class PanelData:
         self._logs = []
         self._critic_logs = deque(maxlen=1000)
         self._lane_progress = {}
+        self._flow_stalls = deque(maxlen=1000)
         self._component_health = {}
         self._revision = 0
         self._listeners = set()
@@ -648,6 +645,7 @@ class PanelData:
                         "id": lane,
                         "last_progress": last_progress,
                     })
+            items.extend(dict(item) for item in self._flow_stalls)
             items.extend({
                 "type": "component",
                 "id": name,
@@ -655,6 +653,32 @@ class PanelData:
             } for name, value in self._component_health.items()
                 if value["state"] == "stalled")
             return {"items": items}
+
+    def flow_stall_alert(self, event):
+        allowed_errors = {
+            "action_unimplemented", "approval_not_verified", "controller_job_uncertain",
+            "controller_job_missing", "controller_job_blocked", "controller_state_unavailable",
+            "controller_submit_uncertain", "flow_changed", "flow_required_for_resume",
+            "lane_selection_not_enforced", "lane_selection_unavailable",
+            "http_executor_unavailable", "parallel_execution_unimplemented",
+            "trusted_checker_unavailable", "trusted_check_result_unavailable",
+            "private_payload_reference_required", "effect_approval_binding_unavailable",
+            "verified_approval_job_required", "approval_state_uncertain",
+            "approval_state_unavailable", "step_limit", "flow_stalled",
+            "flow_recovery_unavailable", "fallback_unavailable",
+        }
+        if (not isinstance(event, dict) or event.get("type") != "flow"
+                or not isinstance(event.get("id"), str)
+                or not re.fullmatch(r"[0-9a-fA-F-]{36}|recovery", event["id"])):
+            raise ValueError("invalid flow stall alert")
+        error = event.get("error")
+        if error not in allowed_errors:
+            error = "flow_stalled"
+        item = {"type": "flow", "id": event["id"], "error": error}
+        with self._lock:
+            if item not in self._flow_stalls:
+                self._flow_stalls.append(item)
+                self._changed("flow_stalled")
 
     def logs(self, tail):
         with self._lock:
@@ -781,6 +805,11 @@ class PanelData:
         with self._lock:
             self._changed("flow_changed")
 
+    def flow_run_changed(self):
+        """Publish a revision-only signal that run metadata has changed."""
+        with self._lock:
+            self._changed("flow_run_changed")
+
 
 class PanelHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
@@ -788,7 +817,7 @@ class PanelHTTPServer(ThreadingHTTPServer):
 
     def __init__(self, address, data, write_token, webhook_adapter=None, actions=None,
                  takeover=None, flow_store=None, flow_runner=None, flow_state_dir=None,
-                 flow_dispatcher=None):
+                 flow_dispatcher=None, flow_service=None):
         if (not isinstance(address, tuple) or len(address) != 2
                 or not isinstance(address[0], str)
                 or address[0] not in {"localhost", "127.0.0.1"}):
@@ -799,11 +828,43 @@ class PanelHTTPServer(ThreadingHTTPServer):
         self.actions = actions
         self.takeover = takeover
         self.flow_store = flow_store
-        self.flow_runner = flow_runner
+        self.flow_service = flow_service
+        self.flow_runner = flow_service.flow_runner if flow_service is not None else flow_runner
         self.flow_state_dir = flow_state_dir
-        self.flow_dispatcher = flow_dispatcher
+        self.flow_dispatcher = (
+            flow_service.dispatch if flow_service is not None else flow_dispatcher
+        )
         self._flow_store_lock = threading.Lock()
+        self._flow_event_runner = None
         super().__init__(address, PanelRequestHandler)
+        self.bind_flow_run_events(self.flow_runner)
+
+    def server_close(self):
+        try:
+            super().server_close()
+        finally:
+            if self.flow_service is not None:
+                self.flow_service.close()
+
+    def bind_flow_run_events(self, runner):
+        if runner is None or not hasattr(runner, "run_changed"):
+            return False
+        with self._flow_store_lock:
+            if self._flow_event_runner is runner:
+                return True
+            previous = runner.run_changed
+
+            def publish_run_revision():
+                self.data.flow_run_changed()
+                if callable(previous):
+                    previous()
+
+            try:
+                runner.run_changed = publish_run_revision
+            except (AttributeError, TypeError):
+                return False
+            self._flow_event_runner = runner
+            return True
 
     def get_flow_store(self):
         if self.flow_store is False:
@@ -1000,7 +1061,8 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
     def _validate_flow(flow):
         if not isinstance(flow, dict) or flow.get("version") != "flow/1":
             raise ValueError
-        for node in flow.get("nodes", []):
+        nodes = flow.get("nodes")
+        for node in nodes if isinstance(nodes, list) else ():
             if (isinstance(node, dict) and node.get("kind") == "task"
                     and isinstance(node.get("config"), dict)
                     and "legal" in node["config"]):
@@ -1010,17 +1072,6 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         except ImportError as exc:
             raise ValueError("flow validation is unavailable") from exc
         lanes = load_register()
-        for node in flow.get("nodes", []):
-            if not isinstance(node, dict) or node.get("kind") != "lane_select":
-                continue
-            config = node.get("config", {})
-            lane_name = config.get("lane") if isinstance(config, dict) else None
-            lane = next((item for item in lanes if item.get("name") == lane_name), None)
-            if lane is not None and (
-                str(lane.get("provider", "")).lower() in {"deepseek", "qwen"}
-                or lane_name in {"qwen-web", "qwen-paste"}
-            ):
-                raise _UnsafeLegalRoute
         validate_flow(flow, lanes=lanes)
 
     @staticmethod
@@ -1157,10 +1208,6 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 safe_unmapped = self._safe_unmapped(unmapped)
                 try:
                     self._validate_flow(flow)
-                except _UnsafeLegalRoute:
-                    self._json(422, {"error": "invalid_import", "draft": flow,
-                                     "unmapped": safe_unmapped, "saved": False})
-                    return True
                 except ValueError:
                     self._json(422, {"error": "invalid_import", "draft": flow,
                                      "unmapped": safe_unmapped, "saved": False})
@@ -1221,14 +1268,29 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
             if len(parts) == 2 and parts[1] == "run" and method == "POST":
                 body = self._flow_body(optional=True)
-                if body and body != {"trigger": "manual"}:
-                    raise ValueError
+                trigger = "manual"
+                event_id = None
+                trigger_context = None
+                if body:
+                    if set(body) not in ({"trigger"}, {"trigger", "event_id"}, {"trigger", "event"}):
+                        raise ValueError
+                    trigger = body.get("trigger")
+                    if trigger not in {"manual", "schedule", "webhook", "github_label",
+                                       "folder_drop", "phone_state"}:
+                        raise ValueError
+                    event_id = body.get("event_id")
+                    trigger_context = body.get("event")
+                    if event_id is not None and trigger_context is None:
+                        trigger_context = {"event_id": event_id}
+                    if trigger == "manual" and (event_id is not None or trigger_context is not None):
+                        raise ValueError
                 flow = store.get_flow(flow_id)
                 self._validate_flow(flow)
                 runner = self.server.flow_runner
                 if runner is None:
                     self._json(503, {"error": "runner_unavailable"})
                     return True
+                has_run_events = self.server.bind_flow_run_events(runner)
                 dispatcher = self.server.flow_dispatcher
                 if dispatcher is None:
                     self._json(503, {"error": "flow_dispatcher_unavailable"})
@@ -1243,9 +1305,17 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 except (ValueError, AttributeError) as exc:
                     raise ValueError from exc
                 run_id, _reused = store.reserve_run(flow_id, request_key, flow)
-                result = dispatcher(lambda: runner.start(
-                    flow, run_id=run_id, trigger="manual"
-                ))
+                if trigger == "manual":
+                    result = dispatcher(lambda: runner.start(
+                        flow, run_id=run_id, trigger="manual",
+                    ))
+                else:
+                    result = dispatcher(lambda: runner.start(
+                        flow, run_id=run_id, trigger=trigger,
+                        event_id=event_id, trigger_context=trigger_context,
+                    ))
+                if not has_run_events:
+                    self.server.data.flow_run_changed()
                 self._json(202, {"run": self._safe_run(result)})
                 return True
 
@@ -1266,9 +1336,6 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
                 self.server.data.flow_changed()
                 self._json(200, {"flow": result})
                 return True
-        except _UnsafeLegalRoute:
-            self._json(400, {"error": "legal_route_forbidden"})
-            return True
         except _UntrustedLegalClassification:
             self._json(400, {"error": "legal_classification_requires_trusted_source"})
             return True
@@ -1343,11 +1410,25 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             "/v1/nodes": self.server.data.nodes,
             "/v1/queue": self.server.data.queue,
             "/v1/lanes": self.server.data.lanes,
-            "/v1/approvals": self.server.data.approvals,
             "/v1/usage": self.server.data.usage,
             "/v1/stalled": self.server.data.stalled,
             "/v1/health": self.server.data.health,
         }
+        if parsed.path == "/v1/approvals":
+            result = self.server.data.approvals()
+            service = self.server.flow_service
+            if service is not None:
+                try:
+                    controller_items = service.approval_inbox()
+                    existing = {item["id"] for item in result.get("approvals", [])}
+                    result["approvals"].extend(
+                        item for item in controller_items if item["id"] not in existing
+                    )
+                except Exception:
+                    self._json(503, {"error": "approval_inbox_unavailable"})
+                    return
+            self._json(200, result)
+            return
         if parsed.path == "/v1/logs":
             query = parse_qs(parsed.query, keep_blank_values=True)
             try:
@@ -1671,6 +1752,32 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         if creating:
             self._json(201, result)
             return
+        service = self.server.flow_service
+        if service is not None:
+            try:
+                controller_ids = {
+                    item["id"] for item in service.approval_inbox()
+                }
+            except Exception:
+                self._json(503, {"error": "approval_inbox_unavailable"})
+                return
+            if approval_id in controller_ids:
+                try:
+                    service.decide_approval(
+                        approval_id, approve=action == "approve", proof=expected,
+                    )
+                except PermissionError:
+                    self._json(403, {"error": "approval_not_verified"})
+                except ValueError:
+                    self._json(409, {"error": "approval_not_pending"})
+                except Exception:
+                    self._json(503, {"error": "approval_decision_unavailable"})
+                else:
+                    self._json(200, {
+                        "id": approval_id,
+                        "status": "approved" if action == "approve" else "declined",
+                    })
+                return
         result, error = self.server.data.decide_approval(
             approval_id, action, self.server.actions, self.server.takeover)
         if error == "not_found":
@@ -1718,11 +1825,13 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
 def create_server(*, host="localhost", port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
                   takeover=None, flow_store=None, flow_state_dir=None, flow_runner=None,
-                  flow_dispatcher=None, controller=None, controller_dispatcher=None):
+                  flow_dispatcher=None, flow_service=None, controller=None,
+                  controller_dispatcher=None):
     """Create a local API server.
 
-    Flow runner mutations are unavailable unless ``flow_dispatcher`` is injected.
-    It must synchronously marshal the callback onto the runner/controller owner thread.
+    Flow runner mutations are unavailable unless a ``flow_service`` or
+    ``flow_dispatcher`` is injected. Dispatch must synchronously marshal work
+    onto the runner/controller owner thread.
     Controller-backed swarm data and takeover require ``controller_dispatcher`` to
     synchronously marshal access onto the controller's owner thread.
     All write endpoints require the configured paired token.
@@ -1748,12 +1857,57 @@ def create_server(*, host="localhost", port=8765, data=None, write_token=None, w
             )
     return PanelHTTPServer((host, port), panel_data, token, webhook_adapter,
                            actions, takeover, flow_store, flow_runner, flow_state_dir,
-                           flow_dispatcher)
+                           flow_dispatcher, flow_service)
 
 
 def main():
     port = int(os.environ.get("PANEL_API_PORT", "8765"))
-    server = create_server(port=port)
+    state_home = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
+    controller_state_dir = Path(os.environ.get(
+        "PANEL_CONTROLLER_STATE_DIR", state_home / "opencode-panel" / "controller",
+    ))
+    flow_state_dir = Path(os.environ.get(
+        "PANEL_FLOW_STATE_DIR", state_home / "opencode-panel" / "flows",
+    ))
+    write_token = os.environ.get("PANEL_WRITE_TOKEN")
+    data = PanelData(controller_state_dir=controller_state_dir)
+    from panel.controller import ControllerService
+    approval_verifier = None
+    if write_token:
+        approval_verifier = lambda job_id, proof: (
+            isinstance(job_id, str)
+            and bool(re.fullmatch(r"[0-9a-fA-F-]{36}", job_id))
+            and isinstance(proof, str)
+            and hmac.compare_digest(proof.encode("utf-8"), write_token.encode("utf-8"))
+        )
+    def trigger_verifier(trigger, flow, context):
+        del flow
+        if not isinstance(context, dict) or set(context) != {"event_id"}:
+            return None
+        event_id = context["event_id"]
+        if (not isinstance(event_id, str) or not event_id or len(event_id) > 256
+                or any(ord(char) < 32 or ord(char) == 127 for char in event_id)):
+            return None
+        if trigger not in {"schedule", "webhook", "github_label", "folder_drop", "phone_state"}:
+            return None
+        return event_id
+
+    def trigger_executor(trigger, context):
+        del trigger, context
+        return True
+
+    service = ControllerService(
+        controller_state_dir,
+        flow_state_dir=flow_state_dir,
+        stall_alert=data.flow_stall_alert,
+        approval_verifier=approval_verifier,
+        trigger_verifier=trigger_verifier,
+        trigger_executor=trigger_executor,
+    )
+    server = create_server(
+        port=port, data=data, write_token=write_token,
+        flow_state_dir=flow_state_dir, flow_service=service,
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:

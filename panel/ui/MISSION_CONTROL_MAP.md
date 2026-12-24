@@ -16,7 +16,7 @@ or import its code. Missing feeds are shown as unknown or not fed, not as zero.
 | Phone | Nodes and Bots | External phone job history |
 | Folder Agent | Nodes and Bots | Folder Agent diagnostics |
 | Local models | Bots and Usage | External benchmarks |
-| Flow / agent map | Flows: local flow editor; Conductor: routing decisions | External agent handoffs and flow graphs |
+| Flow / agent map | Flows: local flow editor and available run states; Conductor: routing decisions | External agent handoffs and flow graphs |
 | Owner, architect and GitHub PRs | Approvals, Projects and Morning report | External merges, architect activity and PR history |
 | Timeline | Logs and Morning report | External handoffs, milestones and full timeline |
 | Jobs | Queue and Projects | Jobs not present in the panel queue |

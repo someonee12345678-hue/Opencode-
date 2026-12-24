@@ -328,6 +328,12 @@ class PinnedPhoneTests(unittest.TestCase):
             "state TEXT, lane TEXT, created TEXT, progress TEXT, approved INTEGER DEFAULT 0, result TEXT, "
             "takeover_lane TEXT, handoff_note TEXT)"
         )
+        # Mirrors Controller.__init__'s flow policy table, which run_queue reads.
+        self.controller.db.execute(
+            "CREATE TABLE flow_job_policy (job_id TEXT PRIMARY KEY, classification TEXT NOT NULL, "
+            "declared_engine INTEGER NOT NULL DEFAULT 0, declared_job_legal INTEGER NOT NULL DEFAULT 0, "
+            "requested_lane TEXT, retry_safe INTEGER NOT NULL DEFAULT 0)"
+        )
         self.backup = dict(PHONE, name="backup", provider="other", target="panel")
         self.controller.lanes = [PHONE, self.backup]
         self.controller.router = Router(self.controller.lanes, Ledger())

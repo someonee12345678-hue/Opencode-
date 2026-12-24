@@ -94,7 +94,8 @@ const controls = Object.fromEntries([
   "flow-run", "flow-export", "flow-delete", "flow-undo", "flow-redo", "flow-import",
   "flow-add-kind", "flow-add-node", "flow-remove-edge", "flow-zoom-in", "flow-zoom-out",
   "flow-reset-view", "flow-sheet-close", "flow-sheet", "flow-sheet-content", "flow-sheet-title",
-  "flow-name", "flow-validation", "flow-interaction", "flow-connections", "flow-source",
+  "flow-name", "flow-declarations", "flow-validation", "flow-interaction", "flow-connections", "flow-source",
+  "flow-starter-file", "flow-starter-file-load",
   "flow-output", "flow-target", "flow-import-file", "flow-runs", "flow-status", "flow-download"
 ].map(name => [name, new Node(name === "flow-canvas" ? "svg" : "div")]));
 controls["flow-sheet"].hidden = true;
@@ -107,12 +108,29 @@ const validFlow = {
   connections: [{source: "start", target: "out", output: "triggered"}]
 };
 const apiRequests = [];
+const intervals = [];
+const eventListeners = {};
 let holdRun = false;
 let resolveRun;
 let importStatus = 201;
+let importSaved = true;
+let runRecords = [];
+let approvalStatus = 403;
+let approvalRequests = [];
 let importedFlow = JSON.parse(JSON.stringify(validFlow));
 importedFlow.id = "imported-flow";
 importedFlow.name = "Imported flow";
+importedFlow.nodes = [
+  {id: "start", kind: "trigger_manual", config: {}, position: {x: 0, y: 0}},
+  {id: "gate", kind: "approval", config: {approval: "panel"}, position: {x: 1, y: 0}},
+  {id: "out", kind: "output", config: {kind: "chat"}, position: {x: 2, y: 0}}
+];
+importedFlow.connections = [
+  {source: "start", target: "gate", output: "triggered"},
+  {source: "gate", target: "out", output: "approved"},
+  {source: "gate", target: "out", output: "rejected"},
+  {source: "gate", target: "out", output: "stalled"}
+];
 const document = {
   createElement: tag => new Node(tag),
   createElementNS: (_namespace, tag) => new Node(tag),
@@ -130,6 +148,10 @@ const context = {
   localStorage: {getItem: () => null, setItem: () => {}},
   fetch: async (path, options = {}) => {
     if (path.startsWith("/v1/flows") || path === "/v1/lanes") apiRequests.push({path, options});
+    if (path.startsWith("/v1/approvals/")) {
+      approvalRequests.push({path, options});
+      return {ok: approvalStatus === 200, status: approvalStatus, json: async () => ({})};
+    }
     if (path === "/v1/flows" && options.method === "POST") {
       const flow = JSON.parse(options.body);
       return {ok: true, json: async () => ({flow})};
@@ -147,18 +169,18 @@ const context = {
       }
       return {ok: true, json: async () => ({flow: importedFlow, unmapped: [
         {id: "node-3", type: "n8n-nodes-base.unsupported"}
-      ], saved: true})};
+      ], saved: importSaved})};
     }
     if (path.endsWith("/run")) {
       if (holdRun) return new Promise(resolve => { resolveRun = resolve; });
       return {ok: false, status: 503, json: async () => ({})};
     }
-    if (path.endsWith("/runs")) return {ok: true, json: async () => ({runs: []})};
+    if (path.endsWith("/runs")) return {ok: true, json: async () => ({runs: runRecords})};
     if (path.startsWith("/v1/flows/")) return {ok: true, json: async () => ({flow: validFlow})};
     return {ok: false, status: 404, json: async () => ({})};
   },
-  EventSource: class { addEventListener() {} },
-  setInterval: () => {},
+  EventSource: class { addEventListener(name, callback) { eventListeners[name] = callback; } },
+  setInterval: (callback, delay) => { intervals.push({callback, delay}); },
   setTimeout,
   clearTimeout,
   Math,
@@ -167,6 +189,37 @@ const context = {
 };
 vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), context);
 setImmediate(async () => {
+  const fixtureDir = process.argv[2];
+  for (const name of ["starter-copilot-issue", "starter-legal-engine-build",
+    "starter-phone-coding-scraping-report"]) {
+    const source = JSON.parse(fs.readFileSync(`${fixtureDir}/${name}.json`, "utf8"));
+    controls["flow-starter-file"].files = [{size: 1000, text: async () => JSON.stringify(source)}];
+    await controls["flow-starter-file-load"].click();
+    assert.equal(controls["flow-name"].value, source.name);
+    assert.equal(controls["flow-run"].disabled, true, "starter loads as an unsaved draft");
+    assert.equal(controls["flow-delete"].disabled, true);
+    assert(controls["flow-status"].textContent.includes("nothing has run"));
+    assert.equal(controls["flow-canvas"].children.filter(node =>
+      String(node.attributes.class || "").includes("flow-canvas-node")).length, source.nodes.length);
+    assert.equal(controls["flow-declarations"].textContent.includes("engine=legal-engine"),
+      source.engine === "legal-engine");
+    const draft = vm.runInNewContext("currentFlow", context);
+    assert.notEqual(draft.id, source.id, "starter gets an independent ID");
+    assert.equal(draft.engine, source.engine);
+    assert.deepEqual(JSON.parse(JSON.stringify(draft.connections)), source.connections);
+    assert.deepEqual(JSON.parse(JSON.stringify(draft.nodes.map(node => node.config))),
+      source.nodes.map(node => node.config));
+  }
+  const editorName = controls["flow-name"].value;
+  controls["flow-starter-file"].files = [{size: 20, text: async () => "not JSON"}];
+  await controls["flow-starter-file-load"].click();
+  assert.equal(controls["flow-name"].value, editorName, "invalid file preserves editor");
+  assert(controls["flow-status"].textContent.includes("not changed"));
+  controls["flow-starter-file"].files = [{size: 512 * 1024 + 1,
+    text: async () => { throw Error("must not read"); }}];
+  await controls["flow-starter-file-load"].click();
+  assert(controls["flow-status"].textContent.includes("too large"));
+
   controls["flow-starter"].click();
   const svg = controls["flow-canvas"];
   const groups = () => svg.children.filter(node =>
@@ -223,6 +276,30 @@ setImmediate(async () => {
   svg.dispatch("pointerup", {pointerId: 4, target: longPressed});
 
   assert.equal(context.collectFlowErrors(validFlow).length, 0);
+  for (const [field, value] of [["engine", "legal-engine"], ["job", "legal"]]) {
+    const declared = JSON.parse(JSON.stringify(validFlow));
+    declared[field] = value;
+    assert.equal(context.collectFlowErrors(declared).length, 0, "valid flow declaration accepted");
+    declared[field] = "not-legal";
+    assert(context.collectFlowErrors(declared).length, "unsupported flow declaration rejected");
+  }
+  const declaredTask = {id: "task-flow", name: "task", version: "flow/1",
+    nodes: [validFlow.nodes[0],
+      {id: "task", kind: "task", config: {kind: "chat", payload: {prompt: "hello"},
+        engine: "legal-engine", job: "legal"}, position: {x: 1, y: 0}},
+      validFlow.nodes[1]],
+    connections: [{source: "start", target: "task", output: "triggered"},
+      ...["success", "failed", "needs_approval", "stalled"].map(output =>
+        ({source: "task", target: "out", output}))]};
+  assert.equal(context.collectFlowErrors(declaredTask).length, 0);
+  assert(context.configKeysValid(declaredTask.nodes[1]), "declared task settings remain editable");
+  declaredTask.nodes[1].config.job = "nonlegal";
+  assert(context.collectFlowErrors(declaredTask).length, "unsupported task declaration rejected");
+  declaredTask.nodes[1].config.job = null;
+  assert(context.collectFlowErrors(declaredTask).length, "null task declaration rejected");
+  declaredTask.nodes[1].config.job = "legal";
+  declaredTask.nodes[1].config.engine = false;
+  assert(context.collectFlowErrors(declaredTask).length, "false task declaration rejected");
   const unsafe = JSON.parse(JSON.stringify(validFlow));
   unsafe.nodes[1].config = {kind: "chat", legal: false};
   assert(context.collectFlowErrors(unsafe).length > 0, "user-editable legal override is rejected");
@@ -268,12 +345,82 @@ setImmediate(async () => {
 
   const rawN8n = {name: "source-label", nodes: [{name: "source-label"}], connections: {}};
   controls["flow-import-file"].files = [{text: async () => JSON.stringify(rawN8n)}];
+  controls["flow-import-file"].files[0].size = 512 * 1024 + 1;
+  await controls["flow-import"].click();
+  assert(controls["flow-status"].textContent.includes("maximum 512 KiB"));
+  assert.equal(apiRequests.filter(item => item.path === "/v1/flows/import-n8n").length, 0,
+    "oversized n8n files are rejected before upload");
+  controls["flow-import-file"].files[0].size = 100;
+  importSaved = false;
+  await controls["flow-import"].click();
+  assert(controls["flow-status"].textContent.includes("Import failed"));
+  importSaved = true;
   await controls["flow-import"].click();
   const importRequest = apiRequests.find(item => item.path === "/v1/flows/import-n8n");
   assert(importRequest, "n8n imports use the agreed endpoint");
   assert.deepEqual(JSON.parse(importRequest.options.body), rawN8n);
+  assert.equal(Boolean(importRequest.options.headers["X-Panel-Token"]), true);
   assert(controls["flow-status"].textContent.includes("n8n-nodes-base.unsupported"));
   assert.equal(controls["flow-status"].textContent.includes("source-label"), false);
+  assert.equal(controls["flow-delete"].disabled, false, "successful import is stored");
+
+  runRecords = [{
+    run_id: "run-approval-1", flow_id: "imported-flow", status: "needs_approval",
+    node_id: "gate", waiting_node: "gate", updated: "2026-12-22T08:00:00Z",
+    nodes: [
+      {node_id: "start", kind: "trigger_manual", state: "done", output: "triggered"},
+      {node_id: "gate", kind: "approval", state: "waiting",
+        job_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},
+      {node_id: "out", kind: "output", state: "started"}
+    ]
+  }];
+  const readsBeforeRuntimeEvent = apiRequests.filter(item =>
+    item.path === "/v1/flows/imported-flow/runs").length;
+  await eventListeners.flow_run_changed();
+  assert(apiRequests.filter(item => item.path === "/v1/flows/imported-flow/runs").length >
+    readsBeforeRuntimeEvent, "runtime run-change events refresh the live run view");
+  const approvalNode = controls["flow-canvas"].children.find(group =>
+    group.dataset.nodeId === "gate");
+  assert(String(approvalNode.attributes.class).includes("run-approval"),
+    "approval-required run nodes are highlighted on the canvas");
+  assert(approvalNode.children.some(item => item.textContent === "Approval required"));
+  const jobId = runRecords[0].nodes[1].job_id;
+  delete runRecords[0].nodes[1].job_id;
+  await context.refreshFlowRuns();
+  const unboundApproval = controls["flow-runs"].children.find(item =>
+    item.className === "flow-run-details").children.find(item => item.className === "flow-run-approval");
+  assert.equal(unboundApproval.children.length, 1, "no decision is offered without a bound job");
+  runRecords[0].nodes[1].job_id = jobId;
+  await context.refreshFlowRuns();
+  const approvalNotice = controls["flow-runs"].children.find(item =>
+    item.className === "flow-run-details");
+  const approvalBox = approvalNotice.children.find(item => item.className === "flow-run-approval");
+  assert(approvalBox.children[0].textContent.includes("does not mean execution completed"));
+  const buttons = approvalBox.children[1].children;
+  controls.paired.value = "";
+  await buttons[0].click();
+  assert.equal(approvalRequests.length, 0, "decision requires token");
+  controls.paired.value = "test-token";
+  controls.sample.checked = true;
+  await buttons[0].click();
+  assert.equal(approvalRequests.length, 0, "sample mode never decides");
+  controls.sample.checked = false;
+  await buttons[0].click();
+  assert(controls["flow-status"].textContent.includes("not verified"));
+  assert.equal(approvalRequests[0].path, "/v1/approvals/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.equal(approvalRequests[0].options.headers["X-Panel-Token"], controls.paired.value);
+  assert.deepEqual(JSON.parse(approvalRequests[0].options.body), {action: "approve"});
+  approvalStatus = 200;
+  const currentApproval = controls["flow-runs"].children.find(item =>
+    item.className === "flow-run-details").children.find(item => item.className === "flow-run-approval");
+  await currentApproval.children[1].children[1].click();
+  assert.deepEqual(JSON.parse(approvalRequests[1].options.body), {action: "decline"});
+  assert(controls["flow-status"].textContent.includes("Execution has not been confirmed"));
+  const decidedApproval = controls["flow-runs"].children.find(item =>
+    item.className === "flow-run-details").children.find(item => item.className === "flow-run-approval");
+  assert.equal(decidedApproval.children.length, 1, "recorded decisions cannot be repeated on stale state");
+  assert(intervals.some(item => item.delay === 5000),
+    "active run state is scheduled for five-second refresh");
 
   importStatus = 422;
   await controls["flow-import"].click();
@@ -282,10 +429,34 @@ setImmediate(async () => {
   assert.equal(controls["flow-status"].textContent.includes("source-label"), false);
   assert.equal(controls["flow-delete"].disabled, true, "422 draft remains unsaved");
   assert.equal(controls["flow-run"].disabled, true, "422 draft cannot run before review/save");
+
+  declaredTask.engine = "legal-engine";
+  declaredTask.job = "legal";
+  declaredTask.nodes[1].config.engine = "legal-engine";
+  declaredTask.nodes[1].config.job = "legal";
+  controls["flow-starter-file"].files = [{size: 1000, text: async () => JSON.stringify(declaredTask)}];
+  await controls["flow-starter-file-load"].click();
+  controls["flow-name"].value = "renamed declared flow";
+  controls["flow-name"].onchange();
+  context.openFlowSheet("task");
+  const prompt = controls["flow-sheet-content"].children.find(node =>
+    node.attributes["aria-label"] === "task prompt");
+  assert(prompt, "declared task can be edited");
+  prompt.value = "edited prompt";
+  prompt.dispatch("change");
+  await controls["flow-save"].click();
+  const savedDeclared = apiRequests.filter(item =>
+    item.path === "/v1/flows" && item.options.method === "POST").at(-1);
+  const savedDocument = JSON.parse(savedDeclared.options.body);
+  assert.equal(savedDocument.engine, "legal-engine");
+  assert.equal(savedDocument.job, "legal");
+  assert.equal(savedDocument.nodes[1].config.engine, "legal-engine");
+  assert.equal(savedDocument.nodes[1].config.job, "legal");
+  assert.equal(savedDocument.nodes[1].config.payload.prompt, "edited prompt");
 });
 """
         result = subprocess.run(
-            ["node", "-e", script, str(UI / "app.js")],
+            ["node", "-e", script, str(UI / "app.js"), str(UI.parent / "fixtures" / "flows")],
             capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)

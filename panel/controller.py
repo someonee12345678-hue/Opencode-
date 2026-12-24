@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import queue
 import re
 import signal
 import sqlite3
@@ -64,12 +65,204 @@ def send_heartbeats(collect, sign, send, stop):
             break
 
 
+class ControllerService:
+    """Own a controller/flow runner on one worker thread with sync dispatch."""
+
+    def __init__(self, state_dir, *, flow_state_dir=None, notifier=None,
+                 run_changed=None, stall_alert=None,
+                 approval_verifier=None, maintenance_interval=HEARTBEAT_SECONDS,
+                 routing=None, http_executor=None, check_executor=None,
+                 effect_executor=None, trigger_verifier=None, trigger_executor=None):
+        self.state_dir = state_dir
+        self.flow_state_dir = flow_state_dir
+        self.notifier = notifier
+        self.run_changed = run_changed
+        self.stall_alert = stall_alert
+        self.approval_verifier = approval_verifier
+        self.http_executor = http_executor
+        self.check_executor = check_executor
+        self.effect_executor = effect_executor
+        self.trigger_verifier = trigger_verifier
+        self.trigger_executor = trigger_executor
+        self.maintenance_interval = maintenance_interval
+        self.routing = dict(routing or {})
+        self.alert_delivery_failures = 0
+        self._requests = queue.Queue()
+        self._ready = threading.Event()
+        self._stopped = threading.Event()
+        self._startup_error = None
+        self.controller = None
+        self.flow_runner = None
+        self._thread = threading.Thread(target=self._serve, name="panel-controller-owner", daemon=True)
+        self._thread.start()
+        if not self._ready.wait(15):
+            raise RuntimeError("controller service failed to start")
+        if self._startup_error is not None:
+            raise RuntimeError("controller service failed to start") from self._startup_error
+
+    def _serve(self):
+        controller = runner = None
+        try:
+            from panel.flow_runner import FlowRunner
+            controller_options = dict(self.routing.pop("controller_options", {}))
+            controller_options["status_path"] = Path(self.state_dir) / "status.md"
+            if self.approval_verifier is not None:
+                controller_options["approval_verifier"] = self.approval_verifier
+            controller = Controller(
+                self.state_dir,
+                notifier=self.notifier,
+                **controller_options,
+            )
+            runner = FlowRunner(
+                None, controller, run_changed=self.run_changed,
+                stall_alert=self.stall_alert,
+                http_executor=self.http_executor,
+                check_executor=self.check_executor,
+                effect_executor=self.effect_executor,
+                trigger_verifier=self.trigger_verifier,
+                trigger_executor=self.trigger_executor,
+            )
+            self.controller = controller
+            self.flow_runner = runner
+            try:
+                self._recover_reserved_runs(runner)
+                controller.run_once(**self.routing)
+                self._recover_reserved_runs(runner)
+            except Exception:
+                pass
+            self._ready.set()
+            next_maintenance = time.monotonic() + self.maintenance_interval
+            while not self._stopped.is_set():
+                try:
+                    request = self._requests.get(timeout=0.25)
+                except queue.Empty:
+                    request = None
+                if request is _SERVICE_STOP:
+                    break
+                if request is not None:
+                    callback, completed, response = request
+                    try:
+                        response.append((True, callback()))
+                    except BaseException as exc:
+                        response.append((False, exc))
+                    finally:
+                        completed.set()
+                now = time.monotonic()
+                if now >= next_maintenance:
+                    try:
+                        self._recover_reserved_runs(runner)
+                    except Exception:
+                        pass
+                    try:
+                        controller.run_once(**self.routing)
+                    except Exception:
+                        pass
+                    try:
+                        self._recover_reserved_runs(runner)
+                    except Exception:
+                        pass
+                    next_maintenance = now + self.maintenance_interval
+        except BaseException as exc:
+            self._startup_error = exc
+            self._ready.set()
+        finally:
+            if runner is not None:
+                try:
+                    runner.close()
+                except Exception:
+                    pass
+            if controller is not None:
+                try:
+                    controller.close()
+                except Exception:
+                    pass
+            self._stopped.set()
+
+    def _recover_reserved_runs(self, runner):
+        from panel.flow_store import FlowStore
+
+        try:
+            store = FlowStore(self.flow_state_dir)
+            reservations = store.reserved_runs()
+        except Exception:
+            self._recovery_alert("recovery")
+            return
+        for reservation in reservations:
+            try:
+                flow = reservation["flow"]
+                run = runner.get_run(reservation["run_id"])
+                if run is None:
+                    runner.recover_reserved(
+                        reservation["run_id"], flow, reservation["flow_digest"],
+                    )
+                elif run["status"] not in {"completed", "failed", "stalled", "uncertain"}:
+                    runner.resume(reservation["run_id"], flow)
+            except Exception:
+                run_id = reservation.get("run_id")
+                if not isinstance(run_id, str) or not re.fullmatch(
+                    r"[0-9a-fA-F-]{36}", run_id,
+                ):
+                    run_id = "recovery"
+                self._recovery_alert(run_id)
+
+    def _recovery_alert(self, run_id):
+        event = {
+            "type": "flow", "id": run_id, "job_id": None,
+            "error": "flow_recovery_unavailable",
+        }
+        try:
+            if self.stall_alert is not None:
+                self.stall_alert(event)
+            elif self.controller.notifier is not None:
+                self.controller._notify_stalls([event])
+        except Exception:
+            self.alert_delivery_failures += 1
+
+    def dispatch(self, callback, *, timeout=30):
+        """Synchronously run a callback on the controller/runner owner thread."""
+        if not callable(callback) or self._stopped.is_set():
+            raise RuntimeError("controller service is unavailable")
+        completed = threading.Event()
+        response = []
+        self._requests.put((callback, completed, response))
+        if not completed.wait(timeout):
+            raise TimeoutError("controller dispatch timed out")
+        succeeded, result = response[0]
+        if not succeeded:
+            raise result
+        return result
+
+    def approval_inbox(self):
+        return self.dispatch(lambda: self.controller.approval_inbox())
+
+    def decide_approval(self, job_id, *, approve, proof):
+        def decide():
+            result = self.controller.decide(job_id, approve=approve, proof=proof)
+            self.controller.run_once(**self.routing)
+            self._recover_reserved_runs(self.flow_runner)
+            return result
+
+        return self.dispatch(decide)
+
+    def close(self):
+        if self._stopped.is_set():
+            return
+        self._requests.put(_SERVICE_STOP)
+        self._thread.join(timeout=15)
+        if self._thread.is_alive():
+            raise RuntimeError("controller service did not stop")
+
+
+_SERVICE_STOP = object()
+
+
 class Controller:
     """A single-controller local queue. Callbacks are trusted integration boundaries."""
 
     def __init__(self, state_dir, *, lanes=None, status_path=None,
                  heartbeat_verifier=None, approval_verifier=None, completion_verifier=None,
-                 usage_sources=None, notifier=None, clock=_now, meters=None):
+                 usage_sources=None, notifier=None, clock=_now, meters=None,
+                 flow_job_classifier=None):
         self.state_dir = Path(state_dir).expanduser().resolve()
         if self.state_dir.is_relative_to(Path(__file__).resolve().parent.parent):
             raise ValueError("state directory must be outside the repository")
@@ -81,6 +274,7 @@ class Controller:
         self.heartbeat_verifier = heartbeat_verifier
         self.approval_verifier = approval_verifier
         self.completion_verifier = completion_verifier
+        self.flow_job_classifier = flow_job_classifier
         self.usage_sources = usage_sources or {}
         github = GitHubUsage(clock=clock)
         self.meters = meters if meters is not None else {
@@ -115,7 +309,37 @@ class Controller:
             CREATE TABLE IF NOT EXISTS expected_nodes (
                 id TEXT PRIMARY KEY, registered TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS flow_job_policy (
+                job_id TEXT PRIMARY KEY,
+                classification TEXT NOT NULL,
+                declared_engine INTEGER NOT NULL DEFAULT 0,
+                declared_job_legal INTEGER NOT NULL DEFAULT 0,
+                requested_lane TEXT,
+                retry_safe INTEGER NOT NULL DEFAULT 0
+            );
         """)
+        flow_policy_columns = {
+            row[1] for row in self.db.execute("PRAGMA table_info(flow_job_policy)")
+        }
+        if "declared_engine" not in flow_policy_columns:
+            self.db.execute(
+                "ALTER TABLE flow_job_policy ADD COLUMN declared_engine "
+                "INTEGER NOT NULL DEFAULT 0"
+            )
+        if "declared_job_legal" not in flow_policy_columns:
+            self.db.execute(
+                "ALTER TABLE flow_job_policy ADD COLUMN declared_job_legal "
+                "INTEGER NOT NULL DEFAULT 0"
+            )
+        if "requested_lane" not in flow_policy_columns:
+            self.db.execute(
+                "ALTER TABLE flow_job_policy ADD COLUMN requested_lane TEXT"
+            )
+        if "retry_safe" not in flow_policy_columns:
+            self.db.execute(
+                "ALTER TABLE flow_job_policy ADD COLUMN retry_safe "
+                "INTEGER NOT NULL DEFAULT 0"
+            )
         columns = {row[1] for row in self.db.execute("PRAGMA table_info(jobs)")}
         for name in ("takeover_lane", "handoff_note"):
             if name not in columns:
@@ -185,6 +409,54 @@ class Controller:
             store.update(job_id, **changes)
 
     def submit(self, job):
+        return self._submit(job)
+
+    def submit_flow_job(self, job, *, declared_engine=False, declared_job_legal=False,
+                        requested_lane=None):
+        """Submit a flow task with a trusted, durable routing classification.
+
+        The classification callback is an integration boundary, not a flow
+        field. Without one, the local browser legal-text matcher classifies a
+        clean scan as non-legal and any match/error as legal/unknown. Its
+        result is reduced to an enum and stored without the task payload.
+        """
+        classification = "unknown"
+        if self.flow_job_classifier is None:
+            try:
+                from factory.core.factory.adapters.browser_lane import BrowserFallbackLane
+                result = (
+                    "legal_content" if BrowserFallbackLane.refuses_legal(job)
+                    else "non_legal"
+                )
+            except Exception:
+                result = None
+        else:
+            try:
+                result = self.flow_job_classifier(dict(job))
+            except Exception:
+                result = None
+        if (isinstance(result, str)
+                and result in {"non_legal", "legal_content", "legal_engine_build"}):
+            classification = result
+        if job.get("payload_ref") is not None:
+            raise ValueError("flow payload references cannot be resolved")
+        if classification == "legal_engine_build" and (
+            job.get("kind") != "code" or job.get("privacy") != "public"
+        ):
+            classification = "unknown"
+        if type(declared_engine) is not bool or type(declared_job_legal) is not bool:
+            raise ValueError("invalid flow classification declaration")
+        if (requested_lane is not None
+                and (not isinstance(requested_lane, str) or not SAFE_LABEL.fullmatch(requested_lane))):
+            raise ValueError("invalid flow lane selection")
+        return self._submit(
+            job,
+            flow_policy=(
+                classification, declared_engine, declared_job_legal, requested_lane,
+            ),
+        )
+
+    def _submit(self, job, *, flow_policy=None):
         validate(job)
         author = critic_author(job)
         if author is not None and author not in self.router.by_name:
@@ -212,6 +484,13 @@ class Controller:
                     (job["id"], job["idempotency_key"], json.dumps(job, allow_nan=False),
                      "approval" if hold else "queued", now, now),
                 )
+                if flow_policy is not None:
+                    self.db.execute(
+                        "INSERT INTO flow_job_policy(job_id,classification,declared_engine,"
+                        "declared_job_legal,requested_lane,retry_safe) VALUES(?,?,?,?,?,0)",
+                        (job["id"], flow_policy[0], int(flow_policy[1]),
+                         int(flow_policy[2]), flow_policy[3]),
+                    )
             except sqlite3.IntegrityError as exc:
                 raise ValueError("duplicate job or idempotency key") from exc
         target_store = (
@@ -234,6 +513,36 @@ class Controller:
         return [row[0] for row in self.db.execute(
             "SELECT id FROM jobs WHERE state='approval' ORDER BY created, id"
         )]
+
+    def approval_inbox(self):
+        items = []
+        for job_id, encoded, created in self.db.execute(
+            "SELECT id,envelope,created FROM jobs WHERE state='approval' ORDER BY created,id"
+        ):
+            try:
+                job = json.loads(encoded)
+                kind = job.get("kind")
+                privacy = job.get("privacy")
+                if kind not in {"chat", "code", "scrape", "health", "control", "report"}:
+                    continue
+                if privacy not in {"kid", "micah", "public"}:
+                    continue
+                items.append({
+                    "id": job_id,
+                    "kind": kind,
+                    "privacy": privacy,
+                    "status": "pending",
+                    "requested_at": created,
+                })
+            except (TypeError, ValueError):
+                continue
+        return items
+
+    def flow_job_retry_safe(self, job_id):
+        row = self.db.execute(
+            "SELECT retry_safe FROM flow_job_policy WHERE job_id=?", (job_id,),
+        ).fetchone()
+        return bool(row and row[0] == 1)
 
     def decide(self, job_id, *, approve, proof):
         if not isinstance(approve, bool):
@@ -501,9 +810,58 @@ class Controller:
                             (record["status"], record["lane"], _stamp(self.clock()), job_id),
                         )
                 continue
+            policy_row = self.db.execute(
+                "SELECT classification,declared_engine,declared_job_legal,requested_lane "
+                "FROM flow_job_policy WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+            job_legal = legal
+            lanes = self.lanes
+            classification = policy_row[0] if policy_row else None
+            if policy_row:
+                # Flow policy is deliberately scoped to flow-created jobs.
+                # Regular controller callers retain the trusted `legal`
+                # argument passed to run_queue.
+                engine_declared, job_legal_declared = bool(policy_row[1]), bool(policy_row[2])
+                job_legal = classification != "non_legal" or job_legal_declared
+                # Check actual prompt text at execution time, even if a flow's
+                # trusted classifier marked it code-only. A positive match or
+                # scanner failure can never be overridden.
+                contains_legal_text = True
+                try:
+                    from factory.core.factory.adapters.browser_lane import BrowserFallbackLane
+                    contains_legal_text = BrowserFallbackLane.refuses_legal(job)
+                except Exception:
+                    pass
+                if classification == "non_legal":
+                    job_legal = contains_legal_text or job_legal_declared
+                elif classification == "legal_engine_build":
+                    job_legal = contains_legal_text or job_legal_declared
+                if classification == "legal_engine_build":
+                    if job["kind"] == "code" and job["privacy"] == "public":
+                        allowed = (
+                            {"codex"} if job_legal or job_legal_declared
+                            else {"codex", "qwen-paste"}
+                        )
+                        lanes = [lane for lane in self.lanes if lane["name"] in allowed]
+                    else:
+                        job_legal = True
+                        lanes = [lane for lane in self.lanes if lane["name"] == "codex"]
+                elif classification != "non_legal":
+                    # Unknown and legal content are never promoted to a
+                    # non-legal route by the caller's global setting.
+                    job_legal = True
+                if engine_declared and classification != "legal_engine_build":
+                    lanes = [
+                        lane for lane in lanes
+                        if lane.get("provider") != "deepseek"
+                        and lane["name"] != "qwen-paste"
+                    ]
+                if policy_row[3] is not None:
+                    lanes = [lane for lane in lanes if lane["name"] == policy_row[3]]
             author = critic_author(job)
             available_lanes = [
-                lane for lane in self.lanes
+                lane for lane in lanes
                 if lane["target"] not in {"laptop", "phone"}
                 or nodes.get(lane.get("node_id", lane["target"]), {}).get("status") in {"green", "amber"}
                 or lane["name"] == author
@@ -525,6 +883,15 @@ class Controller:
                 for lane in self.lanes
             ))
             try:
+                safe_failure = False
+
+                def tracked_execute(lane, envelope):
+                    nonlocal safe_failure
+                    result = execute(lane, envelope)
+                    if isinstance(result, dict) and result.get("status") == "failed":
+                        safe_failure = result.get("retry_safe") is True
+                    return result
+
                 reconciled = None
                 if pinned:
                     reconciled = ({"status": "queued", "error": "bridge_reconciliation_unavailable"}
@@ -556,7 +923,9 @@ class Controller:
                         route_job["payload"] = dict(job["payload"])
                         route_job["payload"]["handoff_note"] = handoff_note
                     result = router.route(
-                        route_job, execute=execute, allowance=allowance, legal=legal,
+                        route_job,
+                        execute=tracked_execute if execute is not None else None,
+                        allowance=allowance, legal=job_legal,
                         approved_by=job["approval"] if approved else None,
                         verify_signature=verify_signature, reconcile_failures=True, meter=meter,
                         preferred_lane=takeover_lane,
@@ -582,6 +951,9 @@ class Controller:
             fence = self._takeover_fence(job_id, takeover_lane)
             if fence is not None and self._apply_takeover_fence(job_id, fence, job):
                 continue
+            if (policy_row is not None and safe_failure and result.get("status") == "stalled"
+                    and result.get("reason") == "no_capable_lane"):
+                result = {"status": "failed", "reason": "retry_safe_failure"}
             status = result["status"]
             state = {"stalled": "blocked", "needs_approval": "approval"}.get(status, status)
             if status == "selected" and execute is None:
@@ -602,6 +974,11 @@ class Controller:
                     (state, result.get("lane"), state, _stamp(self.clock()),
                      result.get("reason"), state, state, job_id),
                 )
+                if policy_row is not None:
+                    self.db.execute(
+                        "UPDATE flow_job_policy SET retry_safe=? WHERE job_id=?",
+                        (int(safe_failure and status == "failed"), job_id),
+                    )
             self._sync_job(
                 job_id, status=state, lane=result.get("lane"),
                 result={"reason": result.get("reason")} if result.get("reason") else None,
