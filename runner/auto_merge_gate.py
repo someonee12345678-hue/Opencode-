@@ -24,6 +24,8 @@ import urllib.request
 
 API_DEFAULT = "https://api.github.com"
 HOLD_LABELS = {"hold", "do-not-merge", "do not merge"}
+WAKE_BRANCH = "chatgpt/wake"
+WAKE_TITLE = "ChatGPT wake: do not merge"
 CLAUDE_MARKER = "Generated with [Claude Code]"
 SIGNOFF = "Ready to merge."
 CONTROL_PREFIX = ".github/workflows/"
@@ -268,6 +270,13 @@ class Gate:
             try:
                 pull = self.fresh(number)
                 if pull.get("state") != "open":
+                    continue
+
+                if ((pull.get("head") or {}).get("ref") == WAKE_BRANCH
+                        or pull.get("title") == WAKE_TITLE
+                        or any((label.get("name") or "").lower() == "chatgpt-wake"
+                               for label in pull.get("labels", []))):
+                    lines.append(f"- #{number}: held (ChatGPT wake).")
                     continue
 
                 head_repo = ((pull.get("head") or {}).get("repo") or {}).get(

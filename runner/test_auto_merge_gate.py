@@ -156,6 +156,20 @@ def summary_text(run):
 
 
 class GateTests(unittest.TestCase):
+    def test_chatgpt_wake_never_merges_even_if_marked_ready(self):
+        examples = [
+            make_pull(title=gate.WAKE_TITLE),
+            make_pull(labels=[{"name": "chatgpt-wake"}]),
+            make_pull(head={"sha": "abc1234", "ref": gate.WAKE_BRANCH,
+                            "repo": {"full_name": "owner/repo"}}),
+        ]
+        for pull in examples:
+            with self.subTest(pull=pull):
+                fake = FakeGate([pull])
+                fake.run()
+                self.assertEqual(fake.merges, [])
+                self.assertIn("ChatGPT wake", summary_text(fake))
+
     def test_merges_when_every_rule_passes(self):
         fake = FakeGate([make_pull()])
         fake.run()

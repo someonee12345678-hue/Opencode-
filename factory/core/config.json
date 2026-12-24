@@ -20,6 +20,17 @@
     "label": "factory-job",
     "poll_seconds": 30
   },
+  "chatgpt_wake": {
+    "enabled": false,
+    "accept_results": false,
+    "publisher_pacing_verified": false,
+    "repo": "someonee12345678-hue/Opencode-",
+    "owner": "someonee12345678-hue",
+    "token_env": "FACTORY_GITHUB_TOKEN",
+    "wake_branch": "chatgpt/wake",
+    "ref": "main",
+    "deadline_seconds": 3600
+  },
   "phone_bridge": {
     "repo": "someonee12345678-hue/deepseek-phone-bridge",
     "owner": "someonee12345678-hue",
