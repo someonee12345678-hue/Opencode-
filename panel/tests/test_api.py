@@ -570,6 +570,36 @@ class PanelAPITests(unittest.TestCase):
             self.assertEqual(request(self.server, "/v1/approvals", method="POST",
                                      body=payload, token="paired-example")[0], 503)
 
+    def test_takeover_approval_records_who_asked_and_what_it_does(self):
+        calls = []
+        self.server.actions = lambda kind, target: calls.append((kind, target))
+        lanes = [lane for lane in self.data.lanes()["lanes"] if lane["on"]]
+        target_lane = lanes[0]["name"]
+        self.data.set_queue([{"job_id": "running-example", "lane": "sample",
+                              "privacy": "public", "status": "running"}])
+        payload = {"kind": "takeover",
+                   "target": {"job_id": "running-example", "lane": target_lane}}
+        status, approval = request(self.server, "/v1/approvals", method="POST",
+                                   body=payload, token="paired-example")
+        self.assertEqual(status, 201)
+        self.assertEqual(approval["requested_by"], "Panel API")
+        self.assertEqual(approval["approval_effect"],
+                         f"Move the job to the {target_lane} lane.")
+        # A second pending takeover for the same job is refused.
+        self.assertEqual(request(self.server, "/v1/approvals", method="POST",
+                                 body=payload, token="paired-example")[0], 400)
+        status, decision = request(
+            self.server, "/v1/approvals/" + approval["id"], method="POST",
+            body={"action": "approve"}, token="paired-example")
+        self.assertEqual((status, decision["action_status"]), (200, "completed"))
+        self.assertEqual(calls, [("takeover", payload["target"])])
+        # Private and non-running jobs cannot be taken over.
+        self.data.set_queue([{"job_id": "kid-example", "lane": "sample",
+                              "privacy": "kid", "status": "running"}])
+        payload["target"]["job_id"] = "kid-example"
+        self.assertEqual(request(self.server, "/v1/approvals", method="POST",
+                                 body=payload, token="paired-example")[0], 400)
+
     def test_malformed_ledger_line_does_not_hide_valid_records(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.jsonl"

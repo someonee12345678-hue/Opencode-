@@ -842,6 +842,7 @@ components:
       oneOf:
         - $ref: "#/components/schemas/LaneSwitchTarget"
         - $ref: "#/components/schemas/RequeueTarget"
+        - $ref: "#/components/schemas/TakeoverTarget"
     LaneSwitchTarget:
       type: object
       additionalProperties: false
@@ -857,6 +858,15 @@ components:
       required: [job_id]
       properties:
         job_id:
+          type: string
+    TakeoverTarget:
+      type: object
+      additionalProperties: false
+      required: [job_id, lane]
+      properties:
+        job_id:
+          type: string
+        lane:
           type: string
     ActionRequest:
       oneOf:
@@ -876,6 +886,14 @@ components:
               const: requeue
             target:
               $ref: "#/components/schemas/RequeueTarget"
+        - type: object
+          additionalProperties: false
+          required: [kind, target]
+          properties:
+            kind:
+              const: takeover
+            target:
+              $ref: "#/components/schemas/TakeoverTarget"
     ApprovalAction:
       type: object
       additionalProperties: false
