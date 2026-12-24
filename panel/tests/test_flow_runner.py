@@ -460,6 +460,70 @@ class FlowRunnerTests(unittest.TestCase):
         self.assertEqual(len(jobs), 2)
         self.assertTrue(all(job["state"] == "queued" for job in jobs))
 
+    def test_all_three_starters_run_end_to_end(self):
+        # Every starter flow runs to completion with the outside world
+        # mocked: controller jobs execute, phone jobs reconcile as done,
+        # manual-lane jobs are finished with proof, the owner approval is
+        # granted, and the merge effect goes to a recording mock sink
+        # (never a real merge).
+        from panel.tests.test_panel import available
+
+        self.runner.close()
+        self.runner = None
+        self.controller.close()
+        self.controller = self.make_controller(
+            lanes=load_register(),
+            approval_verifier=lambda _job_id, proof: proof == "verified",
+            heartbeat_verifier=lambda _heartbeat: True,
+            completion_verifier=lambda *_args: True,
+        )
+        self.controller.heartbeat({
+            "node_id": "phone", "model_id": "example", "tier": "local",
+            "queue_depth": 0, "current_job": None, "power": "ac",
+            "disk": "ok", "ram": "ok", "last_error": None,
+            "allowance_state": "unknown", "sequence": 1,
+            "progress_version": 1, "signature": "example-signature",
+        })
+        effects = []
+        self.runner = FlowRunner(
+            None, self.controller,
+            trigger_verifier=lambda trigger, _flow: (
+                "phone-event-1" if trigger == "phone_state" else None
+            ),
+            effect_executor=lambda kind, _node, _flow: (
+                effects.append(kind) or {"status": "success"}
+            ),
+        )
+        fixture_dir = Path(__file__).parents[1] / "fixtures" / "flows"
+        triggers = {
+            "starter-copilot-issue.json": "manual",
+            "starter-legal-engine-build.json": "manual",
+            "starter-phone-coding-scraping-report.json": "phone_state",
+        }
+        for name, trigger in sorted(triggers.items()):
+            flow = json.loads((fixture_dir / name).read_text(encoding="utf-8"))
+            with self.subTest(fixture=name):
+                result = self.runner.start(flow, trigger=trigger)
+                for _ in range(30):
+                    if result["status"] in {"completed", "failed", "stalled"}:
+                        break
+                    for job_id in list(self.controller.approvals()):
+                        self.controller.decide(
+                            job_id, approve=True, proof="verified")
+                    for job in self.controller.jobs():
+                        if job["state"] == "manual":
+                            self.controller.finish(
+                                job["id"], succeeded=True, proof="test")
+                    self.controller.run_queue(
+                        execute=lambda *_args: "ok",
+                        allowance=available,
+                        reconcile=lambda _lane, _job: {"status": "done"},
+                    )
+                    result = self.runner.resume(result["run_id"], flow)
+                self.assertEqual(result["status"], "completed")
+        # The copilot starter's merge ran exactly once, through the mock.
+        self.assertEqual(effects, ["merge"])
+
     def test_http_and_check_execute_through_mock_callbacks(self):
         calls = []
         self.runner.close()

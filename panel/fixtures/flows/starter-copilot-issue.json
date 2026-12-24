@@ -153,7 +153,7 @@
     {"source": "approval-route", "target": "result", "output": "stalled"},
     {"source": "request-merge-approval", "target": "owner-approval", "output": "success"},
     {"source": "request-merge-approval", "target": "result", "output": "failed"},
-    {"source": "request-merge-approval", "target": "result", "output": "needs_approval"},
+    {"source": "request-merge-approval", "target": "owner-approval", "output": "needs_approval"},
     {"source": "request-merge-approval", "target": "result", "output": "stalled"},
     {"source": "owner-approval", "target": "merge", "output": "approved"},
     {"source": "owner-approval", "target": "result", "output": "rejected"},
