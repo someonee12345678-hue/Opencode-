@@ -159,8 +159,10 @@ bash "$SCRIPTS/micah-usage.sh" >/dev/null 2>&1 && [ -s "$HOME/hermes-jobs/USAGE.
     && pass "Usage view ready: type hermes-usage." || fail "Usage view didn't run."
 
 echo
-if [ "$FAILS" -eq 0 ]; then
+if [ "$FAILS" -eq 0 ] && [ -z "$WATCH_OUT" ]; then
     echo "ALL SET. Hermes now runs on its own and only tells you about problems."
+elif [ "$FAILS" -eq 0 ]; then
+    echo "SET UP. Hermes runs on its own now. The health check items above need a look; send a screenshot to Claude if they don't clear."
 else
     echo "DONE WITH $FAILS PROBLEM(S) above. Send a screenshot of this screen to Claude."
 fi
