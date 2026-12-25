@@ -44,6 +44,35 @@ backup). Copilot, Codex and Folder Agent are paused; Gemini and OpenCode are off
 ChatGPT's GitHub app is read-only: its answers come back when Micah shares them to
 Termux, so give ChatGPT only work that can wait.
 
+## Working memory: load only what the task needs, drop it when the task is done
+
+Keep the live chat small. What you need later lives in files you can read back.
+
+1. **Job card first.** Any task with more than one part gets a card at
+   `~/hermes-jobs/cards/<short-name>.md` before you start:
+   ```
+   # <task in Micah's words>
+   Next: 3
+   - [x] 1 <one line on what came of it>
+   - [x] 2 <one line>
+   - [ ] 3 <what to do>
+   ...
+   ```
+   When a part is done, tick it and keep ONE line on what came of it. Put long output in
+   `~/hermes-jobs/cards/<short-name>/<n>.md`, never in the card or the chat.
+2. **One part at a time, then let it go.** Once a part is ticked, don't carry its details:
+   if a later part needs them, read that one file back. For big lists (like jobs 1 to 10),
+   hand each part to a fresh session with `delegate_task` or a shared job, giving it only
+   the card line and the files it needs.
+3. **Load on demand.** Skills load by name when needed; MCP tools load through tool search;
+   past chats are reached with `session_search` or by searching `~/hermes-archive`, never
+   pasted in whole.
+4. **Budget.** Hermes compresses a chat at 64k tokens and trims old tool output at 32k. If
+   you're told the chat is over budget, save the card and tell Micah to start a new chat
+   with /new. The card carries the work over.
+5. **Finished card.** When every part is ticked, move the card to
+   `~/hermes-jobs/cards/done/` with only the title, the ticks and the one-line results.
+
 ## Act or ask
 
 Act without asking when the step is inside Micah's own setup and can be undone: read

@@ -54,6 +54,27 @@ for name, entry in seed.items():
 common.write_private(path, json.dumps(data, indent=1, sort_keys=True))
 PY
 
+# 2b. Working memory: load only what a task needs and drop it when the task is done.
+#     These are Hermes's own settings (compression cap, old tool-output trimming, idle
+#     compaction, small delegation fan-out), plus the micah-guard plugin and job cards.
+mkdir -p "$HOME/hermes-jobs/cards/done"
+chmod 700 "$HOME/hermes-jobs/cards" "$HOME/hermes-jobs/cards/done"
+MEM_OK=1
+for kv in "compression.threshold_tokens 64000" "compression.proactive_prune_tokens 32000" \
+          "compression.proactive_prune_min_result_chars 4000" "compression.idle_compact_after_seconds 1800" \
+          "compression.protect_first_n 1" "compression.protect_last_n 12" \
+          "delegation.max_concurrent_children 3" "delegation.max_iterations 60" "delegation.max_spawn_depth 1"; do
+    hermes config set $kv >>"$HERMES_HOME/logs/autopilot-install.log" 2>&1 || MEM_OK=0
+done
+[ "$MEM_OK" = 1 ] && pass "Working memory: chats compress at 64k tokens, old tool output is trimmed at 32k, idle chats compact after 30 min, at most 3 helpers at once." \
+    || fail "Couldn't apply some working-memory settings (details in ~/.hermes/logs/autopilot-install.log)."
+mkdir -p "$HERMES_HOME/plugins/micah-guard"
+cp "$LINK_DIR/panel/hermes_link/plugin/micah_guard/plugin.yaml" "$LINK_DIR/panel/hermes_link/plugin/micah_guard/__init__.py" \
+    "$HERMES_HOME/plugins/micah-guard/" \
+    && hermes plugins enable micah-guard >>"$HERMES_HOME/logs/autopilot-install.log" 2>&1 \
+    && pass "micah-guard is on: legal text never reaches a DeepSeek model, and an over-budget chat saves a job card first." \
+    || fail "Couldn't turn on the micah-guard plugin (details in ~/.hermes/logs/autopilot-install.log)."
+
 # 3. Scripts the scheduler runs (Hermes only runs scripts from ~/.hermes/scripts).
 write_script() {  # name, module and arguments
     local name="$1"; shift
@@ -70,6 +91,7 @@ write_script micah-watch.sh panel.hermes_link.watch
 write_script micah-intake.sh panel.hermes_link.intake --quiet
 write_script micah-usage.sh panel.hermes_link.usage_view --quiet
 write_script micah-morning.sh panel.hermes_link.watch --digest
+write_script micah-tidy.sh panel.hermes_link.tidy
 pass "Scheduler scripts are in $SCRIPTS."
 
 # 4. Scheduled jobs (no model calls, so they cost no tokens). Made once, by name.
@@ -97,6 +119,7 @@ add_job micah-watch "every 30m" micah-watch.sh
 add_job micah-intake "every 10m" micah-intake.sh
 add_job micah-usage "0 6 * * *" micah-usage.sh
 add_job micah-morning "30 7 * * *" micah-morning.sh
+add_job micah-tidy "0 3 * * *" micah-tidy.sh
 
 # 4b. GitHub labels Hermes reads (a title that starts "Hermes:" works too, which is easier on the phone).
 if command -v gh >/dev/null 2>&1; then
@@ -157,6 +180,15 @@ INTAKE_OUT=$(bash "$SCRIPTS/micah-intake.sh" 2>&1) && [ -z "$INTAKE_OUT" ] \
     || fail "GitHub intake: $(echo "$INTAKE_OUT" | tail -2 | tr '\n' ' ')"
 bash "$SCRIPTS/micah-usage.sh" >/dev/null 2>&1 && [ -s "$HOME/hermes-jobs/USAGE.md" ] \
     && pass "Usage view ready: type hermes-usage." || fail "Usage view didn't run."
+
+# 8. Restart Hermes's gateway so the new settings and the plugin load (its start-up script brings it back).
+if pgrep -f "hermes gateway" >/dev/null 2>&1; then
+    pkill -f "hermes gateway run" 2>/dev/null
+    if ! pgrep -f "termux/boot/hermes-brain" >/dev/null 2>&1 && [ -x "$HOME/.termux/boot/hermes-brain" ]; then
+        nohup bash "$HOME/.termux/boot/hermes-brain" >/dev/null 2>&1 </dev/null &
+    fi
+    pass "Hermes restarted with the new memory settings (start a new chat to use them)."
+fi
 
 echo
 if [ "$FAILS" -eq 0 ] && [ -z "$WATCH_OUT" ]; then

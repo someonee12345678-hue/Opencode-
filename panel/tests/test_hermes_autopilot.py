@@ -385,7 +385,10 @@ class InstallerTests(unittest.TestCase):
             self.assertIn("Usage view ready", out)
             jobs = json.loads((home / ".hermes" / "cron" / "jobs.json").read_text())["jobs"]
             self.assertEqual(sorted(j["name"] for j in jobs),
-                             ["micah-intake", "micah-morning", "micah-usage", "micah-watch"])
+                             ["micah-intake", "micah-morning", "micah-tidy", "micah-usage", "micah-watch"])
+            self.assertTrue((home / ".hermes" / "plugins" / "micah-guard" / "__init__.py").exists())
+            self.assertIn("micah-guard is on", out)
+            self.assertIn("Working memory:", out)
             soul = (home / ".hermes" / "SOUL.md").read_text()
             self.assertIn("# Autopilot (Micah's playbook)", soul)
             self.assertIn("# Hard rules (Micah's)", soul)
@@ -400,8 +403,83 @@ class InstallerTests(unittest.TestCase):
             second = subprocess.run(["bash", script], env=env, capture_output=True, text=True, timeout=300)
             self.assertIn("Scheduled job micah-watch is already set.", second.stdout)
             jobs = json.loads((home / ".hermes" / "cron" / "jobs.json").read_text())["jobs"]
-            self.assertEqual(len(jobs), 4)
+            self.assertEqual(len(jobs), 5)
             subprocess.run(["pkill", "-f", str(home / ".termux/boot/hermes-autopilot")], check=False)
+
+
+def load_guard():
+    import importlib.util
+    path = REPO / "panel" / "hermes_link" / "plugin" / "micah_guard" / "__init__.py"
+    spec = importlib.util.spec_from_file_location("micah_guard_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class GuardPluginTests(unittest.TestCase):
+    def test_deepseek_turn_with_legal_text_is_stopped(self):
+        g = load_guard()
+        out = g.pre_llm_call("s1", "summarise the affidavit", [], "oathbreaker-deepseek-v4")
+        self.assertEqual(out["action"], "block")
+        self.assertIsNone(g.pre_llm_call("s2", "summarise the affidavit", [], "glm-5.3-flash"))
+        hist = [{"role": "tool", "content": "read ~/hermes-archive/legal/x.md"}]
+        self.assertEqual(g.pre_llm_call("s3", "go on", hist, "deepseek-chat")["action"], "block")
+
+    def test_deepseek_tools_cannot_open_legal_files_or_search_old_chats(self):
+        g = load_guard()
+        g.pre_llm_call("s1", "fix the folder watch", [], "oathbreaker-deepseek-v4")
+        self.assertEqual(g.pre_tool_call("read_file", {"path": "~/hermes-archive/legal/a.md"}, session_id="s1")["action"], "block")
+        self.assertEqual(g.pre_tool_call("session_search", {"query": "x"}, session_id="s1")["action"], "block")
+        self.assertIsNone(g.pre_tool_call("read_file", {"path": "~/notes.md"}, session_id="s1"))
+        self.assertIn("withheld", g.transform_tool_result("terminal", {}, "the court order says", session_id="s1"))
+        self.assertIsNone(g.transform_tool_result("terminal", {}, "ls output", session_id="s1"))
+        g.pre_llm_call("s4", "hi", [], "glm-5.3-flash")
+        self.assertIsNone(g.pre_tool_call("session_search", {"query": "x"}, session_id="s4"))
+        self.assertIsNone(g.transform_tool_result("terminal", {}, "the court order says", session_id="s4"))
+
+    def test_over_budget_chat_is_told_to_save_a_job_card(self):
+        g = load_guard()
+        big = [{"role": "tool", "content": "x" * 500_000}]
+        out = g.pre_llm_call("s5", "next", big, "glm-5.3-flash")
+        self.assertIn("job card", out["context"])
+        self.assertIsNone(g.pre_llm_call("s6", "next", [{"role": "user", "content": "hi"}], "glm-5.3-flash"))
+
+    def test_register_wires_three_hooks(self):
+        g = load_guard()
+        names = []
+        g.register(type("Ctx", (), {"register_hook": lambda self, n, f: names.append(n)})())
+        self.assertEqual(sorted(names), ["pre_llm_call", "pre_tool_call", "transform_tool_result"])
+
+
+class TidyTests(Base):
+    def test_finished_card_is_cut_down_and_moved_and_open_card_stays(self):
+        from panel.hermes_link import tidy
+        cards = Path(os.environ["HERMES_JOBS_DIR"]) / "cards"
+        (cards / "a").mkdir(parents=True)
+        (cards / "a" / "1.md").write_text("long output " * 100)
+        (cards / "a.md").write_text("# Jobs 1 to 2\nNext: none\nnotes that should go\n- [x] 1 did one\n- [x] 2 did two\n")
+        (cards / "b.md").write_text("# Open\n- [x] 1 done\n- [ ] 2 todo\n")
+        self.assertEqual(tidy.tidy_cards(), ["a"])
+        done = (cards / "done" / "a.md").read_text()
+        self.assertNotIn("notes that should go", done)
+        self.assertIn("- [x] 2 did two", done)
+        self.assertTrue((cards / "done" / "a.tar.gz").exists())
+        self.assertTrue((cards / "b.md").exists())
+
+    def test_old_finished_job_folder_is_archived(self):
+        from panel.hermes_link import tidy
+        job_id = self.job([{"name": "code", "lane": "hermes"}])
+        folder = Path(os.environ["HERMES_JOBS_DIR"]) / job_id
+        folder.mkdir(parents=True)
+        (folder / "00-code-hermes.md").write_text("answer")
+        claim = self.store.claim("hermes")
+        self.store.result(job_id, claim["lease_token"], {"status": "done", "passed": True})
+        with patch.dict(os.environ, {"HOME": str(self.root)}):
+            from panel.hermes_link import common
+            with patch.object(common, "HOME", self.root):
+                self.assertEqual(tidy.tidy_jobs(self.store, now=time.time() + 20 * 86400), [job_id])
+                self.assertTrue((self.root / "hermes-archive" / "jobs" / (job_id + ".tar.gz")).exists())
+        self.assertFalse(folder.exists())
 
 
 if __name__ == "__main__":

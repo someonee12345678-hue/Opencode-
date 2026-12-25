@@ -37,8 +37,8 @@ def hermes_totals(now=None):
     now = now or time.time()
     day_start = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
     month_start = time.mktime(time.localtime(now)[:2] + (1, 0, 0, 0, 0, 0, -1))
-    totals = {"today": {"tokens": 0, "calls": 0, "usd": 0.0, "runs": 0},
-              "month": {"tokens": 0, "calls": 0, "usd": 0.0, "runs": 0}}
+    totals = {"today": {"tokens": 0, "calls": 0, "usd": 0.0, "runs": 0, "input": 0, "cached": 0},
+              "month": {"tokens": 0, "calls": 0, "usd": 0.0, "runs": 0, "input": 0, "cached": 0}}
     for path in glob.glob(str(usage_dir() / "*.json")):
         try:
             stamp = os.path.getmtime(path)
@@ -51,6 +51,8 @@ def hermes_totals(now=None):
                 bucket["runs"] += 1
                 bucket["tokens"] += int(data.get("total_tokens") or 0)
                 bucket["calls"] += int(data.get("api_calls") or 0)
+                bucket["input"] += int(data.get("input_tokens") or 0)
+                bucket["cached"] += int(data.get("cache_read_tokens") or 0)
                 try:
                     bucket["usd"] += float(data.get("estimated_cost_usd") or 0)
                 except (TypeError, ValueError):
@@ -111,6 +113,10 @@ def build(store, readings=None, now=None):
     rows.append(("Hermes (Oathbreaker)", "%d runs, %s tokens today; %s tokens this month%s" % (
         t["runs"], format(t["tokens"], ","), format(m["tokens"], ","),
         (", about $%.2f" % m["usd"]) if m["usd"] else ""), LINKS["oathbreaker"]))
+    if m["input"]:
+        rate = m["cached"] / float(m["input"] + m["cached"]) if (m["input"] + m["cached"]) else 0
+        rows.append(("Hermes prompt cache", "about %d%% of this month's input tokens came from the cache "
+                     "(higher is cheaper; switching models mid-chat resets it)" % round(rate * 100), None))
     muse = readings.get("muse") or {}
     if _known(muse.get("used")):
         rows.append(("Muse", "%s of about 200,000,000 tokens used (%s today)" % (

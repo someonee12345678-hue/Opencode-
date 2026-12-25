@@ -29,7 +29,8 @@ Step: {step} (step {number} of {total})
 What the job asks:
 {text}
 
-Earlier results on this job:
+Earlier results on this job (one line each; the full answers are files in
+~/hermes-jobs/{job_dir}/, read one back only if this step needs it):
 {earlier}
 
 Do this step now with your tools. Follow Micah's rules and the routing playbook in your
@@ -68,7 +69,8 @@ def build_prompt(store, claim):
         title=common.job_title(job), step=claim["step"],
         number=claim["step_index"] + 1, total=len(record["steps"]),
         context=context, text=common.job_text(job)[:6000] or "(no text)",
-        earlier="\n".join(earlier) or "- none yet", lanes=", ".join(lanes))
+        earlier="\n".join(earlier) or "- none yet", lanes=", ".join(lanes),
+        job_dir=re.sub(r"[^A-Za-z0-9_.-]", "_", job["id"]))
 
 
 AUTOPILOT_SKILL = "micah-autopilot"

@@ -1,0 +1,7 @@
+name: micah-guard
+version: "1.0"
+description: Micah's guards - legal text never reaches a DeepSeek model, and long chats checkpoint to a job card before they bloat
+provides_hooks:
+  - pre_llm_call
+  - pre_tool_call
+  - transform_tool_result
