@@ -18,13 +18,17 @@ TZ_NAME="${TZ_NAME:-America/Vancouver}"
 ap_log() { echo "--- $(date '+%Y-%m-%d %H:%M:%S') $*" >>"$AP_LOG"; }
 
 # The guard counts as on only when Hermes itself says so (plugin) or a test turn is stopped (hook).
-guard_plugin_enabled() {
-    hermes plugins show micah-guard 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' \
+guard_plugin_enabled() { plugin_enabled micah-guard; }
+
+plugin_enabled() {
+    hermes plugins show "$1" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' \
         | grep -qiE '^[[:space:]]*status:[[:space:]]*enabled[[:space:]]*$'
 }
 
-guard_enable_by_config() {  # add micah-guard to plugins.enabled without the package rebuild
-    local current merged
+guard_enable_by_config() { plugin_enable_by_config micah-guard; }
+
+plugin_enable_by_config() {  # add a plugin to plugins.enabled without the package rebuild
+    local name="$1" current merged
     current=$(hermes config get plugins.enabled --json 2>/dev/null) || current="[]"
     merged=$(printf '%s' "$current" | "$PY" -c '
 import json, sys
@@ -37,13 +41,14 @@ if isinstance(value, str):
 if not isinstance(value, list):
     value = []
 names = [str(v) for v in value if str(v).strip()]
-if "micah-guard" not in names:
-    names.append("micah-guard")
-print(json.dumps(names))') || return 1
+if sys.argv[1] not in names:
+    names.append(sys.argv[1])
+print(json.dumps(names))' "$name") || return 1
     ap_log "plugins.enabled: $current -> $merged"
     hermes config set plugins.enabled "$merged" >>"$AP_LOG" 2>&1
 }
 
+NEED_RESTART=0
 GUARD_WHY=""
 guard_hook_install() {  # second layer: the same legal checks as a Hermes shell hook
     GUARD_WHY="couldn't copy the hook file"
@@ -128,7 +133,7 @@ guard_on() {
     if guard_plugin_enabled; then
         plugin_ok=1
     elif guard_enable_by_config && guard_plugin_enabled; then
-        plugin_ok=1
+        plugin_ok=1; NEED_RESTART=1
     fi
     if guard_hook_install && guard_hook_works; then hook_ok=1; fi
     if [ "$plugin_ok" = 1 ] && [ "$hook_ok" = 1 ]; then
@@ -209,12 +214,90 @@ jobs_on() {
     add_job micah-tidy "0 3 * * *" micah-tidy.sh
 }
 
-restart_gateway() {  # so a newly switched-on plugin or hook loads
-    if pgrep -f "hermes gateway" >/dev/null 2>&1; then
-        pkill -f "hermes gateway run" 2>/dev/null
-        if ! pgrep -f "termux/boot/hermes-brain" >/dev/null 2>&1 && [ -x "$HOME/.termux/boot/hermes-brain" ]; then
-            nohup bash "$HOME/.termux/boot/hermes-brain" >/dev/null 2>&1 </dev/null &
-        fi
-        pass "Hermes restarted so the guard loads (start a new chat to use it)."
+gateway_up() { pgrep -f "gateway run" >/dev/null 2>&1 || pgrep -f "hermes.*gateway" >/dev/null 2>&1; }
+
+restart_gateway() {  # so a newly switched-on plugin, hook or setting loads
+    gateway_up || return 0
+    ap_log "hermes gateway restart"
+    timeout 120 hermes gateway restart >>"$AP_LOG" 2>&1
+    local i
+    for i in $(seq 1 15); do gateway_up && break; sleep 2; done
+    if ! gateway_up && [ -x "$HOME/.termux/boot/hermes-brain" ]; then
+        nohup bash "$HOME/.termux/boot/hermes-brain" >/dev/null 2>&1 </dev/null &
+        sleep 5
+    fi
+    if gateway_up; then pass "Hermes restarted so the new settings load (start a new chat to use them)."
+    else fail "Hermes didn't come back after the restart: $(tail -n 2 "$HERMES_HOME/logs/gateway.log" 2>/dev/null | tr '\n' ' ')"; fi
+}
+
+# --- Shared job tools without the MCP package -----------------------------------------------
+# Hermes's MCP client needs the 'mcp' package, which Hermes on Termux doesn't have, and installing
+# it means the package rebuild that gets Termux stopped. The micah-jobs plugin gives Hermes the
+# same eight tools; each call runs the panel's job code as a short separate process.
+
+JOBS_DB="${JOBS_DB:-$HOME/.local/state/opencode-jobs/jobs.sqlite3}"
+
+jobs_tools_on() {
+    local dir="$HERMES_HOME/plugins/micah-jobs" out
+    mkdir -p "$dir" "$(dirname "$JOBS_DB")"
+    cp "$LINK_DIR/panel/hermes_link/plugin/micah_jobs/plugin.yaml" \
+       "$LINK_DIR/panel/hermes_link/plugin/micah_jobs/__init__.py" "$dir/" \
+        || { fail "Couldn't copy the job tools into $dir."; return; }
+    "$PY" -c 'import json, sys; json.dump({"python": sys.argv[1], "link_dir": sys.argv[2], "db": sys.argv[3]}, open(sys.argv[4], "w"))' \
+        "$PY" "$LINK_DIR" "$JOBS_DB" "$dir/link.json"
+    (cd "$LINK_DIR" && PYTHONPATH="$LINK_DIR" OPENCODE_JOBS_DB="$JOBS_DB" "$PY" -m panel.hermes_link.mcp_server --tools) \
+        >"$dir/tools.json" 2>>"$AP_LOG" || { fail "Couldn't list the job tools."; return; }
+    plugin_enabled micah-jobs || { plugin_enable_by_config micah-jobs && NEED_RESTART=1; }
+    hermes tools enable micah_jobs --platform cli >>"$AP_LOG" 2>&1 || true
+    # The old MCP entry can't start without the package and slows every new chat: take it out.
+    if hermes config get mcp_servers.panel_jobs >/dev/null 2>&1 \
+       && ! "$PY" -c 'import mcp' >/dev/null 2>&1; then
+        hermes config unset mcp_servers.panel_jobs >>"$AP_LOG" 2>&1
+    fi
+    out=$(HOME="$HOME" "$PY" -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("micah_jobs_check", sys.argv[1])
+mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+print(mod._run("lanes_list", {}))' "$dir/__init__.py" 2>&1)
+    ap_log "job tools check: $out"
+    if plugin_enabled micah-jobs && echo "$out" | grep -q '^\['; then
+        pass "Shared job tools are in Hermes (8 tools, no extra package): new chats can list, start and hand on jobs."
+    else
+        fail "Shared job tools didn't pass their check: $(echo "$out" | tail -1 | cut -c1-200)"
+    fi
+}
+
+# --- One background process instead of three loops -----------------------------------------
+# Android stops Termux ("signal 9") when it keeps too many child processes. The job worker, the
+# GitHub relay and the scheduler backup now run in one Python process (panel.hermes_link.supervisor).
+
+supervisor_on() {
+    local boot="$HOME/.termux/boot/hermes-link" bin="${PREFIX:-$HOME/.local}/bin"
+    mkdir -p "$HOME/.termux/boot" "$HERMES_HOME/logs"
+    cat > "$boot" <<BOOTEOF
+#!/data/data/com.termux/files/usr/bin/bash
+# One process for the job worker, the GitHub relay and the scheduler backup (written by Hermes autopilot).
+exec 9>"\$HOME/.hermes/link-boot.lock"
+command -v flock >/dev/null 2>&1 && ! flock -n 9 && exit 0
+command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
+cd '$LINK_DIR' || exit 1
+export OPENCODE_JOBS_DB='$JOBS_DB' PYTHONPATH='$LINK_DIR' PATH='$bin':"\$PATH"
+exec '$PY' -m panel.hermes_link.supervisor >> "\$HOME/.hermes/logs/link-supervisor.log" 2>&1
+BOOTEOF
+    chmod 700 "$boot"
+    # Stop the old loops (their steps go back to the queue and are picked up again).
+    pkill -f "termux/boot/hermes-autopilot" 2>/dev/null
+    pkill -f "termux/boot/hermes-link" 2>/dev/null
+    pkill -f "panel.hermes_link.supervisor" 2>/dev/null
+    pkill -f "panel.hermes_link.worker" 2>/dev/null
+    pkill -f "panel.hermes_link.github_relay" 2>/dev/null
+    rm -f "$HOME/.termux/boot/hermes-autopilot"
+    sleep 1
+    nohup bash "$boot" >/dev/null 2>&1 </dev/null &
+    sleep 3
+    if pgrep -f "panel.hermes_link.supervisor" >/dev/null 2>&1; then
+        pass "Background work is one process now (job worker, GitHub relay, scheduler backup), so Android is less likely to stop Termux."
+    else
+        fail "The background process didn't start: $(tail -n 2 "$HERMES_HOME/logs/link-supervisor.log" 2>/dev/null | tr '\n' ' ')"
     fi
 }

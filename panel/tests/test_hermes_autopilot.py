@@ -1,5 +1,6 @@
 """Hermes autopilot: routing, GitHub intake, lane watch, usage view, relay backups, installer."""
 
+import io
 import json
 import sys
 import os
@@ -443,7 +444,7 @@ class InstallerTests(unittest.TestCase):
             self.assertIn("DeepSeek legal guard is on twice over", out)
             self.assertNotIn("FAIL", out)
             cfg = json.loads((home / ".hermes" / "stub-config.json").read_text())
-            self.assertEqual(cfg["plugins"]["enabled"], ["micah-guard"])
+            self.assertEqual(cfg["plugins"]["enabled"], ["micah-guard", "micah-jobs"])
             self.assertEqual(len(cfg["hooks"]["pre_llm_call"]), 1)
             self.assertIn("Working memory:", out)
             soul = (home / ".hermes" / "SOUL.md").read_text()
@@ -461,13 +462,13 @@ class InstallerTests(unittest.TestCase):
             self.assertIn("Scheduled job micah-watch is already set.", second.stdout)
             self.assertIn("DeepSeek legal guard is on twice over", second.stdout)
             cfg = json.loads((home / ".hermes" / "stub-config.json").read_text())
-            self.assertEqual(cfg["plugins"]["enabled"], ["micah-guard"])
+            self.assertEqual(cfg["plugins"]["enabled"], ["micah-guard", "micah-jobs"])
             self.assertEqual([len(cfg["hooks"][e]) for e in ("pre_llm_call", "pre_tool_call")], [1, 1])
             allow = json.loads((home / ".hermes" / "shell-hooks-allowlist.json").read_text())["approvals"]
             self.assertEqual(len(allow), 2)
             jobs = json.loads((home / ".hermes" / "cron" / "jobs.json").read_text())["jobs"]
             self.assertEqual(len(jobs), 5)
-            subprocess.run(["pkill", "-f", str(home / ".termux/boot/hermes-autopilot")], check=False)
+            subprocess.run(["pkill", "-f", "panel.hermes_link.supervisor"], check=False)
 
 
 class FixLineTests(unittest.TestCase):
@@ -482,9 +483,10 @@ class FixLineTests(unittest.TestCase):
             path = home / ".hermes" / "scripts" / s
             path.write_text("#!/bin/sh\nexit 0\n")
             path.chmod(0o700)
-        stub = bin_dir / "hermes"
-        stub.write_text(STUB_HERMES)
-        stub.chmod(0o755)
+        for name, text in (("hermes", STUB_HERMES), ("gh", STUB_GH)):
+            stub = bin_dir / name
+            stub.write_text(text)
+            stub.chmod(0o755)
         env = {"HOME": str(home), "PATH": "%s:%s" % (bin_dir, os.environ["PATH"]),
                "HERMES_AUTOPILOT_LINK_DIR": str(REPO), "PYTHONDONTWRITEBYTECODE": "1"}
         env.update(extra_env or {})
@@ -547,7 +549,9 @@ class FixLineTests(unittest.TestCase):
                 self.assertIn("PASS Browser dashboard is up", out)
                 self.assertIn("Hermes Mobile's port %d is open" % app, out)
                 self.assertIn("DeepSeek legal guard is on twice over", out)
-                self.assertIn("Shared job tools answer", out)
+                self.assertIn("Shared job tools are in Hermes", out)
+                self.assertIn("Background work is one process now", out)
+                self.assertFalse((home / ".termux" / "boot" / "hermes-autopilot").exists())
                 self.assertIn("ALL RUNNING.", out)
                 cfg = json.loads((home / ".hermes" / "stub-config.json").read_text())
                 self.assertEqual(cfg["webapp"], {"enabled": True, "host": "127.0.0.1"})
@@ -556,6 +560,7 @@ class FixLineTests(unittest.TestCase):
                 self.assertNotIn("Started", again.stdout)  # nothing started twice
                 self.assertIn("ALL RUNNING.", again.stdout)
             finally:
+                subprocess.run(["pkill", "-f", "panel.hermes_link.supervisor"], check=False)
                 subprocess.run(["pkill", "-f", marker], check=False)
                 for port in (dash, app):
                     subprocess.run(["pkill", "-f", "http.server %d" % port], check=False)
@@ -823,3 +828,47 @@ class RescueTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SupervisorTests(Base):
+    def test_one_pass_runs_the_worker_and_spaces_out_the_relay_and_backup(self):
+        from panel.hermes_link import supervisor
+        calls = []
+        with patch("panel.hermes_link.worker.run_once", lambda store: calls.append("worker") or []), \
+             patch("panel.hermes_link.github_relay.run_once", lambda store, gh: calls.append("relay") or []), \
+             patch("panel.hermes_link.watch.main", lambda argv: calls.append(("watch", argv))), \
+             patch("panel.hermes_link.intake.main", lambda argv: calls.append(("intake", argv))):
+            state, log, t = {}, io.StringIO(), 1_000_000_000
+            supervisor.tick(state, None, None, log, now=t)
+            supervisor.tick(state, None, None, log, now=t + 30)
+            self.assertEqual(calls, ["worker", "relay", "worker"])
+            supervisor.tick(state, None, None, log, now=t + supervisor.BACKUP_EVERY)
+            self.assertIn(("watch", ["--scheduler-down"]), calls, log.getvalue())  # no recent watch
+            self.assertIn(("intake", ["--quiet"]), calls)
+            later = t + 2 * supervisor.BACKUP_EVERY
+            (Path(os.environ["HERMES_JOBS_DIR"]) / ".watch-last").write_text(str(later - 60))
+            calls.clear()
+            supervisor.tick(state, None, None, log, now=later)
+            self.assertNotIn(("watch", ["--scheduler-down"]), calls)
+
+
+class JobToolsPluginTests(Base):
+    def test_plugin_registers_the_eight_tools_and_a_call_reaches_the_job_record(self):
+        import importlib.util
+        from panel.hermes_link import mcp_server
+        with tempfile.TemporaryDirectory() as tmp:
+            plug = Path(tmp)
+            src = REPO / "panel" / "hermes_link" / "plugin" / "micah_jobs"
+            shutil.copy(src / "__init__.py", plug / "__init__.py")
+            (plug / "tools.json").write_text(json.dumps(mcp_server.hermes_schemas()))
+            (plug / "link.json").write_text(json.dumps({"python": sys.executable, "link_dir": str(REPO),
+                                                        "db": os.environ["OPENCODE_JOBS_DB"]}))
+            spec = importlib.util.spec_from_file_location("micah_jobs_test", plug / "__init__.py")
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            got = {}
+            mod.register(type("Ctx", (), {"register_tool": lambda self, name, toolset, schema, handler: got.__setitem__(name, handler)})())
+            self.assertEqual(len(got), 8)
+            lanes = json.loads(got["lanes_list"]({}))
+            self.assertTrue(any(l["name"] == "hermes" for l in lanes))
+            self.assertTrue(got["jobs_get"]({"job_id": "nope"}).startswith("Error:"))

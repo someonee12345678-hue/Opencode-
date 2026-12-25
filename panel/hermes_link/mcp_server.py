@@ -197,5 +197,33 @@ def main(stdin=sys.stdin, stdout=sys.stdout, store=None):
     return 0
 
 
+def hermes_schemas():
+    """The same tools in the shape a Hermes plugin registers them."""
+    return [{"name": t["name"], "description": t["description"], "parameters": t["inputSchema"]}
+            for t in TOOLS]
+
+
+def call(name, args, store=None):
+    """One tool call; returns the text an MCP client would get. Used by the micah-jobs plugin."""
+    reply = handle(Tools(store or common.open_store()),
+                   {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": name, "arguments": args or {}}})
+    if "error" in reply:
+        return "Error: " + reply["error"]["message"]
+    result = reply["result"]
+    text = result["content"][0]["text"]
+    return ("Error: " + text) if result.get("isError") else text
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--tools"]:
+        print(json.dumps(hermes_schemas()))
+        sys.exit(0)
+    if sys.argv[1:2] == ["--call"] and len(sys.argv) > 2:
+        try:
+            args = json.loads(sys.stdin.read() or "{}")
+        except ValueError:
+            args = {}
+        print(call(sys.argv[2], args if isinstance(args, dict) else {}))
+        sys.exit(0)
     sys.exit(main())

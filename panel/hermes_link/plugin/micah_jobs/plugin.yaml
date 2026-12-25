@@ -1,0 +1,12 @@
+name: micah-jobs
+version: "1.0"
+description: The shared job record's tools (list, create, claim, checkpoint, finish, ask for help, lanes) without the MCP package
+provides_tools:
+  - jobs_list
+  - jobs_get
+  - jobs_create
+  - jobs_claim
+  - jobs_checkpoint
+  - jobs_result
+  - jobs_help
+  - lanes_list

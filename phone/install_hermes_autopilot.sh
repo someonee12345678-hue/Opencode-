@@ -10,7 +10,6 @@ DB="$HOME/.local/state/opencode-jobs/jobs.sqlite3"
 PY="$(command -v python || command -v python3)"
 BIN="${PREFIX:-$HOME/.local}/bin"
 SCRIPTS="$HERMES_HOME/scripts"
-BOOT="$HOME/.termux/boot/hermes-autopilot"
 TZ_NAME="America/Vancouver"
 FAILS=0
 pass() { echo "PASS $*"; }
@@ -72,6 +71,8 @@ done
 [ "$MEM_OK" = 1 ] && pass "Working memory: chats compress at 64k tokens, old tool output is trimmed at 32k, idle chats compact after 30 min, at most 3 helpers at once." \
     || fail "Couldn't apply some working-memory settings (details in ~/.hermes/logs/autopilot-install.log)."
 guard_on  # in hermes_autopilot_parts.sh: plugin, with a backup hook and a test turn
+JOBS_DB="$DB"
+jobs_tools_on  # the shared job tools as a plugin (no MCP package needed)
 
 # 3. Scripts the scheduler runs (Hermes only runs scripts from ~/.hermes/scripts).
 write_script() {  # name, module and arguments
@@ -116,26 +117,10 @@ for pair in "hermes-status:panel.hermes_link.status" "hermes-usage:panel.hermes_
 done
 pass "Commands: hermes-status (what needs attention) and hermes-usage (every meter)."
 
-# 6. Backup for the scheduler: if Hermes's own scheduler stops, this loop runs the watch and
-#    intake itself (every 10 minutes) until the scheduler is back.
-cat > "$BOOT" <<BOOTEOF
-#!/data/data/com.termux/files/usr/bin/bash
-exec 9>"\$HOME/.hermes/autopilot-boot.lock"
-command -v flock >/dev/null 2>&1 && ! flock -n 9 && exit 0
-sleep 300
-while true; do
-    last=\$(cat "\$HOME/hermes-jobs/.watch-last" 2>/dev/null || echo 0)
-    if [ \$(( \$(date +%s) - last )) -gt 4500 ]; then
-        ( cd '$LINK_DIR' && $ENVLINE && '$PY' -m panel.hermes_link.watch --scheduler-down \
-          && '$PY' -m panel.hermes_link.intake --quiet ) >> "\$HOME/.hermes/logs/autopilot-backup.log" 2>&1
-    fi
-    sleep 600
-done
-BOOTEOF
-chmod 700 "$BOOT"
-pkill -f "termux/boot/hermes-autopilot" 2>/dev/null; sleep 1
-nohup bash "$BOOT" >/dev/null 2>&1 </dev/null &
-pass "Backup loop for the scheduler is running and starts with the phone."
+# 6. Background work in one process: the job worker, the GitHub relay and the backup for the
+#    scheduler (if Hermes's own scheduler stops, it runs the watch and intake itself).
+JOBS_DB="$DB"
+supervisor_on
 
 # 7. First run, so you see the result now.
 echo

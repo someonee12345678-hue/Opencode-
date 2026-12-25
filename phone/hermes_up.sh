@@ -18,7 +18,6 @@ main() {
     pass() { echo "PASS $*"; }
     fail() { echo "FAIL $*"; FAILS=$((FAILS + 1)); }
     up() { local c; c=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$1/" 2>/dev/null); [ -n "$c" ] && [ "$c" != "000" ]; }
-    gateway_up() { pgrep -f "hermes gateway" >/dev/null 2>&1; }
     cd "$HOME" || exit 1
     mkdir -p "$HERMES_HOME/logs"
     command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock 2>/dev/null
@@ -33,18 +32,29 @@ main() {
         git -C "$MAIN" worktree add -q --detach "$WT" FETCH_HEAD 2>/dev/null
     fi
 
-    # 1. The Hermes Mobile app connects to Hermes on port 9120, which Hermes only opens when its
+    if [ ! -f "$WT/phone/hermes_autopilot_parts.sh" ]; then
+        fail "The code folder $WT is missing. Paste the Hermes setup line again."; echo; return
+    fi
+    LINK_DIR="$WT"
+    # shellcheck source=hermes_autopilot_parts.sh
+    . "$WT/phone/hermes_autopilot_parts.sh"
+
+    # 1. Background work in one process (fewer processes, so Android is less likely to stop Termux).
+    supervisor_on
+    # 2. The legal guard (plugin plus its tested backup copy) and the shared job tools.
+    guard_on
+    jobs_tools_on
+    # 3. The Hermes Mobile app connects to Hermes on port 9120, which Hermes only opens when its
     #    web workspace is on. It stays on this phone only (127.0.0.1).
-    local changed=0
     if [ "$(hermes config get webapp.enabled 2>/dev/null | tr -d '[:space:]')" != "true" ]; then
         hermes config set webapp.enabled true >/dev/null 2>&1 \
-            && hermes config set webapp.host 127.0.0.1 >/dev/null 2>&1 && changed=1
+            && hermes config set webapp.host 127.0.0.1 >/dev/null 2>&1 && NEED_RESTART=1
     fi
-    if [ "$changed" = 1 ] && gateway_up; then
-        pkill -f "hermes gateway run" 2>/dev/null; sleep 2   # it reads that setting only at start
-    fi
+    if ! up "$APP_PORT" && gateway_up; then NEED_RESTART=1; fi
+    # 4. Hermes reads those settings when it starts, so restart it once if anything changed.
+    [ "$NEED_RESTART" = 1 ] && restart_gateway
 
-    # 2. Everything Hermes starts at boot, unless it is already up another way.
+    # 5. Hermes and the dashboard, if Termux was closed since the phone started.
     local started=0 f
     for f in "$BOOT"/hermes-*; do
         [ -f "$f" ] || continue
@@ -52,12 +62,12 @@ main() {
         case "$f" in
             *hermes-brain*) gateway_up && continue ;;
             *hermes-dashboard*) up "$PORT" && continue ;;
+            *hermes-link*) continue ;;
         esac
         nohup bash "$f" >/dev/null 2>&1 </dev/null &
         started=$((started + 1))
     done
     [ "$started" -gt 0 ] && echo "Started $started Hermes start-up script(s); waiting for them..."
-
     local i
     for i in $(seq 1 30); do
         gateway_up && up "$PORT" && up "$APP_PORT" && break
@@ -69,23 +79,6 @@ main() {
     else fail "The browser dashboard didn't answer. Last lines of its log: $(tail -n 3 "$HERMES_HOME/logs/dashboard.log" 2>/dev/null | tr '\n' ' ')"; fi
     if up "$APP_PORT"; then pass "Hermes Mobile's port $APP_PORT is open: close and reopen the app and it should connect."
     else fail "Port $APP_PORT for Hermes Mobile didn't open: $(hermes webapp --status 2>&1 | grep -v '^[[:space:]]*$' | tail -2 | tr '\n' ' ')"; fi
-
-    # 3. The legal guard (plugin plus its backup copy, tested) and the shared job tools.
-    if [ -f "$WT/phone/hermes_autopilot_parts.sh" ]; then
-        LINK_DIR="$WT"
-        # shellcheck source=hermes_autopilot_parts.sh
-        . "$WT/phone/hermes_autopilot_parts.sh"
-        guard_on
-    else
-        fail "The code folder $WT is missing. Paste the Hermes setup line again."
-    fi
-    local mcp_out
-    mcp_out=$(timeout 90 hermes mcp test panel_jobs 2>&1)
-    if [ $? -eq 0 ]; then
-        pass "Shared job tools answer (new chats get them; the chat screen may show them only after the first message)."
-    else
-        fail "Shared job tools didn't start: $(echo "$mcp_out" | grep -v '^[[:space:]]*$' | tail -2 | tr '\n' ' ')"
-    fi
     echo
     if [ "$FAILS" -eq 0 ]; then echo "ALL RUNNING."; else echo "DONE WITH $FAILS PROBLEM(S) above. Send a screenshot of this screen to Claude."; fi
 }
