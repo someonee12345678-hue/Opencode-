@@ -11,6 +11,9 @@ Writes:
   - ~/hermes-archive/INDEX.md                      one line per conversation, newest first
   - ~/hermes-archive-legal-hold/                   chats that look legal: kept on the phone, out of the archive,
                                                    so no cloud model is ever handed them
+    With --include-legal (Micah's choice, remembered for later runs) those chats go to
+    ~/hermes-archive/legal/ instead, searchable, with a rule that their text never goes to
+    DeepSeek, a shared job, GitHub or another bot.
   - ~/.hermes/skills/past-chats/SKILL.md           tells Hermes to search the archive when you mention earlier work
 Safe to run again: files already there are kept, new ones are added.
 """
@@ -27,6 +30,9 @@ import zipfile
 HOME = os.path.expanduser("~")
 ARCH = os.path.join(HOME, "hermes-archive")
 HOLD = os.path.join(HOME, "hermes-archive-legal-hold")
+LEGAL_DIR = os.path.join(ARCH, "legal")
+INCLUDE_FLAG = os.path.join(ARCH, ".include-legal")
+INCLUDE_LEGAL = "--include-legal" in sys.argv or os.path.exists(INCLUDE_FLAG)
 DOWNLOADS = [os.path.join(HOME, "storage", "downloads"), "/storage/emulated/0/Download"]
 
 SECRET_RES = [
@@ -98,7 +104,7 @@ def save(source, title, date, turns):
         return
     body = "\n\n".join("**%s:** %s" % (r, redact(t).strip()) for r, t in turns)
     legal = bool(LEGAL_RE.search(title or "") or LEGAL_RE.search(body))
-    root = HOLD if legal else ARCH
+    root = (LEGAL_DIR if INCLUDE_LEGAL else HOLD) if legal else ARCH
     folder = os.path.join(root, source)
     os.makedirs(folder, exist_ok=True)
     name = "%s_%s.md" % (date, slug(title))
@@ -111,10 +117,11 @@ def save(source, title, date, turns):
         with open(path, "w") as f:
             f.write("# %s\n\nSource: %s · Date: %s · Messages: %d\n\n%s\n" % (
                 title or "Untitled", source, date, len(turns), body))
-    key = "legal-hold" if legal else source
+    key = ("legal" if INCLUDE_LEGAL else "legal-hold") if legal else source
     COUNTS[key] = COUNTS.get(key, 0) + 1
-    if not legal:
-        INDEX.append((date, source, title or "Untitled", os.path.relpath(path, ARCH)))
+    if not legal or INCLUDE_LEGAL:
+        INDEX.append((date, "legal: " + source if legal else source, title or "Untitled",
+                      os.path.relpath(path, ARCH)))
 
 
 def text_of(content):
@@ -231,6 +238,50 @@ def load_finished():
              [("Summary", open(p, errors="replace").read())])
 
 
+HOLD_RULE = ("4. Never open `~/hermes-archive-legal-hold/`. Those chats look legal and stay on the phone; "
+             "never send them to any model.\n")
+LEGAL_RULE = ("4. Chats under `~/hermes-archive/legal/` are legal chats (mostly made-up test cases). You may "
+              "search and read them for Micah. Never send their text to a DeepSeek model, into a shared job, "
+              "a GitHub issue or pull request, or to another bot; quote only what Micah needs.\n")
+
+
+def move_held_chats():
+    """Move chats held back on an earlier run into ~/hermes-archive/legal/."""
+    if not os.path.isdir(HOLD):
+        return 0
+    moved = 0
+    for src_dir, _dirs, files in os.walk(HOLD):
+        for name in files:
+            src = os.path.join(src_dir, name)
+            dst = os.path.join(LEGAL_DIR, os.path.relpath(src, HOLD))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if not os.path.exists(dst):
+                os.replace(src, dst)
+                moved += 1
+            else:
+                os.remove(src)
+    for src_dir, _dirs, _files in sorted(os.walk(HOLD), reverse=True):
+        try:
+            os.rmdir(src_dir)
+        except OSError:
+            pass
+    return moved
+
+
+def update_memory_note():
+    path = os.path.join(HOME, ".hermes", "memories", "MEMORY.md")
+    if not os.path.exists(path):
+        return
+    text = open(path, errors="replace").read()
+    new = re.sub(r"Past chats: [^\n§]*", "Past chats: ~/hermes-archive (past-chats skill). Legal chats are in "
+                 "~/hermes-archive/legal: read them for Micah, but never send their text to DeepSeek, a shared "
+                 "job, GitHub or another bot.", text)
+    new = new.replace("~/hermes-archive-legal-hold/", "~/hermes-archive/legal/")
+    if new != text:
+        with open(path, "w") as f:
+            f.write(new)
+
+
 def write_index_and_skill():
     os.makedirs(ARCH, exist_ok=True)
     old = []
@@ -260,12 +311,17 @@ keys removed. `~/hermes-archive/INDEX.md` lists them newest first.
 1. Before asking Micah to explain something again, search: `rg -i -l "<a few distinctive words>" ~/hermes-archive`.
 2. Read only the matching files you need (`rg -i -C 3 "<words>" <file>`), not the whole archive.
 3. Say which chat and date your answer came from. Older chats can be out of date: check the current files or repos before acting on them.
-4. Never open `~/hermes-archive-legal-hold/`. Those chats look legal and stay on the phone; never send them to any model.
-""")
+""" + (LEGAL_RULE if INCLUDE_LEGAL else HOLD_RULE))
 
 
 def main():
     print("Reading your past chats...")
+    if INCLUDE_LEGAL:
+        os.makedirs(ARCH, exist_ok=True)
+        open(INCLUDE_FLAG, "w").close()
+        moved = move_held_chats()
+        if moved:
+            print("Moved %d held-back legal chats into %s." % (moved, LEGAL_DIR))
     load_glm_threads()
     load_glm_brain()
     load_finished()
@@ -278,6 +334,10 @@ def main():
     print("Archive: %s (index: INDEX.md). Hermes searches it with the past-chats skill." % ARCH)
     if COUNTS.get("legal-hold"):
         print("Chats that look legal were kept in %s, outside the archive." % HOLD)
+    if INCLUDE_LEGAL:
+        update_memory_note()
+        print("Legal chats are searchable in %s. Their text never goes to DeepSeek, shared jobs, "
+              "GitHub or other bots." % LEGAL_DIR)
     return 0
 
 

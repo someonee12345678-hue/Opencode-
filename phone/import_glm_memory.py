@@ -137,8 +137,11 @@ mine = [
     "January. Codex full. ChatGPT reads GitHub only and can't push; its steps go out as chatgpt-job issues. "
     "Muse: backup reviewer, for-muse issues, big batches approved once. Folder Agent stopped. Qwen: "
     "Qwen4-Max only, paste mode. DeepSeek: non-legal work only. Gemini, OpenCode: off.",
-    "Past chats: ~/hermes-archive (past-chats skill). Legal-looking chats are in "
-    "~/hermes-archive-legal-hold: never search, quote or send them anywhere.",
+    ("Past chats: ~/hermes-archive (past-chats skill). Legal chats are in ~/hermes-archive/legal: read them "
+     "for Micah, but never send their text to DeepSeek, a shared job, GitHub or another bot."
+     if os.path.exists(os.path.join(H, "hermes-archive", ".include-legal")) else
+     "Past chats: ~/hermes-archive (past-chats skill). Legal-looking chats are in "
+     "~/hermes-archive-legal-hold: never search, quote or send them anywhere."),
     "GLM web chat (~/glm_web.py, browser on port 8001) is retired as the brain: it ran stray text as shell "
     "commands. Its memory (~/.glm_brain/memory.db) is a read-only archive.",
     "Keys: the Oathbreaker key is only in ~/.hermes/.env. Never put it in a reply, file or job.",
