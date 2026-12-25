@@ -224,6 +224,16 @@ git -C ~/repos/Opencode- pull --ff-only && bash ~/repos/Opencode-/phone/install.
 
 If `~/repos/Opencode-` is missing, paste the install line above instead.
 
+## Share a ChatGPT answer back
+
+ChatGPT's answers to wake jobs come back by sharing: in the ChatGPT app, share the answer's text to Termux. One install line sets up the two Termux hooks that receive it:
+
+```
+bash ~/repos/Opencode-/phone/chatgpt_share/install.sh
+```
+
+The installer checks that `python`, `gh` and `termux-api` are installed and that `gh` is signed in, copies the receiver to `~/.local/share/chatgpt-share/`, and installs `~/bin/termux-file-editor` and `~/bin/termux-url-opener` hooks that hand off to it. A hook that was already there is never overwritten: it is moved to `~/bin/.<name>.before-chatgpt-share` and the new hook chains to it. The installer is safe to run twice. When an answer's text is shared, the receiver takes the issue from the answer's result marker (or from the current `.wake/job.json` on `chatgpt/wake`, adding a marker), checks the issue — open, opened by you, labelled `chatgpt-job`, never labelled `legal` — and posts the answer as one comment on it through your existing `gh` sign-in. A shared link is never fetched; a notification asks you to share the text instead. Every share gets one notification with the outcome and one line in `~/.local/state/chatgpt-share/log`.
+
 ## Stop it
 
 Use any one of these three:
