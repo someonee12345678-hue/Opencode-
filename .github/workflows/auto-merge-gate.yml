@@ -1,0 +1,52 @@
+name: Auto-merge gate
+
+# Owner, 25 Dec 2026: "I don't want that rule". Builder bots mark their own pull
+# requests ready; this gate merges approved-bot branches that pass every check.
+# Rules: runner/auto_merge_gate.py (read from main), list: .github/approved-bots.txt.
+on:
+  workflow_run:
+    workflows: ["PR tests"]
+    types: [completed]
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only report what would be merged (yes or no)"
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  checks: read
+  statuses: read
+
+concurrency:
+  group: auto-merge-gate
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Auto-merge gate
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the gate from the default branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Merge every pull request that passes the rules
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'no' }}
+        run: python3 -I runner/auto_merge_gate.py

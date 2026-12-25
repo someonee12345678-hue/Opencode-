@@ -7,14 +7,24 @@ file works in more than one repository.
 
 Inputs (environment):
     GITHUB_REPOSITORY       owner/name of the repository to work on
-    GITHUB_REPOSITORY_OWNER owner account allowed to sign off
+    GITHUB_REPOSITORY_OWNER owner account (for the record only)
     GH_TOKEN / GITHUB_TOKEN the workflow's own token
-    MERGE_TOKEN             optional token with the workflows permission
     GITHUB_API_URL          defaults to https://api.github.com
     DRY_RUN                 yes/y/true/1 only reports
     GITHUB_STEP_SUMMARY     optional file for the run page summary
+
+Owner, 25 Dec 2026: "I don't want that rule" (only the owner merges). Builder
+bots mark their own pull requests ready; this gate merges one only when its
+branch starts with an approved bot prefix listed in main's
+.github/approved-bots.txt, the required "Tests" check ran on GitHub Actions for
+the newest commit and passed, every other check finished without failure, the
+branch is not behind main, and it changes no control file. Control files
+(.github/, runner/, AGENTS.md, TASK.md, opencode.json, phone/phone_runner.py,
+bot-access*, and any path naming a secret, token or auth) always wait for the
+owner's merge, so the gate can never change its own rules.
 """
 
+import base64
 import datetime
 import json
 import os
@@ -26,10 +36,12 @@ API_DEFAULT = "https://api.github.com"
 HOLD_LABELS = {"hold", "do-not-merge", "do not merge"}
 WAKE_BRANCH = "chatgpt/wake"
 WAKE_TITLE = "ChatGPT wake: do not merge"
-CLAUDE_MARKER = "Generated with [Claude Code]"
-SIGNOFF = "Ready to merge."
-CONTROL_PREFIX = ".github/workflows/"
-CONTROL_COMMENT = "Needs Micah's tap: it changes the control files."
+APPROVED_FILE = ".github/approved-bots.txt"
+REQUIRED_CHECK = "Tests"
+CONTROL_PREFIXES = (".github/", "runner/", "phone/phone_runner.py", "bot-access")
+CONTROL_FILES = {"AGENTS.md", "TASK.md", "opencode.json"}
+CONTROL_WORDS = ("secret", "token", "auth")
+CONTROL_COMMENT = "Needs Micah's merge: it changes the control files."
 MERGE_COMMENT = "Merged by the auto-merge gate. Undo: open this pull request and tap Revert."
 FAILED_CONCLUSIONS = {
     "failure",
@@ -193,35 +205,55 @@ class Gate:
             self.sleep(5)
         return pull
 
-    def has_signoff(self, number, sha):
-        """True when the owner signed off after the newest commit."""
-        commit = self.call("GET", f"/repos/{self.repo}/commits/{sha}")
-        details = (commit or {}).get("commit") or {}
-        committed = parse_time(
-            (details.get("committer") or {}).get("date")
-            or (details.get("author") or {}).get("date")
+    def approved_prefixes(self):
+        """Return the approved bot branch prefixes from main (empty: nothing merges)."""
+        item = self.call(
+            "GET",
+            f"/repos/{self.repo}/contents/{APPROVED_FILE}?ref=main",
+            missing_ok=True,
         )
-        if committed is None:
-            return False
-        for comment in self.paged(f"/repos/{self.repo}/issues/{number}/comments"):
-            login = ((comment.get("user") or {}).get("login") or "").lower()
-            body = comment.get("body") or ""
-            created = parse_time(comment.get("created_at"))
-            if (
-                login == self.owner.lower()
-                and SIGNOFF in body
-                and created is not None
-                and created > committed
-            ):
-                return True
-        return False
+        if not item:
+            return ()
+        text = base64.b64decode(item.get("content") or "").decode("utf-8")
+        return tuple(
+            line.strip()
+            for line in text.splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        )
+
+    def required_check_problem(self, sha):
+        """Return why the required test check didn't really pass on sha, or None."""
+        data = self.call(
+            "GET",
+            f"/repos/{self.repo}/commits/{sha}/check-runs"
+            f"?check_name={REQUIRED_CHECK}&per_page={PER_PAGE}",
+        )
+        runs = [
+            run
+            for run in (data or {}).get("check_runs", [])
+            if run.get("name") == REQUIRED_CHECK
+            and (run.get("app") or {}).get("slug") == "github-actions"
+        ]
+        if not runs:
+            return f"required check '{REQUIRED_CHECK}' has not run on the newest commit"
+        newest = max(runs, key=lambda run: run.get("id", 0))
+        if newest.get("status") != "completed" or newest.get("conclusion") != "success":
+            return f"required check '{REQUIRED_CHECK}' did not pass"
+        return None
+
+    def behind_main(self, sha):
+        """True when main has commits that the newest pull request commit lacks."""
+        comparison = self.call("GET", f"/repos/{self.repo}/compare/main...{sha}")
+        return int((comparison or {}).get("behind_by", 1)) > 0
 
     def changed_files(self, number):
-        """Return the names of every file changed by a pull request."""
-        return [
-            item.get("filename", "")
-            for item in self.paged(f"/repos/{self.repo}/pulls/{number}/files")
-        ]
+        """Return the names (old and new) of every file changed by a pull request."""
+        names = []
+        for item in self.paged(f"/repos/{self.repo}/pulls/{number}/files"):
+            names.append(item.get("filename", ""))
+            if item.get("previous_filename"):
+                names.append(item["previous_filename"])
+        return names
 
     def comment(self, number, body):
         """Post one comment on a pull request or issue."""
@@ -249,6 +281,7 @@ class Gate:
             self.report("\n".join(lines))
             return lines
 
+        prefixes = self.approved_prefixes()
         pulls = self.paged(f"/repos/{self.repo}/pulls?state=open&base=main")
         if not pulls:
             lines.append("No open pull requests.")
@@ -288,31 +321,37 @@ class Gate:
                     )
                     continue
 
-                if CLAUDE_MARKER in (pull.get("body") or ""):
-                    lines.append(f"- #{number}: skipped (written by Claude Code).")
+                ref = (pull.get("head") or {}).get("ref") or ""
+                if not prefixes or not ref.startswith(prefixes):
+                    lines.append(
+                        f"- #{number}: needs Micah (branch {ref or '?'} is not an approved bot)."
+                    )
                     continue
 
                 files = self.changed_files(number)
                 control = any(
-                    name.startswith(CONTROL_PREFIX) for name in files
+                    name.startswith(CONTROL_PREFIXES)
+                    or name in CONTROL_FILES
+                    or any(word in name.lower() for word in CONTROL_WORDS)
+                    for name in files
                 )
-                if control and not self.merge_token:
-                    if self.dry_run:
-                        lines.append(
-                            f"- #{number}: WOULD SKIP "
-                            "(control files need MERGE_TOKEN)."
-                        )
-                    else:
-                        if not self.has_control_comment(number):
-                            self.comment(number, CONTROL_COMMENT)
-                        lines.append(
-                            f"- #{number}: skipped "
-                            "(control files need MERGE_TOKEN)."
-                        )
+                if control:
+                    if not self.dry_run and not self.has_control_comment(number):
+                        self.comment(number, CONTROL_COMMENT)
+                    lines.append(
+                        f"- #{number}: needs Micah (it changes the control files)."
+                    )
                     continue
 
                 sha = pull["head"]["sha"]
-                problem = self.check_problem(sha)
+                if self.behind_main(sha):
+                    lines.append(
+                        f"- #{number}: waiting (behind main; update the branch "
+                        "and let the tests run again)."
+                    )
+                    continue
+
+                problem = self.required_check_problem(sha) or self.check_problem(sha)
                 if problem:
                     lines.append(f"- #{number}: waiting ({problem}).")
                     continue
@@ -327,23 +366,14 @@ class Gate:
                     )
                     continue
 
-                if not self.has_signoff(number, sha):
-                    lines.append(
-                        f"- #{number}: waiting "
-                        "(no owner sign-off after the newest commit)."
-                    )
-                    continue
-
                 if self.dry_run:
                     lines.append(f"- #{number}: WOULD MERGE.")
                     continue
 
-                merge_token = self.merge_token if control else None
                 result = self.call(
                     "PUT",
                     f"/repos/{self.repo}/pulls/{number}/merge",
                     {"merge_method": "merge", "sha": sha},
-                    token=merge_token,
                 )
                 lines.append(
                     f"- #{number}: MERGED "
@@ -381,7 +411,6 @@ def main():
         owner=os.environ.get("GITHUB_REPOSITORY_OWNER") or repo.split("/", 1)[0],
         api=os.environ.get("GITHUB_API_URL", API_DEFAULT),
         dry_run=dry_run,
-        merge_token=os.environ.get("MERGE_TOKEN"),
         summary_path=os.environ.get("GITHUB_STEP_SUMMARY"),
     )
     gate.run()

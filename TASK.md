@@ -35,7 +35,7 @@ Where: see the changes above (runner/ in this repository). Use the folder github
      3. Groq: secret GROQ_API_KEY (built into OpenCode).
 
      Put the model for each provider in one clearly commented env block at the top, so it's easy to change. Pick a current strong coding model each provider offers on its free tier, and note in a comment when you checked. Write any OpenCode provider config at run time into a temporary folder outside the checkout. Read keys only from environment variables; never write them into any file.
-   - If files changed: commit, push, and open a draft PR in the target that names the issue. In the PR body, include the provider and model that did the work, for Micah's with/without quality tests (RULEBOOK rule 34). Comment the PR link on the issue. Never mark the PR ready, merge it or close it.
+   - If files changed: commit, push, and open a draft PR in the target that names the issue. In the PR body, include the provider and model that did the work, for Micah's with/without quality tests (RULEBOOK rule 34). Comment the PR link on the issue. Mark the PR ready when its work is done and tests pass; never merge it by hand or close it (AGENTS.md rule 1).
    - If every provider fails: comment one line per provider, "USAGE: <provider> OUT · <short reason>" (RULEBOOK rule 37). Remove `opencode-taken` so a later run retries, and fail.
    - Dry run: pick the issue and print what would happen. No labels, comments, pushes or model calls.
    - Never print, echo or log a key, a token or an IP address.
@@ -46,5 +46,5 @@ Where: see the changes above (runner/ in this repository). Use the folder github
    - each free tier's limits as currently published, with the date checked;
    - how to run it by hand.
 
-Check that the YAML parses, and add mocked tests for picking, claiming, provider fallback and dry run, in the style of the existing tests. Open one draft PR in apccs. Never mark it ready, merge it or close it. End with "WHAT YOU NEED TO DO NEXT".
+Check that the YAML parses, and add mocked tests for picking, claiming, provider fallback and dry run, in the style of the existing tests. Open one PR in apccs and mark it ready when its work is done; never merge it by hand or close it. End with "WHAT YOU NEED TO DO NEXT".
 
