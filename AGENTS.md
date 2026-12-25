@@ -18,3 +18,5 @@ The same rules as Micah's apccs and uclrcde repositories (apccs plan/RULEBOOK.md
 8. Legal content never goes to a DeepSeek-served model (DeepSeek web, DeepSeek API, OpenCode Zen DeepSeek), real or made-up.
 
 9. Gemini API (free tier) is never used for the kid profile, and never receives case files, personal or confidential data.
+
+10. **Micah's hard rules for every bot are in `rules/HARD_RULES.md`.** Follow them too. That file is the one copy; Hermes's settings are built from it.

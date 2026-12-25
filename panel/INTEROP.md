@@ -170,3 +170,10 @@ counted from the commits on `chatgpt/wake`, shared by the server workflow
 and the phone trigger. Over the limit means wait for the next slot, not
 fail. A step with no result by its deadline falls back to the backup lane
 (the ChatGPT lane's registered backup) through the panel router.
+
+## Hermes link
+
+Hermes Agent on the phone joins this protocol as the `hermes` lane, with the backup brain as
+`hermes-backup`. It reads and writes the same job store through an MCP server, a worker takes
+steps assigned to those lanes, and a relay sends `chatgpt` and `muse` steps out as GitHub
+issues and brings their results back. See `panel/hermes_link/README.md`.

@@ -95,6 +95,9 @@ else
 fi
 cd "$REPO_DIR"
 export PANEL_STATE_DIR="$STATE_DIR"
+# One shared job record for the panel, the factory and Hermes (panel/hermes_link).
+export OPENCODE_JOBS_DB="${OPENCODE_JOBS_DB:-$HOME/.local/state/opencode-jobs/jobs.sqlite3}"
+mkdir -p "$(dirname "$OPENCODE_JOBS_DB")" && chmod 700 "$(dirname "$OPENCODE_JOBS_DB")"
 PANEL_WRITE_TOKEN="$(cat "$TOKEN_FILE")"
 export PANEL_WRITE_TOKEN
 python -m panel.app --state-dir "$STATE_DIR" >>"$STATE_DIR/panel.log" 2>&1 &

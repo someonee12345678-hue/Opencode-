@@ -50,7 +50,7 @@ class PanelTests(unittest.TestCase):
         by_name = {item["name"]: item for item in lanes}
         self.assertEqual({name for name, item in by_name.items() if item["on"]},
                          {"codex", "chatgpt", "copilot-agent", "factory", "folder-agent",
-                          "qwen-paste", "muse", "glm-5.3", "phone"})
+                          "qwen-paste", "muse", "glm-5.3", "phone", "hermes", "hermes-backup"})
         for item in lanes:
             if item["on"] and item["backup"] is not None:
                 self.assertIn(item["backup"], by_name)
