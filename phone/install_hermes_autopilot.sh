@@ -15,6 +15,8 @@ TZ_NAME="America/Vancouver"
 FAILS=0
 pass() { echo "PASS $*"; }
 fail() { echo "FAIL $*"; FAILS=$((FAILS + 1)); }
+# shellcheck source=hermes_autopilot_parts.sh
+. "$LINK_DIR/phone/hermes_autopilot_parts.sh"
 
 if ! command -v hermes >/dev/null 2>&1; then
     echo "FAIL Hermes isn't installed on this phone. Install the hermes-brain package first."
@@ -68,12 +70,7 @@ for kv in "compression.threshold_tokens 64000" "compression.proactive_prune_toke
 done
 [ "$MEM_OK" = 1 ] && pass "Working memory: chats compress at 64k tokens, old tool output is trimmed at 32k, idle chats compact after 30 min, at most 3 helpers at once." \
     || fail "Couldn't apply some working-memory settings (details in ~/.hermes/logs/autopilot-install.log)."
-mkdir -p "$HERMES_HOME/plugins/micah-guard"
-cp "$LINK_DIR/panel/hermes_link/plugin/micah_guard/plugin.yaml" "$LINK_DIR/panel/hermes_link/plugin/micah_guard/__init__.py" \
-    "$HERMES_HOME/plugins/micah-guard/" \
-    && hermes plugins enable micah-guard >>"$HERMES_HOME/logs/autopilot-install.log" 2>&1 \
-    && pass "micah-guard is on: legal text never reaches a DeepSeek model, and an over-budget chat saves a job card first." \
-    || fail "Couldn't turn on the micah-guard plugin (details in ~/.hermes/logs/autopilot-install.log)."
+guard_on  # in hermes_autopilot_parts.sh: plugin, with a backup hook and a test turn
 
 # 3. Scripts the scheduler runs (Hermes only runs scripts from ~/.hermes/scripts).
 write_script() {  # name, module and arguments
@@ -95,31 +92,7 @@ write_script micah-tidy.sh panel.hermes_link.tidy
 pass "Scheduler scripts are in $SCRIPTS."
 
 # 4. Scheduled jobs (no model calls, so they cost no tokens). Made once, by name.
-have_job() {
-    "$PY" - "$HERMES_HOME/cron/jobs.json" "$1" <<'PY'
-import json, sys
-try:
-    data = json.load(open(sys.argv[1], encoding="utf-8-sig"))
-except (OSError, ValueError):
-    sys.exit(1)
-jobs = data.get("jobs", []) if isinstance(data, dict) else data
-sys.exit(0 if any(isinstance(j, dict) and j.get("name") == sys.argv[2] for j in jobs) else 1)
-PY
-}
-add_job() {  # name schedule script
-    if have_job "$1"; then pass "Scheduled job $1 is already set."; return; fi
-    if hermes cron create "$2" --name "$1" --no-agent --script "$3" --deliver local \
-           --timezone "$TZ_NAME" >>"$HERMES_HOME/logs/autopilot-install.log" 2>&1 && have_job "$1"; then
-        pass "Scheduled job $1 ($2)."
-    else
-        fail "Couldn't add scheduled job $1 (details in ~/.hermes/logs/autopilot-install.log). The backup loop still runs it."
-    fi
-}
-add_job micah-watch "every 30m" micah-watch.sh
-add_job micah-intake "every 10m" micah-intake.sh
-add_job micah-usage "0 6 * * *" micah-usage.sh
-add_job micah-morning "30 7 * * *" micah-morning.sh
-add_job micah-tidy "0 3 * * *" micah-tidy.sh
+jobs_on  # in hermes_autopilot_parts.sh: tries Vancouver time, then the phone's own clock
 
 # 4b. GitHub labels Hermes reads (a title that starts "Hermes:" works too, which is easier on the phone).
 if command -v gh >/dev/null 2>&1; then
@@ -182,13 +155,7 @@ bash "$SCRIPTS/micah-usage.sh" >/dev/null 2>&1 && [ -s "$HOME/hermes-jobs/USAGE.
     && pass "Usage view ready: type hermes-usage." || fail "Usage view didn't run."
 
 # 8. Restart Hermes's gateway so the new settings and the plugin load (its start-up script brings it back).
-if pgrep -f "hermes gateway" >/dev/null 2>&1; then
-    pkill -f "hermes gateway run" 2>/dev/null
-    if ! pgrep -f "termux/boot/hermes-brain" >/dev/null 2>&1 && [ -x "$HOME/.termux/boot/hermes-brain" ]; then
-        nohup bash "$HOME/.termux/boot/hermes-brain" >/dev/null 2>&1 </dev/null &
-    fi
-    pass "Hermes restarted with the new memory settings (start a new chat to use them)."
-fi
+restart_gateway
 
 echo
 if [ "$FAILS" -eq 0 ] && [ -z "$WATCH_OUT" ]; then

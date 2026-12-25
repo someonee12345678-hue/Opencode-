@@ -1,6 +1,7 @@
 """Hermes autopilot: routing, GitHub intake, lane watch, usage view, relay backups, installer."""
 
 import json
+import sys
 import os
 import shutil
 import stat
@@ -330,22 +331,74 @@ class WorkerSkillTests(Base):
 
 
 STUB_HERMES = r'''#!/usr/bin/env bash
-# stand-in for Hermes: records cron jobs the way Hermes does (~/.hermes/cron/jobs.json)
-if [ "$1" = cron ] && [ "$2" = create ]; then
-    shift 2; sched="$1"; shift; name=""
-    while [ $# -gt 0 ]; do case "$1" in --name) name="$2"; shift;; esac; shift; done
-    python3 - "$HOME/.hermes/cron/jobs.json" "$name" "$sched" <<'PY'
-import json, os, sys
-p, name, sched = sys.argv[1:4]
-os.makedirs(os.path.dirname(p), exist_ok=True)
-try: data = json.load(open(p))
-except Exception: data = {"jobs": []}
-data["jobs"].append({"name": name, "schedule": sched})
-json.dump(data, open(p, "w"))
+# Stand-in for Hermes 0.23.6 as it behaves on Micah's phone: no time-zone data (so --timezone is
+# refused), and `plugins enable` fails in the package rebuild (pillow-heif needs libheif).
+# Config, cron jobs and shell hooks are kept the way Hermes keeps them.
+H="$HOME/.hermes"; CFG="$H/stub-config.json"; mkdir -p "$H"
+exec python3 - "$CFG" "$H" "$@" <<'PY'
+import json, os, shlex, subprocess, sys
+cfg_path, home, args = sys.argv[1], sys.argv[2], sys.argv[3:]
+try: cfg = json.load(open(cfg_path))
+except Exception: cfg = {}
+def save(): json.dump(cfg, open(cfg_path, "w"))
+def get(key):
+    node = cfg
+    for part in key.split("."):
+        if not isinstance(node, dict) or part not in node: return None
+        node = node[part]
+    return node
+if args[:2] == ["cron", "create"]:
+    rest = args[2:]; sched = rest[0]; name = rest[rest.index("--name") + 1]
+    if "--timezone" in rest:
+        print("Failed to create job: Unknown timezone 'America/Vancouver'. Use an IANA key from "
+              "`zoneinfo.available_timezones()`, e.g. 'Asia/Hong_Kong'."); sys.exit(1)
+    p = os.path.join(home, "cron", "jobs.json"); os.makedirs(os.path.dirname(p), exist_ok=True)
+    try: data = json.load(open(p))
+    except Exception: data = {"jobs": []}
+    data["jobs"].append({"name": name, "schedule": sched}); json.dump(data, open(p, "w"))
+    print("created " + name); sys.exit(0)
+if args[:2] == ["plugins", "enable"]:
+    if os.environ.get("STUB_PLUGINS_ENABLE_WORKS"):
+        cfg.setdefault("plugins", {}).setdefault("enabled", []).append(args[2]); save(); sys.exit(0)
+    print("hermes_cli.plugins_admission.AdmissionRefused: venv: uv sync exited 1")
+    print("The headers or library files could not be found for libheif,")
+    print("hint: `pillow-heif` (v1.8.1) was included because `hermes-agent` (v0.0.0) depends on `pillow-heif`")
+    sys.exit(1)
+if args[:2] == ["plugins", "show"]:
+    enabled = get("plugins.enabled") or []
+    print("micah-guard v1.0"); print("Status: " + ("enabled" if args[2] in enabled else "not enabled")); sys.exit(0)
+if args[:2] == ["config", "get"]:
+    value = get(args[2])
+    if value is None: print("Config key not set: " + args[2]); sys.exit(1)
+    print(json.dumps(value)); sys.exit(0)
+if args[:2] == ["config", "set"]:
+    key, raw = args[2], args[3]
+    try: value = json.loads(raw)
+    except ValueError: value = raw
+    node = cfg; parts = key.split(".")
+    for part in parts[:-1]: node = node.setdefault(part, {})
+    node[parts[-1]] = value; save(); sys.exit(0)
+if args[:2] == ["hooks", "test"]:
+    event = args[2]; payload = json.load(open(args[args.index("--payload-file") + 1]))
+    try: allowed = json.load(open(os.path.join(home, "shell-hooks-allowlist.json")))["approvals"]
+    except Exception: allowed = []
+    specs = [s for s in (get("hooks." + event) or [])
+             if any(a.get("event") == event and a.get("command") == s["command"] for a in allowed)]
+    if not specs: print("No shell hooks configured for event: " + event); sys.exit(0)
+    for spec in specs:
+        wire = {"hook_event_name": event, "tool_name": payload.get("tool_name"),
+                "tool_input": payload.get("args"), "session_id": payload.get("session_id", ""),
+                "extra": {k: v for k, v in payload.items() if k not in ("tool_name", "args", "session_id")}}
+        run = subprocess.run(shlex.split(os.path.expanduser(spec["command"])), input=json.dumps(wire),
+                             capture_output=True, text=True, timeout=30)
+        try: parsed = json.loads(run.stdout or "{}")
+        except ValueError: parsed = {}
+        print("  -> " + spec["command"])
+        if parsed: print("      parsed (Hermes wire shape): " + json.dumps(parsed))
+        else: print("      parsed: <none>")
+    sys.exit(0)
+sys.exit(0)
 PY
-    echo "created $name"; exit 0
-fi
-exit 0
 '''
 STUB_GH = r'''#!/usr/bin/env bash
 case "$*" in
@@ -387,7 +440,11 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(sorted(j["name"] for j in jobs),
                              ["micah-intake", "micah-morning", "micah-tidy", "micah-usage", "micah-watch"])
             self.assertTrue((home / ".hermes" / "plugins" / "micah-guard" / "__init__.py").exists())
-            self.assertIn("micah-guard is on", out)
+            self.assertIn("DeepSeek legal guard is on twice over", out)
+            self.assertNotIn("FAIL", out)
+            cfg = json.loads((home / ".hermes" / "stub-config.json").read_text())
+            self.assertEqual(cfg["plugins"]["enabled"], ["micah-guard"])
+            self.assertEqual(len(cfg["hooks"]["pre_llm_call"]), 1)
             self.assertIn("Working memory:", out)
             soul = (home / ".hermes" / "SOUL.md").read_text()
             self.assertIn("# Autopilot (Micah's playbook)", soul)
@@ -402,9 +459,132 @@ class InstallerTests(unittest.TestCase):
             self.assertIn("What needs attention", status.stdout)
             second = subprocess.run(["bash", script], env=env, capture_output=True, text=True, timeout=300)
             self.assertIn("Scheduled job micah-watch is already set.", second.stdout)
+            self.assertIn("DeepSeek legal guard is on twice over", second.stdout)
+            cfg = json.loads((home / ".hermes" / "stub-config.json").read_text())
+            self.assertEqual(cfg["plugins"]["enabled"], ["micah-guard"])
+            self.assertEqual([len(cfg["hooks"][e]) for e in ("pre_llm_call", "pre_tool_call")], [1, 1])
+            allow = json.loads((home / ".hermes" / "shell-hooks-allowlist.json").read_text())["approvals"]
+            self.assertEqual(len(allow), 2)
             jobs = json.loads((home / ".hermes" / "cron" / "jobs.json").read_text())["jobs"]
             self.assertEqual(len(jobs), 5)
             subprocess.run(["pkill", "-f", str(home / ".termux/boot/hermes-autopilot")], check=False)
+
+
+class FixLineTests(unittest.TestCase):
+    """The one line that reruns only the guard and the scheduled jobs (Micah's 25 Dec run)."""
+
+    def _phone(self, tmp, extra_env=None):
+        home = Path(tmp) / "home"
+        bin_dir = Path(tmp) / "bin"
+        for d in (home / ".hermes" / "scripts", bin_dir):
+            d.mkdir(parents=True)
+        for s in ("micah-watch.sh", "micah-intake.sh", "micah-usage.sh", "micah-morning.sh", "micah-tidy.sh"):
+            path = home / ".hermes" / "scripts" / s
+            path.write_text("#!/bin/sh\nexit 0\n")
+            path.chmod(0o700)
+        stub = bin_dir / "hermes"
+        stub.write_text(STUB_HERMES)
+        stub.chmod(0o755)
+        env = {"HOME": str(home), "PATH": "%s:%s" % (bin_dir, os.environ["PATH"]),
+               "HERMES_AUTOPILOT_LINK_DIR": str(REPO), "PYTHONDONTWRITEBYTECODE": "1"}
+        env.update(extra_env or {})
+        return home, bin_dir, env
+
+    def test_fix_line_turns_the_guard_on_and_adds_the_five_jobs_without_a_timezone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home, _, env = self._phone(tmp)
+            run = subprocess.run(["bash", str(REPO / "phone" / "hermes_autopilot_fix.sh")], env=env,
+                                 capture_output=True, text=True, timeout=300)
+            out = run.stdout
+            self.assertIn("ALL FIXED", out, out + run.stderr)
+            self.assertIn("DeepSeek legal guard is on twice over", out)
+            jobs = json.loads((home / ".hermes" / "cron" / "jobs.json").read_text())["jobs"]
+            self.assertEqual(len(jobs), 5)
+            log = (home / ".hermes" / "logs" / "autopilot-install.log").read_text()
+            self.assertIn("Unknown timezone", log)
+            self.assertIn("pillow-heif", log)
+            again = subprocess.run(["bash", str(REPO / "phone" / "hermes_autopilot_fix.sh")], env=env,
+                                   capture_output=True, text=True, timeout=300)
+            self.assertIn("ALL FIXED", again.stdout)
+            self.assertEqual(len(json.loads((home / ".hermes" / "cron" / "jobs.json").read_text())["jobs"]), 5)
+
+    def test_fix_line_says_plainly_when_the_guard_is_not_on(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home, bin_dir, env = self._phone(tmp)
+            # a Hermes whose config refuses writes: neither the plugin nor the hook can be switched on
+            broken = bin_dir / "hermes"
+            broken.write_text(STUB_HERMES.replace('if args[:2] == ["config", "set"]:',
+                                                  'if args[:2] == ["config", "set"]:\n    sys.exit(1)'))
+            run = subprocess.run(["bash", str(REPO / "phone" / "hermes_autopilot_fix.sh")], env=env,
+                                 capture_output=True, text=True, timeout=300)
+            self.assertIn("FAIL DeepSeek legal guard is NOT on", run.stdout, run.stdout + run.stderr)
+            self.assertIn("DONE WITH", run.stdout)
+
+    def test_daily_times_move_to_the_phone_clock_when_it_is_not_vancouver(self):
+        script = (". %s; local_schedule '30 7 * * *'; local_schedule 'every 30m'"
+                  % (REPO / "phone" / "hermes_autopilot_parts.sh"))
+        env = dict(os.environ, HERMES_HOME="/tmp/x", PY=sys.executable, TZ="UTC")
+        van = subprocess.run(["date", "+%z"], env=dict(env, TZ="America/Vancouver"),
+                             capture_output=True, text=True).stdout.strip()
+        out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True).stdout.split("\n")
+        hours = (7 - int(van[:3])) % 24
+        self.assertEqual(out[0], "30 %d * * *" % hours)
+        self.assertEqual(out[1], "every 30m")
+
+
+def run_hook(home, event, wire):
+    script = REPO / "panel" / "hermes_link" / "plugin" / "micah_guard_hook.py"
+    env = dict(os.environ, HERMES_HOME=str(home))
+    out = subprocess.run([sys.executable, str(script), event], input=json.dumps(wire), env=env,
+                         capture_output=True, text=True, timeout=30)
+    return json.loads(out.stdout)
+
+
+class GuardHookTests(unittest.TestCase):
+    """The backup layer: the same legal checks, run by Hermes as a shell hook."""
+
+    def _home(self, tmp, with_plugin=True):
+        home = Path(tmp)
+        (home / "agent-hooks").mkdir()
+        if with_plugin:
+            (home / "plugins" / "micah-guard").mkdir(parents=True)
+            shutil.copy(REPO / "panel" / "hermes_link" / "plugin" / "micah_guard" / "__init__.py",
+                        home / "plugins" / "micah-guard" / "__init__.py")
+        return home
+
+    def test_legal_turn_on_deepseek_is_stopped_and_others_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = self._home(tmp)
+            legal = {"hook_event_name": "pre_llm_call", "session_id": "a",
+                     "extra": {"model": "oathbreaker-deepseek", "user_message": "summarise the court order"}}
+            self.assertEqual(run_hook(home, "pre_llm_call", legal)["action"], "block")
+            glm = dict(legal, session_id="b", extra=dict(legal["extra"], model="glm-5.3"))
+            self.assertEqual(run_hook(home, "pre_llm_call", glm), {})
+            plain = dict(legal, session_id="c", extra={"model": "oathbreaker-deepseek", "user_message": "hi",
+                                                       "conversation_history": [{"content": "x" * 900000}]})
+            self.assertEqual(run_hook(home, "pre_llm_call", plain), {})  # no budget nudge here
+
+    def test_tool_calls_follow_the_model_of_their_chat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = self._home(tmp)
+            run_hook(home, "pre_llm_call", {"hook_event_name": "pre_llm_call", "session_id": "d",
+                                            "extra": {"model": "deepseek-chat", "user_message": "fix the watch"}})
+            run_hook(home, "pre_llm_call", {"hook_event_name": "pre_llm_call", "session_id": "g",
+                                            "extra": {"model": "glm-5.3", "user_message": "hi"}})
+            legal_read = {"hook_event_name": "pre_tool_call", "session_id": "d", "tool_name": "read_file",
+                          "tool_input": {"path": "~/hermes-archive/legal/a.md"}}
+            self.assertEqual(run_hook(home, "pre_tool_call", legal_read)["action"], "block")
+            self.assertEqual(run_hook(home, "pre_tool_call", dict(legal_read, session_id="g")), {})
+            search = {"hook_event_name": "pre_tool_call", "session_id": "d", "tool_name": "session_search"}
+            self.assertEqual(run_hook(home, "pre_tool_call", search)["action"], "block")
+
+    def test_deepseek_is_stopped_when_the_guard_file_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = self._home(tmp, with_plugin=False)
+            wire = {"hook_event_name": "pre_llm_call", "session_id": "e",
+                    "extra": {"model": "deepseek-chat", "user_message": "hello"}}
+            self.assertEqual(run_hook(home, "pre_llm_call", wire)["action"], "block")
+            self.assertEqual(run_hook(home, "pre_llm_call", dict(wire, extra={"model": "glm-5.3"})), {})
 
 
 def load_guard():
