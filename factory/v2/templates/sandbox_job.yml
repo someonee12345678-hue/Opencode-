@@ -1,0 +1,31 @@
+# Software Factory v2 sandbox job — TEMPLATE.
+# The repo's own token cannot change .github/workflows/ (AGENTS.md rule 6),
+# so this template is a factory asset: the sandbox runner installs it into
+# .github/workflows/ in a reviewed pull request, or a human places it there.
+name: factory-v2-sandbox-{job_id}
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        default: "{job_id}"
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      # Saved setup between runs: the checkout, the pip cache above and the
+      # factory setup state below are reused instead of rebuilt per job.
+      - uses: actions/cache@v4
+        with:
+          path: .factory-setup
+          key: factory-v2-setup-{setup_key}
+      - name: Run the sandbox loop (edit, test, read errors, fix, repeat)
+        env:
+          # The GLM key stays a GitHub secret. It is read from the
+          # environment at runtime and is never written into a file.
+          GLM_API_KEY: ${{{{ secrets.GLM_API_KEY }}}}
+        run: python -m factory.v2.sandbox_runner --job "{job_id}" --mode actions

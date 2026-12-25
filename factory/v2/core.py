@@ -58,6 +58,8 @@ class Job:
         self.heartbeat_by = ""
         self.handoffs: list[dict] = []
         self.files = ""  # shared folder for logs and files
+        self.legal = False  # legal text: never to DeepSeek or a free provider
+        self.failing_test = ""  # the failing test this job was defined by (step 5)
 
     def to_json(self) -> str:
         return json.dumps(self.__dict__, sort_keys=True, indent=2)

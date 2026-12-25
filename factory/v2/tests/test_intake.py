@@ -3,8 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from software_factory.core import FactoryError, Job, Queue
-from software_factory.intake import Intake
+import sys
+from pathlib import Path as _P
+sys.path.insert(0, str(_P(__file__).resolve().parents[3]))
+from factory.v2.core import FactoryError, Job, Queue
+from factory.v2.intake import Intake
 
 
 class IntakeTests(unittest.TestCase):

@@ -2,7 +2,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from software_factory.core import FactoryError, Job, Queue
+import sys
+from pathlib import Path as _P
+sys.path.insert(0, str(_P(__file__).resolve().parents[3]))
+from factory.v2.core import FactoryError, Job, Queue
 
 
 class SharedRecordTests(unittest.TestCase):
