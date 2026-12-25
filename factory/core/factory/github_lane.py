@@ -50,6 +50,7 @@ class GitHubLane:
         self._score_store = score_store
         self._lane_name = lane_name
         self._test_manifest_check = test_manifest_check
+        self._full_texts = {}
         self._seen_issue_numbers = set()
         self._created_markers = set()
         self._attempted_markers = set()
@@ -96,6 +97,23 @@ class GitHubLane:
     def _record(self, job_id, state, detail=""):
         if self._ledger is not None:
             self._ledger.record(job_id, state, detail)
+
+    def _save_full_text(self, job_id, text):
+        """H8: keep the complete request before any shortened copy is made.
+
+        The GitHub-facing copies are shortened to 6000 chars; the full text
+        is saved here first (and its length and hash journalled), so the
+        ending of a long request is never lost.
+        """
+        if not isinstance(text, str) or len(text) <= 6000:
+            return
+        self._full_texts[str(job_id)] = text
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        self._record(job_id, "request-saved", "chars=%d sha256=%s" % (len(text), digest))
+
+    def full_text(self, job_id):
+        """The saved complete request text for a job, or None if never shortened."""
+        return self._full_texts.get(str(job_id))
 
     def _durable_recorded(self, job_id, state, detail=None):
         if self._ledger is None:
@@ -181,6 +199,7 @@ class GitHubLane:
             ):
                 continue
             self._seen_issue_numbers.add(number)
+            self._save_full_text("issue-%d" % number, str(issue.get("body") or ""))
             jobs.append(
                 {
                     "id": "issue-%d" % number,
@@ -291,6 +310,7 @@ class GitHubLane:
         if not isinstance(job, dict) or not str(job.get("id", "")):
             return None
         marker = self._job_marker(job)
+        self._save_full_text(job["id"], str(job.get("text") or ""))
         expected_title = "Factory: " + str(job.get("title") or job["id"])[:180]
         expected_body = "%s\n\n%s" % (
             marker,

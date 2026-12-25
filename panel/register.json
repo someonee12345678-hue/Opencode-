@@ -28,7 +28,11 @@
         "terms": "unknown"
       },
       "problems": "unknown",
-      "workaround": "Measure and review before enabling."
+      "workaround": "Measure and review before enabling.",
+      "tier": "cheap",
+      "provider_account": "unknown",
+      "account": "unknown",
+      "tested": "untested"
     },
     {
       "name": "agent-framework",
@@ -53,7 +57,11 @@
         "terms": "unknown"
       },
       "problems": "unknown",
-      "workaround": "Measure and review before enabling."
+      "workaround": "Measure and review before enabling.",
+      "tier": "cheap",
+      "provider_account": "unknown",
+      "account": "unknown",
+      "tested": "untested"
     },
     {
       "name": "codex",
@@ -83,7 +91,11 @@
       },
       "problems": "unknown",
       "workaround": "unknown",
-      "evidence": "Owner reports active build and review use; no measured task scores."
+      "evidence": "Owner reports active build and review use; no measured task scores.",
+      "tier": "frontier",
+      "provider_account": "openai",
+      "account": "openai",
+      "tested": "untested"
     },
     {
       "name": "folder-agent",
@@ -112,7 +124,11 @@
       },
       "problems": "Slow; site character limits vary.",
       "workaround": "Use handoff files and keep each handoff under the destination site's character limit.",
-      "evidence": "Owner reports active handoff use; research/architecture/DOCKER_OFFPHONE_2026-12.md."
+      "evidence": "Owner reports active handoff use; research/architecture/DOCKER_OFFPHONE_2026-12.md.",
+      "tier": "standard",
+      "provider_account": "unknown",
+      "account": "unknown",
+      "tested": "untested"
     },
     {
       "name": "chatgpt",
@@ -142,7 +158,11 @@
       },
       "problems": "unknown",
       "workaround": "unknown",
-      "evidence": "Owner reports active review and research use; no measured task scores."
+      "evidence": "Owner reports active review and research use; no measured task scores.",
+      "tier": "frontier",
+      "provider_account": "openai",
+      "account": "openai",
+      "tested": "untested"
     },
     {
       "name": "copilot-agent",
@@ -171,7 +191,11 @@
       },
       "problems": "unknown",
       "workaround": "unknown",
-      "evidence": "Owner reports active metered GitHub issue builds; no measured task scores."
+      "evidence": "Owner reports active metered GitHub issue builds; no measured task scores.",
+      "tier": "standard",
+      "provider_account": "github",
+      "account": "github",
+      "tested": "untested"
     },
     {
       "name": "factory",
@@ -200,7 +224,11 @@
       },
       "problems": "Requires a trusted factory client.",
       "workaround": "Inject the existing factory queue client.",
-      "evidence": "Factory queue adapter and offline tests."
+      "evidence": "Factory queue adapter and offline tests.",
+      "tier": "standard",
+      "provider_account": "github",
+      "account": "github",
+      "tested": "untested"
     },
     {
       "name": "qwen-paste",
@@ -229,7 +257,11 @@
       },
       "problems": "Terms ban bots.",
       "workaround": "Manual paste only; never send case text.",
-      "evidence": "Owner reports active manual use; research/architecture/LANE_LIMITS.md."
+      "evidence": "Owner reports active manual use; research/architecture/LANE_LIMITS.md.",
+      "tier": "standard",
+      "provider_account": "qwen",
+      "account": "qwen",
+      "tested": "untested"
     },
     {
       "name": "nvidia-minimax",
@@ -255,7 +287,7 @@
       },
       "problems": "Measured Dec 3-12: 193 OpenCode attempts, 150 hit the step time limit, 138 saw HTTP 429 (4,864 429 replies), 14 finished without an error (7%).",
       "workaround": "Keep off for agent jobs. If used at all: one call at a time, single short prompts, back off on 429 and switch provider.",
-      "account": "NVIDIA build key (GitHub secret NVIDIA_API_KEY)",
+      "account": "minimax",
       "grades": {
         "coding": "F measured",
         "tool_calling": "unknown",
@@ -263,7 +295,10 @@
         "cost": "A free",
         "terms_fit": "D trial only"
       },
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "tier": "cheap",
+      "provider_account": "minimax",
+      "tested": "untested"
     },
     {
       "name": "zen-deepseek",
@@ -289,7 +324,7 @@
       },
       "problems": "Measured Dec 2-12: 191 attempts, 162 finished without an error (85%), median 6.2 minutes, 4 hit the free cap, 10 timed out. Free use needs OpenCode, which is off.",
       "workaround": "Never legal work (DeepSeek). To use without OpenCode, use the paid Zen rate or the same model on another account.",
-      "account": "OpenCode Zen key (GitHub secret OPENCODE)",
+      "account": "deepseek",
       "grades": {
         "coding": "B measured (clean finish, not merge rate)",
         "tool_calling": "ok measured",
@@ -297,7 +332,10 @@
         "cost": "A free",
         "terms_fit": "C OpenCode client only; never legal"
       },
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "tier": "cheap",
+      "provider_account": "deepseek",
+      "tested": "untested"
     },
     {
       "name": "groq",
@@ -323,7 +361,7 @@
       },
       "problems": "Measured Dec 4-12: 139 OpenCode attempts, none finished; 119 got 413 (request over 8,000 tokens per minute), 131 hit the daily token cap.",
       "workaround": "Only single calls under about 3,000 prompt tokens plus 1,000 output: sorting, tagging, short checks. Never agent loops.",
-      "account": "Groq key (GitHub secret GROQ_API_KEY)",
+      "account": "openai",
       "grades": {
         "coding": "F in agents, unknown for single calls",
         "tool_calling": "unknown",
@@ -331,7 +369,10 @@
         "cost": "A free",
         "terms_fit": "B"
       },
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "tier": "cheap",
+      "provider_account": "openai",
+      "tested": "untested"
     },
     {
       "name": "opencode-mimo",
@@ -356,7 +397,11 @@
         "terms": "unknown"
       },
       "problems": "Coding offer is not a measured pass rate.",
-      "workaround": "Measure before certification."
+      "workaround": "Measure before certification.",
+      "tier": "cheap",
+      "provider_account": "mimo",
+      "account": "mimo",
+      "tested": "untested"
     },
     {
       "name": "opencode-nemotron",
@@ -382,7 +427,11 @@
       },
       "problems": "Coding offer is not a measured pass rate.",
       "workaround": "Measure before certification.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "tier": "cheap",
+      "provider_account": "nvidia",
+      "account": "nvidia",
+      "tested": "untested"
     },
     {
       "name": "deepseek-web",
@@ -407,7 +456,11 @@
         "terms": "unknown"
       },
       "problems": "Cannot run tests; app must be open; checkout can block jobs.",
-      "workaround": "Run tests independently; resolve checkout state."
+      "workaround": "Run tests independently; resolve checkout state.",
+      "tier": "cheap",
+      "provider_account": "deepseek",
+      "account": "deepseek",
+      "tested": "untested"
     },
     {
       "name": "claude-web",
@@ -432,7 +485,11 @@
         "terms": "manual only"
       },
       "problems": "App must be open; cannot run tests.",
-      "workaround": "Use manual review and independent tests."
+      "workaround": "Use manual review and independent tests.",
+      "tier": "cheap",
+      "provider_account": "anthropic",
+      "account": "anthropic",
+      "tested": "untested"
     },
     {
       "name": "qwen-web",
@@ -457,7 +514,11 @@
         "terms": "paste only; no automated sends"
       },
       "problems": "Selectors unproven; terms ban bots.",
-      "workaround": "Manual paste only; never send case text."
+      "workaround": "Manual paste only; never send case text.",
+      "tier": "cheap",
+      "provider_account": "qwen",
+      "account": "qwen",
+      "tested": "untested"
     },
     {
       "name": "glm-5.3",
@@ -488,7 +549,12 @@
       "workaround": "Hermes needs at least 64K context, so the 8K phone model can't be its fallback; add a second provider account so one key can't stop everything.",
       "evidence": "Owner reports use in Termux on the phone; task abilities and limits are unmeasured.",
       "account": "Oathbreaker (one key and one balance shared with every oathbreaker-* lane)",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "tier": "standard",
+      "provider_account": "Oathbreaker (one key and one balance shared with every oathbreaker-* lane)",
+      "tested": "untested",
+      "shared_account": "oathbreaker",
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other."
     },
     {
       "name": "phone-qwen3",
@@ -513,7 +579,12 @@
         "terms": "unknown"
       },
       "problems": "Slow and unsuitable for writing code.",
-      "workaround": "Use for sorting, tagging and short summaries when a matching task is defined."
+      "workaround": "Use for sorting, tagging and short summaries when a matching task is defined.",
+      "tier": "cheap",
+      "provider_account": "qwen",
+      "evidence": "phone/qwen4_backup_brain.sh and phone/llama_on_demand.py on this branch; the 2.6 tokens/second figure was the old Qwen3-4B and is retired.",
+      "account": "qwen",
+      "tested": "tested"
     },
     {
       "name": "local-olmo",
@@ -538,7 +609,11 @@
         "terms": "unknown"
       },
       "problems": "Base model has instruction-following limitations.",
-      "workaround": "Measure task capability before enabling."
+      "workaround": "Measure task capability before enabling.",
+      "tier": "cheap",
+      "provider_account": "ai2",
+      "account": "ai2",
+      "tested": "untested"
     },
     {
       "name": "claude-opus-reference",
@@ -563,7 +638,11 @@
         "terms": "paid reference"
       },
       "problems": "Legal reasoning score is a proxy, not a certification.",
-      "workaround": "Measure task capability before enabling."
+      "workaround": "Measure task capability before enabling.",
+      "tier": "frontier",
+      "provider_account": "anthropic",
+      "account": "anthropic",
+      "tested": "untested"
     },
     {
       "name": "claude-haiku-reference",
@@ -588,7 +667,11 @@
         "terms": "paid reference"
       },
       "problems": "Legal reasoning proxy is below the value band.",
-      "workaround": "Measure task capability before enabling."
+      "workaround": "Measure task capability before enabling.",
+      "tier": "standard",
+      "provider_account": "anthropic",
+      "account": "anthropic",
+      "tested": "untested"
     },
     {
       "name": "gpt-reference",
@@ -613,7 +696,11 @@
         "terms": "paid reference"
       },
       "problems": "Legal reasoning score is a proxy, not a certification.",
-      "workaround": "Measure task capability before enabling."
+      "workaround": "Measure task capability before enabling.",
+      "tier": "frontier",
+      "provider_account": "openai",
+      "account": "openai",
+      "tested": "untested"
     },
     {
       "name": "gemini",
@@ -639,14 +726,17 @@
       },
       "problems": "Measured: all 9 OpenCode attempts that reached it hit the free daily token quota.",
       "workaround": "Use for one-shot reads after capability is measured.",
-      "account": "Google AI Studio key (GitHub secret GEMINI_API_KEY)",
+      "account": "google",
       "grades": {
         "coding": "unknown",
         "reliability": "F measured on free tier",
         "cost": "A free",
         "terms_fit": "F for private, legal or kid text"
       },
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "tier": "cheap",
+      "provider_account": "google",
+      "tested": "untested"
     },
     {
       "name": "muse",
@@ -678,7 +768,11 @@
       },
       "problems": "unknown",
       "workaround": "unknown",
-      "evidence": "Owner reports operational review use; no measured task scores."
+      "evidence": "Owner reports operational review use; no measured task scores.",
+      "tier": "frontier",
+      "provider_account": "unknown",
+      "account": "unknown",
+      "tested": "untested"
     },
     {
       "name": "phone",
@@ -707,7 +801,11 @@
         "terms": "charging and Wi-Fi during configured night window"
       },
       "problems": "Requires a configured phone node and private bridge.",
-      "workaround": "Use the router backup when a safe failure is reported."
+      "workaround": "Use the router backup when a safe failure is reported.",
+      "tier": "standard",
+      "provider_account": "phone-node",
+      "account": "phone-node",
+      "tested": "untested"
     },
     {
       "name": "oathbreaker-glm-5.3",
@@ -761,7 +859,11 @@
         ]
       },
       "evidence": "Z.ai model card via MindStudio: Terminal-Bench 2.1 88.2, DeepSWE 66.9; Neurohive Dec 24: Terminal-Bench 4.1 41.2% with Claude Code.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "shared_account": "oathbreaker",
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
+      "tested": "untested"
     },
     {
       "name": "oathbreaker-glm-5.4",
@@ -815,7 +917,11 @@
         ]
       },
       "evidence": "Neurohive Dec 24: composite 54.7, Terminal-Bench 4.1 44.2%.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "shared_account": "oathbreaker",
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
+      "tested": "untested"
     },
     {
       "name": "oathbreaker-glm-5.3-flash",
@@ -869,7 +975,11 @@
         ]
       },
       "evidence": "Neurohive Dec 24: Terminal-Bench 4.1 42.4%; Artificial Analysis index 57 (via eesel).",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "shared_account": "oathbreaker",
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
+      "tested": "untested"
     },
     {
       "name": "oathbreaker-kimi-k3.1-pro",
@@ -924,7 +1034,11 @@
         "max_output_tokens": "set a cap; it writes about 1.5x the median"
       },
       "evidence": "Moonshot: Terminal-Bench 4.0 65.7, DeepSWE 75.5; BuildMVPFast: 36 of 105 planted bugs; AA Coding Agent Index 49.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "shared_account": "oathbreaker",
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
+      "tested": "untested"
     },
     {
       "name": "oathbreaker-deepseek-v4.1-flash-1214",
@@ -978,7 +1092,11 @@
         ]
       },
       "evidence": "CryptoBriefing Dec 14: Coding Agent Index 49, Terminal-Bench 4.1 54%; Neurohive composite 63.4.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "shared_account": "oathbreaker",
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
+      "tested": "untested"
     },
     {
       "name": "oathbreaker-deepseek-v4.1-flash-fast",
@@ -1032,7 +1150,11 @@
         ]
       },
       "evidence": "Oathbreaker pricing page, read Dec 25.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "shared_account": "oathbreaker",
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
+      "tested": "untested"
     },
     {
       "name": "oathbreaker-qwen4-35b",
@@ -1087,7 +1209,11 @@
       },
       "evidence": "Oathbreaker pricing page, read Dec 25.",
       "checked": "2026-12-25",
-      "owner_only": true
+      "owner_only": true,
+      "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "shared_account": "oathbreaker",
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
+      "tested": "untested"
     },
     {
       "name": "kado-deepseek",
@@ -1134,7 +1260,9 @@
         "on_429": "stop for the UTC day"
       },
       "evidence": "free-llm.com Kado listing, read Dec 25; Opencode- deepseek-research.yml runs.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "Kado (GitHub secret KADO_API_KEY)",
+      "tested": "untested"
     },
     {
       "name": "zai-glm-5.3-flash",
@@ -1188,7 +1316,9 @@
         ]
       },
       "evidence": "Z.ai pricing and error-code pages, read Dec 25.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "none yet (candidate)",
+      "tested": "untested"
     },
     {
       "name": "zai-glm-4.7-flash-free",
@@ -1232,7 +1362,9 @@
         ]
       },
       "evidence": "Z.ai pricing page, read Dec 25.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "none yet (candidate)",
+      "tested": "untested"
     },
     {
       "name": "cerebras-free",
@@ -1277,7 +1409,9 @@
         "on_429": "wait a minute"
       },
       "evidence": "Cerebras rate-limit page, read Dec 25.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "none yet (candidate)",
+      "tested": "untested"
     },
     {
       "name": "openrouter-free",
@@ -1322,7 +1456,9 @@
         ]
       },
       "evidence": "OpenRouter limits docs and blog, read Dec 25.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "none yet (candidate)",
+      "tested": "untested"
     },
     {
       "name": "sambanova",
@@ -1363,7 +1499,9 @@
         ]
       },
       "evidence": "SambaNova rate-limit page, read Dec 25; research/tools/PROVIDERS.md.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "SambaNova (key reported, unverified)",
+      "tested": "untested"
     },
     {
       "name": "cloudflare-workers-ai",
@@ -1410,7 +1548,9 @@
         ]
       },
       "evidence": "Cloudflare Workers AI pricing page, read Dec 25.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "none yet (candidate)",
+      "tested": "untested"
     },
     {
       "name": "mistral-experiment",
@@ -1454,7 +1594,83 @@
         ]
       },
       "evidence": "Mistral help page, read Dec 25.",
-      "checked": "2026-12-25"
+      "checked": "2026-12-25",
+      "provider_account": "none yet (candidate)",
+      "tested": "untested"
+    },
+    {
+      "name": "hermes",
+      "provider": "oathbreaker",
+      "target": "phone",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "hermes-backup",
+      "uses": [
+        "plan",
+        "build",
+        "review",
+        "hand steps to other lanes"
+      ],
+      "capabilities": {
+        "chat": "ok",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "ok"
+      },
+      "limits": {
+        "context": 64000,
+        "rate": "one step at a time",
+        "daily_allowance": "unknown",
+        "terms": "risky commands need Micah's OK; unattended runs refuse them"
+      },
+      "problems": "All three model choices are on one Oathbreaker account.",
+      "workaround": "Falls back to hermes-backup; a second failure stalls the job and Micah is told at once.",
+      "evidence": "Hermes Agent on Micah's phone passed brain-check (ran a command and answered) on 25 Dec 2026.",
+      "tier": "standard",
+      "provider_account": "oathbreaker",
+      "account": "oathbreaker",
+      "shared_account": "oathbreaker",
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
+      "tested": "tested"
+    },
+    {
+      "name": "hermes-backup",
+      "provider": "oathbreaker",
+      "target": "phone",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "chatgpt",
+      "uses": [
+        "second attempt",
+        "review"
+      ],
+      "capabilities": {
+        "chat": "ok",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "ok"
+      },
+      "limits": {
+        "context": "Oathbreaker models, then Qwen4-35B-A3B on demand (8K context)",
+        "rate": "one step at a time",
+        "daily_allowance": "unknown",
+        "terms": "read-only commands run; anything risky is refused when unattended"
+      },
+      "problems": "Same Oathbreaker account as hermes; the local model is slow.",
+      "workaround": "A step that fails here stalls and Micah is told at once.",
+      "evidence": "Backup brain answered with the shared Oathbreaker key on Micah's phone on 25 Dec 2026.",
+      "tier": "standard",
+      "provider_account": "oathbreaker",
+      "account": "oathbreaker",
+      "shared_account": "oathbreaker",
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
+      "tested": "tested"
     }
   ]
 }

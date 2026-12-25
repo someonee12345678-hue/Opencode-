@@ -32,7 +32,10 @@ class GLMAdapter:
         self._post = post  # injectable HTTP call; tests never reach a network
 
     def wired(self) -> bool:
-        return bool(self._key)
+        # F6: ready means able to send. A key with no sender wired is not
+        # ready — the adapter must never report itself wired when
+        # propose_edit could only ever return "".
+        return bool(self._key) and self._post is not None
 
     def propose_edit(self, goal: str, error_output: str) -> str:
         if not self.wired():
@@ -43,12 +46,16 @@ class GLMAdapter:
         return str(reply or "")
 
 
-def glm_status(env: dict | None = None) -> str:
+def glm_status(env: dict | None = None, post=None) -> str:
     env = os.environ if env is None else env
-    return "wired" if env.get(ENV_NAME) else "not wired: %s is not set" % ENV_NAME
+    if not env.get(ENV_NAME):
+        return "not wired: %s is not set" % ENV_NAME
+    if post is None:
+        return "not wired: key is set but no sender is wired"
+    return "wired"
 
 
 def make_adapter(env: dict | None = None, post=None):
-    """GLM when its secret is in the environment, the mock until then."""
+    """GLM only when it can really send (key AND sender); the mock until then."""
     adapter = GLMAdapter(post=post, env=env)
     return adapter if adapter.wired() else MockAdapter()

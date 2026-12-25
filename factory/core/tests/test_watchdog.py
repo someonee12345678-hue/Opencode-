@@ -77,3 +77,29 @@ def test_healthy_lane_is_untouched(tmp_path):
     assert watchdog.check(now=14) == 0
     assert registry.lanes["local"]["dead"] is False
     assert queue.requeued == []
+
+
+def test_damaged_state_file_restores_last_good_copy(tmp_path):
+    # H7: a damaged state file must not lose the lane states — the last-good
+    # copy written by persist() is restored, dead lanes stay dead.
+    path = tmp_path / "lanes.json"
+    registry, queue = Registry(), Queue()
+    watchdog = Watchdog(registry, path, queue)
+    assert watchdog.check(now=16) == 1  # phone lane dies and state persists
+    assert registry.lanes["phone"]["dead"] is True
+
+    path.write_text("{ damaged", encoding="utf-8")
+    restored_registry = Registry()
+    restored_registry.lanes["phone"]["dead"] = False
+    restored = Watchdog(restored_registry, path, queue)
+    assert restored.restore()
+    assert restored_registry.lanes["phone"]["dead"] is True
+
+
+def test_damaged_state_and_backup_fails_closed(tmp_path):
+    # No good copy anywhere: restore reports failure and no lane is revived.
+    path = tmp_path / "lanes.json"
+    path.write_text("{ damaged", encoding="utf-8")
+    registry = Registry()
+    watchdog = Watchdog(registry, path, Queue())
+    assert watchdog.restore() is False

@@ -24,6 +24,15 @@ class Watchdog:
         state = self.registry.snapshot()
         directory = os.path.dirname(self.path)
         os.makedirs(directory, mode=0o700, exist_ok=True)
+        self._write_state(self.path, state)
+        # H7: keep a last-good copy beside the state file. If the state file
+        # is later damaged, restore() falls back to this copy instead of
+        # losing every lane's paused/dead state and reviving lanes as on.
+        self._write_state(self.path + ".bak", state)
+
+    @staticmethod
+    def _write_state(path, state):
+        directory = os.path.dirname(path)
         descriptor, temporary = tempfile.mkstemp(prefix=".lanes-", dir=directory)
         try:
             if os.name != "nt":
@@ -32,7 +41,7 @@ class Watchdog:
                 json.dump(state, handle, allow_nan=False, sort_keys=True)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temporary, self.path)
+            os.replace(temporary, path)
             if os.name != "nt":
                 directory_fd = os.open(directory, os.O_RDONLY)
                 try:
@@ -43,16 +52,22 @@ class Watchdog:
             if os.path.exists(temporary):
                 os.remove(temporary)
 
-    def restore(self):
+    def _load_state(self, path):
         try:
-            with open(self.path, encoding="utf-8") as handle:
+            with open(path, encoding="utf-8") as handle:
                 state = json.load(handle)
-        except FileNotFoundError:
-            return False
-        except (OverflowError, TypeError, ValueError):
-            return False
+        except (OSError, OverflowError, TypeError, ValueError):
+            return None
         try:
             self.registry.restore(state)
         except (OverflowError, TypeError, ValueError):
-            return False
-        return True
+            return None
+        return state
+
+    def restore(self):
+        if self._load_state(self.path) is not None:
+            return True
+        # Damaged (or missing) state file: try the last-good copy before
+        # giving up. If neither copy is good, the registry stays empty —
+        # no lane is reported alive — never silently switched back on.
+        return self._load_state(self.path + ".bak") is not None

@@ -756,3 +756,30 @@ def test_reconcile_requires_label_to_survive_final_reread():
     ).reconcile_job(7)
 
     assert result["reason"] == "stale"
+
+
+def test_fetch_jobs_saves_full_text_before_shortening():
+    # H8: a long request keeps its ending — the full body is saved (and
+    # journalled) before the 6000-char copy is made.
+    body = "start-" + ("x" * 7000) + "-THE ENDING"
+
+    def run(args, **kwargs):
+        return Result(
+            [
+                {
+                    "number": 5,
+                    "title": "long",
+                    "body": body,
+                    "assignees": [{"login": "copilot-swe-agent"}],
+                }
+            ]
+        )
+
+    ledger = MemoryLedger()
+    lane = GitHubLane("o/r", ledger, runner=run)
+    jobs = lane.fetch_jobs()
+    assert len(jobs[0]["text"]) == 6000
+    assert lane.full_text("issue-5") == body
+    assert any(
+        event["state"] == "request-saved" for event in ledger.entries("issue-5")
+    )

@@ -29,7 +29,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rounds", type=int, default=5)
     args = parser.parse_args(argv)
 
-    queue = Queue(Path(args.queue_root))
+    # One job record: the panel SQLite store is the record of job state;
+    # the queue writes through to it. If the store cannot open here (for
+    # example a queue root inside the repository, which the store refuses),
+    # say so plainly and run queue-only rather than pretending it is wired.
+    store = None
+    try:
+        from panel.jobs import JobStore
+        store = JobStore(Path(args.queue_root) / "panel-jobs.sqlite3")
+    except Exception as error:  # noqa: BLE001 - reported, not hidden
+        print("canonical job store not wired: %s" % error, file=sys.stderr)
+    queue = Queue(Path(args.queue_root), store=store)
     job = queue.get(args.job)
     cache = SetupCache(Path(args.queue_root))
     if not cache.fresh():
