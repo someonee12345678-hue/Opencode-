@@ -10,8 +10,9 @@ appends the survivors to:
     research/library/status.csv
     research/arxiv/2026/seen_ids.txt
 
-The topic rules are the ones in ``research/arxiv/recon.py``: the library's
-topics and the same keyword table. The arXiv parser is recon.py's own
+The topic rules are the 30 questions in
+``research/keywords/keywords_v2.json``, scored with the same rules as
+``research/keywords/score_papers.py``. The arXiv parser is recon.py's own
 parser, reused as it is.
 
 Nothing here downloads a PDF, writes an email address into the repository,
@@ -37,11 +38,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
-for _extra in (REPO_ROOT / "research" / "arxiv", REPO_ROOT / "phone" / "llm"):
+for _extra in (REPO_ROOT / "research" / "arxiv", REPO_ROOT / "phone" / "llm",
+               REPO_ROOT / "research" / "keywords"):
     if str(_extra) not in sys.path:
         sys.path.insert(0, str(_extra))
 
 import recon  # noqa: E402
+import score_papers  # noqa: E402
 
 INDEX_REL = "research/arxiv/2026/index.csv"
 STATUS_REL = "research/library/status.csv"
@@ -50,6 +53,51 @@ CHECKPOINT_NAME = "checkpoint.json"
 
 INDEX_HEADER = list(recon.HEADER)
 STATUS_HEADER = ["arxiv_id", "tier", "reason", "updated"]
+
+KEYWORDS_PATH = REPO_ROOT / "research" / "keywords" / "keywords_v2.json"
+
+
+def load_questions(path=KEYWORDS_PATH):
+    """Return the keywords_v2 questions as the harvest's topic table.
+
+    Keys are the topic numbers written into index.csv (1 to 30, in
+    question order); each value holds the question id, its text (used as
+    the topic name) and its phrases.
+    """
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    table = {}
+    for number, (qid, question) in enumerate(
+            sorted(data["questions"].items()), 1):
+        table[number] = {
+            "id": qid,
+            "name": question["question"],
+            "phrases": list(question["phrases"]),
+        }
+    return table
+
+
+QUESTIONS = load_questions()
+_V2 = None
+
+
+def _v2():
+    """The compiled keywords_v2 scoring tables (score_papers.load)."""
+    global _V2
+    if _V2 is None:
+        _V2 = score_papers.load(str(KEYWORDS_PATH))
+    return _V2
+
+
+def search_phrases(topic):
+    """A question's phrases that may be searched on their own.
+
+    Weak words are left out: on their own they are too loose to ask a
+    source about (score_papers only counts them with company).
+    """
+    weak = _v2()["_weak"]
+    return [p for p in QUESTIONS.get(topic, {}).get("phrases") or []
+            if p not in weak]
 
 MAX_NEW_PAPERS = 300
 MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
@@ -146,28 +194,35 @@ def title_hash(title):
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
 
 
-def count_keyword(keyword, text):
-    """Count a keyword in text, with a left word boundary only.
-
-    This is recon.py's counting rule: "quantiz" matches "quantization",
-    while "rag" does not match "storage" and "law" does not match "flaw".
-    """
-    return len(re.findall(r"(?<![a-z])" + re.escape(keyword), text))
-
-
 def keyword_score(paper, topic):
-    """Score a paper for one topic with keywords only. No model is involved."""
-    title = (paper.get("title") or "").lower()
-    abstract = (paper.get("abstract") or "").lower()
-    total = 0
-    for keyword in recon.SCORE_KEYWORDS.get(topic, []):
-        total += 3 * count_keyword(keyword, title) + count_keyword(keyword, abstract)
-    return total
+    """Score a paper for one question, with the keywords_v2 rules.
+
+    This is score_papers.py's per-question rule, so the harvest and the
+    library ranking agree: the paper needs a context word somewhere in
+    its title or abstract, and the question matches when one of its
+    phrases hits strongly (a non-weak phrase anywhere, or any phrase in
+    the title) or more than one of its phrases hits at all. A title hit
+    weighs 3, an abstract hit 1. No model is involved.
+    """
+    k = _v2()
+    qid = QUESTIONS[topic]["id"]
+    title = " ".join((paper.get("title") or "").lower().split())
+    abstract = " ".join((paper.get("abstract") or "").lower().split())
+    text = title + " . " + abstract
+    if not any(c.search(text) for c in k["_ctx"]):
+        return 0
+    hits = [(p, 3 if rx.search(title) else 1)
+            for p, rx in k["_q"][qid] if rx.search(text)]
+    strong = any(p not in k["_weak"] or w == 3 for p, w in hits)
+    if not hits or not (strong or len(hits) > 1):
+        return 0
+    return sum(w for _, w in hits)
 
 
 def assign_topics(paper):
-    """Return the library topics a paper belongs to, by keyword only."""
-    return sorted(topic for topic in recon.TOPICS if keyword_score(paper, topic) > 0)
+    """Return the keywords_v2 questions a paper belongs to, by keyword only."""
+    return sorted(topic for topic in QUESTIONS
+                  if keyword_score(paper, topic) > 0)
 
 
 def paper_keys(paper):
@@ -776,31 +831,28 @@ class Fetcher:
 
 
 def nightly_topics(phrase_index=0, limit=NIGHTLY_TOPIC_LIMIT):
-    """Return the topics to ask OpenAlex and Semantic Scholar about tonight.
+    """Return the questions to ask OpenAlex and Semantic Scholar about tonight.
 
-    Adding topics must not add requests, so at most ``limit`` topics are asked
-    each night. Topics 8 and 9 are asked every night so their first phrase goes
-    out first and each night advances it. The remaining slots rotate through
-    the original topics with ``phrase_index``, so every one is reached again
-    within a week.
+    Adding questions must not add requests, so at most ``limit`` questions
+    are asked each night. The window rotates through all 30 questions with
+    ``phrase_index``, so every question is reached again within five
+    nights.
     """
-    newest = [topic for topic in sorted(recon.TOPICS) if topic > 7]
-    core = [topic for topic in sorted(recon.TOPICS) if topic <= 7]
-    slots = max(0, limit - len(newest))
-    if len(core) <= slots:
-        return newest + core
-    start = int(phrase_index) % len(core)
-    rotated = [core[(start + offset) % len(core)] for offset in range(slots)]
-    return newest + rotated
+    numbers = sorted(QUESTIONS)
+    if len(numbers) <= limit:
+        return numbers
+    start = int(phrase_index) % len(numbers)
+    return [numbers[(start + offset) % len(numbers)]
+            for offset in range(limit)]
 
 
 def topic_phrase(topic, phrase_index=0):
-    """Return one search phrase of a topic, without the quote marks.
+    """Return one search phrase of a question, without the quote marks.
 
-    The phrases are used in order: each night's phrase_index picks the next
-    one, wrapping around when the list is exhausted.
+    The phrases are used in order: each night's phrase_index picks the
+    next one, wrapping around when the list is exhausted.
     """
-    phrases = recon.TOPICS.get(topic, {}).get("phrases") or []
+    phrases = search_phrases(topic)
     if not phrases:
         return ""
     index = int(phrase_index) % len(phrases)
@@ -1134,7 +1186,7 @@ def summary_lines(result):
         pairs = []
         for arxiv_id in sorted(suggested):
             topic = suggested[arxiv_id]
-            name = recon.TOPICS.get(topic, {}).get("name", "")
+            name = QUESTIONS.get(topic, {}).get("name", "")
             suffix = " (%s)" % name if name else ""
             pairs.append("%s -> %s%s" % (arxiv_id, topic, suffix))
         lines.append("Suggested topics (local model): " + ", ".join(pairs))
@@ -1169,8 +1221,8 @@ def resolve_sources(name):
 def topic_menu():
     """Return the library's topic numbers and names, for the local model."""
     return "; ".join(
-        "%d=%s" % (number, recon.TOPICS[number]["name"])
-        for number in sorted(recon.TOPICS)
+        "%d=%s" % (number, QUESTIONS[number]["name"])
+        for number in sorted(QUESTIONS)
     )
 
 
@@ -1180,7 +1232,7 @@ def topic_number(text):
     if not match:
         return None
     number = int(match.group(1))
-    return number if 1 <= number <= len(recon.TOPICS) else None
+    return number if 1 <= number <= len(QUESTIONS) else None
 
 
 class LocalTagger:
@@ -1277,7 +1329,7 @@ def tag_shortlist(papers, tagger=None, limit=SHORTLIST_TAG_LIMIT):
             topic = tagger.suggest(paper)
         except Exception:
             break
-        if isinstance(topic, int) and 1 <= topic <= len(recon.TOPICS):
+        if isinstance(topic, int) and 1 <= topic <= len(QUESTIONS):
             paper["suggested_topic"] = topic
             tagged += 1
     return tagged
@@ -1473,7 +1525,7 @@ def open_pull_request(repo_root, repo, branch, title, body, run=None):
 def topic_list():
     """Return the library's topics as a list for a prompt."""
     return ", ".join(
-        "%d: %s" % (topic, recon.TOPICS[topic]["name"]) for topic in sorted(recon.TOPICS)
+        "%d: %s" % (topic, QUESTIONS[topic]["name"]) for topic in sorted(QUESTIONS)
     )
 
 
@@ -1492,13 +1544,13 @@ def parse_topic_answer(text):
             if isinstance(value, bool):
                 return None
             if isinstance(value, int):
-                return value if 1 <= value <= len(recon.TOPICS) else None
+                return value if 1 <= value <= len(QUESTIONS) else None
             if isinstance(value, str) and value.strip().isdigit():
                 number = int(value.strip())
-                return number if 1 <= number <= len(recon.TOPICS) else None
+                return number if 1 <= number <= len(QUESTIONS) else None
     if cleaned.isdigit():
         number = int(cleaned)
-        return number if 1 <= number <= len(recon.TOPICS) else None
+        return number if 1 <= number <= len(QUESTIONS) else None
     return None
 
 
@@ -1594,7 +1646,7 @@ def tag_shortlist(papers, tagger=None, limit=MAX_NEW_PAPERS):
             continue
         if isinstance(topic, bool) or not isinstance(topic, int):
             continue
-        if not 1 <= topic <= len(recon.TOPICS):
+        if not 1 <= topic <= len(QUESTIONS):
             continue
         paper["suggested_topic"] = topic
         count += 1

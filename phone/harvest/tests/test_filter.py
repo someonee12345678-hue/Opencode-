@@ -26,7 +26,7 @@ def paper(**overrides):
         "topics": [],
         "link": "https://arxiv.org/abs/2612.02448",
         "github_links": "",
-        "abstract": "We study the lost in the middle problem.",
+        "abstract": "We study the lost in the middle problem for LLM agents.",
         "doi": "10.48550/arxiv.2612.02448",
         "source": "arxiv",
     }
@@ -38,19 +38,21 @@ class TopicTest(unittest.TestCase):
     def test_a_lost_in_the_middle_paper_is_topic_one(self):
         self.assertEqual(harvest.assign_topics(paper()), [1])
 
-    def test_a_software_factory_paper_is_topic_eight(self):
+    def test_a_software_factory_paper_is_topic_twenty_one(self):
         factory = paper(
             title="Automated program repair on SWE-bench",
-            abstract="Patch generation and unit test generation verify each fix.",
+            abstract="Patch generation and unit test generation verify "
+                     "each fix by coding agents.",
         )
-        self.assertIn(8, harvest.assign_topics(factory))
+        self.assertIn(21, harvest.assign_topics(factory))
 
-    def test_an_offline_brain_paper_is_topic_nine(self):
+    def test_an_offline_brain_paper_is_topics_five_and_six(self):
         brain = paper(
             title="Automatic context pruning for an offline agent",
             abstract="Session memory is compacted under an agent supervisor.",
         )
-        self.assertIn(9, harvest.assign_topics(brain))
+        self.assertIn(5, harvest.assign_topics(brain))
+        self.assertIn(6, harvest.assign_topics(brain))
 
     def test_a_paper_with_no_topic_words_has_no_topic(self):
         unrelated = paper(
@@ -69,10 +71,12 @@ class TopicTest(unittest.TestCase):
         self.assertEqual(harvest.assign_topics(unrelated), [])
 
     def test_the_title_counts_more_than_the_abstract(self):
-        titled = paper(title="Retrieval augmented generation", abstract="")
-        buried = paper(title="A new benchmark", abstract="retrieval augmented generation")
+        titled = paper(title="Lost in the middle",
+                       abstract="Language model agents and their prompts.")
+        buried = paper(title="A new benchmark",
+                       abstract="Lost in the middle in language model agents.")
         self.assertGreater(
-            harvest.keyword_score(titled, 2), harvest.keyword_score(buried, 2)
+            harvest.keyword_score(titled, 1), harvest.keyword_score(buried, 1)
         )
 
 
@@ -89,21 +93,44 @@ def _parse_fixture(name):
 
 
 class ExistingFixtureTest(unittest.TestCase):
-    def test_topics_one_to_seven_keep_the_same_assignments(self):
+    def test_fixture_papers_get_their_keywords_v2_questions(self):
+        # The legal fixture scores [] under keywords_v2: its toy abstract
+        # has no AI context word, and the v2 rule needs one — score_papers
+        # scores it (0, {}) too, which is the agreement the switch wants.
         expected = {
-            "arxiv_feed.xml": [[1, 6], [7]],
-            "openalex_works.json": [[1], [2]],
-            "semanticscholar_papers.json": [[7], [2, 3]],
-            "hf_daily_papers.json": [[1], [4, 5]],
+            "arxiv_feed.xml": [[1, 5], [23]],
+            "openalex_works.json": [[1], [14]],
+            "semanticscholar_papers.json": [[23], []],
+            "hf_daily_papers.json": [[1], [13, 17, 20]],
         }
         for name, wanted in expected.items():
             papers = _parse_fixture(name)
-            got = [
-                [topic for topic in harvest.assign_topics(p)
-                 if 1 <= topic <= 7]
-                for p in papers
-            ]
+            got = [harvest.assign_topics(p) for p in papers]
             self.assertEqual(got, wanted, name)
+
+
+class KeywordsV2Test(unittest.TestCase):
+    def test_the_table_is_the_thirty_questions_in_order(self):
+        self.assertEqual(len(harvest.QUESTIONS), 30)
+        self.assertEqual(
+            [harvest.QUESTIONS[n]["id"] for n in range(1, 31)],
+            ["Q%02d" % n for n in range(1, 31)],
+        )
+
+    def test_search_phrases_leave_out_the_weak_words(self):
+        weak = harvest._v2()["_weak"]
+        for topic in harvest.QUESTIONS:
+            for phrase in harvest.search_phrases(topic):
+                self.assertNotIn(phrase, weak)
+
+    def test_the_safety_limits_are_unchanged(self):
+        self.assertEqual(harvest.MAX_NEW_PAPERS, 300)
+        self.assertEqual(harvest.MAX_DOWNLOAD_BYTES, 50 * 1024 * 1024)
+        self.assertEqual(harvest.BATTERY_FLOOR, 30)
+        self.assertEqual(harvest.NIGHT_START_HOUR, 1)
+        self.assertEqual(harvest.NIGHT_END_HOUR, 6)
+        self.assertEqual(harvest.HOST_GAPS["export.arxiv.org"], 3.0)
+        self.assertEqual(harvest.NIGHTLY_TOPIC_LIMIT, 7)
 
 
 class KeyTest(unittest.TestCase):

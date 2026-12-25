@@ -28,6 +28,7 @@ The checks are:
 import argparse
 import csv
 import io
+import json
 import re
 import subprocess
 import sys
@@ -59,7 +60,22 @@ ALLOWED_PATHS = (INDEX_CSV, STATUS_CSV, LEDGER_CSV)
 ARXIV_ID_RE = re.compile(r"\d{4}\.\d{4,5}")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 LEDGER_LINE_RE = re.compile(r"^[a-z]+:\S+(?: [a-z]+:\S+)*$")
-TOPIC_COUNT = 9
+def _topic_count():
+    """The number of questions in the library's search list.
+
+    The list is research/keywords/keywords_v2.json; when it cannot be
+    read from this checkout, fall back to its known size, 30.
+    """
+    path = (Path(__file__).resolve().parents[2]
+            / "research" / "keywords" / "keywords_v2.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return len(json.load(f)["questions"])
+    except Exception:
+        return 30
+
+
+TOPIC_COUNT = _topic_count()
 
 
 def git(args, cwd):

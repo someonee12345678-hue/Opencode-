@@ -142,15 +142,15 @@ class IndexTest(unittest.TestCase):
 
     def test_a_topic_outside_the_library_is_refused(self):
         row = list(NEW_INDEX_ROW)
-        row[5] = "10"
+        row[5] = "31"
         failures, _new_ids = check_harvest.check_index(
             BASE_INDEX, BASE_INDEX + [row]
         )
         self.assertTrue(any("topic" in line for line in failures))
 
-    def test_topics_eight_and_nine_are_allowed(self):
+    def test_topics_up_to_thirty_are_allowed(self):
         row = list(NEW_INDEX_ROW)
-        row[5] = "8;9"
+        row[5] = "29;30"
         failures, _new_ids = check_harvest.check_index(
             BASE_INDEX, BASE_INDEX + [row]
         )
