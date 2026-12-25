@@ -1,0 +1,11 @@
+#!/bin/sh
+# chatgpt-share hook: installed by phone/chatgpt_share/install.sh.
+# Hands the shared link to the ChatGPT share receiver (which never
+# fetches it; it asks for the answer text instead), then chains to the
+# hook that was installed before it, if any.
+python3 "$HOME/.local/share/chatgpt-share/share_receiver.py" --url "$1"
+CHAIN="$HOME/bin/.termux-url-opener.before-chatgpt-share"
+if [ -x "$CHAIN" ]; then
+    exec "$CHAIN" "$@"
+fi
+exit 0
