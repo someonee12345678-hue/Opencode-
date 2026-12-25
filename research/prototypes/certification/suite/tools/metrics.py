@@ -92,12 +92,48 @@ def content_words(text):
     return {word for word in words if word not in STOP_WORDS and len(word) > 2}
 
 
-def claims_grounded(claims, quotes):
-    """Score claims against the quotes they cite.
+def _key_entry_for(claim, expected_claims):
+    """Return the answer-key entry that matches a claim, or None.
 
-    A claim is grounded when every quote it cites is one the engine holds, and
-    the claim's content words are mostly present in those quotes. Returns the
-    grounded rate and one detail record per claim.
+    A claim matches a key entry when its text and its citations are the same
+    as the entry's, after whitespace and quote-mark normalisation. The key is
+    the seed item's ``expected`` claims: made-up data only, held by the suite,
+    never shown to a model sitting the exam.
+    """
+    text = normalize(claim.get("text")).lower()
+    citations = sorted(str(c) for c in (claim.get("citations") or ()))
+    for entry in expected_claims or ():
+        if normalize(entry.get("text")).lower() != text:
+            continue
+        if sorted(str(c) for c in (entry.get("citations") or ())) != citations:
+            continue
+        return entry
+    return None
+
+
+def claims_grounded(claims, quotes, expected_claims=None):
+    """Score claims against the quotes they cite and, when given, the key.
+
+    B25 job 7 replaced the old rule, under which a claim counted as grounded
+    when 60% of its words appeared in a cited quote. That rule certified a
+    made-up model that reversed every claim, because a reversed claim keeps
+    almost all of its words. Word overlap is no longer enough.
+
+    A claim counts as grounded only when both of these hold:
+
+    * its quote is exact — when the claim carries a ``quote`` field, that
+      quote must appear word for word in one of the quotes it cites; and
+    * its reading is marked right against the answer key — when
+      ``expected_claims`` is given (the certification scorer always gives
+      it), the claim must match a key entry whose ``reading_correct`` is
+      true. A claim that is absent from the key, or whose key entry marks
+      the reading wrong, is not grounded, however many words it shares
+      with a quote.
+
+    Without a key there is nothing to mark a reading right against, so the
+    caller gets the exact-quote check plus the legacy word-overlap check;
+    that path is a helper for unit tests, never a certification verdict.
+    Returns the grounded rate and one detail record per claim.
     """
     quotes_by_id = {quote.get("id"): quote for quote in quotes or ()}
     details = []
@@ -107,21 +143,44 @@ def claims_grounded(claims, quotes):
         claim_words = content_words(claim.get("text"))
         quote_words = set()
         missing = []
+        cited_texts = []
         for quote_id in cited:
             quote = quotes_by_id.get(quote_id)
             if quote is None:
                 missing.append(quote_id)
                 continue
             quote_words |= content_words(quote.get("text"))
+            cited_texts.append(quote.get("text") or "")
+        reasons = []
         if not cited:
+            reasons.append("no citation")
+        if missing:
+            reasons.append("cited quote not held")
+        # The quote, when the claim carries one, must be exact.
+        quote_field = claim.get("quote")
+        quote_exact = None
+        if quote_field is not None:
+            quote_exact = any(quote_verbatim(quote_field, text) for text in cited_texts)
+            if not quote_exact:
+                reasons.append("quote is not exact")
+        if expected_claims is not None:
+            entry = _key_entry_for(claim, expected_claims)
+            if entry is None:
+                reasons.append("reading not in the answer key")
+            elif entry.get("reading_correct") is not True:
+                reasons.append("reading marked wrong in the answer key")
+            grounded = not reasons
+        elif not cited or missing:
             grounded = False
-        elif missing:
+        elif quote_exact is False:
             grounded = False
         elif not claim_words:
             grounded = True
         else:
             overlap = len(claim_words & quote_words)
             grounded = overlap >= 0.6 * len(claim_words)
+            if not grounded:
+                reasons.append("words not carried by the cited quotes")
         if grounded:
             grounded_count += 1
         details.append(
@@ -129,7 +188,9 @@ def claims_grounded(claims, quotes):
                 "text": claim.get("text"),
                 "citations": cited,
                 "missing_quotes": missing,
+                "quote_exact": quote_exact,
                 "grounded": grounded,
+                "reasons": reasons,
             }
         )
     if not claims:
