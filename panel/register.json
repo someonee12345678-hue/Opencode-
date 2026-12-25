@@ -1,206 +1,1460 @@
 {
   "sources": [
     "research/architecture/CAPABILITY_MAP_2026-12.md",
-    "research/architecture/LANE_LIMITS.md"
+    "research/architecture/LANE_LIMITS.md",
+    "research/architecture/API_GRADES_2026-12-25.md"
   ],
   "lanes": [
     {
-      "name": "webhook-engine", "provider": "unknown", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "codex",
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "Measure and review before enabling."
+      "name": "webhook-engine",
+      "provider": "unknown",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "codex",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "unknown",
+      "workaround": "Measure and review before enabling."
     },
     {
-      "name": "agent-framework", "provider": "unknown", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "codex",
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "Measure and review before enabling."
+      "name": "agent-framework",
+      "provider": "unknown",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "codex",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "unknown",
+      "workaround": "Measure and review before enabling."
     },
     {
-      "name": "codex", "provider": "openai", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "chatgpt",
-      "uses": ["build", "review"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "unknown",
+      "name": "codex",
+      "provider": "openai",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "chatgpt",
+      "uses": [
+        "build",
+        "review"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "unknown",
+      "workaround": "unknown",
       "evidence": "Owner reports active build and review use; no measured task scores."
     },
     {
-      "name": "folder-agent", "provider": "unknown", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "codex",
-      "uses": ["handoff files"],
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "manual handoff; stay under each site's character limit"},
+      "name": "folder-agent",
+      "provider": "unknown",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "codex",
+      "uses": [
+        "handoff files"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "manual handoff; stay under each site's character limit"
+      },
       "problems": "Slow; site character limits vary.",
       "workaround": "Use handoff files and keep each handoff under the destination site's character limit.",
       "evidence": "Owner reports active handoff use; research/architecture/DOCKER_OFFPHONE_2026-12.md."
     },
     {
-      "name": "chatgpt", "provider": "openai", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "muse",
-      "uses": ["review", "research"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "ok"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "unknown",
+      "name": "chatgpt",
+      "provider": "openai",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "muse",
+      "uses": [
+        "review",
+        "research"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "ok"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "unknown",
+      "workaround": "unknown",
       "evidence": "Owner reports active review and research use; no measured task scores."
     },
     {
-      "name": "copilot-agent", "provider": "github", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "codex",
-      "uses": ["build from GitHub issues"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "metered"},
-      "problems": "unknown", "workaround": "unknown",
+      "name": "copilot-agent",
+      "provider": "github",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "codex",
+      "uses": [
+        "build from GitHub issues"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "metered"
+      },
+      "problems": "unknown",
+      "workaround": "unknown",
       "evidence": "Owner reports active metered GitHub issue builds; no measured task scores."
     },
     {
-      "name": "factory", "provider": "github", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "copilot-agent",
-      "uses": ["public build jobs"],
-      "capabilities": {"chat": "ok", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "public jobs only; single factory queue"},
-      "problems": "Requires a trusted factory client.", "workaround": "Inject the existing factory queue client.", "evidence": "Factory queue adapter and offline tests."
+      "name": "factory",
+      "provider": "github",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "copilot-agent",
+      "uses": [
+        "public build jobs"
+      ],
+      "capabilities": {
+        "chat": "ok",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "public jobs only; single factory queue"
+      },
+      "problems": "Requires a trusted factory client.",
+      "workaround": "Inject the existing factory queue client.",
+      "evidence": "Factory queue adapter and offline tests."
     },
     {
-      "name": "qwen-paste", "provider": "qwen", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "folder-agent",
-      "uses": ["code"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paste only; owner sends by hand; no automated sends"},
-      "problems": "Terms ban bots.", "workaround": "Manual paste only; never send case text.",
+      "name": "qwen-paste",
+      "provider": "qwen",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "folder-agent",
+      "uses": [
+        "code"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "paste only; owner sends by hand; no automated sends"
+      },
+      "problems": "Terms ban bots.",
+      "workaround": "Manual paste only; never send case text.",
       "evidence": "Owner reports active manual use; research/architecture/LANE_LIMITS.md."
     },
     {
-      "name": "nvidia-minimax", "provider": "minimax", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "zen-deepseek",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "one run at a time", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "Slow under load; concurrent runs can receive 429.",
-      "workaround": "Run one at a time; wait and change lane on 429."
+      "name": "nvidia-minimax",
+      "provider": "minimax",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "zen-deepseek",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "weak",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "about 40 requests per minute reported by other free users (not published by NVIDIA); 429 storms measured",
+        "daily_allowance": "unknown",
+        "terms": "NVIDIA API Trial terms: research and development only; production needs NVIDIA AI Enterprise"
+      },
+      "problems": "Measured Dec 3-12: 193 OpenCode attempts, 150 hit the step time limit, 138 saw HTTP 429 (4,864 429 replies), 14 finished without an error (7%).",
+      "workaround": "Keep off for agent jobs. If used at all: one call at a time, single short prompts, back off on 429 and switch provider.",
+      "account": "NVIDIA build key (GitHub secret NVIDIA_API_KEY)",
+      "grades": {
+        "coding": "F measured",
+        "tool_calling": "unknown",
+        "reliability": "F measured",
+        "cost": "A free",
+        "terms_fit": "D trial only"
+      },
+      "checked": "2026-12-25"
     },
     {
-      "name": "zen-deepseek", "provider": "deepseek", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "about 2.5–3 calls per minute measured", "daily_allowance": "free cap; reset unknown", "terms": "unknown"},
-      "problems": "Free allowance can be exhausted.",
-      "workaround": "Wait and change lane on 429; split large jobs."
+      "name": "zen-deepseek",
+      "provider": "deepseek",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "nvidia-minimax",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "about 2.5–3 calls per minute measured",
+        "daily_allowance": "free cap; reset unknown",
+        "terms": "free models answer only through the OpenCode client; DeepSeek V4.1 Flash Free: provider keeps no data and does not train; paid rate $0.12 in / $0.48 out per million (60% off now)"
+      },
+      "problems": "Measured Dec 2-12: 191 attempts, 162 finished without an error (85%), median 6.2 minutes, 4 hit the free cap, 10 timed out. Free use needs OpenCode, which is off.",
+      "workaround": "Never legal work (DeepSeek). To use without OpenCode, use the paid Zen rate or the same model on another account.",
+      "account": "OpenCode Zen key (GitHub secret OPENCODE)",
+      "grades": {
+        "coding": "B measured (clean finish, not merge rate)",
+        "tool_calling": "ok measured",
+        "reliability": "B measured",
+        "cost": "A free",
+        "terms_fit": "C OpenCode client only; never legal"
+      },
+      "checked": "2026-12-25"
     },
     {
-      "name": "groq", "provider": "openai", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "131072 advertised; effective unknown", "rate": "8000 tokens per minute", "daily_allowance": "200000 tokens", "terms": "unknown"},
-      "problems": "OpenCode requests exceed the per-minute limit.",
-      "workaround": "Do not use for OpenCode."
+      "name": "groq",
+      "provider": "openai",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "nvidia-minimax",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "weak",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "131072 advertised; effective unknown",
+        "rate": "10 requests per minute, 8,000 tokens per minute (Groq free page, read Dec 25)",
+        "daily_allowance": "100 requests and 200,000 tokens per day now; Micah's Dec runs showed a 1,000-request daily header",
+        "terms": "unknown"
+      },
+      "problems": "Measured Dec 4-12: 139 OpenCode attempts, none finished; 119 got 413 (request over 8,000 tokens per minute), 131 hit the daily token cap.",
+      "workaround": "Only single calls under about 3,000 prompt tokens plus 1,000 output: sorting, tagging, short checks. Never agent loops.",
+      "account": "Groq key (GitHub secret GROQ_API_KEY)",
+      "grades": {
+        "coding": "F in agents, unknown for single calls",
+        "tool_calling": "unknown",
+        "reliability": "F measured in agents",
+        "cost": "A free",
+        "terms_fit": "B"
+      },
+      "checked": "2026-12-25"
     },
     {
-      "name": "opencode-mimo", "provider": "mimo", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "Coding offer is not a measured pass rate.", "workaround": "Measure before certification."
+      "name": "opencode-mimo",
+      "provider": "mimo",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "nvidia-minimax",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "Coding offer is not a measured pass rate.",
+      "workaround": "Measure before certification."
     },
     {
-      "name": "opencode-nemotron", "provider": "nvidia", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "Coding offer is not a measured pass rate.", "workaround": "Measure before certification."
+      "name": "opencode-nemotron",
+      "provider": "nvidia",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "nvidia-minimax",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "NVIDIA trial use only through Zen; use is logged; no personal or confidential data"
+      },
+      "problems": "Coding offer is not a measured pass rate.",
+      "workaround": "Measure before certification.",
+      "checked": "2026-12-25"
     },
     {
-      "name": "deepseek-web", "provider": "deepseek", "target": "phone",
-      "on": false, "kid_safe": false, "automatic": false, "backup": "claude-web",
-      "capabilities": {"chat": "ok", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "no per-minute cap reported", "daily_allowance": "unknown", "terms": "unknown"},
+      "name": "deepseek-web",
+      "provider": "deepseek",
+      "target": "phone",
+      "on": false,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "claude-web",
+      "capabilities": {
+        "chat": "ok",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "no per-minute cap reported",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
       "problems": "Cannot run tests; app must be open; checkout can block jobs.",
       "workaround": "Run tests independently; resolve checkout state."
     },
     {
-      "name": "claude-web", "provider": "anthropic", "target": "phone",
-      "on": false, "kid_safe": false, "automatic": false, "backup": "deepseek-web",
-      "capabilities": {"chat": "ok", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "manual only"},
-      "problems": "App must be open; cannot run tests.", "workaround": "Use manual review and independent tests."
+      "name": "claude-web",
+      "provider": "anthropic",
+      "target": "phone",
+      "on": false,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "deepseek-web",
+      "capabilities": {
+        "chat": "ok",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "manual only"
+      },
+      "problems": "App must be open; cannot run tests.",
+      "workaround": "Use manual review and independent tests."
     },
     {
-      "name": "qwen-web", "provider": "qwen", "target": "phone",
-      "on": false, "kid_safe": false, "automatic": false, "backup": "deepseek-web",
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paste only; no automated sends"},
-      "problems": "Selectors unproven; terms ban bots.", "workaround": "Manual paste only; never send case text."
+      "name": "qwen-web",
+      "provider": "qwen",
+      "target": "phone",
+      "on": false,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "deepseek-web",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "paste only; no automated sends"
+      },
+      "problems": "Selectors unproven; terms ban bots.",
+      "workaround": "Manual paste only; never send case text."
     },
     {
-      "name": "glm-5.3", "provider": "zhipu", "target": "phone",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "chatgpt",
-      "uses": ["takes information and waits for approval before acting"],
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "every action requires owner approval"},
-      "problems": "unknown", "workaround": "unknown",
-      "evidence": "Owner reports use in Termux on the phone; task abilities and limits are unmeasured."
+      "name": "glm-5.3",
+      "provider": "zhipu",
+      "target": "phone",
+      "on": true,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "chatgpt",
+      "uses": [
+        "takes information and waits for approval before acting"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "every action requires owner approval"
+      },
+      "problems": "Dec 25: an invalid Oathbreaker key (HTTP 401) stopped all three Hermes model lanes at once.",
+      "workaround": "Hermes needs at least 64K context, so the 8K phone model can't be its fallback; add a second provider account so one key can't stop everything.",
+      "evidence": "Owner reports use in Termux on the phone; task abilities and limits are unmeasured.",
+      "account": "Oathbreaker (one key and one balance shared with every oathbreaker-* lane)",
+      "checked": "2026-12-25"
     },
     {
-      "name": "phone-qwen3", "provider": "qwen", "target": "phone",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "2.6 output tokens per second measured", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "Slow and unsuitable for writing code.", "workaround": "Use for sorting, tagging and short summaries when a matching task is defined."
+      "name": "phone-qwen3",
+      "provider": "qwen",
+      "target": "phone",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "2.6 output tokens per second measured",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "Slow and unsuitable for writing code.",
+      "workaround": "Use for sorting, tagging and short summaries when a matching task is defined."
     },
     {
-      "name": "local-olmo", "provider": "ai2", "target": "laptop",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "weak", "code": "weak", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "32768 measured", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "Base model has instruction-following limitations.", "workaround": "Measure task capability before enabling."
+      "name": "local-olmo",
+      "provider": "ai2",
+      "target": "laptop",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "weak",
+        "code": "weak",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "32768 measured",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "Base model has instruction-following limitations.",
+      "workaround": "Measure task capability before enabling."
     },
     {
-      "name": "claude-opus-reference", "provider": "anthropic", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
-      "problems": "Legal reasoning score is a proxy, not a certification.", "workaround": "Measure task capability before enabling."
+      "name": "claude-opus-reference",
+      "provider": "anthropic",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "1000000 advertised; effective unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "paid reference"
+      },
+      "problems": "Legal reasoning score is a proxy, not a certification.",
+      "workaround": "Measure task capability before enabling."
     },
     {
-      "name": "claude-haiku-reference", "provider": "anthropic", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
-      "problems": "Legal reasoning proxy is below the value band.", "workaround": "Measure task capability before enabling."
+      "name": "claude-haiku-reference",
+      "provider": "anthropic",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "1000000 advertised; effective unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "paid reference"
+      },
+      "problems": "Legal reasoning proxy is below the value band.",
+      "workaround": "Measure task capability before enabling."
     },
     {
-      "name": "gpt-reference", "provider": "openai", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "1050000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
-      "problems": "Legal reasoning score is a proxy, not a certification.", "workaround": "Measure task capability before enabling."
+      "name": "gpt-reference",
+      "provider": "openai",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "1050000 advertised; effective unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "paid reference"
+      },
+      "problems": "Legal reasoning score is a proxy, not a certification.",
+      "workaround": "Measure task capability before enabling."
     },
     {
-      "name": "gemini", "provider": "google", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "about 20 requests per day reported", "terms": "public data only"},
-      "problems": "Low reported daily allowance for agent jobs.", "workaround": "Use for one-shot reads after capability is measured."
+      "name": "gemini",
+      "provider": "google",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "1000000 advertised; effective unknown",
+        "rate": "unknown",
+        "daily_allowance": "250,000 free input tokens per day for gemini-3.5-flash-lite (quota error in Micah's Dec runs)",
+        "terms": "free tier prompts may be used to improve Google products and read by reviewers: public text only; Micah's rule keeps it off"
+      },
+      "problems": "Measured: all 9 OpenCode attempts that reached it hit the free daily token quota.",
+      "workaround": "Use for one-shot reads after capability is measured.",
+      "account": "Google AI Studio key (GitHub secret GEMINI_API_KEY)",
+      "grades": {
+        "coding": "unknown",
+        "reliability": "F measured on free tier",
+        "cost": "A free",
+        "terms_fit": "F for private, legal or kid text"
+      },
+      "checked": "2026-12-25"
     },
     {
-      "name": "muse", "provider": "unknown", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "chatgpt",
-      "blocked_sources": ["folder-agent"],
-      "uses": ["review"],
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "ok"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "unknown",
+      "name": "muse",
+      "provider": "unknown",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "chatgpt",
+      "blocked_sources": [
+        "folder-agent"
+      ],
+      "uses": [
+        "review"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "ok"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "unknown",
+      "workaround": "unknown",
       "evidence": "Owner reports operational review use; no measured task scores."
     },
     {
-      "name": "phone", "provider": "phone-node", "target": "phone",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "codex",
-      "uses": ["night coding", "scrape"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "ok", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "one job at a time", "daily_allowance": "unknown", "terms": "charging and Wi-Fi during configured night window"},
+      "name": "phone",
+      "provider": "phone-node",
+      "target": "phone",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "codex",
+      "uses": [
+        "night coding",
+        "scrape"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "ok",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "one job at a time",
+        "daily_allowance": "unknown",
+        "terms": "charging and Wi-Fi during configured night window"
+      },
       "problems": "Requires a configured phone node and private bridge.",
       "workaround": "Use the router backup when a safe failure is reported."
+    },
+    {
+      "name": "oathbreaker-glm-5.3",
+      "provider": "zhipu",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "Oathbreaker terms (read Dec 25): lawful use; you are responsible for agents and retries; no relying on output for legal decisions about others without professional review; abliterated model (refusals removed), so the harness must enforce every rule itself"
+      },
+      "problems": "Rate limits not published; untested on his setup since the key fix.",
+      "workaround": "Main coding and planning lane; review its work with a non-GLM lane.",
+      "account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "price_usd_per_million": {
+        "input": 3.0,
+        "cached": 0.3,
+        "output": 4.0,
+        "member_input": 2.25,
+        "member_output": 3.0
+      },
+      "grades": {
+        "coding": "B sourced",
+        "tool_calling": "B sourced (Toolathlon 73.0, vendor)",
+        "reliability": "unknown",
+        "cost": "C",
+        "terms_fit": "B; legal code ok, legal answers need review"
+      },
+      "harness": {
+        "min_context_for_hermes": 65536,
+        "retries": 2,
+        "on_401": "pause every Oathbreaker lane and tell Micah",
+        "on_402_or_balance": "pause every Oathbreaker lane",
+        "on_429": "wait for retry-after, then a lane on another account",
+        "verify": [
+          "tests really ran",
+          "diff applies",
+          "no legal text if provider is deepseek"
+        ]
+      },
+      "evidence": "Z.ai model card via MindStudio: Terminal-Bench 2.1 88.2, DeepSWE 66.9; Neurohive Dec 24: Terminal-Bench 4.1 41.2% with Claude Code.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "oathbreaker-glm-5.4",
+      "provider": "zhipu",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "Oathbreaker terms (read Dec 25): lawful use; you are responsible for agents and retries; no relying on output for legal decisions about others without professional review; abliterated model (refusals removed), so the harness must enforce every rule itself"
+      },
+      "problems": "New; no measured run.",
+      "workaround": "Try against GLM-5.3 on the same fictional tasks before routing work.",
+      "account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "price_usd_per_million": {
+        "input": 3.0,
+        "cached": 0.3,
+        "output": 4.0,
+        "member_input": 2.25,
+        "member_output": 3.0
+      },
+      "grades": {
+        "coding": "B sourced (Neurohive composite 54.7)",
+        "tool_calling": "unknown",
+        "reliability": "unknown",
+        "cost": "C",
+        "terms_fit": "B"
+      },
+      "harness": {
+        "min_context_for_hermes": 65536,
+        "retries": 2,
+        "on_401": "pause every Oathbreaker lane and tell Micah",
+        "on_402_or_balance": "pause every Oathbreaker lane",
+        "on_429": "wait for retry-after, then a lane on another account",
+        "verify": [
+          "tests really ran",
+          "diff applies",
+          "no legal text if provider is deepseek"
+        ]
+      },
+      "evidence": "Neurohive Dec 24: composite 54.7, Terminal-Bench 4.1 44.2%.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "oathbreaker-glm-5.3-flash",
+      "provider": "zhipu",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "Oathbreaker terms (read Dec 25): lawful use; you are responsible for agents and retries; no relying on output for legal decisions about others without professional review; abliterated model (refusals removed), so the harness must enforce every rule itself"
+      },
+      "problems": "Hermes primary today; Z.ai sells the same model for $0.15/$0.50.",
+      "workaround": "Background tasks, quick edits, sorting and first drafts.",
+      "account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "price_usd_per_million": {
+        "input": 0.4,
+        "cached": 0.05,
+        "output": 1.2,
+        "member_input": 0.3,
+        "member_output": 0.9
+      },
+      "grades": {
+        "coding": "C sourced (Neurohive composite 37.0)",
+        "tool_calling": "unknown",
+        "reliability": "unknown",
+        "cost": "B",
+        "terms_fit": "B"
+      },
+      "harness": {
+        "min_context_for_hermes": 65536,
+        "retries": 2,
+        "on_401": "pause every Oathbreaker lane and tell Micah",
+        "on_402_or_balance": "pause every Oathbreaker lane",
+        "on_429": "wait for retry-after, then a lane on another account",
+        "verify": [
+          "tests really ran",
+          "diff applies",
+          "no legal text if provider is deepseek"
+        ]
+      },
+      "evidence": "Neurohive Dec 24: Terminal-Bench 4.1 42.4%; Artificial Analysis index 57 (via eesel).",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "oathbreaker-kimi-k3.1-pro",
+      "provider": "moonshot",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "1,000,000 advertised",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "Oathbreaker terms (read Dec 25): lawful use; you are responsible for agents and retries; no relying on output for legal decisions about others without professional review; abliterated model (refusals removed), so the harness must enforce every rule itself"
+      },
+      "problems": "Slow (30.8 tokens a second measured by Artificial Analysis) and wordy; outside bug tests below its vendor claims.",
+      "workaround": "Hard problems and second opinions only; cap output tokens and give long timeouts.",
+      "account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "price_usd_per_million": {
+        "input": 4.5,
+        "cached": 0.45,
+        "output": 7.0,
+        "member_input": 3.375,
+        "member_output": 5.25
+      },
+      "grades": {
+        "coding": "B sourced, mixed outside tests",
+        "tool_calling": "B sourced (Toolathlon 76.5 for K3)",
+        "reliability": "unknown",
+        "cost": "D",
+        "terms_fit": "B"
+      },
+      "harness": {
+        "min_context_for_hermes": 65536,
+        "retries": 2,
+        "on_401": "pause every Oathbreaker lane and tell Micah",
+        "on_402_or_balance": "pause every Oathbreaker lane",
+        "on_429": "wait for retry-after, then a lane on another account",
+        "verify": [
+          "tests really ran",
+          "diff applies",
+          "no legal text if provider is deepseek"
+        ],
+        "max_output_tokens": "set a cap; it writes about 1.5x the median"
+      },
+      "evidence": "Moonshot: Terminal-Bench 4.0 65.7, DeepSWE 75.5; BuildMVPFast: 36 of 105 planted bugs; AA Coding Agent Index 49.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "oathbreaker-deepseek-v4.1-flash-1214",
+      "provider": "deepseek",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "1,000,000 advertised",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "Oathbreaker terms (read Dec 25): lawful use; you are responsible for agents and retries; no relying on output for legal decisions about others without professional review; abliterated model (refusals removed), so the harness must enforce every rule itself"
+      },
+      "problems": "DeepSeek model: never legal work. Members get about $1 a day free (shared ceiling may apply).",
+      "workaround": "Best cheap non-legal coder; review with GLM or Kimi.",
+      "account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "price_usd_per_million": {
+        "input": 0.4,
+        "cached": 0.05,
+        "output": 1.2,
+        "member_input": 0.3,
+        "member_output": 0.9
+      },
+      "grades": {
+        "coding": "A sourced (AA Coding Agent Index 49, top open model)",
+        "tool_calling": "B sourced (built for parallel tool calls)",
+        "reliability": "unknown on Oathbreaker; Zen free variant 85% clean finishes measured",
+        "cost": "A with membership",
+        "terms_fit": "C never legal"
+      },
+      "harness": {
+        "min_context_for_hermes": 65536,
+        "retries": 2,
+        "on_401": "pause every Oathbreaker lane and tell Micah",
+        "on_402_or_balance": "pause every Oathbreaker lane",
+        "on_429": "wait for retry-after, then a lane on another account",
+        "verify": [
+          "tests really ran",
+          "diff applies",
+          "no legal text if provider is deepseek"
+        ]
+      },
+      "evidence": "CryptoBriefing Dec 14: Coding Agent Index 49, Terminal-Bench 4.1 54%; Neurohive composite 63.4.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "oathbreaker-deepseek-v4.1-flash-fast",
+      "provider": "deepseek",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "Oathbreaker terms (read Dec 25): lawful use; you are responsible for agents and retries; no relying on output for legal decisions about others without professional review; abliterated model (refusals removed), so the harness must enforce every rule itself"
+      },
+      "problems": "Older 1017 checkpoint; no free daily allowance; never legal.",
+      "workaround": "Only when speed matters more than cost.",
+      "account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "price_usd_per_million": {
+        "input": 0.5,
+        "cached": 0.05,
+        "output": 1.5,
+        "member_input": 0.375,
+        "member_output": 1.125
+      },
+      "grades": {
+        "coding": "B sourced",
+        "tool_calling": "unknown",
+        "reliability": "unknown",
+        "cost": "B",
+        "terms_fit": "C never legal"
+      },
+      "harness": {
+        "min_context_for_hermes": 65536,
+        "retries": 2,
+        "on_401": "pause every Oathbreaker lane and tell Micah",
+        "on_402_or_balance": "pause every Oathbreaker lane",
+        "on_429": "wait for retry-after, then a lane on another account",
+        "verify": [
+          "tests really ran",
+          "diff applies",
+          "no legal text if provider is deepseek"
+        ]
+      },
+      "evidence": "Oathbreaker pricing page, read Dec 25.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "oathbreaker-qwen4-35b",
+      "provider": "qwen",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "Oathbreaker terms (read Dec 25): lawful use; you are responsible for agents and retries; no relying on output for legal decisions about others without professional review; abliterated model (refusals removed), so the harness must enforce every rule itself"
+      },
+      "problems": "Micah's rule keeps Qwen on Qwen4(-Max); this cheaper Qwen4 size waits for his word.",
+      "workaround": "Owner decision before any use.",
+      "account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
+      "price_usd_per_million": {
+        "input": 0.16,
+        "cached": 0.02,
+        "output": 0.48,
+        "member_input": 0.12,
+        "member_output": 0.36
+      },
+      "grades": {
+        "coding": "unknown",
+        "tool_calling": "unknown",
+        "reliability": "unknown",
+        "cost": "A",
+        "terms_fit": "owner decision"
+      },
+      "harness": {
+        "min_context_for_hermes": 65536,
+        "retries": 2,
+        "on_401": "pause every Oathbreaker lane and tell Micah",
+        "on_402_or_balance": "pause every Oathbreaker lane",
+        "on_429": "wait for retry-after, then a lane on another account",
+        "verify": [
+          "tests really ran",
+          "diff applies",
+          "no legal text if provider is deepseek"
+        ]
+      },
+      "evidence": "Oathbreaker pricing page, read Dec 25.",
+      "checked": "2026-12-25",
+      "owner_only": true
+    },
+    {
+      "name": "kado-deepseek",
+      "provider": "deepseek",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "about 64,000 input tokens before overflow",
+        "rate": "60 requests per minute, 5 at once",
+        "daily_allowance": "1,000 requests and 2,000,000 tokens per UTC day; overflow model after 200 requests",
+        "terms": "needs a pseudonymous safety_identifier; privacy terms not read"
+      },
+      "problems": "Its own listing says it is not built for coding agents or batch jobs; may add sponsored offers to context.",
+      "workaround": "Research questions only, never legal, kid, private or client text; check every claim against its sources.",
+      "account": "Kado (GitHub secret KADO_API_KEY)",
+      "price_usd_per_million": {
+        "input": 0,
+        "output": 0
+      },
+      "grades": {
+        "coding": "not for agents",
+        "tool_calling": "unknown",
+        "reliability": "B measured (20 of 25 research runs succeeded, 5 cancelled)",
+        "cost": "A free",
+        "terms_fit": "C research only"
+      },
+      "harness": {
+        "concurrency": 5,
+        "verify": [
+          "sources_present",
+          "no_legal_text"
+        ],
+        "on_429": "stop for the UTC day"
+      },
+      "evidence": "free-llm.com Kado listing, read Dec 25; Opencode- deepseek-research.yml runs.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "zai-glm-5.3-flash",
+      "provider": "zhipu",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "Z.ai API terms not read; Coding Plan usage policy bans non-coding use"
+      },
+      "problems": "No Z.ai key found in his repos: candidate, not owned. A 429 can mean balance, overload, plan expiry or usage cap (inner code says which).",
+      "workaround": "Second provider for GLM so Oathbreaker can't stop everything; same model 62% cheaper on input.",
+      "account": "none yet (candidate)",
+      "price_usd_per_million": {
+        "input": 0.15,
+        "cached": 0.03,
+        "output": 0.5
+      },
+      "grades": {
+        "coding": "C sourced",
+        "tool_calling": "unknown",
+        "reliability": "unknown",
+        "cost": "A",
+        "terms_fit": "B; Coding Plan is coding-only and bans other use"
+      },
+      "harness": {
+        "on_429": {
+          "1113": "pause lane: no balance",
+          "1302": "slow down",
+          "1305": "retry later",
+          "1308": "wait until stated reset",
+          "1309": "pause: plan expired",
+          "1310": "wait for weekly or monthly reset",
+          "1313": "stop: fair-use limit"
+        },
+        "verify": [
+          "tests really ran"
+        ]
+      },
+      "evidence": "Z.ai pricing and error-code pages, read Dec 25.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "zai-glm-4.7-flash-free",
+      "provider": "zhipu",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "Free; limits not published; candidate, not owned.",
+      "workaround": "Small background jobs after a measured trial.",
+      "account": "none yet (candidate)",
+      "price_usd_per_million": {
+        "input": 0,
+        "output": 0
+      },
+      "grades": {
+        "coding": "unknown",
+        "tool_calling": "unknown",
+        "reliability": "unknown",
+        "cost": "A free",
+        "terms_fit": "unknown"
+      },
+      "harness": {
+        "verify": [
+          "tests really ran"
+        ]
+      },
+      "evidence": "Z.ai pricing page, read Dec 25.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "cerebras-free",
+      "provider": "openai",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "5 requests and 30,000 uncached tokens per minute",
+        "daily_allowance": "1,000,000 tokens per day",
+        "terms": "unknown"
+      },
+      "problems": "Candidate, not owned. gpt-oss-120b and qwen-3.8-27b on the free trial.",
+      "workaround": "Short single calls; 30,000 tokens a minute fits a 10,000-token prompt, unlike Groq.",
+      "account": "none yet (candidate)",
+      "price_usd_per_million": {
+        "input": 0,
+        "output": 0
+      },
+      "grades": {
+        "coding": "unknown",
+        "tool_calling": "unknown",
+        "reliability": "unknown",
+        "cost": "A free",
+        "terms_fit": "unknown"
+      },
+      "harness": {
+        "verify": [
+          "tests really ran"
+        ],
+        "on_429": "wait a minute"
+      },
+      "evidence": "Cerebras rate-limit page, read Dec 25.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "openrouter-free",
+      "provider": "unknown",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "20 requests per minute",
+        "daily_allowance": "50 requests a day, 1,000 after $10 of lifetime credit",
+        "terms": "unknown"
+      },
+      "problems": "Candidate, not owned. Model mix changes; each :free model has its own maker.",
+      "workaround": "Last-resort free fallback; name the exact model in each route.",
+      "account": "none yet (candidate)",
+      "price_usd_per_million": {
+        "input": 0,
+        "output": 0
+      },
+      "grades": {
+        "coding": "varies",
+        "tool_calling": "varies",
+        "reliability": "unknown",
+        "cost": "A free",
+        "terms_fit": "varies by model"
+      },
+      "harness": {
+        "on_402": "check error.metadata.limit_source",
+        "verify": [
+          "tests really ran"
+        ]
+      },
+      "evidence": "OpenRouter limits docs and blog, read Dec 25.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "sambanova",
+      "provider": "unknown",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "Earlier notes say Micah has a SambaNova key; never tested. Free tier has unpublished limits; card tier gives 20M tokens a day.",
+      "workaround": "Test with one tiny request before listing any ability.",
+      "account": "SambaNova (key reported, unverified)",
+      "price_usd_per_million": "unknown",
+      "grades": {
+        "coding": "unknown",
+        "tool_calling": "unknown",
+        "reliability": "unknown",
+        "cost": "unknown",
+        "terms_fit": "unknown"
+      },
+      "harness": {
+        "verify": [
+          "tests really ran"
+        ]
+      },
+      "evidence": "SambaNova rate-limit page, read Dec 25; research/tools/PROVIDERS.md.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "cloudflare-workers-ai",
+      "provider": "unknown",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "10,000 neurons per day, reset 00:00 UTC",
+        "terms": "unknown"
+      },
+      "problems": "Candidate, not owned. The big models (GLM-5.3, Kimi, DeepSeek) need the paid Workers plan.",
+      "workaround": "Tiny free jobs only.",
+      "account": "none yet (candidate)",
+      "price_usd_per_million": {
+        "free": "10,000 neurons per day",
+        "glm-5.3-flash": {
+          "input": 0.15,
+          "output": 0.5
+        }
+      },
+      "grades": {
+        "coding": "unknown",
+        "tool_calling": "unknown",
+        "reliability": "unknown",
+        "cost": "A free tier small",
+        "terms_fit": "unknown"
+      },
+      "harness": {
+        "verify": [
+          "tests really ran"
+        ]
+      },
+      "evidence": "Cloudflare Workers AI pricing page, read Dec 25.",
+      "checked": "2026-12-25"
+    },
+    {
+      "name": "mistral-experiment",
+      "provider": "mistral",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "free Experiment requests may train Mistral models"
+      },
+      "problems": "Candidate, not owned. Free Experiment plan requests may be used to train Mistral's models; needs a phone number.",
+      "workaround": "Public text only if ever used.",
+      "account": "none yet (candidate)",
+      "price_usd_per_million": {
+        "input": 0,
+        "output": 0
+      },
+      "grades": {
+        "coding": "unknown",
+        "tool_calling": "unknown",
+        "reliability": "unknown",
+        "cost": "A free",
+        "terms_fit": "F for private, legal or kid text"
+      },
+      "harness": {
+        "verify": [
+          "tests really ran"
+        ]
+      },
+      "evidence": "Mistral help page, read Dec 25.",
+      "checked": "2026-12-25"
     }
   ]
 }
