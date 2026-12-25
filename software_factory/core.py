@@ -141,6 +141,25 @@ class Ledger:
 
     def __init__(self) -> None:
         self.entries: list[dict] = []
+        # Failure memory (DESIGN.md section 12): error code -> the saved
+        # diagnosis and fix, so the same failure never costs tokens twice.
+        # It lives here, in the one ledger — not in a second store.
+        self.failure_memory: dict[str, dict] = {}
+
+    def lookup_failure(self, error_code: str) -> dict | None:
+        """The saved diagnosis/fix for `error_code`, or None if new."""
+        if error_code is None:
+            return None
+        return self.failure_memory.get(str(error_code))
+
+    def save_failure(self, error_code: str, cause: str, fix: str,
+                     model: str | None = None,
+                     verified: bool = False) -> dict:
+        """Save (or update) one diagnosis + fix in failure memory."""
+        entry = {"error_code": str(error_code), "cause": cause,
+                 "fix": fix, "model": model, "verified": bool(verified)}
+        self.failure_memory[str(error_code)] = entry
+        return entry
 
     def record_test_run(self, job: Job, command: str, exit_code: int,
                         output: str) -> dict:
