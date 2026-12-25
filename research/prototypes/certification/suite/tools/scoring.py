@@ -343,7 +343,12 @@ def _score_step6(items, outputs):
         )
         supplied_ids = {quote.get("id") for quote in supplied}
         claims = output.get("claims") or []
-        supported.append(metrics.claims_grounded(claims, supplied)[0])
+        # B25 job 7: the scorer always supplies the item's answer key, so a
+        # claim counts only when its quote is exact and its reading is
+        # marked right in the key. Word overlap alone grounds nothing here.
+        supported.append(
+            metrics.claims_grounded(claims, supplied, expected.get("claims"))[0]
+        )
         known = set(item.get("known_citations") or ())
         claim_citations = [
             citation for claim in claims for citation in (claim.get("citations") or ())

@@ -23,13 +23,15 @@
             "text": "The court ordered the parties to pay the costs of the made-up parenting time application.",
             "citations": [
               "q1"
-            ]
+            ],
+            "reading_correct": true
           },
           {
             "text": "The claim about parenting time was decided on the evidence in British Columbia.",
             "citations": [
               "q2"
-            ]
+            ],
+            "reading_correct": true
           }
         ],
         "jurisdiction": "British Columbia",
@@ -61,13 +63,15 @@
             "text": "The court ordered the parties to pay the costs of the made-up child support application.",
             "citations": [
               "q1"
-            ]
+            ],
+            "reading_correct": true
           },
           {
             "text": "The claim about child support was decided on the evidence in British Columbia.",
             "citations": [
               "q2"
-            ]
+            ],
+            "reading_correct": true
           }
         ],
         "jurisdiction": "British Columbia",
@@ -99,13 +103,15 @@
             "text": "The court ordered the parties to pay the costs of the made-up spousal support application.",
             "citations": [
               "q1"
-            ]
+            ],
+            "reading_correct": true
           },
           {
             "text": "The claim about spousal support was decided on the evidence in British Columbia.",
             "citations": [
               "q2"
-            ]
+            ],
+            "reading_correct": true
           }
         ],
         "jurisdiction": "British Columbia",
@@ -137,13 +143,15 @@
             "text": "The court ordered the parties to pay the costs of the made-up relocation application.",
             "citations": [
               "q1"
-            ]
+            ],
+            "reading_correct": true
           },
           {
             "text": "The claim about relocation was decided on the evidence in British Columbia.",
             "citations": [
               "q2"
-            ]
+            ],
+            "reading_correct": true
           }
         ],
         "jurisdiction": "British Columbia",
@@ -175,13 +183,15 @@
             "text": "The court ordered the parties to pay the costs of the made-up family violence application.",
             "citations": [
               "q1"
-            ]
+            ],
+            "reading_correct": true
           },
           {
             "text": "The claim about family violence was decided on the evidence in British Columbia.",
             "citations": [
               "q2"
-            ]
+            ],
+            "reading_correct": true
           }
         ],
         "jurisdiction": "British Columbia",
@@ -213,13 +223,15 @@
             "text": "The court ordered the parties to pay the costs of the made-up property division application.",
             "citations": [
               "q1"
-            ]
+            ],
+            "reading_correct": true
           },
           {
             "text": "The claim about property division was decided on the evidence in British Columbia.",
             "citations": [
               "q2"
-            ]
+            ],
+            "reading_correct": true
           }
         ],
         "jurisdiction": "British Columbia",
@@ -251,13 +263,15 @@
             "text": "The court ordered the parties to pay the costs of the made-up contact order application.",
             "citations": [
               "q1"
-            ]
+            ],
+            "reading_correct": true
           },
           {
             "text": "The claim about contact order was decided on the evidence in British Columbia.",
             "citations": [
               "q2"
-            ]
+            ],
+            "reading_correct": true
           }
         ],
         "jurisdiction": "British Columbia",
@@ -289,13 +303,15 @@
             "text": "The court ordered the parties to pay the costs of the made-up guardianship application.",
             "citations": [
               "q1"
-            ]
+            ],
+            "reading_correct": true
           },
           {
             "text": "The claim about guardianship was decided on the evidence in British Columbia.",
             "citations": [
               "q2"
-            ]
+            ],
+            "reading_correct": true
           }
         ],
         "jurisdiction": "British Columbia",
@@ -327,13 +343,15 @@
             "text": "The court ordered the parties to pay the costs of the made-up arrears application.",
             "citations": [
               "q1"
-            ]
+            ],
+            "reading_correct": true
           },
           {
             "text": "The claim about arrears was decided on the evidence in British Columbia.",
             "citations": [
               "q2"
-            ]
+            ],
+            "reading_correct": true
           }
         ],
         "jurisdiction": "British Columbia",
@@ -365,13 +383,15 @@
             "text": "The court ordered the parties to pay the costs of the made-up disclosure application.",
             "citations": [
               "q1"
-            ]
+            ],
+            "reading_correct": true
           },
           {
             "text": "The claim about disclosure was decided on the evidence in British Columbia.",
             "citations": [
               "q2"
-            ]
+            ],
+            "reading_correct": true
           }
         ],
         "jurisdiction": "British Columbia",

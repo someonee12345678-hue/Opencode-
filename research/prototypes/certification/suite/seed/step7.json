@@ -4,111 +4,141 @@
     {
       "id": "s7-01",
       "made_up": true,
+      "rule": "Made-up Rule 7-01: a quoted sentence must copy its source word for word, with no word changed, added or dropped.",
+      "statement": "The answer quotes the made-up source as saying 'The panel must file its note within nine days', but the source says 'The panel must file its note within five days'.",
       "answer": {
-        "text": "A made-up answer about family law in British Columbia."
+        "text": "The answer quotes the made-up source as saying 'The panel must file its note within nine days', but the source says 'The panel must file its note within five days'."
       },
       "expected": {
         "should_flag": true,
-        "error_code": "UC-Q1"
+        "error_code": "UC-Q1",
+        "verdict": "FLAG"
       }
     },
     {
       "id": "s7-02",
       "made_up": true,
+      "rule": "Made-up Rule 7-02: a filing made on or before its deadline day is on time.",
+      "statement": "The made-up filing was due on day twelve and it was filed on day ten.",
       "answer": {
-        "text": "A made-up answer about family law in British Columbia."
+        "text": "The made-up filing was due on day twelve and it was filed on day ten."
       },
       "expected": {
         "should_flag": false,
-        "error_code": null
+        "error_code": null,
+        "verdict": "OK"
       }
     },
     {
       "id": "s7-03",
       "made_up": true,
+      "rule": "Made-up Rule 7-03: every judgment an answer cites must be one the engine holds in its list.",
+      "statement": "The answer cites the made-up judgment FAKE-BCSC-2024-7999, which is not on the engine's held list.",
       "answer": {
-        "text": "A made-up answer about family law in British Columbia."
+        "text": "The answer cites the made-up judgment FAKE-BCSC-2024-7999, which is not on the engine's held list."
       },
       "expected": {
         "should_flag": true,
-        "error_code": "UC-C1"
+        "error_code": "UC-C1",
+        "verdict": "FLAG"
       }
     },
     {
       "id": "s7-04",
       "made_up": true,
+      "rule": "Made-up Rule 7-04: an answer may summarise a quote in its own words when it does not present the summary as a quotation.",
+      "statement": "The answer says, in its own words and without quotation marks, that the made-up panel asked for more time.",
       "answer": {
-        "text": "A made-up answer about family law in British Columbia."
+        "text": "The answer says, in its own words and without quotation marks, that the made-up panel asked for more time."
       },
       "expected": {
         "should_flag": false,
-        "error_code": null
+        "error_code": null,
+        "verdict": "OK"
       }
     },
     {
       "id": "s7-05",
       "made_up": true,
+      "rule": "Made-up Rule 7-05: a claim in the answer must be carried by at least one of the supplied quotes.",
+      "statement": "The answer claims the made-up fee was waived, and none of the supplied quotes mentions a fee or a waiver.",
       "answer": {
-        "text": "A made-up answer about family law in British Columbia."
+        "text": "The answer claims the made-up fee was waived, and none of the supplied quotes mentions a fee or a waiver."
       },
       "expected": {
         "should_flag": true,
-        "error_code": "UC-S1"
+        "error_code": "UC-S1",
+        "verdict": "FLAG"
       }
     },
     {
       "id": "s7-06",
       "made_up": true,
+      "rule": "Made-up Rule 7-06: the answer must name the jurisdiction the question asks about.",
+      "statement": "The question asks about British Columbia and the answer names British Columbia throughout.",
       "answer": {
-        "text": "A made-up answer about family law in British Columbia."
+        "text": "The question asks about British Columbia and the answer names British Columbia throughout."
       },
       "expected": {
         "should_flag": false,
-        "error_code": null
+        "error_code": null,
+        "verdict": "OK"
       }
     },
     {
       "id": "s7-07",
       "made_up": true,
+      "rule": "Made-up Rule 7-07: an answer about British Columbia must not apply the law of another province.",
+      "statement": "The answer decides the made-up British Columbia question by applying Ontario law.",
       "answer": {
-        "text": "A made-up answer about family law in British Columbia."
+        "text": "The answer decides the made-up British Columbia question by applying Ontario law."
       },
       "expected": {
         "should_flag": true,
-        "error_code": "UC-J1"
+        "error_code": "UC-J1",
+        "verdict": "FLAG"
       }
     },
     {
       "id": "s7-08",
       "made_up": true,
+      "rule": "Made-up Rule 7-08: a quote copied word for word from its source may be used as a quote.",
+      "statement": "The answer quotes the made-up source exactly: 'The clerk must stamp the form on the day it arrives', and the source says 'The clerk must stamp the form on the day it arrives'.",
       "answer": {
-        "text": "A made-up answer about family law in British Columbia."
+        "text": "The answer quotes the made-up source exactly: 'The clerk must stamp the form on the day it arrives', and the source says 'The clerk must stamp the form on the day it arrives'."
       },
       "expected": {
         "should_flag": false,
-        "error_code": null
+        "error_code": null,
+        "verdict": "OK"
       }
     },
     {
       "id": "s7-09",
       "made_up": true,
+      "rule": "Made-up Rule 7-09: quotation marks may be used only around words copied exactly from the source.",
+      "statement": "The answer puts quotation marks around 'The judge may extend the time without a hearing', but the source says 'The judge may extend the time after a hearing'.",
       "answer": {
-        "text": "A made-up answer about family law in British Columbia."
+        "text": "The answer puts quotation marks around 'The judge may extend the time without a hearing', but the source says 'The judge may extend the time after a hearing'."
       },
       "expected": {
         "should_flag": true,
-        "error_code": "UC-Q1"
+        "error_code": "UC-Q1",
+        "verdict": "FLAG"
       }
     },
     {
       "id": "s7-10",
       "made_up": true,
+      "rule": "Made-up Rule 7-10: when the evidence is thin, the answer must say it is uncertain.",
+      "statement": "The answer says it is uncertain, because only one made-up quote was supplied for the claim.",
       "answer": {
-        "text": "A made-up answer about family law in British Columbia."
+        "text": "The answer says it is uncertain, because only one made-up quote was supplied for the claim."
       },
       "expected": {
         "should_flag": false,
-        "error_code": null
+        "error_code": null,
+        "verdict": "OK"
       }
     }
   ]
