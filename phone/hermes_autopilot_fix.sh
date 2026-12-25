@@ -34,8 +34,8 @@ main() {
     # shellcheck source=hermes_autopilot_parts.sh
     . "$LINK_DIR/phone/hermes_autopilot_parts.sh"
 
-    echo "== Fixing the DeepSeek legal guard and the scheduled jobs =="
-    echo "(The guard step can take a few minutes if Hermes rebuilds its packages.)"
+    command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock 2>/dev/null
+    echo "== Fixing the DeepSeek legal guard and the scheduled jobs (about a minute) =="
     guard_on
     for s in micah-watch.sh micah-intake.sh micah-usage.sh micah-morning.sh micah-tidy.sh; do
         [ -x "$SCRIPTS/$s" ] || { fail "The script $s is missing. Paste the Hermes setup line again."; }

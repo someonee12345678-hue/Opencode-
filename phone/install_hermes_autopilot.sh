@@ -22,6 +22,7 @@ if ! command -v hermes >/dev/null 2>&1; then
     echo "FAIL Hermes isn't installed on this phone. Install the hermes-brain package first."
     exit 1
 fi
+command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock 2>/dev/null
 mkdir -p "$SCRIPTS" "$BIN" "$HOME/.termux/boot" "$HERMES_HOME/skills/micah-autopilot" \
          "$HERMES_HOME/logs" "$HOME/hermes-jobs" "$(dirname "$DB")"
 chmod 700 "$HOME/hermes-jobs" "$(dirname "$DB")"

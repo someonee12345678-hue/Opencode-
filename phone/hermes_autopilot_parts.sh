@@ -4,7 +4,8 @@
 #
 # Why these need fallbacks (found on Micah's phone, 25 Dec 2026):
 # - `hermes plugins enable` rebuilds Hermes's Python packages first, and on Termux that rebuild
-#   stops on pillow-heif (it needs libheif to compile). The guard itself needs no packages.
+#   stops on pillow-heif or gets Termux killed for memory. The guard needs no packages, so it is
+#   switched on in Hermes's settings instead.
 # - Hermes's Python on Termux has no time-zone database, so `--timezone America/Vancouver` is
 #   refused. Without it a job runs on the phone's own clock, which is already Vancouver time.
 
@@ -107,27 +108,13 @@ guard_on() {
     cp "$LINK_DIR/panel/hermes_link/plugin/micah_guard/plugin.yaml" \
        "$LINK_DIR/panel/hermes_link/plugin/micah_guard/__init__.py" "$GUARD_DIR/" \
         || { fail "Couldn't copy the micah-guard files into $GUARD_DIR."; return; }
+    # Never `hermes plugins enable` here: on Termux it rebuilds Hermes's packages, which fails on
+    # pillow-heif and can use so much memory that Android kills Termux (Micah's 25 Dec run). The
+    # guard needs no packages, so switching it on in Hermes's settings is all it takes.
     if guard_plugin_enabled; then
         plugin_ok=1
-    else
-        ap_log "hermes plugins enable micah-guard"
-        out=$(hermes plugins enable micah-guard --no-allow-tool-override 2>&1); echo "$out" >>"$AP_LOG"
-        if guard_plugin_enabled; then
-            plugin_ok=1
-        else
-            if echo "$out" | grep -qi "libheif\|pillow-heif" && command -v pkg >/dev/null 2>&1; then
-                # The package rebuild stops on pillow-heif. Give it the library it asks for, once.
-                ap_log "pkg install libheif"
-                pkg install -y libheif >>"$AP_LOG" 2>&1 \
-                    && timeout 900 hermes plugins enable micah-guard --no-allow-tool-override >>"$AP_LOG" 2>&1
-                guard_plugin_enabled && plugin_ok=1
-            fi
-            # Still off: switch it on in Hermes's settings directly. The guard uses no extra
-            # packages, so the rebuild isn't needed for it to load.
-            if [ "$plugin_ok" = 0 ] && guard_enable_by_config && guard_plugin_enabled; then
-                plugin_ok=1
-            fi
-        fi
+    elif guard_enable_by_config && guard_plugin_enabled; then
+        plugin_ok=1
     fi
     if guard_hook_install && guard_hook_works; then hook_ok=1; fi
     if [ "$plugin_ok" = 1 ] && [ "$hook_ok" = 1 ]; then

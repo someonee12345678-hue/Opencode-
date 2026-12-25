@@ -502,7 +502,7 @@ class FixLineTests(unittest.TestCase):
             self.assertEqual(len(jobs), 5)
             log = (home / ".hermes" / "logs" / "autopilot-install.log").read_text()
             self.assertIn("Unknown timezone", log)
-            self.assertIn("pillow-heif", log)
+            self.assertNotIn("plugins enable", log)  # the package rebuild got Termux killed
             again = subprocess.run(["bash", str(REPO / "phone" / "hermes_autopilot_fix.sh")], env=env,
                                    capture_output=True, text=True, timeout=300)
             self.assertIn("ALL FIXED", again.stdout)
