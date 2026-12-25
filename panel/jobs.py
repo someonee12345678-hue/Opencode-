@@ -162,6 +162,7 @@ class JobStore:
             validate(job)
             envelope = _encoded(job)
         steps, lanes = self._steps(job)
+        self._check_step_lanes(lanes)
         now = time.time()
         record = (
             job["id"], validate_json, envelope, "queued", _encoded(steps), 0,
@@ -195,6 +196,28 @@ class JobStore:
                 elif old_job != job:
                     raise ValueError("job id already exists with different content")
         return self.get(job["id"])
+
+    @staticmethod
+    def _check_step_lanes(lanes):
+        """Refuse to plan a step onto a lane that is off or paused.
+
+        The register plus the lane-overrides file say which lanes are on; checking
+        here, at planning, means a job never sits stuck on a dead lane until claim
+        time. "router picks" is decided later by the router's own eligibility rules.
+        """
+        # The base register only: a lane Micah paused in the overrides file is
+        # refused when the step is claimed (the pause layer's own rule), while a
+        # lane that is off or unknown in the register itself is refused here.
+        register = {item["name"]: item for item in load_register(overrides=False)}
+        for lane in lanes.values():
+            if lane == "router picks":
+                continue
+            entry = register.get(_LANE_ALIASES.get(lane, lane))
+            if entry is None:
+                raise ValueError("unknown step lane: %s" % lane)
+            if not entry["on"]:
+                raise ValueError(
+                    "step lane %s is off or paused; plan the step on an open lane" % lane)
 
     def _row(self, job_id):
         row = self.db.execute(

@@ -396,8 +396,54 @@ def coding(proc,n):
     tokens = request(n,"/tokenize",{"content":prompt*count,"add_special":True})["tokens"][:count]
     if len(tokens)!=count:
         raise ValueError
-    return request(n,"/completion",dict(prompt=tokens,n_predict=TABLE["generated"],
+    timings = request(n,"/completion",dict(prompt=tokens,n_predict=TABLE["generated"],
                    ignore_eos=True,cache_prompt=False,temperature=0))["timings"]
+    return timings, exam(proc,n)
+
+
+EXAM_TASKS = json.loads(r"""[{"name": "is_prime", "prompt": "Write a Python function is_prime(n) that returns True if n is a prime number, else False.", "tests": [[[2], true], [[4], false], [[17], true], [[1], false], [[0], false], [[29], true]]}, {"name": "unique_in_order", "prompt": "Write a Python function unique_in_order(items) that returns the items with duplicates removed, keeping the first occurrence of each.", "tests": [[[[1, 1, 2, 1, 3]], [1, 2, 3]], [[[]], []], [[["a", "a", "b"]], ["a", "b"]]]}, {"name": "count_words", "prompt": "Write a Python function count_words(text) that returns a dict counting how often each word appears in text. Words are separated by spaces.", "tests": [[["the cat the"], {"the": 2, "cat": 1}], [[""], {}], [["one"], {"one": 1}]]}, {"name": "fizzbuzz", "prompt": "Write a Python function fizzbuzz(n) that returns a list for the numbers 1 to n: 'Fizz' for multiples of 3, 'Buzz' for multiples of 5, 'FizzBuzz' for both, else the number itself.", "tests": [[[5], [1, 2, "Fizz", 4, "Buzz"]], [[15], [1, 2, "Fizz", 4, "Buzz", "Fizz", 7, 8, "Fizz", "Buzz", 11, "Fizz", 13, 14, "FizzBuzz"]]]}, {"name": "safe_divide", "prompt": "Write a Python function safe_divide(a, b) that returns a divided by b, or None when b is 0.", "tests": [[[10, 2], 5.0], [[1, 0], null], [[7, 2], 3.5]]}]""")
+
+
+def exam_code(answer):
+    """The Python code out of the model's answer (a fenced block, or the bare text)."""
+    match = re.search(r"```(?:python)?\n(.*?)```", answer or "", re.S)
+    body = match.group(1) if match else (answer or "")
+    return body if "def " in body else None
+
+
+def exam_check(task, code):
+    """Run one exam task's tests against the model's code, in a fresh Python."""
+    harness = ["import json, sys", code or "", "",
+               "task = json.loads(sys.argv[1])", "ok = True",
+               "for args, expected in task['tests']:",
+               "    try:",
+               "        ok = ok and " + task["name"] + "(*args) == expected",
+               "    except Exception:",
+               "        ok = False",
+               "print('EXAM-OK' if ok else 'EXAM-NO')"]
+    try:
+        proc = subprocess.run([sys.executable, "-c", "\n".join(harness), json.dumps(task)],
+                              capture_output=True, text=True, timeout=30,
+                              stdin=subprocess.DEVNULL)
+        return proc.returncode == 0 and "EXAM-OK" in proc.stdout
+    except Exception:
+        return False
+
+
+def exam(proc, n):
+    """The coding exam: Qwen writes each function, and its answers are run against tests."""
+    passed = 0
+    for task in EXAM_TASKS:
+        prompt = (task["prompt"] + "\nWrite only the Python function, in a code block. "
+                  "No examples, no tests of your own.")
+        try:
+            answer = request(n, "/completion", dict(
+                prompt=prompt, n_predict=400, temperature=0, cache_prompt=False))["content"]
+        except Exception:
+            answer = ""
+        if exam_check(task, exam_code(answer)):
+            passed += 1
+    return passed, len(EXAM_TASKS)
 
 
 def benchmark(a,row):
@@ -428,6 +474,7 @@ def benchmark(a,row):
         row["peak"] = max(row["peak"],resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
         if row["peak"]>a["budget"]:
             raise RuntimeError("Qwen4 used more than half the memory.")
+    t, (exam_passed, exam_total) = t
     row["timings"] = t
     if (not row["peak"] or t["prompt_n"]!=4032 or t["predicted_n"]!=64 or
         not all(math.isfinite(t[k]) and t[k]>0 for k in ("prompt_per_second","predicted_per_second"))):
@@ -435,7 +482,9 @@ def benchmark(a,row):
     speed = t["predicted_per_second"]
     row["speed"] = ("fast enough to use" if speed>=TABLE["fast"] else
                     "slow but works" if speed>=TABLE["slow"] else "too slow")
-    row["pass"] = True
+    row["fits"] = True  # finishing at all means the memory budget held (it stops the run if not)
+    row["exam"] = "%d of %d" % (exam_passed, exam_total)
+    row["pass"] = exam_passed == exam_total
 
 
 PROFILES = ROOT/"profiles.json"
@@ -689,7 +738,9 @@ def report(p,row):
              f"{round(p['ram']/GB,1) if isinstance(p['ram'],int) else UNKNOWN} GB memory",
              "Qwen4-35B-A3B "+a.get("quant",""),
              f"{speed:.2f} tokens/s | {row['speed']}" if row.get("speed") else "Speed unknown",
-             "PASS - within half the memory" if row.get("pass") else "FAIL",
+             "Memory: fits in half the computer" if row.get("fits") else "Memory: not measured",
+             ("Coding exam: %s - Qwen can code" % row["exam"]) if row.get("exam") else "Coding exam: not run",
+             "PASS - Qwen can code" if row.get("pass") else "FAIL",
              row.get("reason","Open your shortcut to start."),"Send a photo of this screen."]
     summary = "\n".join(lines)
     save(ROOT/"results.json",row)

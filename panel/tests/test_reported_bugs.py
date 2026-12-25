@@ -1,7 +1,8 @@
 """Bugs from the outside system audit Micah pasted on 25 Dec 2026, reproduced against this branch.
 
-Each test states the behaviour we want. It is marked expectedFailure while the bug is there, so
-the suite stays green; the batch that fixes a bug removes its marker (Opencode- batch B22).
+Each test states the behaviour we want. They were marked expectedFailure while the bugs were
+there; batch B22 (issue #715) fixed the bugs and removed the markers, so they now run as
+ordinary tests that must pass.
 """
 
 import json
@@ -14,7 +15,6 @@ from panel.tests.test_hermes_link import Base, FakeGitHub, answer
 
 
 class ReportedBugTests(Base):
-    @unittest.expectedFailure
     def test_a_model_saying_pass_does_not_set_the_passing_test_flag(self):
         """Bug 1: a lane's own 'RESULT: PASS' records last_test_result=True with no test run."""
         from panel.hermes_link import worker
@@ -23,7 +23,6 @@ class ReportedBugTests(Base):
         context = self.store.public_context(job_id)
         self.assertNotEqual(context["last_test_result"], True)
 
-    @unittest.expectedFailure
     def test_a_closed_issue_without_a_result_is_not_a_pass(self):
         """Bug 2: closing a relay issue with no result comment counts as a passed step."""
         from panel.hermes_link import github_relay
@@ -33,7 +32,6 @@ class ReportedBugTests(Base):
         found = github_relay.find_result(gh, "micah", number, "h-test", 1)
         self.assertFalse(found and found[0], found)
 
-    @unittest.expectedFailure
     def test_a_step_cannot_be_planned_onto_a_lane_that_is_off(self):
         """Bug 3: the job record accepts a step on a lane that is switched off (codex is off)."""
         from panel.register import load_register
@@ -42,7 +40,6 @@ class ReportedBugTests(Base):
         with self.assertRaises(ValueError):
             self.job([{"name": "code", "lane": off}])
 
-    @unittest.expectedFailure
     def test_a_corrupted_pause_file_keeps_lanes_paused(self):
         """Bug 4: an unreadable lane-overrides file is ignored, so every paused lane comes back on."""
         from panel.register import apply_lane_overrides
@@ -54,7 +51,6 @@ class ReportedBugTests(Base):
         result = apply_lane_overrides([dict(l) for l in lanes], path=path)
         self.assertFalse(result[0]["on"], "a damaged pause file switched a paused lane back on")
 
-    @unittest.expectedFailure
     def test_long_job_instructions_reach_the_worker_whole(self):
         """Bug 5: the worker prompt keeps only the first 6,000 characters of the job text."""
         from panel.hermes_link import worker
@@ -65,7 +61,6 @@ class ReportedBugTests(Base):
         self.assertTrue(seen)
         self.assertIn("FINAL RULE", seen[0])
 
-    @unittest.expectedFailure
     def test_usage_view_counts_auxiliary_model_use(self):
         """Bug 6: hermes-usage adds total_tokens only, missing compression/vision/title calls."""
         from panel.hermes_link import usage_view

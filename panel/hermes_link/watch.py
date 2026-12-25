@@ -66,6 +66,17 @@ def load_overrides():
         return {"paused": {}}
 
 
+def _write_overrides(data):
+    """Write the pauses file and its last-good backup together (see panel/register.py)."""
+    text = json.dumps(data, indent=1, sort_keys=True)
+    path = overrides_path()
+    common.write_private(path, text)
+    try:
+        path.with_name(path.name + ".bak").write_text(text, encoding="utf-8")
+    except OSError:
+        pass
+
+
 def set_pause(name, why, *, source="watch", until=None, until_ts=None):
     data = load_overrides()
     paused = data.setdefault("paused", {})
@@ -75,18 +86,18 @@ def set_pause(name, why, *, source="watch", until=None, until_ts=None):
     if until_ts:
         entry["until_ts"] = int(until_ts)
         paused[name] = entry  # a breaker pause always takes its new end time
-        common.write_private(overrides_path(), json.dumps(data, indent=1, sort_keys=True))
+        _write_overrides(data)
         return
     if paused.get(name, {}).get("why") != why:
         paused[name] = entry
-        common.write_private(overrides_path(), json.dumps(data, indent=1, sort_keys=True))
+        _write_overrides(data)
 
 
 def clear_pause(name, source="watch"):
     data = load_overrides()
     if data.get("paused", {}).get(name, {}).get("source") == source:
         del data["paused"][name]
-        common.write_private(overrides_path(), json.dumps(data, indent=1, sort_keys=True))
+        _write_overrides(data)
         return True
     return False
 
@@ -214,6 +225,7 @@ def heal_routing(store, now=None):
              and now >= e["until_ts"]]
     for name in stale:
         clear_pause(name, source="breaker")
+        breaker.arm_probe(name)  # half-open: exactly one job probes the lane before it is fully back
     breaker.reroute_paused(store)
     return []
 

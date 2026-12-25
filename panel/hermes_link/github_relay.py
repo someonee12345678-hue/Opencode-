@@ -147,8 +147,10 @@ def find_result(gh, owner, number, job_id, step_number):
         if marker.search(body):
             return True, "ChatGPT result posted on issue #%d" % number
     if issue.get("state") == "closed":
-        ok = issue.get("state_reason") != "not_planned"
-        return ok, "issue #%d closed%s" % (number, "" if ok else " as not planned")
+        # A closed issue with no result line is NOT a pass: the step stops here
+        # and the relay tells Micah (run_once stalls the job and notifies once).
+        # For code jobs, done means the pull request merged, never the issue closed.
+        return False, "issue #%d closed with no result line; the step is stopped, not passed" % number
     return None
 
 

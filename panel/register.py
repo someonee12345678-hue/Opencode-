@@ -374,18 +374,68 @@ def lane_overrides_path():
     return Path.home() / ".local" / "state" / "opencode-jobs" / "lane-overrides.json"
 
 
+_OVERRIDE_NOTIFIED = set()
+
+
+def _override_notify_once(key, text):
+    """Tell Micah once per damaged-file state; never let telling break the read."""
+    if key in _OVERRIDE_NOTIFIED:
+        return
+    _OVERRIDE_NOTIFIED.add(key)
+    try:
+        from panel.hermes_link import common
+        common.notify("Lane pause file damaged", text)
+    except Exception:
+        pass
+
+
+def _read_overrides_file(path):
+    """(data, raw) for a readable overrides file, else (None, None)."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+        data = json.loads(raw)
+    except (OSError, ValueError):
+        return None, None
+    return (data, raw) if isinstance(data, dict) else (None, None)
+
+
 def apply_lane_overrides(lanes, path=None, *, now=None):
     """Pause lanes that are out of allowance or broken right now.
 
     The overrides file can only switch a lane OFF (never on), so a stale or edited
     file can never turn on a lane Micah switched off. Each entry may carry an
     "until" date (YYYY-MM-DD); after that day the pause lapses by itself.
+
+    Fail closed: every good read refreshes a backup copy next to the file. If the
+    file itself is unreadable (cut off mid-write, damaged), the last good copy is
+    used instead and Micah is told once — a broken file never switches a paused
+    lane back on.
     """
     path = Path(path) if path is not None else lane_overrides_path()
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return lanes
+    backup = path.with_name(path.name + ".bak")
+    data, raw = _read_overrides_file(path)
+    if data is not None:
+        try:
+            old = backup.read_text(encoding="utf-8") if backup.exists() else None
+            if old != raw:
+                backup.write_text(raw, encoding="utf-8")
+        except OSError:
+            pass
+    else:
+        data, _ = _read_overrides_file(backup)
+        if data is not None:
+            _override_notify_once(
+                "backup:" + str(path),
+                "The lane pause file %s is damaged, so the last good copy is in use; "
+                "paused lanes stay paused." % path.name)
+        elif path.exists():
+            _override_notify_once(
+                "damaged:" + str(path),
+                "The lane pause file %s is damaged and no good copy exists; "
+                "no pauses could be read from it." % path.name)
+            return lanes
+        else:
+            return lanes
     paused = data.get("paused") if isinstance(data, dict) else None
     if not isinstance(paused, dict):
         return lanes

@@ -15,6 +15,18 @@ import threading
 
 from .screenshot_proof import _is_panel_ui_change
 
+TEXT_LIMIT = 20000  # same prompt budget as the phone worker: never cut text silently
+
+
+def bounded_text(text, limit=TEXT_LIMIT):
+    """Text whole up to the budget; past it, cut only with a visible note saying so."""
+    text = str(text or "")
+    if len(text) <= limit:
+        return text
+    return (text[:limit]
+            + "\n\n[This text was longer than the %d-character budget and was cut here; "
+              "the full text stays with the job record / source issue.]" % limit)
+
 
 class GitHubLane:
     COPILOT_LOGINS = frozenset(
@@ -184,7 +196,7 @@ class GitHubLane:
             jobs.append(
                 {
                     "id": "issue-%d" % number,
-                    "text": str(issue.get("body") or "")[:6000],
+                    "text": bounded_text(issue.get("body")),
                     "title": str(issue.get("title") or ""),
                     "number": number,
                     "url": str(issue.get("url") or ""),
@@ -294,7 +306,7 @@ class GitHubLane:
         expected_title = "Factory: " + str(job.get("title") or job["id"])[:180]
         expected_body = "%s\n\n%s" % (
             marker,
-            str(job.get("text") or "")[:6000],
+            bounded_text(job.get("text")),
         )
         files = job.get("files")
         if isinstance(files, list) and files and all(
