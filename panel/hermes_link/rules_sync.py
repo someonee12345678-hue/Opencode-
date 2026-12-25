@@ -37,6 +37,36 @@ def sync(soul_path=None, rules_path=RULES):
     return False
 
 
+AUTOPILOT_HEADING = "# Autopilot (Micah's playbook)"
+AUTOPILOT_BLOCK = AUTOPILOT_HEADING + """
+
+- You run Micah's bots on your own. Your playbook is the micah-autopilot skill: load it for every
+  shared-job step, every scheduled run, and when Micah asks what the bots are doing.
+- Work starts by itself: GitHub issues labelled hermes-job, steps in the shared job record, and the
+  scheduled micah- jobs. Don't wait for Micah to start anything.
+- Tell Micah only about problems and blockers, each with the link to the page he must open.
+
+"""
+
+
+def sync_autopilot(soul_path=None):
+    """Add (or refresh) the short autopilot section that points Hermes at its playbook."""
+    soul_path = soul_path or os.path.expanduser("~/.hermes/SOUL.md")
+    text = open(soul_path, encoding="utf-8").read() if os.path.exists(soul_path) else ""
+    pattern = re.compile(r"^# Autopilot[^\n]*\n.*?(?=^# |\Z)", re.S | re.M)
+    if pattern.search(text):
+        new = pattern.sub(lambda _m: AUTOPILOT_BLOCK, text, count=1)
+    else:
+        new = text.rstrip() + ("\n\n" if text.strip() else "") + AUTOPILOT_BLOCK
+    if new != text:
+        common.write_private(soul_path, new)
+        return True
+    return False
+
+
 if __name__ == "__main__":
-    print("Hermes rules updated from rules/HARD_RULES.md." if sync() else "Hermes rules already match.")
+    changed = sync()
+    if "--autopilot" in sys.argv:
+        changed = sync_autopilot() or changed
+    print("Hermes rules updated from rules/HARD_RULES.md." if changed else "Hermes rules already match.")
     sys.exit(0)

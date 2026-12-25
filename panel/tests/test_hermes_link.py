@@ -163,10 +163,11 @@ class McpTests(Base):
         self.assertTrue(reply["isError"])
 
     def test_refuses_a_lane_that_cannot_do_this_kind_of_job(self):
+        # glm-5.3 is on but has no measured code ability (Muse can code since PR #704).
         reply, _ = self.tool("jobs_create", title="t", text="x", kind="code",
-                             steps=[{"name": "review", "lane": "muse"}])
+                             steps=[{"name": "review", "lane": "glm-5.3"}])
         self.assertTrue(reply["isError"])
-        self.assertIn("muse", reply["content"][0]["text"])
+        self.assertIn("glm-5.3", reply["content"][0]["text"])
         _, made = self.tool("jobs_create", title="t", text="x", kind="report",
                             steps=[{"name": "review", "lane": "muse"}])
         self.assertEqual(made["step_lane"], "muse")

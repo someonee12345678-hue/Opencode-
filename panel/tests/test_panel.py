@@ -69,8 +69,11 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(muse["backup"], "chatgpt")
         self.assertFalse(muse["automatic"])
         self.assertEqual(muse["capabilities"]["report"], "ok")
+        # Code is backed by merged work (Opencode- PR #704, uclrcde PRs #71-#74).
+        self.assertEqual(muse["capabilities"]["code"], "ok")
+        self.assertIn("#704", muse["evidence"])
         self.assertTrue(all(value == "unknown" for kind, value in muse["capabilities"].items()
-                            if kind != "report"))
+                            if kind not in ("report", "code")))
         qwen = by_name["qwen-paste"]
         self.assertFalse(qwen["automatic"])
         self.assertIn("paste only", qwen["limits"]["terms"])

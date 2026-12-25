@@ -1,6 +1,7 @@
 """Load the evidence-backed lane register."""
 
 import json
+import time
 import os
 import sqlite3
 import threading
@@ -362,7 +363,47 @@ def default_lane_score_path():
     return root / "opencode" / "lane-scores.sqlite3"
 
 
-def load_register(path=None, *, score_store=None):
+def lane_overrides_path():
+    """The phone's own lane-health file (written by Hermes's lane watch), if any."""
+    override = os.environ.get("OPENCODE_LANE_OVERRIDES")
+    if override:
+        return Path(override).expanduser()
+    jobs_db = os.environ.get("OPENCODE_JOBS_DB")
+    if jobs_db:
+        return Path(jobs_db).expanduser().with_name("lane-overrides.json")
+    return Path.home() / ".local" / "state" / "opencode-jobs" / "lane-overrides.json"
+
+
+def apply_lane_overrides(lanes, path=None, *, now=None):
+    """Pause lanes that are out of allowance or broken right now.
+
+    The overrides file can only switch a lane OFF (never on), so a stale or edited
+    file can never turn on a lane Micah switched off. Each entry may carry an
+    "until" date (YYYY-MM-DD); after that day the pause lapses by itself.
+    """
+    path = Path(path) if path is not None else lane_overrides_path()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return lanes
+    paused = data.get("paused") if isinstance(data, dict) else None
+    if not isinstance(paused, dict):
+        return lanes
+    today = time.strftime("%Y-%m-%d", time.localtime(now if now is not None else time.time()))
+    for lane in lanes:
+        entry = paused.get(lane["name"])
+        if not isinstance(entry, dict):
+            continue
+        until = entry.get("until")
+        if isinstance(until, str) and until and today >= until:
+            continue
+        lane["on"] = False
+        lane["paused"] = str(entry.get("why", "paused on this phone"))[:200]
+    return lanes
+
+
+def load_register(path=None, *, score_store=None, overrides=True):
+    explicit = path is not None
     path = Path(path) if path is not None else Path(__file__).with_name("register.json")
     with path.open(encoding="utf-8") as source:
         lanes = json.load(source)["lanes"]
@@ -393,4 +434,6 @@ def load_register(path=None, *, score_store=None):
         for lane in lanes:
             if lane["name"] in measurements:
                 lane["measurements"] = measurements[lane["name"]]
+    if overrides and not explicit:
+        apply_lane_overrides(lanes)
     return lanes

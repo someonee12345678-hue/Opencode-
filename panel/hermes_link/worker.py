@@ -32,8 +32,9 @@ What the job asks:
 Earlier results on this job:
 {earlier}
 
-Do this step now with your tools. Follow Micah's rules. Do not ask Micah anything; if a
-risky command is refused, find another way or explain.
+Do this step now with your tools. Follow Micah's rules and the routing playbook in your
+micah-autopilot skill. Do not ask Micah anything; if a risky command is refused, find
+another way or explain. If another bot fits this step better, hand it over.
 End your reply with exactly one of these lines:
 RESULT: PASS - <one short line on what you did>
 RESULT: FAIL - <one short line on what stopped you>
@@ -70,8 +71,23 @@ def build_prompt(store, claim):
         earlier="\n".join(earlier) or "- none yet", lanes=", ".join(lanes))
 
 
+AUTOPILOT_SKILL = "micah-autopilot"
+
+
+def hermes_argv(prompt, usage_file=None):
+    """hermes -z with Micah's autopilot playbook preloaded when it is installed."""
+    argv = ["hermes"]
+    skill = os.path.expanduser("~/.hermes/skills/%s/SKILL.md" % AUTOPILOT_SKILL)
+    if os.path.exists(skill):
+        argv += ["-s", AUTOPILOT_SKILL]
+    if usage_file:
+        argv += ["--usage-file", str(usage_file)]
+    return argv + ["-z", prompt]
+
+
 def run_hermes(prompt):
-    proc = subprocess.run(["hermes", "-z", prompt], capture_output=True, text=True,
+    usage = common.jobs_dir() / ".usage" / ("%d-%d.json" % (time.time() * 1000, os.getpid()))
+    proc = subprocess.run(hermes_argv(prompt, usage), capture_output=True, text=True,
                           timeout=RUN_TIMEOUT, stdin=subprocess.DEVNULL)
     return proc.returncode, (proc.stdout or "") + (
         "\n[stderr]\n" + proc.stderr[-2000:] if proc.returncode and proc.stderr else "")

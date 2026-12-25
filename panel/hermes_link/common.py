@@ -120,3 +120,9 @@ def summary(record):
 
 def dumps(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+def last_decision(record):
+    decisions = record.get("decisions") or []
+    last = decisions[-1] if decisions else ""
+    return last if isinstance(last, str) else json.dumps(last)[:300]

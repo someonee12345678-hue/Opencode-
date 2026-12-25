@@ -22,6 +22,11 @@ from panel.hermes_link import common
 
 REPO = "someonee12345678-hue/Opencode-"
 LEASE_SECONDS = 7 * 86400
+# A GitHub lane that hasn't answered in this many hours hands the step to its backup.
+STALE_HOURS = {"chatgpt": 30, "muse": 36}
+WAKE_WORKFLOW = "wake-chatgpt.yml"
+WAKE_BRANCH = "chatgpt/wake"
+WAKE_EVERY_SECONDS = 1800
 RESULT_RE = r"(?im)^\s*job-result:\s*{job}/{step}\s+(PASS|FAIL)\b[ \t:-]*(.*)$"
 CHATGPT_MARKER = r"<!-- chatgpt-result:{issue}:[0-9a-fA-F]{{16}} -->"
 
@@ -49,8 +54,43 @@ class GitHub:
     def issue(self, number):
         return self._api("repos/%s/issues/%d" % (self.repo, number))
 
-    def comments(self, number):
-        return self._api("repos/%s/issues/%d/comments?per_page=100" % (self.repo, number))
+    def comments(self, number, repo=None):
+        return self._api("repos/%s/issues/%d/comments?per_page=100" % (repo or self.repo, number))
+
+    def labelled_issues(self, label, repo=None):
+        items = self._api("repos/%s/issues?state=open&per_page=100&labels=%s" % (repo or self.repo, label))
+        return [i for i in items or [] if "pull_request" not in i]
+
+    def owner_issues(self, owner, repo=None):
+        items = self._api("repos/%s/issues?state=open&per_page=100&sort=created&creator=%s"
+                          % (repo or self.repo, owner))
+        return [i for i in items or [] if "pull_request" not in i]
+
+    def comment(self, number, body, repo=None):
+        return self._api("-X", "POST", "repos/%s/issues/%d/comments" % (repo or self.repo, number),
+                         "-f", "body=" + body)
+
+    def dispatch(self, workflow, inputs=None, repo=None, ref="main"):
+        args = ["-X", "POST", "repos/%s/actions/workflows/%s/dispatches" % (repo or self.repo, workflow),
+                "-f", "ref=" + ref]
+        for key, value in (inputs or {}).items():
+            args += ["-f", "inputs[%s]=%s" % (key, value)]
+        proc = subprocess.run(["gh", "api", *args], capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0:
+            raise RuntimeError("gh api failed: %s" % proc.stderr.strip()[:200])
+        return True
+
+    def file_text(self, path, ref, repo=None):
+        import base64
+        data = self._api("repos/%s/contents/%s?ref=%s" % (repo or self.repo, path, ref))
+        return base64.b64decode(data.get("content") or "").decode("utf-8", "replace")
+
+    def pull(self, number, repo=None):
+        return self._api("repos/%s/pulls/%d" % (repo or self.repo, number))
+
+    def runs(self, repo=None, branch="main", per_page=30):
+        data = self._api("repos/%s/actions/runs?branch=%s&per_page=%d" % (repo or self.repo, branch, per_page))
+        return (data or {}).get("workflow_runs", [])
 
 
 def state_path():
@@ -136,8 +176,9 @@ def run_once(store, gh, lanes=None):
                 title = "%s (step %d: %s)" % (common.job_title(claim["job"]), claim["step_index"] + 1,
                                               claim["step"])
                 number = gh.create_issue(title[:200], issue_body(record, claim), label)
-                entry = {"issue": number, "lane": lane}
+                entry = {"issue": number, "lane": lane, "opened": time.time()}
                 events.append("opened:%s#%d" % (key, number))
+                # ChatGPT is woken for it by drive_chatgpt_wake once its current job is answered.
             entry["token"] = claim["lease_token"]
             state[key] = entry
             store.checkpoint(job_id, claim["lease_token"], {
@@ -150,6 +191,9 @@ def run_once(store, gh, lanes=None):
         job_id, step_index = key.rsplit("/", 1)
         found = find_result(gh, owner, entry["issue"], job_id, int(step_index) + 1)
         if found is None:
+            moved = move_if_stale(store, state, key, entry)
+            if moved:
+                events.append(moved)
             continue
         passed, reason = found
         saved = store.result(job_id, entry["token"], {
@@ -164,8 +208,102 @@ def run_once(store, gh, lanes=None):
         else:  # lease ran out: keep the issue, take the step again next pass, then record it
             entry.pop("token", None)
             events.append("retry:" + key)
+    try:
+        woke = drive_chatgpt_wake(gh, state, owner)
+        if woke:
+            events.append(woke)
+        state.get("_wake", {}).pop("error", None)
+    except Exception as exc:  # a GitHub hiccup must not stop the relay; the watch reports it
+        state.setdefault("_wake", {})["error"] = str(exc)[:200]
     save_state(state)
     return events
+
+
+def wake_chatgpt(gh, state, number):
+    """Start the ChatGPT wake workflow for one issue (Micah's ChatGPT task watches PR #701)."""
+    try:
+        gh.dispatch(WAKE_WORKFLOW, {"issue": str(number)})
+    except Exception as exc:
+        common.notify("ChatGPT wake failed", "issue #%d: %s" % (number, str(exc)[:120]))
+        return "wake-failed:#%d" % number
+    wakes = state.setdefault("_wake", {})
+    wakes["last"] = time.time()
+    wakes["issue"] = number
+    wakes.setdefault("since", {})[str(number)] = time.time()
+    return "woke-chatgpt:#%d" % number
+
+
+def _chatgpt_answered(gh, owner, number):
+    marker = re.compile(CHATGPT_MARKER.format(issue=number))
+    issue = gh.issue(number)
+    if issue.get("state") == "closed":
+        return True
+    return any((c.get("user") or {}).get("login", "").lower() == owner.lower()
+               and marker.search(c.get("body") or "") for c in gh.comments(number))
+
+
+def drive_chatgpt_wake(gh, state, owner, now=None):
+    """Keep ChatGPT busy: when the job it was woken for has its answer, wake the next one.
+
+    ChatGPT jobs are open issues labelled chatgpt-job. The wake branch's .wake/job.json
+    names the job ChatGPT is on. Once that job has ChatGPT's result comment (or is
+    closed), the oldest unanswered chatgpt-job issue gets the next wake. A job that
+    stays unanswered past STALE_HOURS is reported to Micah once.
+    """
+    now = now or time.time()
+    wakes = state.setdefault("_wake", {})
+    try:
+        current = json.loads(gh.file_text(".wake/job.json", WAKE_BRANCH)).get("issue_number")
+    except Exception:
+        current = None
+    since = wakes.setdefault("since", {})
+    if current is not None:
+        since.setdefault(str(current), now)
+        if not _chatgpt_answered(gh, owner, int(current)):
+            waited = now - since[str(current)]
+            if waited > STALE_HOURS["chatgpt"] * 3600 and wakes.get("told") != current:
+                wakes["told"] = current
+                common.notify("ChatGPT is stuck", "No answer on issue #%s for %d hours. Muse is the backup."
+                              % (current, waited // 3600))
+                return "chatgpt-stale:#%s" % current
+            return None
+    if now - wakes.get("last", 0) < WAKE_EVERY_SECONDS:
+        return None
+    for issue in sorted(gh.labelled_issues("chatgpt-job"), key=lambda i: i["number"]):
+        number = issue["number"]
+        if number == current or any((l.get("name") or "").lower() == "legal"
+                                    for l in issue.get("labels", []) if isinstance(l, dict)):
+            continue
+        if not _chatgpt_answered(gh, owner, number):
+            return wake_chatgpt(gh, state, number)
+    return None
+
+
+def move_if_stale(store, state, key, entry, now=None):
+    """A GitHub lane that hasn't answered in time hands its step to its backup by itself."""
+    now = now or time.time()
+    lane = entry.get("lane")
+    opened = entry.setdefault("opened", now)
+    if now - opened < STALE_HOURS.get(lane, 36) * 3600 or entry.get("told"):
+        return None
+    job_id, step_index = key.rsplit("/", 1)
+    backup = common.lane_map().get(lane, {}).get("backup")
+    hours = int((now - opened) // 3600)
+    if backup and common.lane_on(backup):
+        note = {"brief": "%s didn't answer issue #%d in %d hours, so %s takes this step."
+                         % (lane, entry["issue"], hours, backup),
+                "next_step": None}
+        if store.checkpoint(job_id, entry["token"], note, release=True, next_lane=backup):
+            common.notify("Lane moved", "%s was quiet on #%d for %d h; %s took over."
+                          % (lane, entry["issue"], hours, backup))
+            del state[key]
+            return "moved:%s->%s" % (key, backup)
+        entry.pop("token", None)  # lease ran out: the step is taken again next pass
+        return None
+    entry["told"] = True
+    common.notify("Job waiting", "%s hasn't answered issue #%d in %d hours and has no open backup."
+                  % (lane, entry["issue"], hours))
+    return "stale:" + key
 
 
 def main(argv=None):

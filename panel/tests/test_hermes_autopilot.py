@@ -1,0 +1,408 @@
+"""Hermes autopilot: routing, GitHub intake, lane watch, usage view, relay backups, installer."""
+
+import json
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from panel.tests.test_hermes_link import Base
+
+REPO = Path(__file__).resolve().parents[2]
+OWNER = "micah"
+
+
+def lanes(**changes):
+    from panel.register import load_register
+    result = {lane["name"]: lane for lane in load_register(overrides=False)}
+    for name, on in changes.items():
+        result[name.replace("_", "-")]["on"] = on
+    return result
+
+
+class RegisterOverlayTests(Base):
+    def write(self, data):
+        path = Path(os.environ["OPENCODE_JOBS_DB"]).with_name("lane-overrides.json")
+        path.write_text(json.dumps(data))
+        return path
+
+    def test_overlay_pauses_lanes_and_never_turns_one_on(self):
+        from panel.register import load_register
+        self.write({"paused": {"muse": {"why": "out"}, "gemini": {"why": "x"}}, "on": ["gemini"]})
+        by = {l["name"]: l for l in load_register()}
+        self.assertFalse(by["muse"]["on"])
+        self.assertEqual(by["muse"]["paused"], "out")
+        self.assertFalse(by["gemini"]["on"])
+        self.assertTrue(by["chatgpt"]["on"])
+
+    def test_dated_pause_lapses_by_itself(self):
+        from panel.register import apply_lane_overrides, load_register
+        path = self.write({"paused": {"muse": {"why": "out", "until": "2027-01-01"}}})
+        fresh = load_register(overrides=False)
+        before = apply_lane_overrides([dict(l) for l in fresh], path, now=time.mktime((2026, 12, 25, 12, 0, 0, 0, 0, -1)))
+        after = apply_lane_overrides([dict(l) for l in fresh], path, now=time.mktime((2027, 1, 1, 12, 0, 0, 0, 0, -1)))
+        self.assertFalse(next(l for l in before if l["name"] == "muse")["on"])
+        self.assertTrue(next(l for l in after if l["name"] == "muse")["on"])
+
+    def test_paused_lane_cannot_be_given_a_step(self):
+        self.write({"paused": {"muse": {"why": "out"}}})
+        self.store.create({"id": "j1", "text": "public", "kind": "report", "privacy": "public",
+                           "steps": [{"name": "report", "lane": "muse"}]})
+        try:
+            claim = self.store.claim("muse")
+        except PermissionError:
+            claim = None
+        self.assertIsNone(claim)
+
+
+class RouteTests(unittest.TestCase):
+    def plan(self, title, text="", labels=(), repo="someonee12345678-hue/Opencode-", **lane_changes):
+        from panel.hermes_link import autoroute
+        return autoroute.plan(title, text, labels, repo, lanes=lanes(**lane_changes))
+
+    def test_small_code_stays_on_the_phone(self):
+        p = self.plan("Fix the watchdog script")
+        self.assertEqual(p["kind"], "code")
+        self.assertEqual([s["lane"] for s in p["steps"]], ["hermes", "hermes", "hermes-backup", "hermes"])
+
+    def test_big_code_goes_to_muse_as_one_batch(self):
+        p = self.plan("Build the lane list screen [big]")
+        self.assertEqual(p["size"], "big")
+        self.assertEqual([(s["name"], s["lane"]) for s in p["steps"]],
+                         [("plan", "hermes"), ("code", "muse"), ("review", "hermes"), ("report", "hermes")])
+
+    def test_paused_muse_goes_to_its_backup_then_to_hermes(self):
+        p = self.plan("Research local model limits", labels=["big"], muse=False)
+        self.assertEqual(p["steps"][1]["lane"], "chatgpt")
+        p = self.plan("Research local model limits", labels=["big"], muse=False, chatgpt=False)
+        self.assertEqual(p["steps"][1]["lane"], "hermes")
+        self.assertTrue(p["why"])
+
+    def test_legal_work_never_leaves_the_phone(self):
+        for args in (("Write the quote checker [big]", "", (), "someonee12345678-hue/uclrcde"),
+                     ("Summarise the affidavit rules", "", ("big",), "someonee12345678-hue/Opencode-")):
+            p = self.plan(*args)
+            self.assertTrue(p["legal"])
+            self.assertTrue(all(s["lane"] in ("hermes", "hermes-backup") for s in p["steps"]), p["steps"])
+
+    def test_check_lines_add_phone_checks_after_the_code_step(self):
+        p = self.plan("Fix the parser", "Check: python3 -m pytest tests -q")
+        self.assertEqual([s["name"] for s in p["steps"]], ["plan", "code", "phone-checks", "review", "report"])
+        self.assertEqual(p["checks"][0]["argv"], ["python3", "-m", "pytest", "tests", "-q"])
+
+    def test_night_tag(self):
+        self.assertEqual(self.plan("Hermes: big scrape [night]")["when"], "night")
+
+
+class FakeGH:
+    def __init__(self):
+        self.issues = {}      # (repo, n) -> issue
+        self.posted = []
+        self.dispatched = []
+        self.wake_issue = None
+        self.comments_by = {}
+        self.run_list = {}
+        self.pull_state = "open"
+
+    def owner(self):
+        return OWNER
+
+    def add(self, repo, number, title, body="", labels=("hermes-job",), user=OWNER,
+            created="2099-01-01T00:00:00Z"):
+        self.issues[(repo, number)] = {"number": number, "title": title, "body": body,
+                                       "labels": [{"name": l} for l in labels], "user": {"login": user},
+                                       "created_at": created, "state": "open",
+                                       "html_url": "https://github.com/%s/issues/%d" % (repo, number)}
+
+    def labelled_issues(self, label, repo=None):
+        return [i for (r, n), i in sorted(self.issues.items()) if (repo is None or r == repo)
+                and any(l["name"] == label for l in i["labels"])]
+
+    def owner_issues(self, owner, repo=None):
+        return [i for (r, n), i in sorted(self.issues.items()) if r == repo and i["user"]["login"] == owner]
+
+    def comment(self, number, body, repo=None):
+        self.posted.append((repo, number, body))
+
+    def issue(self, number):
+        return next(i for (r, n), i in self.issues.items() if n == number)
+
+    def comments(self, number, repo=None):
+        return self.comments_by.get(number, [])
+
+    def file_text(self, path, ref, repo=None):
+        if self.wake_issue is None:
+            raise RuntimeError("no wake file")
+        return json.dumps({"issue_number": self.wake_issue})
+
+    def dispatch(self, workflow, inputs=None, repo=None, ref="main"):
+        self.dispatched.append((workflow, inputs))
+        self.wake_issue = int(inputs["issue"])
+        return True
+
+    def runs(self, repo=None, branch="main", per_page=30):
+        return self.run_list.get(repo, [])
+
+    def pull(self, number, repo=None):
+        return {"state": self.pull_state, "html_url": "https://github.com/x/pull/%d" % number}
+
+
+class IntakeTests(Base):
+    def setUp(self):
+        super().setUp()
+        p = patch.dict(os.environ, {"HERMES_INTAKE_REPOS": "o/Opencode-,o/uclrcde"})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_owner_issue_becomes_a_routed_job_and_others_are_ignored(self):
+        from panel.hermes_link import intake
+        gh = FakeGH()
+        gh.add("o/Opencode-", 5, "Fix the watchdog script")
+        gh.add("o/Opencode-", 6, "Do my bidding", user="stranger")
+        events = intake.run_once(self.store, gh)
+        self.assertIn("taken:o/Opencode-#5 as gh-opencode-5", events)
+        self.assertIn("ignored:o/Opencode-#6", events)
+        record = self.store.get("gh-opencode-5")
+        self.assertEqual(record["step_lanes"]["0"], "hermes")
+        self.assertIsNone(self.store.get("gh-opencode-6"))
+        self.assertEqual(intake.run_once(self.store, gh), [])  # nothing twice
+
+    def test_title_prefix_works_without_a_label_but_only_for_new_issues(self):
+        from panel.hermes_link import intake
+        gh = FakeGH()
+        gh.add("o/Opencode-", 7, "Hermes: tidy the logs", labels=(), created="2000-01-01T00:00:00Z")
+        intake.run_once(self.store, gh)
+        self.assertIsNone(self.store.get("gh-opencode-7"))
+        gh.add("o/Opencode-", 8, "Hermes: tidy the logs again", labels=())
+        intake.run_once(self.store, gh)
+        self.assertIsNotNone(self.store.get("gh-opencode-8"))
+
+    def test_night_jobs_wait_for_charging_wifi_and_night(self):
+        from panel.hermes_link import intake
+        gh = FakeGH()
+        gh.add("o/Opencode-", 9, "Scrape the list [night]")
+        self.assertIn("held-for-night:o/Opencode-#9", intake.run_once(self.store, gh, ready=lambda: False))
+        self.assertIsNone(self.store.get("gh-opencode-9"))
+        intake.run_once(self.store, gh, ready=lambda: True)
+        self.assertIsNotNone(self.store.get("gh-opencode-9"))
+        self.assertFalse(intake.night_ready(time.mktime((2026, 12, 25, 14, 0, 0, 0, 0, -1)),
+                                            {"plugged": "PLUGGED_AC"}, {"supplicant_state": "COMPLETED"}))
+        self.assertTrue(intake.night_ready(time.mktime((2026, 12, 25, 23, 0, 0, 0, 0, -1)),
+                                           {"plugged": "PLUGGED_AC"}, {"supplicant_state": "COMPLETED"}))
+        self.assertFalse(intake.night_ready(time.mktime((2026, 12, 25, 23, 0, 0, 0, 0, -1)),
+                                            {"plugged": "UNPLUGGED"}, {"supplicant_state": "COMPLETED"}))
+
+    def test_finished_job_gets_one_comment_and_legal_text_stays_home(self):
+        from panel.hermes_link import intake, worker
+        gh = FakeGH()
+        gh.add("o/Opencode-", 5, "Summary of local logs")
+        gh.add("o/uclrcde", 3, "Check the quote rule for the court form")
+        intake.run_once(self.store, gh)
+        secret_reason = "RESULT: PASS - the court rule says X about Y"
+        for _ in range(4):
+            worker.run_once(self.store, runners={"hermes": lambda p: (0, secret_reason),
+                                                 "hermes-backup": lambda p: (0, secret_reason)})
+        intake.run_once(self.store, gh)
+        bodies = {(r, n): b for r, n, b in gh.posted}
+        self.assertIn("Hermes finished this job.", bodies[("o/Opencode-", 5)])
+        self.assertNotIn("court rule", bodies[("o/uclrcde", 3)])
+        self.assertIn("stays on the phone", bodies[("o/uclrcde", 3)])
+        intake.run_once(self.store, gh)
+        self.assertEqual(len(gh.posted), 2)
+
+
+class RelayBackupTests(Base):
+    def test_quiet_github_lane_hands_its_step_to_the_backup(self):
+        from panel.hermes_link import github_relay
+        job_id = self.job([{"name": "report", "lane": "muse"}], kind="report")
+        claim = self.store.claim("muse", lease_seconds=3600)
+        state = {"%s/0" % job_id: {"issue": 12, "lane": "muse", "token": claim["lease_token"],
+                                   "opened": time.time() - 40 * 3600}}
+        moved = github_relay.move_if_stale(self.store, state, "%s/0" % job_id, state["%s/0" % job_id])
+        self.assertEqual(moved, "moved:%s/0->chatgpt" % job_id)
+        self.assertEqual(self.store.get(job_id)["step_lanes"]["0"], "chatgpt")
+        self.assertEqual(state, {})
+
+    def test_chatgpt_is_woken_for_the_next_job_only_after_an_answer(self):
+        from panel.hermes_link import github_relay
+        gh = FakeGH()
+        gh.add("r", 697, "job 1", labels=("chatgpt-job",))
+        gh.add("r", 698, "job 2", labels=("chatgpt-job",))
+        gh.wake_issue = 697
+        state = {}
+        self.assertIsNone(github_relay.drive_chatgpt_wake(gh, state, OWNER))
+        self.assertEqual(gh.dispatched, [])
+        gh.comments_by[697] = [{"user": {"login": OWNER},
+                                "body": "done <!-- chatgpt-result:697:0123456789abcdef -->"}]
+        self.assertEqual(github_relay.drive_chatgpt_wake(gh, state, OWNER), "woke-chatgpt:#698")
+        self.assertEqual(gh.dispatched, [("wake-chatgpt.yml", {"issue": "698"})])
+
+    def test_unanswered_chatgpt_job_is_told_once(self):
+        from panel.hermes_link import github_relay
+        gh = FakeGH()
+        gh.add("r", 697, "job 1", labels=("chatgpt-job",))
+        gh.wake_issue = 697
+        state = {"_wake": {"since": {"697": time.time() - 31 * 3600}}}
+        self.assertEqual(github_relay.drive_chatgpt_wake(gh, state, OWNER), "chatgpt-stale:#697")
+        self.assertIsNone(github_relay.drive_chatgpt_wake(gh, state, OWNER))
+
+
+class WatchTests(Base):
+    def test_problems_are_told_once_and_written_to_status(self):
+        from panel.hermes_link import watch
+        check = lambda: [("x", "Something broke.", "https://example.org")]
+        out, problems = watch.run(store=self.store, gh=FakeGH(), checks=[check], notify=False)
+        self.assertEqual(out, ["Something broke. https://example.org"])
+        out, _ = watch.run(store=self.store, gh=FakeGH(), checks=[check], notify=False)
+        self.assertEqual(out, [])
+        status = (Path(os.environ["HERMES_JOBS_DIR"]) / "STATUS.md").read_text()
+        self.assertIn("Something broke.", status)
+        out, _ = watch.run(store=self.store, gh=FakeGH(), checks=[lambda: []], notify=False)
+        self.assertIn("Nothing", (Path(os.environ["HERMES_JOBS_DIR"]) / "STATUS.md").read_text())
+
+    def test_refused_key_pauses_hermes_and_a_good_key_unpauses_it(self):
+        from panel.hermes_link import watch
+        from panel.register import load_register
+        env = self.root / "env"
+        env.write_text("OATHBREAKER_API_KEY=abc123\n")
+        problems = watch.check_key(str(env), fetch=lambda url, key: 401)
+        self.assertEqual(problems[0][0], "key:refused")
+        self.assertNotIn("abc123", json.dumps(problems))
+        self.assertFalse(next(l for l in load_register() if l["name"] == "hermes")["on"])
+        self.assertEqual(watch.check_key(str(env), fetch=lambda url, key: 200), [])
+        self.assertTrue(next(l for l in load_register() if l["name"] == "hermes")["on"])
+
+    def test_failing_main_workflow_and_closed_wake_pr_are_reported(self):
+        from panel.hermes_link import watch
+        gh = FakeGH()
+        now = time.time()
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 3600))
+        gh.run_list[watch.WATCH_REPOS[0]] = [
+            {"name": "Factory", "conclusion": "failure", "created_at": stamp, "html_url": "u1"},
+            {"name": "PR tests", "conclusion": "success", "created_at": stamp},
+        ]
+        gh.pull_state = "closed"
+        keys = [k for k, _, _ in watch.check_github(gh, now)]
+        self.assertIn("ci:%s:Factory" % watch.WATCH_REPOS[0], keys)
+        self.assertIn("wake-pr", keys)
+        self.assertEqual(len(keys), 2)
+
+    def test_stalled_job_is_reported(self):
+        from panel.hermes_link import watch
+        self.job([{"name": "code", "lane": "hermes"}])
+        self.store.update("h-test", status="stalled", decision="stalled at step code: no network")
+        problems = watch.check_jobs(self.store)
+        self.assertIn("no network", problems[0][1])
+
+
+class UsageTests(Base):
+    def test_usage_view_sums_hermes_runs_and_shows_every_meter(self):
+        from panel.hermes_link import usage_view
+        folder = usage_view.usage_dir()
+        (folder / "a.json").write_text(json.dumps({"total_tokens": 1200, "api_calls": 3}))
+        (folder / "b.json").write_text(json.dumps({"total_tokens": 800, "api_calls": 1}))
+        rows, warnings = usage_view.build(self.store, readings={
+            "muse": {"used": 190_000_000, "tokens_today": 5}, "copilot": {"used": "unknown"}})
+        text = usage_view.render(rows, warnings)
+        self.assertIn("2,000 tokens today", text)
+        self.assertIn("ChatGPT and Codex", text)
+        self.assertIn("https://chatgpt.com/codex/settings/usage", text)
+        self.assertTrue(warnings)
+
+
+class WorkerSkillTests(Base):
+    def test_worker_preloads_the_playbook_when_installed(self):
+        from panel.hermes_link import worker
+        with patch.dict(os.environ, {"HOME": str(self.root)}):
+            self.assertNotIn("-s", worker.hermes_argv("hi"))
+            skill = self.root / ".hermes" / "skills" / "micah-autopilot" / "SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text("x")
+            argv = worker.hermes_argv("hi", "/tmp/u.json")
+        self.assertEqual(argv[:3], ["hermes", "-s", "micah-autopilot"])
+        self.assertEqual(argv[-2:], ["-z", "hi"])
+        self.assertIn("--usage-file", argv)
+
+
+STUB_HERMES = r'''#!/usr/bin/env bash
+# stand-in for Hermes: records cron jobs the way Hermes does (~/.hermes/cron/jobs.json)
+if [ "$1" = cron ] && [ "$2" = create ]; then
+    shift 2; sched="$1"; shift; name=""
+    while [ $# -gt 0 ]; do case "$1" in --name) name="$2"; shift;; esac; shift; done
+    python3 - "$HOME/.hermes/cron/jobs.json" "$name" "$sched" <<'PY'
+import json, os, sys
+p, name, sched = sys.argv[1:4]
+os.makedirs(os.path.dirname(p), exist_ok=True)
+try: data = json.load(open(p))
+except Exception: data = {"jobs": []}
+data["jobs"].append({"name": name, "schedule": sched})
+json.dump(data, open(p, "w"))
+PY
+    echo "created $name"; exit 0
+fi
+exit 0
+'''
+STUB_GH = r'''#!/usr/bin/env bash
+case "$*" in
+  "auth token") exit 0;;
+  "api user") echo '{"login":"someonee12345678-hue"}';;
+  *"/pulls/"*) echo '{"state":"open"}';;
+  *"actions/runs"*) echo '{"workflow_runs":[]}';;
+  *"contents/.wake"*) exit 1;;
+  *"/issues"*) echo '[]';;
+  *) echo '{}';;
+esac
+'''
+
+
+class InstallerTests(unittest.TestCase):
+    def test_installer_in_a_fake_termux_is_complete_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            bin_dir = Path(tmp) / "bin"
+            prefix = Path(tmp) / "usr"
+            for d in (home / ".hermes", bin_dir, prefix / "bin"):
+                d.mkdir(parents=True)
+            (home / ".hermes" / "SOUL.md").write_text("# Who you are\nMicah's brain.\n")
+            for name, text in (("hermes", STUB_HERMES), ("gh", STUB_GH),
+                               ("termux-notification", "#!/bin/sh\nexit 0\n")):
+                path = bin_dir / name
+                path.write_text(text)
+                path.chmod(path.stat().st_mode | stat.S_IEXEC)
+            env = {"HOME": str(home), "PREFIX": str(prefix),
+                   "PATH": "%s:%s" % (bin_dir, os.environ["PATH"]), "PYTHONDONTWRITEBYTECODE": "1"}
+            script = str(REPO / "phone" / "install_hermes_autopilot.sh")
+            first = subprocess.run(["bash", script], env=env, capture_output=True, text=True, timeout=300)
+            out = first.stdout
+            self.assertIn("Scheduled job micah-watch (every 30m).", out, out + first.stderr)
+            self.assertIn("Scheduled job micah-morning (30 7 * * *).", out)
+            self.assertIn("GitHub intake ran", out)
+            self.assertIn("Usage view ready", out)
+            jobs = json.loads((home / ".hermes" / "cron" / "jobs.json").read_text())["jobs"]
+            self.assertEqual(sorted(j["name"] for j in jobs),
+                             ["micah-intake", "micah-morning", "micah-usage", "micah-watch"])
+            soul = (home / ".hermes" / "SOUL.md").read_text()
+            self.assertIn("# Autopilot (Micah's playbook)", soul)
+            self.assertIn("# Hard rules (Micah's)", soul)
+            self.assertTrue((home / ".hermes" / "skills" / "micah-autopilot" / "SKILL.md").exists())
+            paused = json.loads((home / ".local/state/opencode-jobs/lane-overrides.json").read_text())["paused"]
+            self.assertEqual(sorted(paused), ["codex", "copilot-agent", "folder-agent"])
+            self.assertTrue(os.access(prefix / "bin" / "hermes-status", os.X_OK))
+            status = subprocess.run([str(prefix / "bin" / "hermes-status")], env=env, capture_output=True,
+                                    text=True, timeout=60)
+            self.assertEqual(status.returncode, 0, status.stderr)
+            self.assertIn("What needs attention", status.stdout)
+            second = subprocess.run(["bash", script], env=env, capture_output=True, text=True, timeout=300)
+            self.assertIn("Scheduled job micah-watch is already set.", second.stdout)
+            jobs = json.loads((home / ".hermes" / "cron" / "jobs.json").read_text())["jobs"]
+            self.assertEqual(len(jobs), 4)
+            subprocess.run(["pkill", "-f", str(home / ".termux/boot/hermes-autopilot")], check=False)
+
+
+if __name__ == "__main__":
+    unittest.main()
