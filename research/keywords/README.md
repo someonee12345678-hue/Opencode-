@@ -27,6 +27,35 @@ Limits: the answer key is itself rough (some robot papers are marked relevant). 
 - `score_papers.py`: ranks any index file. Plain code, no AI.
 - `READ_FIRST.csv`: the best papers per question that we already have and have not read in full.
 
+## Changes from the B18 spot check (24 Dec 2026)
+
+Bundle B18 downloaded all of 2026 with this list (56,696 new papers), ranked
+the old and new indexes together, then opened 60 abstracts at random: 30 from
+the ranked list and 30 near-miss rejects (score 2 or more, matched a question,
+but not in the top 10 for any question; the reject pool held 21,805 papers).
+
+- **Listed sample: 7 of 30 were judged not relevant to their question.**
+- **Reject sample: 16 of 30 were judged relevant** to a question they matched.
+  With 21,805 papers passing the score floor for 300 slots, most near-miss
+  rejects are relevant papers the per-question cap of 10 leaves out; that is
+  the cap working, not a scoring error. The fixes below come from the listed
+  side, where a wrong keep costs a reading slot.
+
+Phrases removed because the sample showed they clearly pull the wrong sense:
+
+| Phrase | Question | What it pulled instead |
+|---|---|---|
+| state tracking | Q03 | state-space model architectures; web-navigation state |
+| knowledge update, knowledge updates | Q07 | model weight editing |
+| knowledge conflict, knowledge conflicts | Q07 | model weight editing |
+| evidence conflict, evidence conflicts, conflicting evidence | Q07 | RAG evidence-conflict QA (belongs to Q13/Q14/Q16) |
+| fault tolerance, fault-tolerant | Q09 | RL training infrastructure |
+| introductory programming | Q25 | university CS1 courses, not children |
+
+Left alone on purpose: Q01's weak "multi-turn" matches (the weak-word rule
+working as designed) and Q24's "continual learning" (one borderline sample
+only). After these removals the list was ranked once more into READ_NEXT.csv.
+
 ## The 30 questions
 
 | | Question | Serves |
