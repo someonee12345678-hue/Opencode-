@@ -1,0 +1,37 @@
+name: Qwen4 overnight training push
+
+# Issue #717, Part 3, step 6: each evening at 22:00 Vancouver time, start
+# the training kernel in the background and end. 22:00 Pacific standard
+# time is 06:00 UTC; in daylight time the same cron starts it at 23:00
+# local, still inside the overnight window. Dataset versions are pushed
+# from wherever the dataset was built (training/qwen4/dataset_upload.py);
+# this workflow pushes the kernel, which reads the private dataset.
+# Claude moves this file into .github/workflows/ in a reviewed pull request
+# (AGENTS rule 6).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency: qwen4-train
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install kaggle
+        continue-on-error: true
+      - name: Push the training kernel and end
+        run: python training/qwen4/train_push.py
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          QWEN4_TRAIN_DATASET: ${{ vars.QWEN4_TRAIN_DATASET }}
