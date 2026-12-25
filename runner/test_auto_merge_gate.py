@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the auto-merge gate, with a mocked GitHub API."""
 
+import base64
 import os
 import re
 import sys
@@ -24,6 +25,7 @@ def make_pull(number=1, **overrides):
         "mergeable_state": "clean",
         "head": {
             "sha": "abc1234",
+            "ref": "muse/job-1",
             "repo": {"full_name": "owner/repo"},
         },
     }
@@ -48,6 +50,9 @@ class FakeGate(gate.Gate):
         dry_run=False,
         owner="owner",
         repo="owner/repo",
+        approved="muse/\nchatgpt/\nclaude/\n",
+        behind_by=0,
+        required_runs=None,
     ):
         super().__init__(
             repo=repo,
@@ -59,20 +64,25 @@ class FakeGate(gate.Gate):
             sleep=lambda seconds: None,
         )
         self.pulls = pulls
+        self.approved = approved
+        self.behind_by = behind_by
+        if required_runs is None:
+            required_runs = [
+                {
+                    "id": 1,
+                    "name": gate.REQUIRED_CHECK,
+                    "status": "completed",
+                    "conclusion": "success",
+                    "app": {"slug": "github-actions"},
+                }
+            ]
+        self.required_runs = required_runs
         self.issues = issues or []
         self.stop_file = stop_file
         self.files = files if files is not None else []
         self.check_runs = check_runs or []
         self.statuses = statuses or []
-        if comments is None:
-            comments = [
-                {
-                    "user": {"login": owner},
-                    "body": "Ready to merge.",
-                    "created_at": "2026-01-01T01:00:00Z",
-                }
-            ]
-        self.comments = comments
+        self.comments = comments if comments is not None else []
         self.commit_date = commit_date
         self.calls = []
         self.posted = []
@@ -100,6 +110,12 @@ class FakeGate(gate.Gate):
             return self.issues if page == 1 else []
         if method == "GET" and route == f"/repos/{self.repo}/contents/STOP":
             return {} if self.stop_file else None
+        if method == "GET" and route == f"/repos/{self.repo}/contents/{gate.APPROVED_FILE}":
+            if self.approved is None:
+                return None
+            return {"content": base64.b64encode(self.approved.encode()).decode()}
+        if method == "GET" and route.startswith(f"/repos/{self.repo}/compare/main..."):
+            return {"behind_by": self.behind_by}
         if method == "GET" and route == f"/repos/{self.repo}/pulls":
             return self.pulls if page == 1 else []
 
@@ -115,6 +131,8 @@ class FakeGate(gate.Gate):
             rf"/repos/{repo}/commits/([^/]+)/check-runs", route
         )
         if method == "GET" and match:
+            if "check_name" in query:
+                return {"check_runs": self.required_runs}
             return {
                 "check_runs": self.check_runs if page == 1 else []
             }
@@ -180,11 +198,6 @@ class GateTests(unittest.TestCase):
         self.assertEqual(fake.posted, [(1, gate.MERGE_COMMENT)])
         self.assertIn("MERGED", summary_text(fake))
 
-    def test_no_checks_at_all_is_allowed(self):
-        fake = FakeGate([make_pull()])
-        fake.run()
-        self.assertEqual(len(fake.merges), 1)
-
     def test_dry_run_only_reports(self):
         fake = FakeGate([make_pull()], dry_run=True)
         fake.run()
@@ -248,44 +261,8 @@ class GateTests(unittest.TestCase):
         self.assertEqual(fake.merges, [])
         self.assertIn("another repository", summary_text(fake))
 
-    def test_claude_code_pull_request_is_skipped(self):
-        fake = FakeGate(
-            [
-                make_pull(
-                    body="Did work.\n\nGenerated with [Claude Code]"
-                )
-            ]
-        )
-        fake.run()
-        self.assertEqual(fake.merges, [])
-        self.assertIn("Claude Code", summary_text(fake))
-
-    def test_control_files_without_merge_token_comment_once(self):
-        fake = FakeGate(
-            [make_pull()], files=[".github/workflows/test.yml"]
-        )
-        fake.run()
-        self.assertEqual(fake.merges, [])
-        self.assertEqual(fake.posted, [(1, gate.CONTROL_COMMENT)])
-        fake.run()
-        self.assertEqual(fake.merges, [])
-        self.assertEqual(fake.posted, [(1, gate.CONTROL_COMMENT)])
-        self.assertIn("MERGE_TOKEN", summary_text(fake))
-
-    def test_control_files_with_merge_token_use_that_token(self):
-        fake = FakeGate(
-            [make_pull()],
-            files=[".github/workflows/test.yml"],
-            merge_token="merge-secret",
-        )
-        fake.run()
-        self.assertEqual(
-            fake.merges,
-            [(1, {"merge_method": "merge", "sha": "abc1234"}, "merge-secret")],
-        )
-
     def test_normal_pull_uses_workflow_token(self):
-        fake = FakeGate([make_pull()], files=["runner/thing.py"])
+        fake = FakeGate([make_pull()], files=["research/notes.md"])
         fake.run()
         self.assertEqual(len(fake.merges), 1)
         self.assertIsNone(fake.merges[0][2])
@@ -436,79 +413,79 @@ class GateTests(unittest.TestCase):
         self.assertEqual(fake.merges, [])
         self.assertIn("waiting", summary_text(fake))
 
-    def test_dry_run_does_not_post_control_comment(self):
-        fake = FakeGate(
-            [make_pull()],
-            files=[".github/workflows/test.yml"],
-            dry_run=True,
-        )
-        fake.run()
-        self.assertEqual(fake.merges, [])
-        self.assertEqual(fake.posted, [])
-        self.assertIn("WOULD SKIP", summary_text(fake))
-
     def test_mergeable_state_not_clean_is_skipped(self):
         fake = FakeGate([make_pull(mergeable_state="behind")])
         fake.run()
         self.assertEqual(fake.merges, [])
         self.assertIn("behind", summary_text(fake))
 
-    def test_no_signoff_is_skipped(self):
-        fake = FakeGate([make_pull()], comments=[])
+    def test_unapproved_branch_waits_for_micah(self):
+        pull = make_pull()
+        pull["head"]["ref"] = "feature/thing"
+        fake = FakeGate([pull])
         fake.run()
         self.assertEqual(fake.merges, [])
-        self.assertIn("sign-off", summary_text(fake))
+        self.assertIn("not an approved bot", summary_text(fake))
 
-    def test_signoff_before_newest_commit_is_skipped(self):
-        comments = [
-            {
-                "user": {"login": "owner"},
-                "body": "Ready to merge.",
-                "created_at": "2025-12-31T23:00:00Z",
-            }
-        ]
-        fake = FakeGate([make_pull()], comments=comments)
+    def test_missing_approved_list_merges_nothing(self):
+        fake = FakeGate([make_pull()], approved=None)
         fake.run()
         self.assertEqual(fake.merges, [])
-        self.assertIn("sign-off", summary_text(fake))
+        self.assertIn("not an approved bot", summary_text(fake))
 
-    def test_signoff_from_other_person_is_skipped(self):
-        comments = [
-            {
-                "user": {"login": "someone-else"},
-                "body": "Ready to merge.",
-                "created_at": "2026-01-01T01:00:00Z",
-            }
-        ]
-        fake = FakeGate([make_pull()], comments=comments)
-        fake.run()
-        self.assertEqual(fake.merges, [])
-        self.assertIn("sign-off", summary_text(fake))
-
-    def test_signoff_text_must_match_exactly(self):
-        comments = [
-            {
-                "user": {"login": "owner"},
-                "body": "ready to merge.",
-                "created_at": "2026-01-01T01:00:00Z",
-            }
-        ]
-        fake = FakeGate([make_pull()], comments=comments)
-        fake.run()
-        self.assertEqual(fake.merges, [])
-        self.assertIn("sign-off", summary_text(fake))
-
-    def test_owner_signoff_after_commit_merges(self):
-        comments = [
-            {
-                "user": {"login": "OWNER"},
-                "body": "Sounds good. Ready to merge.",
-                "created_at": "2026-01-02T00:00:00Z",
-            }
-        ]
-        fake = FakeGate([make_pull()], comments=comments, owner="owner")
+    def test_claude_branch_is_an_approved_bot(self):
+        pull = make_pull(body="Did work.\n\nGenerated with [Claude Code]")
+        pull["head"]["ref"] = "claude/fix"
+        fake = FakeGate([pull])
         fake.run()
         self.assertEqual(len(fake.merges), 1)
+
+    def test_control_files_always_wait_and_comment_once(self):
+        for name in (".github/workflows/test.yml", ".github/approved-bots.txt",
+                     "runner/auto_merge_gate.py", "AGENTS.md", "TASK.md",
+                     "opencode.json", "phone/phone_runner.py", "bot-access.json",
+                     "docs/token_notes.md"):
+            with self.subTest(name=name):
+                fake = FakeGate([make_pull()], files=[name])
+                fake.run()
+                fake.run()
+                self.assertEqual(fake.merges, [])
+                self.assertEqual(fake.posted, [(1, gate.CONTROL_COMMENT)])
+                self.assertIn("control files", summary_text(fake))
+
+    def test_dry_run_does_not_post_control_comment(self):
+        fake = FakeGate([make_pull()], files=["AGENTS.md"], dry_run=True)
+        fake.run()
+        self.assertEqual(fake.posted, [])
+
+    def test_behind_main_waits(self):
+        fake = FakeGate([make_pull()], behind_by=3)
+        fake.run()
+        self.assertEqual(fake.merges, [])
+        self.assertIn("behind main", summary_text(fake))
+
+    def test_missing_required_test_check_waits(self):
+        fake = FakeGate([make_pull()], required_runs=[])
+        fake.run()
+        self.assertEqual(fake.merges, [])
+        self.assertIn("has not run", summary_text(fake))
+
+    def test_required_check_from_another_app_does_not_count(self):
+        fake = FakeGate([make_pull()], required_runs=[{
+            "id": 2, "name": gate.REQUIRED_CHECK, "status": "completed",
+            "conclusion": "success", "app": {"slug": "some-bot"}}])
+        fake.run()
+        self.assertEqual(fake.merges, [])
+
+    def test_failed_or_skipped_required_check_waits(self):
+        for conclusion in ("failure", "skipped", "neutral"):
+            with self.subTest(conclusion=conclusion):
+                fake = FakeGate([make_pull()], required_runs=[{
+                    "id": 3, "name": gate.REQUIRED_CHECK, "status": "completed",
+                    "conclusion": conclusion, "app": {"slug": "github-actions"}}])
+                fake.run()
+                self.assertEqual(fake.merges, [])
+                self.assertIn("did not pass", summary_text(fake))
 
     def test_closed_pull_is_ignored(self):
         fake = FakeGate([make_pull(state="closed")])

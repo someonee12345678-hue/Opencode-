@@ -1,3 +1,5 @@
+> **Installed 25 Dec 2026** as `.github/workflows/auto-merge-gate.yml`. Micah: "I don't want that rule". The owner sign-off below is replaced: an approved bot branch (`.github/approved-bots.txt`), the required `Tests` check passing on GitHub Actions for the newest commit, and the branch not behind `main` let the gate merge. Control files (`.github/`, `runner/`, `AGENTS.md`, `TASK.md`, `opencode.json`, `phone/phone_runner.py`, `bot-access*`, names with secret/token/auth) always wait for Micah; there is no `MERGE_TOKEN` route any more.
+
 # Auto-merge gate, in plain words
 
 This gate merges a pull request by itself when it is safe. It runs from the
