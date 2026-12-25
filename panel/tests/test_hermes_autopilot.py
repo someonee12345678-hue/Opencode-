@@ -950,3 +950,45 @@ class LocalModelOnDemandTests(unittest.TestCase):
             self.assertIn('pgrep -f "llama.(server|on.demand).*--port 8080"', text)
             self.assertEqual((home / ".termux" / "boot" / "hermes-brain.bak-local-model").read_text(), original)
             self.assertTrue(os.access(home / "bin" / "llama-on-demand", os.X_OK))
+
+    def test_qwen4_line_wires_the_model_on_the_phone_without_downloading(self):
+        import socket
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            pkg = home / "llm-qwen4" / "phone-llm-b13016"
+            (pkg / "bin").mkdir(parents=True)
+            (pkg / "lib").mkdir()
+            server = pkg / "bin" / "llama-server"
+            server.write_text(FAKE_LLAMA.replace("#!/usr/bin/env python3", "#!" + sys.executable).replace(
+                'json.dumps({"echo"', 'json.dumps({"timings": {"predicted_per_second": 7.5}, "echo"')
+                .replace('port = int(sys.argv[sys.argv.index("--port") + 1])',
+                         'port = int(sys.argv[sys.argv.index("--port") + 1])\nassert "--lazy-mode" in sys.argv'))
+            server.chmod(0o755)
+            model = home / "llm-models" / "Qwen4-35B-A3B-8GB-EN-Only-Q2.gguf"
+            model.parent.mkdir()
+            with open(model, "wb") as handle:
+                handle.truncate(2 * 1024 ** 3)  # sparse 2 GB stand-in
+            (home / ".hermes" / "logs").mkdir(parents=True)
+            sock = socket.socket()
+            try:
+                sock.bind(("127.0.0.1", 8080))
+            except OSError:
+                self.skipTest("port 8080 is busy here")
+            finally:
+                sock.close()
+            env = dict(os.environ, HOME=str(home), PREFIX=str(home), HERMES_AUTOPILOT_LINK_DIR=str(REPO),
+                       PATH="%s:%s" % (home / "bin", os.environ["PATH"]))
+            try:
+                run = subprocess.run(["bash", str(REPO / "phone" / "qwen4_backup_brain.sh")], env=env,
+                                     capture_output=True, text=True, timeout=200)
+                out = run.stdout
+                self.assertIn("Found Qwen4 on the phone: Qwen4-35B-A3B-8GB-EN-Only-Q2.gguf", out, out + run.stderr)
+                self.assertNotIn("Downloading", out)
+                self.assertIn("Qwen4 answered at 7.5 tokens a second", out)
+                self.assertIn("ALL SET.", out)
+                cfg = json.loads((home / ".hermes" / "local-model.json").read_text())
+                self.assertEqual(cfg["model"], str(model))
+                self.assertIn("8192", cfg["args"])
+            finally:
+                subprocess.run(["pkill", "-f", "llama_on_demand.py"], check=False)
+                subprocess.run(["pkill", "-f", str(server)], check=False)

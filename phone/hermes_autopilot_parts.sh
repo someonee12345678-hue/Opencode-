@@ -254,7 +254,7 @@ gateway_cpu() {  # the gateway's CPU use over a 20-second sample, in percent (ps
 
 local_model_on_demand() {
     local bin="${PREFIX:-$HOME/.local}/bin" boot="$HOME/.termux/boot/hermes-brain" args pid i
-    command -v llama-server >/dev/null 2>&1 || return 0   # no local model on this phone
+    command -v llama-server >/dev/null 2>&1 || [ -f "$HERMES_HOME/local-model.json" ] || return 0   # no local model
     mkdir -p "$bin"
     printf '#!/usr/bin/env bash\nexec %q %q "$@"\n' "$PY" "$LINK_DIR/phone/llama_on_demand.py" > "$bin/llama-on-demand"
     chmod 755 "$bin/llama-on-demand"

@@ -22,9 +22,11 @@ fi
 network=(--interface 'if!wlan0')
 owner=()
 wifi=(--wifi)
-usage='Usage: bash install.sh [--owner | --full-model] [--allow-mobile-data]'
+quant=''
+usage='Usage: bash install.sh [--owner | --full-model] [--allow-mobile-data] [--quant=UD-IQ1_S|UD-IQ2_XXS|none]'
 for option in "$@"; do
     case "$option" in
+        --quant=*) quant=${option#--quant=} ;;
         --allow-mobile-data) network=(); wifi=() ;;
         --owner|--full-model)
             (( ${#owner[@]} == 0 )) || fail "$usage"
@@ -76,6 +78,8 @@ size_of() {
     needed=0
     requests=()
     while read -r size digest path; do
+        # --quant fetches one quant (or, with none, only the llama.cpp package).
+        if [[ -n $quant && $path != "$quant/"* ]]; then continue; fi
         target="models/$path"
         if [[ $(size_of "$target") == "$size" ]] && matches "$digest" "$target"; then
             continue

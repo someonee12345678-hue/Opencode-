@@ -30,6 +30,26 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
 
 
 MODEL_CHOICE = os.path.expanduser(os.environ.get("LOCAL_BRAIN_MODEL_FILE", "~/.hermes/local-model.txt"))
+# Full choice of server, model and settings (written by phone/qwen4_backup_brain.sh), e.g.
+# {"server": ".../bin/llama-server", "model": ".../Qwen4-...gguf", "env": {...}, "args": [...]}
+CONFIG = os.path.expanduser(os.environ.get("LOCAL_BRAIN_CONFIG", "~/.hermes/local-model.json"))
+
+
+def configured(port):
+    """(argv, env) for the real server from local-model.json, or None."""
+    import json
+    try:
+        with open(CONFIG, encoding="utf-8") as handle:
+            cfg = json.load(handle)
+        server, model = cfg["server"], cfg["model"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not (os.path.exists(server) and os.path.exists(model)):
+        return None
+    argv = [server, "-m", model] + [str(a) for a in cfg.get("args") or []] + [
+        "--host", "127.0.0.1", "--port", str(port)]
+    env = dict(os.environ, **{k: str(v) for k, v in (cfg.get("env") or {}).items()})
+    return argv, env
 
 
 def chosen_model(argv):
@@ -87,7 +107,9 @@ class Model:
                 pass
             else:
                 print(time.strftime("%H:%M:%S"), "starting the local model", file=self.log, flush=True)
-                self.proc = subprocess.Popen([REAL] + self.argv, stdin=subprocess.DEVNULL,
+                chosen = configured(self.port)
+                argv, env = chosen if chosen else ([REAL] + self.argv, None)
+                self.proc = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL,
                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             deadline = time.time() + START_SECONDS
             while time.time() < deadline:
