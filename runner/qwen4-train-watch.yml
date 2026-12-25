@@ -1,0 +1,35 @@
+name: Qwen4 training watch
+
+# Issue #717, Part 3: check the overnight training kernel on a schedule
+# and post its result to the results issue. Two failed nights in a row are
+# reported at once, with the Colab backup named as the takeover.
+# Claude moves this file into .github/workflows/ in a reviewed pull request
+# (AGENTS rule 6).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: qwen4-train-watch
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install kaggle
+        continue-on-error: true
+      - name: Check the training kernel and post the result
+        run: PYTHONPATH=training/qwen4:phone/llm/qwen4 python training/qwen4/train_watch.py --post
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          GH_TOKEN: ${{ github.token }}
