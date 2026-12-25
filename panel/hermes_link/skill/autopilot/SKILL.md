@@ -75,6 +75,20 @@ Keep the live chat small. What you need later lives in files you can read back.
 5. **Finished card.** When every part is ticked, move the card to
    `~/hermes-jobs/cards/done/` with only the title, the ticks and the one-line results.
 
+## Helpers stay small, and tests decide (B21 savings, issue #715)
+
+- **Helper answers are short.** When you hand a question to a helper model (a
+  subagent), its answer is capped at 1,500 tokens (`delegation.max_tokens`): a
+  helper returns the finding, not an essay. Ask for the short form in the prompt.
+- **Fan out only for read-only work.** Splitting a job across several helpers at
+  once is for reading, searching and checking — work that changes nothing. Work
+  that writes, edits or sends runs one step at a time, so two helpers never
+  change the same thing.
+- **Tests decide, never confidence.** A step is done when its check passes. A
+  model saying "I'm sure" never moves work to a stronger lane and never marks a
+  step done; a failing check is the only thing that escalates a step, and the
+  only thing that closes one is a passing check.
+
 ## Act or ask
 
 Act without asking when the step is inside Micah's own setup and can be undone: read

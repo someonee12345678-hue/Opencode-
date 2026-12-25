@@ -100,9 +100,28 @@ class Router:
             except Exception:
                 pass
 
+    @staticmethod
+    def lane_limit(lane, key):
+        """A numeric limit from the lane's register entry, or None if not known.
+
+        Limits in panel/register.json are numbers where a number is known and
+        the string "unknown" where it is not; only the numbers are read here.
+        """
+        value = (lane.get("limits") or {}).get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+            return None
+        return value
+
     def _eligible(self, lane, job, legal, source_lane=None):
         if (not lane["on"] or lane.get("owner_only", False)
                 or lane["capabilities"].get(job["kind"]) not in {"ok", "strong"}):
+            return False
+        need = job.get("context_tokens")
+        if need is None and isinstance(job.get("payload"), dict):
+            need = job["payload"].get("context_tokens")
+        limit = Router.lane_limit(lane, "context")  # _eligible is also called unbound (self=None) by flows
+        if (isinstance(need, (int, float)) and not isinstance(need, bool)
+                and limit is not None and need > limit):
             return False
         if source_lane in lane.get("blocked_sources", ()):
             return False
@@ -206,6 +225,19 @@ class Router:
         preferred = None
         attempted = False
         retries = 0
+
+        def drop_same_account(failed_lane):
+            # Lanes are grouped by provider account in the register: when one
+            # lane on an account fails, the other lanes on that same account
+            # are skipped for the rest of this call (the failure is the
+            # account's, not the lane's). Lanes whose account is unknown are
+            # never grouped.
+            account = failed_lane.get("provider_account")
+            if account in (None, "", "unknown"):
+                return
+            candidates[:] = [item for item in candidates
+                             if item.get("provider_account") != account]
+
         while candidates:
             lane = next((item for item in candidates if item["name"] == preferred), candidates[0])
             candidates.remove(lane)
@@ -282,6 +314,7 @@ class Router:
                 )
                 self._log("failed_run", name, job["kind"], "execution_failed", next_lane,
                           privacy=job["privacy"], reference=job["id"])
+                drop_same_account(lane)
                 retries += 1
                 continue
             duration = time.monotonic() - started
@@ -306,6 +339,7 @@ class Router:
                     )
                     self._log("failed_run", name, job["kind"], "execution_failed", next_lane,
                               privacy=job["privacy"], reference=job["id"])
+                    drop_same_account(lane)
                     retries += 1
                     continue
                 if result.get("passed") is False:
@@ -321,6 +355,7 @@ class Router:
                     )
                     self._log("failed_run", name, job["kind"], "quality_check_failed", next_lane,
                               privacy=job["privacy"], reference=job["id"])
+                    drop_same_account(lane)
                     retries += 1
                     continue
                 if result.get("status") == "queued":

@@ -5,222 +5,789 @@
   ],
   "lanes": [
     {
-      "name": "webhook-engine", "provider": "unknown", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "codex",
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "Measure and review before enabling."
+      "name": "webhook-engine",
+      "provider": "unknown",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "codex",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "unknown",
+      "workaround": "Measure and review before enabling.",
+      "tier": "cheap",
+      "provider_account": "unknown"
     },
     {
-      "name": "agent-framework", "provider": "unknown", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "codex",
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "Measure and review before enabling."
+      "name": "agent-framework",
+      "provider": "unknown",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "codex",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "unknown",
+      "workaround": "Measure and review before enabling.",
+      "tier": "cheap",
+      "provider_account": "unknown"
     },
     {
-      "name": "codex", "provider": "openai", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "chatgpt",
-      "uses": ["build", "review"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "unknown",
-      "evidence": "Owner reports active build and review use; no measured task scores."
+      "name": "codex",
+      "provider": "openai",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "chatgpt",
+      "uses": [
+        "build",
+        "review"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "unknown",
+      "workaround": "unknown",
+      "evidence": "Owner reports active build and review use; no measured task scores.",
+      "tier": "frontier",
+      "provider_account": "openai"
     },
     {
-      "name": "folder-agent", "provider": "unknown", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "codex",
-      "uses": ["handoff files"],
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "manual handoff; stay under each site's character limit"},
+      "name": "folder-agent",
+      "provider": "unknown",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "codex",
+      "uses": [
+        "handoff files"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "manual handoff; stay under each site's character limit"
+      },
       "problems": "Slow; site character limits vary.",
       "workaround": "Use handoff files and keep each handoff under the destination site's character limit.",
-      "evidence": "Owner reports active handoff use; research/architecture/DOCKER_OFFPHONE_2026-12.md."
+      "evidence": "Owner reports active handoff use; research/architecture/DOCKER_OFFPHONE_2026-12.md.",
+      "tier": "standard",
+      "provider_account": "unknown"
     },
     {
-      "name": "chatgpt", "provider": "openai", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "muse",
-      "uses": ["review", "research"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "ok"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "unknown",
-      "evidence": "Owner reports active review and research use; no measured task scores."
+      "name": "chatgpt",
+      "provider": "openai",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "muse",
+      "uses": [
+        "review",
+        "research"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "ok"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "unknown",
+      "workaround": "unknown",
+      "evidence": "Owner reports active review and research use; no measured task scores.",
+      "tier": "frontier",
+      "provider_account": "openai"
     },
     {
-      "name": "copilot-agent", "provider": "github", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "codex",
-      "uses": ["build from GitHub issues"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "metered"},
-      "problems": "unknown", "workaround": "unknown",
-      "evidence": "Owner reports active metered GitHub issue builds; no measured task scores."
+      "name": "copilot-agent",
+      "provider": "github",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "codex",
+      "uses": [
+        "build from GitHub issues"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "metered"
+      },
+      "problems": "unknown",
+      "workaround": "unknown",
+      "evidence": "Owner reports active metered GitHub issue builds; no measured task scores.",
+      "tier": "standard",
+      "provider_account": "github"
     },
     {
-      "name": "factory", "provider": "github", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "copilot-agent",
-      "uses": ["public build jobs"],
-      "capabilities": {"chat": "ok", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "public jobs only; single factory queue"},
-      "problems": "Requires a trusted factory client.", "workaround": "Inject the existing factory queue client.", "evidence": "Factory queue adapter and offline tests."
+      "name": "factory",
+      "provider": "github",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "copilot-agent",
+      "uses": [
+        "public build jobs"
+      ],
+      "capabilities": {
+        "chat": "ok",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "public jobs only; single factory queue"
+      },
+      "problems": "Requires a trusted factory client.",
+      "workaround": "Inject the existing factory queue client.",
+      "evidence": "Factory queue adapter and offline tests.",
+      "tier": "standard",
+      "provider_account": "github"
     },
     {
-      "name": "qwen-paste", "provider": "qwen", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "folder-agent",
-      "uses": ["code"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paste only; owner sends by hand; no automated sends"},
-      "problems": "Terms ban bots.", "workaround": "Manual paste only; never send case text.",
-      "evidence": "Owner reports active manual use; research/architecture/LANE_LIMITS.md."
+      "name": "qwen-paste",
+      "provider": "qwen",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "folder-agent",
+      "uses": [
+        "code"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "paste only; owner sends by hand; no automated sends"
+      },
+      "problems": "Terms ban bots.",
+      "workaround": "Manual paste only; never send case text.",
+      "evidence": "Owner reports active manual use; research/architecture/LANE_LIMITS.md.",
+      "tier": "standard",
+      "provider_account": "qwen"
     },
     {
-      "name": "nvidia-minimax", "provider": "minimax", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "zen-deepseek",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "one run at a time", "daily_allowance": "unknown", "terms": "unknown"},
+      "name": "nvidia-minimax",
+      "provider": "minimax",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "zen-deepseek",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "one run at a time",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
       "problems": "Slow under load; concurrent runs can receive 429.",
-      "workaround": "Run one at a time; wait and change lane on 429."
+      "workaround": "Run one at a time; wait and change lane on 429.",
+      "tier": "cheap",
+      "provider_account": "minimax"
     },
     {
-      "name": "zen-deepseek", "provider": "deepseek", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "about 2.5–3 calls per minute measured", "daily_allowance": "free cap; reset unknown", "terms": "unknown"},
+      "name": "zen-deepseek",
+      "provider": "deepseek",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "nvidia-minimax",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": 2.5,
+        "daily_allowance": "free cap; reset unknown",
+        "terms": "unknown"
+      },
       "problems": "Free allowance can be exhausted.",
-      "workaround": "Wait and change lane on 429; split large jobs."
+      "workaround": "Wait and change lane on 429; split large jobs.",
+      "tier": "cheap",
+      "provider_account": "deepseek"
     },
     {
-      "name": "groq", "provider": "openai", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "131072 advertised; effective unknown", "rate": "8000 tokens per minute", "daily_allowance": "200000 tokens", "terms": "unknown"},
+      "name": "groq",
+      "provider": "openai",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "nvidia-minimax",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": 131072,
+        "rate": 8000,
+        "daily_allowance": "200000 tokens",
+        "terms": "rate is tokens per minute; daily allowance is tokens",
+        "daily_tokens": 200000
+      },
       "problems": "OpenCode requests exceed the per-minute limit.",
-      "workaround": "Do not use for OpenCode."
+      "workaround": "Do not use for OpenCode.",
+      "tier": "cheap",
+      "provider_account": "openai"
     },
     {
-      "name": "opencode-mimo", "provider": "mimo", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "Coding offer is not a measured pass rate.", "workaround": "Measure before certification."
+      "name": "opencode-mimo",
+      "provider": "mimo",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "nvidia-minimax",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "Coding offer is not a measured pass rate.",
+      "workaround": "Measure before certification.",
+      "tier": "cheap",
+      "provider_account": "mimo"
     },
     {
-      "name": "opencode-nemotron", "provider": "nvidia", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": "nvidia-minimax",
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "Coding offer is not a measured pass rate.", "workaround": "Measure before certification."
+      "name": "opencode-nemotron",
+      "provider": "nvidia",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "nvidia-minimax",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "Coding offer is not a measured pass rate.",
+      "workaround": "Measure before certification.",
+      "tier": "cheap",
+      "provider_account": "nvidia"
     },
     {
-      "name": "deepseek-web", "provider": "deepseek", "target": "phone",
-      "on": false, "kid_safe": false, "automatic": false, "backup": "claude-web",
-      "capabilities": {"chat": "ok", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "no per-minute cap reported", "daily_allowance": "unknown", "terms": "unknown"},
+      "name": "deepseek-web",
+      "provider": "deepseek",
+      "target": "phone",
+      "on": false,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "claude-web",
+      "capabilities": {
+        "chat": "ok",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "no per-minute cap reported",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
       "problems": "Cannot run tests; app must be open; checkout can block jobs.",
-      "workaround": "Run tests independently; resolve checkout state."
+      "workaround": "Run tests independently; resolve checkout state.",
+      "tier": "cheap",
+      "provider_account": "deepseek"
     },
     {
-      "name": "claude-web", "provider": "anthropic", "target": "phone",
-      "on": false, "kid_safe": false, "automatic": false, "backup": "deepseek-web",
-      "capabilities": {"chat": "ok", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "manual only"},
-      "problems": "App must be open; cannot run tests.", "workaround": "Use manual review and independent tests."
+      "name": "claude-web",
+      "provider": "anthropic",
+      "target": "phone",
+      "on": false,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "deepseek-web",
+      "capabilities": {
+        "chat": "ok",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "manual only"
+      },
+      "problems": "App must be open; cannot run tests.",
+      "workaround": "Use manual review and independent tests.",
+      "tier": "cheap",
+      "provider_account": "anthropic"
     },
     {
-      "name": "qwen-web", "provider": "qwen", "target": "phone",
-      "on": false, "kid_safe": false, "automatic": false, "backup": "deepseek-web",
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paste only; no automated sends"},
-      "problems": "Selectors unproven; terms ban bots.", "workaround": "Manual paste only; never send case text."
+      "name": "qwen-web",
+      "provider": "qwen",
+      "target": "phone",
+      "on": false,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "deepseek-web",
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "paste only; no automated sends"
+      },
+      "problems": "Selectors unproven; terms ban bots.",
+      "workaround": "Manual paste only; never send case text.",
+      "tier": "cheap",
+      "provider_account": "qwen"
     },
     {
-      "name": "glm-5.3", "provider": "zhipu", "target": "phone",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "chatgpt",
-      "uses": ["takes information and waits for approval before acting"],
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "every action requires owner approval"},
-      "problems": "unknown", "workaround": "unknown",
-      "evidence": "Owner reports use in Termux on the phone; task abilities and limits are unmeasured."
+      "name": "glm-5.3",
+      "provider": "zhipu",
+      "target": "phone",
+      "on": true,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "chatgpt",
+      "uses": [
+        "takes information and waits for approval before acting"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "every action requires owner approval"
+      },
+      "problems": "unknown",
+      "workaround": "unknown",
+      "evidence": "Owner reports use in Termux on the phone; task abilities and limits are unmeasured.",
+      "tier": "standard",
+      "provider_account": "zhipu"
     },
     {
-      "name": "phone-qwen3", "provider": "qwen", "target": "phone",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "2.6 output tokens per second measured", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "Slow and unsuitable for writing code.", "workaround": "Use for sorting, tagging and short summaries when a matching task is defined."
+      "name": "phone-qwen3",
+      "provider": "qwen",
+      "target": "phone",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": 8192,
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "on demand only; starts when every cloud lane fails, stops after 10 idle minutes"
+      },
+      "problems": "Qwen4-35B-A3B on demand replaced the old Qwen3-4B local model; no speed measured from job runs yet.",
+      "workaround": "Short prompts only (the job card, no history). Speed and peak memory are recorded per run in ~/.hermes/local-model-runs.jsonl.",
+      "tier": "cheap",
+      "provider_account": "qwen",
+      "evidence": "phone/qwen4_backup_brain.sh and phone/llama_on_demand.py on this branch; the 2.6 tokens/second figure was the old Qwen3-4B and is retired."
     },
     {
-      "name": "local-olmo", "provider": "ai2", "target": "laptop",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "weak", "code": "weak", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "32768 measured", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "Base model has instruction-following limitations.", "workaround": "Measure task capability before enabling."
+      "name": "local-olmo",
+      "provider": "ai2",
+      "target": "laptop",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "weak",
+        "code": "weak",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": 32768,
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "Base model has instruction-following limitations.",
+      "workaround": "Measure task capability before enabling.",
+      "tier": "cheap",
+      "provider_account": "ai2"
     },
     {
-      "name": "claude-opus-reference", "provider": "anthropic", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
-      "problems": "Legal reasoning score is a proxy, not a certification.", "workaround": "Measure task capability before enabling."
+      "name": "claude-opus-reference",
+      "provider": "anthropic",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": 1000000,
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "paid reference"
+      },
+      "problems": "Legal reasoning score is a proxy, not a certification.",
+      "workaround": "Measure task capability before enabling.",
+      "tier": "frontier",
+      "provider_account": "anthropic"
     },
     {
-      "name": "claude-haiku-reference", "provider": "anthropic", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
-      "problems": "Legal reasoning proxy is below the value band.", "workaround": "Measure task capability before enabling."
+      "name": "claude-haiku-reference",
+      "provider": "anthropic",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": 1000000,
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "paid reference"
+      },
+      "problems": "Legal reasoning proxy is below the value band.",
+      "workaround": "Measure task capability before enabling.",
+      "tier": "standard",
+      "provider_account": "anthropic"
     },
     {
-      "name": "gpt-reference", "provider": "openai", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "1050000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "paid reference"},
-      "problems": "Legal reasoning score is a proxy, not a certification.", "workaround": "Measure task capability before enabling."
+      "name": "gpt-reference",
+      "provider": "openai",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": 1050000,
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "paid reference"
+      },
+      "problems": "Legal reasoning score is a proxy, not a certification.",
+      "workaround": "Measure task capability before enabling.",
+      "tier": "frontier",
+      "provider_account": "openai"
     },
     {
-      "name": "gemini", "provider": "google", "target": "panel",
-      "on": false, "kid_safe": false, "automatic": true, "backup": null,
-      "capabilities": {"chat": "unknown", "code": "unknown", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "1000000 advertised; effective unknown", "rate": "unknown", "daily_allowance": "about 20 requests per day reported", "terms": "public data only"},
-      "problems": "Low reported daily allowance for agent jobs.", "workaround": "Use for one-shot reads after capability is measured."
+      "name": "gemini",
+      "provider": "google",
+      "target": "panel",
+      "on": false,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": null,
+      "capabilities": {
+        "chat": "unknown",
+        "code": "unknown",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": 1000000,
+        "rate": "unknown",
+        "daily_allowance": "20 requests",
+        "terms": "public data only; daily allowance is requests per day",
+        "daily_requests": 20
+      },
+      "problems": "Low reported daily allowance for agent jobs.",
+      "workaround": "Use for one-shot reads after capability is measured.",
+      "tier": "cheap",
+      "provider_account": "google"
     },
     {
-      "name": "muse", "provider": "unknown", "target": "panel",
-      "on": true, "kid_safe": false, "automatic": false, "backup": "chatgpt",
-      "blocked_sources": ["folder-agent"],
-      "uses": ["review"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "ok"},
-      "limits": {"context": "unknown", "rate": "unknown", "daily_allowance": "unknown", "terms": "unknown"},
-      "problems": "unknown", "workaround": "unknown",
-      "evidence": "Owner reports operational review use. Built and merged code from GitHub issue batches: Opencode- PR #704 (phone/chatgpt_share, Dec 25 2026) and uclrcde PRs #71-#74 (Dec 24-25 2026)."
+      "name": "muse",
+      "provider": "unknown",
+      "target": "panel",
+      "on": true,
+      "kid_safe": false,
+      "automatic": false,
+      "backup": "chatgpt",
+      "blocked_sources": [
+        "folder-agent"
+      ],
+      "uses": [
+        "review"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "ok"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "unknown",
+        "daily_allowance": "unknown",
+        "terms": "unknown"
+      },
+      "problems": "unknown",
+      "workaround": "unknown",
+      "evidence": "Owner reports operational review use. Built and merged code from GitHub issue batches: Opencode- PR #704 (phone/chatgpt_share, Dec 25 2026) and uclrcde PRs #71-#74 (Dec 24-25 2026).",
+      "tier": "frontier",
+      "provider_account": "unknown"
     },
     {
-      "name": "phone", "provider": "phone-node", "target": "phone",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "codex",
-      "uses": ["night coding", "scrape"],
-      "capabilities": {"chat": "unknown", "code": "ok", "scrape": "ok", "health": "unknown", "control": "unknown", "report": "unknown"},
-      "limits": {"context": "unknown", "rate": "one job at a time", "daily_allowance": "unknown", "terms": "charging and Wi-Fi during configured night window"},
+      "name": "phone",
+      "provider": "phone-node",
+      "target": "phone",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "codex",
+      "uses": [
+        "night coding",
+        "scrape"
+      ],
+      "capabilities": {
+        "chat": "unknown",
+        "code": "ok",
+        "scrape": "ok",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "unknown"
+      },
+      "limits": {
+        "context": "unknown",
+        "rate": "one job at a time",
+        "daily_allowance": "unknown",
+        "terms": "charging and Wi-Fi during configured night window"
+      },
       "problems": "Requires a configured phone node and private bridge.",
-      "workaround": "Use the router backup when a safe failure is reported."
+      "workaround": "Use the router backup when a safe failure is reported.",
+      "tier": "standard",
+      "provider_account": "phone-node"
     },
     {
-      "name": "hermes", "provider": "oathbreaker", "target": "phone",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "hermes-backup",
-      "uses": ["plan", "build", "review", "hand steps to other lanes"],
-      "capabilities": {"chat": "ok", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "ok"},
-      "limits": {"context": "64K or more (Oathbreaker GLM-5.3 Flash, Kimi K3.1 Pro, GLM-5.3)", "rate": "one step at a time", "daily_allowance": "unknown", "terms": "risky commands need Micah's OK; unattended runs refuse them"},
+      "name": "hermes",
+      "provider": "oathbreaker",
+      "target": "phone",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "hermes-backup",
+      "uses": [
+        "plan",
+        "build",
+        "review",
+        "hand steps to other lanes"
+      ],
+      "capabilities": {
+        "chat": "ok",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "ok"
+      },
+      "limits": {
+        "context": 64000,
+        "rate": "one step at a time",
+        "daily_allowance": "unknown",
+        "terms": "risky commands need Micah's OK; unattended runs refuse them"
+      },
       "problems": "All three model choices are on one Oathbreaker account.",
       "workaround": "Falls back to hermes-backup; a second failure stalls the job and Micah is told at once.",
-      "evidence": "Hermes Agent on Micah's phone passed brain-check (ran a command and answered) on 25 Dec 2026."
+      "evidence": "Hermes Agent on Micah's phone passed brain-check (ran a command and answered) on 25 Dec 2026.",
+      "tier": "standard",
+      "provider_account": "oathbreaker"
     },
     {
-      "name": "hermes-backup", "provider": "oathbreaker", "target": "phone",
-      "on": true, "kid_safe": false, "automatic": true, "backup": "chatgpt",
-      "uses": ["second attempt", "review"],
-      "capabilities": {"chat": "ok", "code": "ok", "scrape": "unknown", "health": "unknown", "control": "unknown", "report": "ok"},
-      "limits": {"context": "Oathbreaker models, then the 8K local model", "rate": "one step at a time", "daily_allowance": "unknown", "terms": "read-only commands run; anything risky is refused when unattended"},
+      "name": "hermes-backup",
+      "provider": "oathbreaker",
+      "target": "phone",
+      "on": true,
+      "kid_safe": false,
+      "automatic": true,
+      "backup": "chatgpt",
+      "uses": [
+        "second attempt",
+        "review"
+      ],
+      "capabilities": {
+        "chat": "ok",
+        "code": "ok",
+        "scrape": "unknown",
+        "health": "unknown",
+        "control": "unknown",
+        "report": "ok"
+      },
+      "limits": {
+        "context": "Oathbreaker models, then Qwen4-35B-A3B on demand (8K context)",
+        "rate": "one step at a time",
+        "daily_allowance": "unknown",
+        "terms": "read-only commands run; anything risky is refused when unattended"
+      },
       "problems": "Same Oathbreaker account as hermes; the local model is slow.",
       "workaround": "A step that fails here stalls and Micah is told at once.",
-      "evidence": "Backup brain answered with the shared Oathbreaker key on Micah's phone on 25 Dec 2026."
+      "evidence": "Backup brain answered with the shared Oathbreaker key on Micah's phone on 25 Dec 2026.",
+      "tier": "standard",
+      "provider_account": "oathbreaker"
     }
   ]
 }

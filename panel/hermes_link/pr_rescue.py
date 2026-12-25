@@ -103,6 +103,7 @@ def run_once(store, gh, now=None, prepare=checkout):
     state["_owner"] = owner
     events = []
     from panel.hermes_link.intake import repos
+    open_keys = set()
     for repo in repos():
         try:
             pulls = gh.open_pulls(repo)
@@ -110,6 +111,7 @@ def run_once(store, gh, now=None, prepare=checkout):
             events.append("cannot-read:%s:%s" % (repo, str(exc)[:60]))
             continue
         for pull in pulls:
+            open_keys.add("%s#%d" % (repo, pull["number"]))
             ref = (pull.get("head") or {}).get("ref") or ""
             if not BOT_BRANCH.match(ref) or (pull.get("user") or {}).get("login", "").lower() != owner.lower():
                 continue
@@ -152,6 +154,25 @@ def run_once(store, gh, now=None, prepare=checkout):
             entry["heads"][sha] = job_id
             entry["count"] += 1
             events.append("rescue:%s as %s" % (key, job_id))
+    # A job's status follows its pull request: when a tracked bot PR has merged,
+    # its rescue jobs are done, however their steps were left.
+    for key, entry in list(state.items()):
+        if key.startswith("_") or key in open_keys or entry.get("closed"):
+            continue
+        repo, _, number = key.rpartition("#")
+        try:
+            pull = gh.pull(int(number), repo=repo)
+        except Exception:
+            continue
+        if not (pull.get("merged") or pull.get("merged_at")):
+            continue
+        entry["closed"] = "merged"
+        for job_id in (entry.get("heads") or {}).values():
+            record = store.get(job_id)
+            if record and record["status"] not in ("done", "failed"):
+                store.update(job_id, status="done",
+                             decision="pull request %s merged; the rescue job is done" % key)
+                events.append("merged:%s closes %s" % (key, job_id))
     save_state(state)
     return events
 

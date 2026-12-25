@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from panel.hermes_link import common
 
@@ -48,6 +49,28 @@ TAIL_RE = re.compile(
     re.I | re.M)
 
 
+PROMPT_TEXT_LIMIT = 20000  # the step's prompt budget for the job text itself
+
+
+def prompt_text(job):
+    """The whole job text, never cut silently.
+
+    Up to the step's budget the text goes in whole. Past it, the full text is
+    written to the job's folder and the prompt says where it is, so the worker
+    can read the rest instead of never seeing it.
+    """
+    text = common.job_text(job)
+    if len(text) <= PROMPT_TEXT_LIMIT:
+        return text or "(no text)"
+    folder = re.sub(r"[^A-Za-z0-9_.-]", "_", str(job.get("id", "job")))
+    path = common.jobs_dir() / folder / "job-text.md"
+    common.write_private(path, text)
+    return (text[:PROMPT_TEXT_LIMIT]
+            + "\n\n[The job text is longer than this prompt's budget. The full text is in "
+            + str(path) + " - read it before you start; the ending may carry rules "
+            "that are not shown above.]")
+
+
 def build_prompt(store, claim):
     record = store.get(claim["job"]["id"])
     job = claim["job"]
@@ -68,15 +91,41 @@ def build_prompt(store, claim):
     return INSTRUCTIONS.format(
         title=common.job_title(job), step=claim["step"],
         number=claim["step_index"] + 1, total=len(record["steps"]),
-        context=context, text=common.job_text(job)[:6000] or "(no text)",
+        context=context, text=prompt_text(job),
         earlier="\n".join(earlier) or "- none yet", lanes=", ".join(lanes),
         job_dir=re.sub(r"[^A-Za-z0-9_.-]", "_", job["id"]))
 
 
 AUTOPILOT_SKILL = "micah-autopilot"
 
+# Step budget: a step that spends more than this stops and is reported failed,
+# instead of running on unbounded (B21 job 9: the cap stands on its own merit —
+# a bounded, reported failure instead of an unbounded one).
+MAX_STEP_CALLS = 60
+MAX_STEP_TOKENS = 200000
 
-def hermes_argv(prompt, usage_file=None):
+# Smaller toolsets per step type (B21 job 8): a step starts Hermes with only the
+# toolsets its kind of work needs, so the first call carries less fixed overhead.
+# Any saving counts only once it is measured on Micah's own GLM setup with
+# --usage-file numbers before and after; none is claimed here.
+TOOLSETS_BY_KIND = {
+    "plan": ("file", "web"),
+    "report": ("file", "web"),
+    "review": ("file", "terminal"),
+    "code": ("file", "terminal", "web"),
+    "test": ("file", "terminal"),
+    "chat": ("web",),
+}
+
+
+def toolsets_for(job, step_name):
+    kind = str(job.get("kind") or "").lower()
+    if step_name in TOOLSETS_BY_KIND:
+        return TOOLSETS_BY_KIND[step_name]
+    return TOOLSETS_BY_KIND.get(kind)
+
+
+def hermes_argv(prompt, usage_file=None, toolsets=None):
     """hermes -z with Micah's autopilot playbook preloaded when it is installed."""
     argv = ["hermes"]
     skill = os.path.expanduser("~/.hermes/skills/%s/SKILL.md" % AUTOPILOT_SKILL)
@@ -84,15 +133,48 @@ def hermes_argv(prompt, usage_file=None):
         argv += ["-s", AUTOPILOT_SKILL]
     if usage_file:
         argv += ["--usage-file", str(usage_file)]
+    if toolsets:
+        argv += ["--toolsets", ",".join(toolsets)]
     return argv + ["-z", prompt]
 
 
-def run_hermes(prompt):
+_LAST_USAGE = {}
+
+
+def run_hermes(prompt, toolsets=None):
     usage = common.jobs_dir() / ".usage" / ("%d-%d.json" % (time.time() * 1000, os.getpid()))
-    proc = subprocess.run(hermes_argv(prompt, usage), capture_output=True, text=True,
+    usage.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    proc = subprocess.run(hermes_argv(prompt, usage, toolsets), capture_output=True, text=True,
                           timeout=RUN_TIMEOUT, stdin=subprocess.DEVNULL)
+    _LAST_USAGE["path"] = usage
     return proc.returncode, (proc.stdout or "") + (
         "\n[stderr]\n" + proc.stderr[-2000:] if proc.returncode and proc.stderr else "")
+
+
+def step_usage():
+    """The usage file of the step that just ran (Hermes -z --usage-file), or {}."""
+    path = _LAST_USAGE.get("path")
+    if not path:
+        return {}
+    try:
+        import json
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def budget_breach(usage):
+    """A short reason if the step went past its budget, else None."""
+    if not usage:
+        return None
+    incl = usage.get("total_including_auxiliary") or {}
+    calls = incl.get("api_calls", usage.get("api_calls")) or 0
+    tokens = incl.get("total_tokens", usage.get("total_tokens")) or 0
+    if calls > MAX_STEP_CALLS:
+        return "step budget exceeded: %d calls (cap %d)" % (calls, MAX_STEP_CALLS)
+    if tokens > MAX_STEP_TOKENS:
+        return "step budget exceeded: %d tokens (cap %d)" % (tokens, MAX_STEP_TOKENS)
+    return None
 
 
 def run_backup(prompt):
@@ -198,8 +280,23 @@ def handle(store, claim, runner=None):
     job_id = claim["job"]["id"]
     token = claim["lease_token"]
     index = claim["step_index"]
+    if lane != "factory":
+        try:
+            from panel.hermes_link import breaker
+            if breaker.step_gate(lane) == "closed":
+                # The lane is breaker-paused, or its one half-open probe job is
+                # already out: give the step back untouched.
+                store.checkpoint(job_id, token, {
+                    "brief": "%s is paused by the circuit breaker; the step waits" % lane,
+                    "next_step": claim["step"]}, release=True)
+                return "lane-paused:" + lane
+        except Exception:
+            pass
     prompt = build_prompt(store, claim)
     run = runner or RUNNERS.get(lane)
+    if runner is None and lane == "hermes":
+        toolsets = toolsets_for(claim["job"], claim["step"])
+        run = lambda p: run_hermes(p, toolsets)  # noqa: E731
     started = time.time()
     try:
         if lane == "factory" and claim["step"] == PUSH_STEP:
@@ -213,6 +310,10 @@ def handle(store, claim, runner=None):
         code, text = 1, "RESULT: FAIL - the step ran past %d seconds" % RUN_TIMEOUT
     except Exception as exc:  # never let one job stop the worker
         code, text = 1, "RESULT: FAIL - %s" % str(exc)[:300]
+    if runner is None and lane == "hermes":
+        breach = budget_breach(step_usage())
+        if breach:  # the step spent past its budget: it counts as failed, with the reason
+            code, text = 1, "RESULT: FAIL - %s" % breach
     out = common.jobs_dir() / re.sub(r"[^A-Za-z0-9_.-]", "_", job_id) / (
         "%02d-%s-%s.md" % (index, re.sub(r"[^A-Za-z0-9_.-]", "_", claim["step"]), lane))
     common.write_private(out, text)
@@ -241,8 +342,13 @@ def handle(store, claim, runner=None):
             pass
 
     if kind == "pass":
-        store.checkpoint(job_id, token, dict(base, brief="%s did %s: %s" % (lane, claim["step"], why),
-                                             last_test_result=True))
+        # Only a step that really ran checks may set the passing-test flag: the
+        # factory phone-checks step (its checks ran here, in plain code). A model
+        # lane's own PASS is recorded as its claim, never as a test result.
+        note = dict(base, brief="%s did %s: %s" % (lane, claim["step"], why))
+        if lane == "factory" and claim["step"] == CHECK_STEP:
+            note["last_test_result"] = True
+        store.checkpoint(job_id, token, note)
         store.result(job_id, token, {"status": "done", "reason": why or "done", "passed": True},
                      cost={"seconds": seconds})
         return "pass"

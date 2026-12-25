@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Drop-in stand-in for llama-server that only runs the local model while it is in use.
 
-Micah's phone keeps a local model (llama-server, Qwen3-4B) as the last fallback when every cloud
-model fails. Running all the time it held about 40% of the phone's memory and kept the phone warm.
+Micah's phone keeps a local model (llama-server, Qwen4-35B-A3B, chosen by
+phone/qwen4_backup_brain.sh) as the last fallback when every cloud model fails.
+Running all the time it held about 40% of the phone's memory and kept the phone warm.
 
 This takes the same arguments as llama-server. It listens on the port llama-server would use and
 starts the real llama-server (one port up) only when a request arrives. It forwards requests,
 streaming included, and stops the model after it has been idle for 10 minutes
 (LOCAL_BRAIN_IDLE_SECONDS). Hermes, the backup brain and anything else keep the same address.
+
+Each finished (non-streaming) completion is measured: tokens per second and the
+model process's peak memory are appended as one JSON line to the runs file
+(LOCAL_BRAIN_RUNS, default ~/.hermes/local-model-runs.jsonl), so the lane's
+numbers in the register come from real job runs, not from a one-off benchmark.
 
   llama_on_demand.py -m model.gguf --host 127.0.0.1 --port 8080 --alias local -c 8192 -t 4
 """
@@ -125,6 +131,18 @@ class Model:
             self.busy -= 1
             self.last = time.time()
 
+    def peak_kib(self):
+        """The model process's peak memory so far (VmHWM), or None."""
+        if self.proc is None:
+            return None
+        try:
+            for line in open("/proc/%d/status" % self.proc.pid, encoding="utf-8"):
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1])
+        except (OSError, ValueError, IndexError):
+            pass
+        return None
+
     def stop_if_idle(self, now=None):
         with self.lock:
             if self.proc is None or self.proc.poll() is not None or self.busy:
@@ -146,6 +164,34 @@ class Model:
                 self.proc.terminate()
 
 
+RUNS_FILE = os.path.expanduser(os.environ.get("LOCAL_BRAIN_RUNS", "~/.hermes/local-model-runs.jsonl"))
+
+
+def record_run(model, payload):
+    """Append one measured line for a finished completion: speed and peak memory."""
+    try:
+        import json
+        timings = payload.get("timings") or {}
+        usage = payload.get("usage") or {}
+        line = {
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "tokens_per_second": timings.get("predicted_per_second"),
+            "prompt_tokens_per_second": timings.get("prompt_per_second"),
+            "generated_tokens": timings.get("predicted_n", usage.get("completion_tokens")),
+            "prompt_tokens": timings.get("prompt_n", usage.get("prompt_tokens")),
+            "peak_memory_kib": model.peak_kib(),
+        }
+        if line["tokens_per_second"] is None and line["generated_tokens"] is None:
+            return
+        folder = os.path.dirname(RUNS_FILE)
+        if folder:
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+        with open(RUNS_FILE, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(line, sort_keys=True) + "\n")
+    except Exception:
+        pass  # measuring must never break the answer
+
+
 def make_handler(model):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -158,6 +204,13 @@ def make_handler(model):
                 return self._send(200, b'{"status":"ok","model":"sleeping"}')
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length) if length else None
+            capture = False
+            if body and "completions" in self.path:
+                try:
+                    import json
+                    capture = not json.loads(body).get("stream")
+                except Exception:
+                    capture = False
             if not model.ensure():
                 model.done()
                 return self._send(503, b'{"error":"the local model did not start"}')
@@ -172,14 +225,23 @@ def make_handler(model):
                         self.send_header(k, v)
                 self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
+                chunks = []
                 while True:
                     chunk = resp.read1(65536) if hasattr(resp, "read1") else resp.read(65536)
                     if not chunk:
                         break
+                    if capture:
+                        chunks.append(chunk)
                     self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
                     self.wfile.flush()
                 self.wfile.write(b"0\r\n\r\n")
                 conn.close()
+                if capture and chunks:
+                    try:
+                        import json
+                        record_run(model, json.loads(b"".join(chunks)))
+                    except Exception:
+                        pass
             except OSError:
                 self.close_connection = True
             finally:
