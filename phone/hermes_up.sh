@@ -39,8 +39,10 @@ main() {
     # shellcheck source=hermes_autopilot_parts.sh
     . "$WT/phone/hermes_autopilot_parts.sh"
 
-    # 1. Background work in one process (fewer processes, so Android is less likely to stop Termux).
+    # 1. Background work in one process (fewer processes, so Android is less likely to stop Termux),
+    #    and the local model only while it is needed.
     supervisor_on
+    local_model_on_demand
     # 2. The legal guard (plugin plus its tested backup copy) and the shared job tools.
     guard_on
     jobs_tools_on
@@ -79,6 +81,15 @@ main() {
     else fail "The browser dashboard didn't answer. Last lines of its log: $(tail -n 3 "$HERMES_HOME/logs/dashboard.log" 2>/dev/null | tr '\n' ' ')"; fi
     if up "$APP_PORT"; then pass "Hermes Mobile's port $APP_PORT is open: close and reopen the app and it should connect."
     else fail "Port $APP_PORT for Hermes Mobile didn't open: $(hermes webapp --status 2>&1 | grep -v '^[[:space:]]*$' | tail -2 | tr '\n' ' ')"; fi
+    # 6. Is Hermes busy while idle? (A fresh start uses a lot for a minute; this samples 20 seconds.)
+    local cpu
+    sleep 20
+    cpu=$(gateway_cpu)
+    if [ -n "$cpu" ] && [ "$cpu" -ge 25 ]; then
+        fail "Hermes is using ${cpu}% of the processor while idle. Send me this screen."
+    elif [ -n "$cpu" ]; then
+        pass "Hermes is quiet while idle (${cpu}% of the processor)."
+    fi
     echo
     if [ "$FAILS" -eq 0 ]; then echo "ALL RUNNING."; else echo "DONE WITH $FAILS PROBLEM(S) above. Send a screenshot of this screen to Claude."; fi
 }

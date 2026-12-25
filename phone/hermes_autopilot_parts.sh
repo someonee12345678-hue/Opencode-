@@ -214,20 +214,96 @@ jobs_on() {
     add_job micah-tidy "0 3 * * *" micah-tidy.sh
 }
 
-gateway_up() { pgrep -f "gateway run" >/dev/null 2>&1 || pgrep -f "hermes.*gateway" >/dev/null 2>&1; }
+gateway_up() { pgrep -f "gateway run" >/dev/null 2>&1; }
 
 restart_gateway() {  # so a newly switched-on plugin, hook or setting loads
     gateway_up || return 0
-    ap_log "hermes gateway restart"
-    timeout 120 hermes gateway restart >>"$AP_LOG" 2>&1
     local i
-    for i in $(seq 1 15); do gateway_up && break; sleep 2; done
+    if pgrep -f "termux/boot/hermes-brain" >/dev/null 2>&1; then
+        # The brain start-up script restarts the gateway by itself when it stops.
+        ap_log "stopping the gateway; the brain start-up script brings it back"
+        pkill -f "gateway run" 2>/dev/null
+        sleep 3
+    else
+        ap_log "hermes gateway restart"
+        timeout 120 hermes gateway restart >>"$AP_LOG" 2>&1
+    fi
+    for i in $(seq 1 45); do gateway_up && break; sleep 2; done
     if ! gateway_up && [ -x "$HOME/.termux/boot/hermes-brain" ]; then
         nohup bash "$HOME/.termux/boot/hermes-brain" >/dev/null 2>&1 </dev/null &
         sleep 5
     fi
     if gateway_up; then pass "Hermes restarted so the new settings load (start a new chat to use them)."
     else fail "Hermes didn't come back after the restart: $(tail -n 2 "$HERMES_HOME/logs/gateway.log" 2>/dev/null | tr '\n' ' ')"; fi
+}
+
+gateway_cpu() {  # the gateway's CPU use over a 20-second sample, in percent (ps shows an average since start)
+    local pid t1 t2 tick
+    pid=$(pgrep -f "gateway run" | head -n 1); [ -n "$pid" ] || return 1
+    tick=$(getconf CLK_TCK 2>/dev/null || echo 100)
+    t1=$(awk '{print $14 + $15}' "/proc/$pid/stat" 2>/dev/null) || return 1
+    sleep 20
+    t2=$(awk '{print $14 + $15}' "/proc/$pid/stat" 2>/dev/null) || return 1
+    echo $(( (t2 - t1) * 100 / (tick * 20) ))
+}
+
+# --- Local model only when it is needed ---------------------------------------------------
+# llama-server (the last fallback when every cloud model fails) held about 40% of the phone's
+# memory all day. llama-on-demand takes its place on port 8080 and runs the model only while a
+# request needs it, stopping it after 10 idle minutes.
+
+local_model_on_demand() {
+    local bin="${PREFIX:-$HOME/.local}/bin" boot="$HOME/.termux/boot/hermes-brain" args pid i
+    command -v llama-server >/dev/null 2>&1 || return 0   # no local model on this phone
+    mkdir -p "$bin"
+    printf '#!/usr/bin/env bash\nexec %q %q "$@"\n' "$PY" "$LINK_DIR/phone/llama_on_demand.py" > "$bin/llama-on-demand"
+    chmod 755 "$bin/llama-on-demand"
+    if [ -f "$boot" ] && grep -q "nohup llama-server " "$boot"; then
+        cp "$boot" "$boot.bak-local-model"
+        sed -i -e 's/nohup llama-server /nohup llama-on-demand /' \
+               -e 's/pgrep -f "llama-server\.\*--port 8080"/pgrep -f "llama.(server|on.demand).*--port 8080"/' "$boot"
+    fi
+    # Which model wakes up: a Qwen4 file on the phone that fits in memory (under 10 GB) if there is
+    # one, else the one the phone has now. Nothing is downloaded.
+    local found choice=""
+    found=$(find "$HOME/llm-models" "$HOME/llm-qwen4" -name '*.gguf' -size +100M 2>/dev/null | sort)
+    if [ -n "$found" ]; then
+        echo "Local model files on this phone:"
+        while IFS= read -r f; do
+            echo "  - $(basename "$f") ($(( $(stat -c %s "$f") / 1073741824 )) GB)"
+            case "$(basename "$f")" in
+                *-0000[2-9]-of-*) ;;
+                *[Qq]wen4*) [ "$(stat -c %s "$f")" -lt 10737418240 ] && [ -z "$choice" ] && choice="$f" ;;
+            esac
+        done <<<"$found"
+    fi
+    if [ -n "$choice" ]; then
+        echo "$choice" > "$HERMES_HOME/local-model.txt"
+        pass "The backup brain's local model is now $(basename "$choice")."
+    fi
+    # Swap the running model for the on-demand stand-in, with the same settings.
+    pid=$(pgrep -f "llama-server.*--port 8080" | head -n 1)
+    if [ -n "$pid" ]; then
+        args=$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null | tail -n +2)
+        kill "$pid" 2>/dev/null
+        for i in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+        mapfile -t argv <<<"$args"
+        nohup "$bin/llama-on-demand" "${argv[@]}" >>"$HERMES_HOME/logs/llama-server.log" 2>&1 </dev/null &
+    elif ! pgrep -f "llama.on.demand.*--port 8080" >/dev/null 2>&1; then
+        local gguf
+        gguf=$(ls "$HOME"/llm-models/*.gguf 2>/dev/null | head -n 1)
+        [ -n "$gguf" ] && nohup "$bin/llama-on-demand" -m "$gguf" --host 127.0.0.1 --port 8080 --alias local \
+            -c 8192 -t 4 >>"$HERMES_HOME/logs/llama-server.log" 2>&1 </dev/null &
+    fi
+    for i in $(seq 1 10); do curl -s http://127.0.0.1:8080/health 2>/dev/null | grep -q sleeping && break; sleep 1; done
+    if curl -s http://127.0.0.1:8080/health 2>/dev/null | grep -q sleeping \
+       && ! pgrep -f "llama-server.*--port 8080" >/dev/null 2>&1; then
+        pass "The local model now sleeps until every cloud model fails, then wakes for the request and sleeps again after 10 idle minutes (frees about 40% of memory)."
+    elif pgrep -f "llama.on.demand.*--port 8080" >/dev/null 2>&1; then
+        pass "The local model runs only when needed."
+    else
+        fail "The local model's on-demand switch didn't start: $(tail -n 2 "$HERMES_HOME/logs/llama-server.log" 2>/dev/null | tr '\n' ' ')"
+    fi
 }
 
 # --- Shared job tools without the MCP package -----------------------------------------------

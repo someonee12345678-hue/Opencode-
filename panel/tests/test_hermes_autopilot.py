@@ -872,3 +872,81 @@ class JobToolsPluginTests(Base):
             lanes = json.loads(got["lanes_list"]({}))
             self.assertTrue(any(l["name"] == "hermes" for l in lanes))
             self.assertTrue(got["jobs_get"]({"job_id": "nope"}).startswith("Error:"))
+
+
+FAKE_LLAMA = r'''#!/usr/bin/env python3
+import json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+port = int(sys.argv[sys.argv.index("--port") + 1])
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _out(self, body):
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self): self._out(b'{"status":"ok"}')
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        self._out(json.dumps({"echo": json.loads(self.rfile.read(n)), "port": port}).encode())
+HTTPServer(("127.0.0.1", port), H).serve_forever()
+'''
+
+
+class LocalModelOnDemandTests(unittest.TestCase):
+    def test_model_starts_on_the_first_request_and_stops_when_idle(self):
+        import socket
+        import urllib.request
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "llama-server"
+            fake.write_text(FAKE_LLAMA.replace("#!/usr/bin/env python3", "#!" + sys.executable))
+            fake.chmod(0o755)
+            sock = socket.socket(); sock.bind(("127.0.0.1", 0)); port = sock.getsockname()[1]; sock.close()
+            env = dict(os.environ, LOCAL_BRAIN_SERVER=str(fake), LOCAL_BRAIN_IDLE_SECONDS="1")
+            proxy = subprocess.Popen([sys.executable, str(REPO / "phone" / "llama_on_demand.py"), "-m", "x.gguf",
+                                      "--host", "127.0.0.1", "--port", str(port), "--alias", "local"],
+                                     env=env, stderr=subprocess.PIPE, text=True)
+            try:
+                base = "http://127.0.0.1:%d" % port
+                for _ in range(50):
+                    try:
+                        health = urllib.request.urlopen(base + "/health", timeout=2).read()
+                        break
+                    except OSError:
+                        time.sleep(0.1)
+                self.assertIn(b"sleeping", health)
+                self.assertEqual(subprocess.run(["pgrep", "-f", str(fake)], capture_output=True).returncode, 1)
+                req = urllib.request.Request(base + "/v1/chat/completions", data=b'{"q": 1}',
+                                             headers={"Content-Type": "application/json"})
+                answer = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                self.assertEqual(answer, {"echo": {"q": 1}, "port": port + 1})
+                self.assertEqual(subprocess.run(["pgrep", "-f", str(fake)], capture_output=True).returncode, 0)
+                for _ in range(40):  # idle loop checks every 15 s
+                    if subprocess.run(["pgrep", "-f", str(fake)], capture_output=True).returncode == 1:
+                        break
+                    time.sleep(1)
+                self.assertEqual(subprocess.run(["pgrep", "-f", str(fake)], capture_output=True).returncode, 1)
+            finally:
+                proxy.terminate()
+                proxy.wait(timeout=10)
+                subprocess.run(["pkill", "-f", str(fake)], check=False)
+
+    def test_brain_start_up_script_starts_the_on_demand_model_next_boot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / ".termux" / "boot").mkdir(parents=True)
+            (home / "bin").mkdir()
+            boot = home / ".termux" / "boot" / "hermes-brain"
+            original = ("if [ -n \"$GGUF\" ] && ! pgrep -f \"llama-server.*--port 8080\" >/dev/null 2>&1; then\n"
+                        "    nohup llama-server -m \"$GGUF\" --host 127.0.0.1 --port 8080 --alias local \\\n")
+            boot.write_text(original)
+            (home / "bin" / "llama-server").write_text("#!/bin/sh\nexit 0\n")
+            (home / "bin" / "llama-server").chmod(0o755)
+            script = (". %s; pass() { :; }; fail() { :; }; local_model_on_demand"
+                      % (REPO / "phone" / "hermes_autopilot_parts.sh"))
+            env = dict(os.environ, HOME=str(home), PREFIX=str(home), HERMES_HOME=str(home / ".hermes"),
+                       PY=sys.executable, LINK_DIR=str(REPO), PATH="%s:%s" % (home / "bin", os.environ["PATH"]))
+            (home / ".hermes" / "logs").mkdir(parents=True)
+            subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=60)
+            text = boot.read_text()
+            self.assertIn("nohup llama-on-demand -m", text)
+            self.assertIn('pgrep -f "llama.(server|on.demand).*--port 8080"', text)
+            self.assertEqual((home / ".termux" / "boot" / "hermes-brain.bak-local-model").read_text(), original)
+            self.assertTrue(os.access(home / "bin" / "llama-on-demand", os.X_OK))
