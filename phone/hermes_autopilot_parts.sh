@@ -44,7 +44,9 @@ print(json.dumps(names))') || return 1
     hermes config set plugins.enabled "$merged" >>"$AP_LOG" 2>&1
 }
 
+GUARD_WHY=""
 guard_hook_install() {  # second layer: the same legal checks as a Hermes shell hook
+    GUARD_WHY="couldn't copy the hook file"
     mkdir -p "$HOOK_DIR" && chmod 700 "$HOOK_DIR" || return 1
     cp "$LINK_DIR/panel/hermes_link/plugin/micah_guard_hook.py" "$HOOK_PY" && chmod 700 "$HOOK_PY" || return 1
     local cmd_llm="$PY $HOOK_PY pre_llm_call" cmd_tool="$PY $HOOK_PY pre_tool_call" current merged
@@ -62,9 +64,15 @@ for event, command in (("pre_llm_call", llm), ("pre_tool_call", tool)):
     entries = [e for e in (hooks.get(event) or []) if not (isinstance(e, dict) and "micah-guard-hook" in str(e.get("command")))]
     entries.append({"command": command, "timeout": 20})
     hooks[event] = entries
-print(json.dumps(hooks))' "$cmd_llm" "$cmd_tool") || return 1
+print(json.dumps(hooks))' "$cmd_llm" "$cmd_tool") || { GUARD_WHY="couldn't read Hermes's hooks setting"; return 1; }
     ap_log "hooks: $current -> $merged"
-    hermes config set hooks "$merged" >>"$AP_LOG" 2>&1 || return 1
+    local set_out
+    set_out=$(hermes config set hooks "$merged" 2>&1); echo "$set_out" >>"$AP_LOG"
+    if ! hermes config get hooks --json 2>/dev/null | grep -q "micah-guard-hook"; then
+        GUARD_WHY="Hermes didn't save the hook setting: $(echo "$set_out" | grep -v '^[[:space:]]*$' | tail -1)"
+        return 1
+    fi
+    GUARD_WHY="couldn't write Hermes's hook approval file"
     # Consent for exactly these two commands (Hermes's own allowlist file; nothing else is approved).
     "$PY" - "$HERMES_HOME/shell-hooks-allowlist.json" "$cmd_llm" "$cmd_tool" <<'PY' || return 1
 import json, os, sys
@@ -95,11 +103,17 @@ guard_hook_works() {  # a DeepSeek turn with legal words must be stopped; an ord
     printf '{"model":"oathbreaker-deepseek","user_message":"Sort my photos by date","session_id":"micah-guard-test"}' >"$plain"
     out=$(hermes hooks test pre_llm_call --payload-file "$legal" 2>&1)
     ap_log "hook test (legal): $out"
-    echo "$out" | grep -q '"action": "block"' || { rm -f "$legal" "$plain"; return 1; }
+    if ! echo "$out" | grep -q '"action": *"block"'; then
+        GUARD_WHY="the test legal message wasn't stopped. Hermes said: $(echo "$out" | grep -v '^[[:space:]]*$' | tail -3 | tr '\n' ' ')"
+        rm -f "$legal" "$plain"; return 1
+    fi
     out=$(hermes hooks test pre_llm_call --payload-file "$plain" 2>&1)
     ap_log "hook test (plain): $out"
     rm -f "$legal" "$plain"
-    ! echo "$out" | grep -q '"action": "block"'
+    if echo "$out" | grep -q '"action": *"block"'; then
+        GUARD_WHY="it also stopped an ordinary message"; return 1
+    fi
+    GUARD_WHY=""
 }
 
 guard_on() {
@@ -120,7 +134,8 @@ guard_on() {
     if [ "$plugin_ok" = 1 ] && [ "$hook_ok" = 1 ]; then
         pass "DeepSeek legal guard is on twice over (plugin and backup hook): a test legal turn on DeepSeek was stopped."
     elif [ "$plugin_ok" = 1 ]; then
-        pass "DeepSeek legal guard is on (plugin). The backup hook didn't pass its test (details in ~/.hermes/logs/autopilot-install.log)."
+        pass "DeepSeek legal guard is on (plugin)."
+        echo "NOTE The backup copy isn't on: $GUARD_WHY"
     elif [ "$hook_ok" = 1 ]; then
         pass "DeepSeek legal guard is on (backup hook): a test legal turn on DeepSeek was stopped."
         fail "The micah-guard plugin is still off, so long chats won't get the job-card nudge yet (details in ~/.hermes/logs/autopilot-install.log)."

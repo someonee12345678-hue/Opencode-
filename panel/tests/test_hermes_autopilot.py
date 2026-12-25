@@ -520,6 +520,46 @@ class FixLineTests(unittest.TestCase):
             self.assertIn("FAIL DeepSeek legal guard is NOT on", run.stdout, run.stdout + run.stderr)
             self.assertIn("DONE WITH", run.stdout)
 
+    def test_up_line_starts_hermes_and_the_dashboard_again_after_termux_was_killed(self):
+        import socket
+
+        def free_port():
+            sock = socket.socket(); sock.bind(("127.0.0.1", 0)); port = sock.getsockname()[1]; sock.close()
+            return port
+        with tempfile.TemporaryDirectory() as tmp:
+            home, _, env = self._phone(tmp)
+            dash, app = free_port(), free_port()
+            boot = home / ".termux" / "boot"
+            boot.mkdir(parents=True)
+            marker = "micah-test-%d" % dash
+            # stand-ins: the gateway (which also serves the app port) and the dashboard
+            (boot / "hermes-brain").write_text(
+                "#!/bin/bash\n%s -m http.server %d --bind 127.0.0.1 >/dev/null 2>&1 &\n"
+                "exec -a 'hermes gateway run %s' sleep 120\n" % (sys.executable, app, marker))
+            (boot / "hermes-dashboard").write_text(
+                "#!/bin/bash\nexec %s -m http.server %d --bind 127.0.0.1\n" % (sys.executable, dash))
+            env.update(HERMES_DASHBOARD_PORT=str(dash), HERMES_APP_PORT=str(app))
+            try:
+                run = subprocess.run(["bash", str(REPO / "phone" / "hermes_up.sh")], env=env,
+                                     capture_output=True, text=True, timeout=200)
+                out = run.stdout
+                self.assertIn("PASS Hermes is running.", out, out + run.stderr)
+                self.assertIn("PASS Browser dashboard is up", out)
+                self.assertIn("Hermes Mobile's port %d is open" % app, out)
+                self.assertIn("DeepSeek legal guard is on twice over", out)
+                self.assertIn("Shared job tools answer", out)
+                self.assertIn("ALL RUNNING.", out)
+                cfg = json.loads((home / ".hermes" / "stub-config.json").read_text())
+                self.assertEqual(cfg["webapp"], {"enabled": True, "host": "127.0.0.1"})
+                again = subprocess.run(["bash", str(REPO / "phone" / "hermes_up.sh")], env=env,
+                                       capture_output=True, text=True, timeout=200)
+                self.assertNotIn("Started", again.stdout)  # nothing started twice
+                self.assertIn("ALL RUNNING.", again.stdout)
+            finally:
+                subprocess.run(["pkill", "-f", marker], check=False)
+                for port in (dash, app):
+                    subprocess.run(["pkill", "-f", "http.server %d" % port], check=False)
+
     def test_daily_times_move_to_the_phone_clock_when_it_is_not_vancouver(self):
         script = (". %s; local_schedule '30 7 * * *'; local_schedule 'every 30m'"
                   % (REPO / "phone" / "hermes_autopilot_parts.sh"))
