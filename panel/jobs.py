@@ -715,6 +715,30 @@ class JobStore:
             )
             return True
 
+    def reroute(self, job_id, from_lane, to_lane):
+        """Move a waiting step off a lane that is paused or broken, to another open lane.
+
+        Only a step that nobody holds right now, and that is assigned to from_lane, moves.
+        The new lane must be eligible for the job, as for any assignment."""
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if (record is None or record["status"] not in ("queued", "running")
+                    or record["lease_until"] is not None and record["lease_until"] > time.time()):
+                return False
+            index = record["active_step"]
+            if index >= len(record["steps"]):
+                return False
+            step_lanes = record["step_lanes"]
+            if _LANE_ALIASES.get(step_lanes.get(str(index)), step_lanes.get(str(index))) != from_lane:
+                return False
+            self._lane(record["job"], record["steps"][index]["name"], to_lane, record["legal"])
+            step_lanes[str(index)] = to_lane
+            self.db.execute(
+                "UPDATE job_records SET step_lanes=?,status='queued',updated=? WHERE id=?",
+                (_encoded(step_lanes), time.time(), job_id),
+            )
+            return True
+
     def public_context(self, job_id):
         record = self.get(job_id)
         if record is None:

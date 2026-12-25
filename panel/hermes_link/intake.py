@@ -181,8 +181,13 @@ def main(argv=None):
     except Exception as exc:
         print("Hermes intake error: %s" % str(exc)[:200])
         return 1
+    try:
+        from panel.hermes_link import pr_rescue
+        events += pr_rescue.run_once(store, gh)
+    except Exception as exc:
+        events.append("cannot-read:pr-rescue:%s" % str(exc)[:120])
     for what in events:
-        if not a.quiet or what.startswith(("cannot-read", "refused", "report-failed")):
+        if not a.quiet or what.startswith(("cannot-read", "refused", "report-failed", "checkout-failed")):
             print(time.strftime("%H:%M:%S"), what)
     return 0
 

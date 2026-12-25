@@ -111,6 +111,7 @@ RUNNERS = {"hermes": run_hermes, "hermes-backup": run_backup}
 
 # ---- factory checks on the phone ----
 CHECK_STEP = "phone-checks"
+PUSH_STEP = "push-fix"  # PR rescue: push the fix commits to the bot's branch (pr_rescue.push_fix)
 # A step assigned to lane "factory" runs the job's own deterministic checks here:
 # each check is a fixed program list (no shell), from a short allow-list, inside
 # Micah's home folder, plus a scan for keys in every file the job touched.
@@ -201,7 +202,10 @@ def handle(store, claim, runner=None):
     run = runner or RUNNERS.get(lane)
     started = time.time()
     try:
-        if lane == "factory":
+        if lane == "factory" and claim["step"] == PUSH_STEP:
+            from panel.hermes_link import pr_rescue
+            code, text = pr_rescue.push_fix(claim["job"])
+        elif lane == "factory":
             code, text = run_factory_checks(store, claim)
         else:
             code, text = run(prompt)
@@ -229,6 +233,13 @@ def handle(store, claim, runner=None):
             return "handoff:" + target
         kind, why = "fail", "asked to hand to %s, which is not an open lane" % target
 
+    if lane != "factory":  # failing tests are the code's fault, not the lane's
+        try:
+            from panel.hermes_link import breaker
+            breaker.record(lane, kind == "pass", why)
+        except Exception:
+            pass
+
     if kind == "pass":
         store.checkpoint(job_id, token, dict(base, brief="%s did %s: %s" % (lane, claim["step"], why),
                                              last_test_result=True))
@@ -255,14 +266,15 @@ def run_once(store, lanes=common.LOCAL_LANES + ("factory",), runners=None):
     for lane in lanes:
         # The phone only runs factory steps named "phone-checks"; other factory steps stay
         # with the factory server.
-        try:
-            claim = store.claim(lane, lease_seconds=LEASE_SECONDS,
-                                step=CHECK_STEP if lane == "factory" else None)
-        except PermissionError:
-            done.append("not-eligible:" + lane)
-            continue
-        if claim:
-            done.append(handle(store, claim, (runners or {}).get(lane)))
+        for step in ((CHECK_STEP, PUSH_STEP) if lane == "factory" else (None,)):
+            try:
+                claim = store.claim(lane, lease_seconds=LEASE_SECONDS, step=step)
+            except PermissionError:
+                done.append("not-eligible:" + lane)
+                break
+            if claim:
+                done.append(handle(store, claim, (runners or {}).get(lane)))
+                break
     return done
 
 

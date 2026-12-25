@@ -61,6 +61,12 @@ class GitHub:
         items = self._api("repos/%s/issues?state=open&per_page=100&labels=%s" % (repo or self.repo, label))
         return [i for i in items or [] if "pull_request" not in i]
 
+    def open_pulls(self, repo=None):
+        return self._api("repos/%s/pulls?state=open&per_page=100" % (repo or self.repo)) or []
+
+    def check_runs(self, repo, sha):
+        return (self._api("repos/%s/commits/%s/check-runs?per_page=100" % (repo, sha)) or {}).get("check_runs", [])
+
     def owner_issues(self, owner, repo=None):
         items = self._api("repos/%s/issues?state=open&per_page=100&sort=created&creator=%s"
                           % (repo or self.repo, owner))
@@ -196,6 +202,11 @@ def run_once(store, gh, lanes=None):
                 events.append(moved)
             continue
         passed, reason = found
+        try:
+            from panel.hermes_link import breaker
+            breaker.record(entry["lane"], passed, reason)
+        except Exception:
+            pass
         saved = store.result(job_id, entry["token"], {
             "status": "done" if passed else "failed", "reason": reason[:500], "passed": passed})
         if saved and not passed:
@@ -289,6 +300,11 @@ def move_if_stale(store, state, key, entry, now=None):
     job_id, step_index = key.rsplit("/", 1)
     backup = common.lane_map().get(lane, {}).get("backup")
     hours = int((now - opened) // 3600)
+    try:
+        from panel.hermes_link import breaker
+        breaker.record(lane, False, "no answer in %d hours" % hours)
+    except Exception:
+        pass
     if backup and common.lane_on(backup):
         note = {"brief": "%s didn't answer issue #%d in %d hours, so %s takes this step."
                          % (lane, entry["issue"], hours, backup),

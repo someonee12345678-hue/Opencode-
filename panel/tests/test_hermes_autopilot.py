@@ -482,5 +482,124 @@ class TidyTests(Base):
         self.assertFalse(folder.exists())
 
 
+class BreakerTests(Base):
+    def test_three_failures_pause_the_lane_and_work_moves_to_its_backup(self):
+        from panel.hermes_link import breaker
+        from panel.register import load_register
+        self.assertEqual(breaker.record("muse", False, "x"), "counted")
+        self.assertEqual(breaker.record("muse", False, "x"), "counted")
+        job_id = self.job([{"name": "report", "lane": "muse"}], kind="report")
+        self.assertEqual(breaker.record("muse", False, "x"), "paused")
+        self.assertFalse(next(l for l in load_register() if l["name"] == "muse")["on"])
+        self.assertEqual(breaker.reroute_paused(self.store), ["%s:muse->chatgpt" % job_id])
+        self.assertEqual(self.store.get(job_id)["step_lanes"]["0"], "chatgpt")
+        # the pause runs out by itself, and a success closes the breaker
+        later = time.time() + 3 * 3600
+        from panel.register import apply_lane_overrides, lane_overrides_path
+        lanes = apply_lane_overrides(load_register(overrides=False), lane_overrides_path(), now=later)
+        self.assertTrue(next(l for l in lanes if l["name"] == "muse")["on"])
+        breaker.record("muse", True)
+        self.assertTrue(next(l for l in load_register() if l["name"] == "muse")["on"])
+
+    def test_breaker_never_lifts_a_pause_micah_asked_for(self):
+        from panel.hermes_link import breaker, watch
+        watch.set_pause("codex", "Codex is full", source="micah")
+        for _ in range(3):
+            breaker.record("codex", False)
+        breaker.record("codex", True)
+        self.assertEqual(watch.load_overrides()["paused"]["codex"]["source"], "micah")
+
+    def test_legal_work_on_a_paused_lane_stays_on_the_phone(self):
+        from panel.hermes_link import breaker, watch
+        job_id = self.job([{"name": "review", "lane": "hermes"}], text="check the uclrcde quote rule")
+        watch.set_pause("hermes", "key refused")
+        breaker.reroute_paused(self.store)
+        self.assertEqual(self.store.get(job_id)["step_lanes"]["0"], "hermes-backup")
+
+
+class FakePRGitHub(FakeGH):
+    def __init__(self):
+        super().__init__()
+        self.pulls = {}
+        self.checks = {}
+
+    def open_pulls(self, repo=None):
+        return self.pulls.get(repo, [])
+
+    def check_runs(self, repo, sha):
+        return self.checks.get(sha, [])
+
+
+def git(*args, cwd=None):
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True,
+                   env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e", GIT_COMMITTER_NAME="t",
+                            GIT_COMMITTER_EMAIL="t@e"))
+
+
+class RescueTests(Base):
+    def setUp(self):
+        super().setUp()
+        p = patch.dict(os.environ, {"HERMES_INTAKE_REPOS": "o/Opencode-"})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def red_pr(self, gh, sha="abc1234def", branch="muse/b21", user=OWNER, minutes_ago=60):
+        gh.pulls["o/Opencode-"] = [{"number": 704, "title": "Share answers", "user": {"login": user},
+                                    "head": {"ref": branch, "sha": sha}}]
+        done = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - minutes_ago * 60))
+        gh.checks[sha] = [{"name": "PR tests", "status": "completed", "conclusion": "failure",
+                           "completed_at": done, "output": {"title": "2 failed", "summary": "test_x failed"}},
+                          {"name": "Factory", "status": "completed", "conclusion": "success", "completed_at": done}]
+
+    def test_red_bot_pr_becomes_a_fix_job_once_per_commit(self):
+        from panel.hermes_link import pr_rescue
+        gh = FakePRGitHub()
+        self.red_pr(gh)
+        prepared = []
+        events = pr_rescue.run_once(self.store, gh, prepare=lambda r, b, f: prepared.append((r, b)))
+        self.assertEqual(events, ["rescue:o/Opencode-#704 as fix-opencode-704-abc1234"])
+        record = self.store.get("fix-opencode-704-abc1234")
+        self.assertEqual([s["name"] for s in record["steps"]], ["plan", "code", "push-fix", "report"])
+        self.assertIn("test_x failed", record["job"]["text"])
+        self.assertIn("Never skip, delete or weaken a test", record["job"]["text"])
+        self.assertEqual(prepared, [("o/Opencode-", "muse/b21")])
+        self.assertEqual(pr_rescue.run_once(self.store, gh, prepare=lambda *a: None), [])
+
+    def test_fresh_red_human_branch_and_third_failure_are_left_alone(self):
+        from panel.hermes_link import pr_rescue
+        gh = FakePRGitHub()
+        self.red_pr(gh, minutes_ago=5)
+        self.assertEqual(pr_rescue.run_once(self.store, gh, prepare=lambda *a: None), [])
+        self.red_pr(gh, branch="feature/mine")
+        self.assertEqual(pr_rescue.run_once(self.store, gh, prepare=lambda *a: None), [])
+        for n, sha in enumerate(("s1aaaaaaa", "s2bbbbbbb", "s3ccccccc")):
+            self.red_pr(gh, sha=sha)
+            events = pr_rescue.run_once(self.store, gh, prepare=lambda *a: None)
+        self.assertEqual(events, ["gave-up:o/Opencode-#704"])
+
+    def test_push_fix_pushes_new_commits_and_refuses_control_files(self):
+        from panel.hermes_link import pr_rescue
+        bare = self.root / "remote.git"
+        git("init", "-q", "--bare", str(bare))
+        seed = self.root / "seed"
+        git("clone", "-q", str(bare), str(seed))
+        (seed / "a.py").write_text("x = 1\n")
+        git("add", "a.py", cwd=seed); git("commit", "-q", "-m", "a", cwd=seed)
+        git("push", "-q", "origin", "HEAD:refs/heads/muse/b21", cwd=seed)
+        work = self.root / "work"
+        git("clone", "-q", "-b", "muse/b21", str(bare), str(work))
+        job = {"rescue": {"dir": str(work), "branch": "muse/b21"}}
+        self.assertIn("made no commit", pr_rescue.push_fix(job)[1])
+        (work / "a.py").write_text("x = 2\n")
+        git("commit", "-qam", "fix", cwd=work)
+        code, text = pr_rescue.push_fix(job)
+        self.assertEqual(code, 0, text)
+        self.assertIn("RESULT: PASS", text)
+        (work / "AGENTS.md").write_text("changed")
+        git("add", "AGENTS.md", cwd=work); git("commit", "-qm", "rules", cwd=work)
+        self.assertIn("only Micah may change", pr_rescue.push_fix(job)[1])
+        self.assertIn("not a bot branch", pr_rescue.push_fix({"rescue": {"dir": str(work), "branch": "main"}})[1])
+
+
 if __name__ == "__main__":
     unittest.main()

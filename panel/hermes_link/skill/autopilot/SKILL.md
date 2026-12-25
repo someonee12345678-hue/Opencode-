@@ -17,6 +17,8 @@ about problems. His hard rules (in SOUL.md) always win over this playbook.
 | Job worker: does the steps given to `hermes` and `hermes-backup` | always | `~/hermes-jobs/<job>/` |
 | GitHub relay: steps for Muse and ChatGPT go out as issues and come back | always | the job record |
 | ChatGPT wake: when ChatGPT's current job has its answer, the next `chatgpt-job` issue is woken | always (inside the relay) | issue comments |
+| PR rescue: a bot's pull request (muse/, chatgpt/, hermes/ branches) red for 30 min gets a fix job: Hermes fixes, then a push step adds the commits to the same branch (no force push, no control files, no keys). After 2 rescues Micah is told | every 10 min |
+| Circuit breaker: a lane that fails 3 times in a row is paused for 2 hours (then 4, up to 24), its waiting steps move to its backup, and it is tried again by itself | always |
 | Lane watch: loops, stalled jobs, Oathbreaker key, failing CI on main, disk, the ChatGPT wake PR | every 30 min | phone notification + `~/hermes-jobs/STATUS.md` |
 | Usage snapshot | 6 AM | `~/hermes-jobs/USAGE.md` |
 | Morning check: anything still broken | 7:30 AM | phone notification, only if something is open |

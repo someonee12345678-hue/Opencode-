@@ -66,12 +66,17 @@ def load_overrides():
         return {"paused": {}}
 
 
-def set_pause(name, why, *, source="watch", until=None):
+def set_pause(name, why, *, source="watch", until=None, until_ts=None):
     data = load_overrides()
     paused = data.setdefault("paused", {})
     entry = {"why": why, "source": source, "since": time.strftime("%Y-%m-%d")}
     if until:
         entry["until"] = until
+    if until_ts:
+        entry["until_ts"] = int(until_ts)
+        paused[name] = entry  # a breaker pause always takes its new end time
+        common.write_private(overrides_path(), json.dumps(data, indent=1, sort_keys=True))
+        return
     if paused.get(name, {}).get("why") != why:
         paused[name] = entry
         common.write_private(overrides_path(), json.dumps(data, indent=1, sort_keys=True))
@@ -199,6 +204,20 @@ def check_pause_lapse():
     return problems
 
 
+def heal_routing(store, now=None):
+    """Drop breaker pauses that ran out, then move waiting steps off paused lanes. Silent."""
+    from panel.hermes_link import breaker
+    now = now or time.time()
+    data = load_overrides()
+    stale = [n for n, e in data.get("paused", {}).items()
+             if e.get("source") == "breaker" and isinstance(e.get("until_ts"), (int, float))
+             and now >= e["until_ts"]]
+    for name in stale:
+        clear_pause(name, source="breaker")
+    breaker.reroute_paused(store)
+    return []
+
+
 def check_relay_state():
     problems = []
     try:
@@ -225,7 +244,7 @@ def run(store=None, gh=None, checks=None, now=None, notify=True, extra=()):
     if gh is None:
         from panel.hermes_link.github_relay import GitHub
         gh = GitHub()
-    checks = checks or [check_loops, lambda: check_jobs(store), check_key, check_disk,
+    checks = checks or [check_loops, lambda: heal_routing(store), lambda: check_jobs(store), check_key, check_disk,
                         lambda: check_github(gh, now), check_pause_lapse, check_relay_state]
     problems = list(extra)
     for check in checks:

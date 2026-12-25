@@ -397,6 +397,9 @@ def apply_lane_overrides(lanes, path=None, *, now=None):
         until = entry.get("until")
         if isinstance(until, str) and until and today >= until:
             continue
+        until_ts = entry.get("until_ts")
+        if isinstance(until_ts, (int, float)) and (now if now is not None else time.time()) >= until_ts:
+            continue  # a circuit-breaker pause ran out: the lane gets tried again
         lane["on"] = False
         lane["paused"] = str(entry.get("why", "paused on this phone"))[:200]
     return lanes
