@@ -75,14 +75,28 @@ class Job:
 
 
 class Queue:
-    """The one queue on the phone. One file per job, appended events in the ledger."""
+    """The one queue on the phone. One file per job, appended events in the ledger.
 
-    def __init__(self, root: Path):
+    One job record (acceptance fix): when a panel JobStore is wired in
+    (``store=``), this queue writes through to it — the SQLite store is the
+    only record of job state. Adding mirrors the job into the store,
+    claiming takes the store's cross-scheduler claim lock first (so no
+    other scheduler can start the same job), and reaching ``draft_pr``
+    completes the job in the store with its recorded test proofs, where
+    "done" is only recorded when a real test ran and passed. Without a
+    store, the local files serve offline tests only.
+    """
+
+    STORE_OWNER = "factory-v2"
+
+    def __init__(self, root: Path, store=None):
         self.root = Path(root)
         self.jobs = self.root / "jobs"
         self.ledger_path = self.root / "ledger.jsonl"
         self.busy: dict[str, str] = {}
         self.jobs.mkdir(parents=True, exist_ok=True)
+        self._store = store
+        self._store_tokens: dict[str, str] = {}
         for path in sorted(self.jobs.glob("*.json")):
             self._ledger("loaded", path.stem)
 
@@ -100,6 +114,15 @@ class Queue:
         if (self.jobs / (job.id + ".json")).exists():
             raise FactoryError("job already queued: " + job.id)
         self._save(job, "queued", state=job.state)
+        if self._store is not None:
+            try:
+                self._store.create(
+                    {"id": job.id, "text": job.goal, "legal": job.legal,
+                     "privacy": "public",
+                     "steps": [{"name": "run", "lane": "router picks"}]},
+                    legal=job.legal)
+            except ValueError:
+                pass  # already mirrored in the one record
         return self.position(job.id)
 
     def position(self, job_id: str) -> int:
@@ -134,7 +157,33 @@ class Queue:
         job.state = state
         job.steps.append({"state": state, "at": _now(), **info})
         self._save(job, "state", state=state, **info)
+        if state == "draft_pr":
+            self._store_complete(job)
         return job
+
+    def _store_complete(self, job: Job) -> None:
+        """Write the finished outcome into the one record, with test proofs."""
+        if self._store is None:
+            return
+        token = self._store_tokens.pop(job.id, None)
+        if token is None:
+            return
+        tests = [{"step": index + 1, "checks": {"ok": bool(proof["passed"])}}
+                 for index, proof in enumerate(job.proofs)
+                 if not proof["name"].startswith("review:")]
+        self._store.factory_complete(job.id, token, {
+            "status": "done",
+            "proof": {"ok": bool(tests) and tests[-1]["checks"]["ok"], "steps": tests},
+        })
+        self._store.scheduler_release(job.id, self.STORE_OWNER)
+
+    def _store_release(self, job_id: str) -> None:
+        if self._store is None:
+            return
+        token = self._store_tokens.pop(job_id, None)
+        if token is not None:
+            self._store.release_external(job_id, token)
+        self._store.scheduler_release(job_id, self.STORE_OWNER)
 
     def claim(self, job_id: str, bot: str) -> Job:
         if any(holders == bot for holders in self.busy.values()):
@@ -142,11 +191,24 @@ class Queue:
         job = self.get(job_id)
         if job.state != "confirmed":
             raise FactoryError("job is not confirmed: " + job.state)
+        if self._store is not None:
+            # The shared claim lock: a second scheduler cannot start this job.
+            if not self._store.scheduler_claim(job.id, self.STORE_OWNER):
+                raise FactoryError(
+                    "job already claimed by another scheduler: "
+                    + str(self._store.scheduler_owner(job.id)))
+            token = uuid.uuid4().hex
+            if not self._store.reserve_external(
+                    job.id, self.STORE_OWNER, token, time.time() + 3600):
+                self._store.scheduler_release(job.id, self.STORE_OWNER)
+                raise FactoryError("the shared job record refused the claim: " + job.id)
+            self._store_tokens[job.id] = token
         self.busy[job.id] = bot
         return self.move(job_id, "running", bot=bot)
 
     def release(self, job_id: str) -> None:
         self.busy.pop(job_id, None)
+        self._store_release(job_id)
 
     def add_proof(self, job_id: str, name: str, ran: bool, exit_code: int | None,
                   output: str) -> bool:
@@ -169,6 +231,7 @@ class Queue:
         job.blockers.append(entry)
         job.state = "blocked"
         self._save(job, "blocked", **entry)
+        self._store_release(job_id)
         return entry
 
     # --- shared job record: heartbeat, error codes, handoff note ---

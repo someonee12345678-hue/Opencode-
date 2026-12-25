@@ -7,6 +7,14 @@ NOTE (honest record): steps 1 and the chat/folder part of step 2 were built
 and tested on Micah's phone but were never committed to this repository.
 This module recreates them to the DESIGN.md spec; it is not a copy of the
 phone files.
+
+RETIRED AS A JOB RECORD (acceptance fix, 25 Dec 2026): the one record of
+job state is panel/jobs.py's SQLite JobStore. This in-memory queue keeps
+nothing between runs, so it must never schedule real work on its own. When
+a JobStore is passed in (``store=``), enqueue mirrors the job into the
+store and claim takes the store's cross-scheduler claim lock, so this
+queue cannot start a job another scheduler already holds. Without a store
+it is a design prototype kept for its tests only.
 """
 from __future__ import annotations
 
@@ -81,11 +89,15 @@ class Job:
 
 
 class JobQueue:
-    """The one queue. Every intake source enqueues here; there is no side door."""
+    """Prototype queue. Not a record: see the module note. With a JobStore
+    wired in, it writes through to the one record in panel/jobs.py."""
 
-    def __init__(self) -> None:
+    STORE_OWNER = "software-factory"
+
+    def __init__(self, store=None) -> None:
         self.jobs: list[Job] = []
         self._by_id: dict[str, Job] = {}
+        self._store = store
 
     def __len__(self) -> int:
         return len(self.jobs)
@@ -105,6 +117,14 @@ class JobQueue:
             raise ValueError(f"duplicate job id: {job.id}")
         self.jobs.append(job)
         self._by_id[job.id] = job
+        if self._store is not None:
+            try:
+                self._store.create(
+                    {"id": job.id, "text": job.goal, "legal": job.legal,
+                     "steps": [{"name": "run", "lane": job.lane}]},
+                    legal=job.legal)
+            except ValueError:
+                pass  # already mirrored in the one record
         return job
 
     def claim(self, bot: str) -> Job:
@@ -123,6 +143,11 @@ class JobQueue:
         for job in self.jobs:
             if job.lane == lane_name and job.state == "queued" \
                     and job.claimed_by is None:
+                if self._store is not None and not self._store.scheduler_claim(
+                        job.id, self.STORE_OWNER):
+                    raise LaneError(
+                        "job already claimed by another scheduler: "
+                        + str(self._store.scheduler_owner(job.id)))
                 job.claimed_by = lane_name
                 return job
         raise LaneError(f"no queued job for lane {bot}")
@@ -130,6 +155,8 @@ class JobQueue:
     def release(self, job_id: str) -> None:
         job = self._by_id[job_id]
         job.claimed_by = None
+        if self._store is not None:
+            self._store.scheduler_release(job_id, self.STORE_OWNER)
 
 
 class Ledger:

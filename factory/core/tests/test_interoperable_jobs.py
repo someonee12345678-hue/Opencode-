@@ -29,11 +29,17 @@ def test_factory_migrates_legacy_queue_and_uses_shared_job_store(tmp_path, monke
         claim = app.queue.claim()
         assert claim["job"]["id"] == "migrated-job"
         assert app.job_store.get("migrated-job")["status"] == "running"
+        # One meaning of success (acceptance fix): completion needs a
+        # recorded passing test proof, not just the word "done".
+        proof_result = {
+            "status": "done",
+            "proof": {"ok": True, "steps": [{"step": 1, "checks": {"ok": True}}]},
+        }
         assert app.queue.complete(
-            "migrated-job", claim["lease_token"], {"status": "done"},
+            "migrated-job", claim["lease_token"], proof_result,
         )
         assert app.queue.complete(
-            "migrated-job", claim["lease_token"], {"status": "done"},
+            "migrated-job", claim["lease_token"], proof_result,
         )
         assert app.queue.get("migrated-job")["state"] == "completed"
         assert app.job_store.depth() == 0

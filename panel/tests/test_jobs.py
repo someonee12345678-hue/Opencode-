@@ -54,11 +54,15 @@ class SharedJobTests(unittest.TestCase):
             claim = records.factory_claim()
             self.assertEqual(claim["job"]["id"], "factory-job")
             self.assertEqual(records.get("factory-job")["status"], "running")
+            proof_result = {
+                "status": "done",
+                "proof": {"ok": True, "steps": [{"step": 1, "checks": {"ok": True}}]},
+            }
             self.assertTrue(records.factory_complete(
-                "factory-job", claim["lease_token"], {"status": "done"},
+                "factory-job", claim["lease_token"], proof_result,
             ))
             self.assertTrue(records.factory_complete(
-                "factory-job", claim["lease_token"], {"status": "done"},
+                "factory-job", claim["lease_token"], proof_result,
             ))
             self.assertEqual(records.get("factory-job")["status"], "done")
             self.assertEqual(records.get(envelope["id"])["job"]["id"], envelope["id"])

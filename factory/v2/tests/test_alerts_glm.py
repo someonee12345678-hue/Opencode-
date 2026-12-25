@@ -55,12 +55,24 @@ class GlmAdapterTests(unittest.TestCase):
         self.assertIn("not wired", glm_status(env={}))
 
     def test_fake_env_key_selects_glm_without_exposing_it(self):
+        # F6 (acceptance fix): a key with no sender wired is NOT ready.
+        # The adapter falls back to the mock and the status says so, instead
+        # of reporting "wired" when it could never send.
         adapter = make_adapter(env={"GLM_API_KEY": "made-up-key"})
-        self.assertIsInstance(adapter, GLMAdapter)
-        self.assertTrue(adapter.wired())
-        self.assertEqual(glm_status(env={"GLM_API_KEY": "made-up-key"}), "wired")
+        self.assertIsInstance(adapter, MockAdapter)
+        self.assertFalse(GLMAdapter(env={"GLM_API_KEY": "made-up-key"}).wired())
+        self.assertIn("not wired", glm_status(env={"GLM_API_KEY": "made-up-key"}))
         # No post wired: the seam returns no edit and never calls a network.
-        self.assertEqual(adapter.propose_edit("goal", "errors"), "")
+        self.assertEqual(
+            GLMAdapter(env={"GLM_API_KEY": "made-up-key"}).propose_edit("goal", "errors"), "")
+        # With a sender wired, the same key is genuinely ready.
+        ready = make_adapter(env={"GLM_API_KEY": "made-up-key"},
+                             post=lambda key, goal, errors: "edit")
+        self.assertIsInstance(ready, GLMAdapter)
+        self.assertTrue(ready.wired())
+        self.assertEqual(
+            glm_status(env={"GLM_API_KEY": "made-up-key"},
+                       post=lambda key, goal, errors: "edit"), "wired")
 
     def test_glm_edit_comes_from_the_injected_post(self):
         seen = {}

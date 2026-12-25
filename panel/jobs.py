@@ -31,6 +31,64 @@ def _encoded(value):
     return json.dumps(value, ensure_ascii=True, allow_nan=False, sort_keys=True)
 
 
+_FAILED_WORDS = {"failed", "fail", "failure", "error"}
+
+
+def _result_failed(result):
+    """A step/final result is a failure from its own recorded fields, never from prose."""
+    if not isinstance(result, dict):
+        return False
+    if result.get("passed") is False:
+        return True
+    status = result.get("status")
+    return isinstance(status, str) and status.strip().lower() in _FAILED_WORDS
+
+
+def _test_entry_outcome(entry):
+    """True/False for one recorded test entry, None when it records no outcome.
+
+    Test entries arrive in the shapes the step path and the factory path
+    already write: a bare bool result, {"ok": bool}, or a factory proof step
+    {"checks": {"ok": bool}}. A reviewer's approval is never a test entry:
+    reviews are recorded as results, not tests, so they cannot pass this.
+    """
+    if not isinstance(entry, dict):
+        return None
+    result = entry.get("result")
+    if type(result) is bool:
+        return result
+    if isinstance(result, dict) and type(result.get("ok")) is bool:
+        return result["ok"]
+    if type(entry.get("ok")) is bool:
+        return entry["ok"]
+    checks = entry.get("checks")
+    if isinstance(checks, dict) and type(checks.get("ok")) is bool:
+        return checks["ok"]
+    return None
+
+
+def _verified_tests(tests):
+    """One meaning of success: a real test ran and passed, and the newest
+    recorded test outcome is not a failure."""
+    outcomes = [outcome for outcome in (_test_entry_outcome(entry) for entry in tests)
+                if outcome is not None]
+    return bool(outcomes) and outcomes[-1] is True and any(outcomes)
+
+
+def _review_approved(steps, results):
+    """Reviewer approval, when the job has a review step: its latest recorded
+    result exists and is not a failure. Jobs with no review step need none."""
+    review_indexes = [index for index, step in enumerate(steps)
+                      if step.get("name") == "review"]
+    if not review_indexes:
+        return True
+    index = review_indexes[-1]
+    for entry in reversed(results):
+        if entry.get("step") == index:
+            return not _result_failed(entry.get("result"))
+    return False
+
+
 def write_workspace_context(worktree, job, context):
     """Atomically write a public-only, compact checkpoint file into a job branch."""
     if not isinstance(job, dict) or job.get("privacy") != "public":
@@ -97,6 +155,9 @@ class JobStore:
             CREATE TABLE IF NOT EXISTS job_queue_completions (
                 job_id TEXT PRIMARY KEY, lease_token TEXT NOT NULL, result TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS scheduler_claims (
+                job_id TEXT PRIMARY KEY, owner TEXT NOT NULL, at REAL NOT NULL
+            );
         """)
         columns = {row[1] for row in self.db.execute("PRAGMA table_info(job_records)")}
         if "help_events" not in columns:
@@ -108,6 +169,42 @@ class JobStore:
 
     def close(self):
         self.db.close()
+
+    def scheduler_claim(self, job_id, owner):
+        """Cross-scheduler claim lock: the one record every scheduler shares.
+
+        Returns True when `owner` holds the claim after the call (new claim
+        or its own existing one), False when a different scheduler already
+        holds it — so two schedulers can never start the same job.
+        """
+        if not isinstance(owner, str) or not owner:
+            raise ValueError("claim owner is required")
+        with self._lock, self.db:
+            row = self.db.execute(
+                "SELECT owner FROM scheduler_claims WHERE job_id=?", (job_id,)
+            ).fetchone()
+            if row is not None:
+                return row[0] == owner
+            self.db.execute(
+                "INSERT INTO scheduler_claims VALUES (?,?,?)",
+                (job_id, owner, time.time()),
+            )
+            return True
+
+    def scheduler_release(self, job_id, owner):
+        with self._lock, self.db:
+            cursor = self.db.execute(
+                "DELETE FROM scheduler_claims WHERE job_id=? AND owner=?",
+                (job_id, owner),
+            )
+            return cursor.rowcount == 1
+
+    def scheduler_owner(self, job_id):
+        with self._lock:
+            row = self.db.execute(
+                "SELECT owner FROM scheduler_claims WHERE job_id=?", (job_id,)
+            ).fetchone()
+            return row[0] if row else None
 
     @staticmethod
     def _steps(job):
@@ -153,15 +250,27 @@ class JobStore:
             lanes[str(index)] = lane
         return steps, lanes
 
-    def create(self, job, *, legal=True, branch=None):
+    def create(self, job, *, legal=True, branch=None, share_cleared=False):
         if not isinstance(job, dict) or not isinstance(job.get("id"), str) or not job["id"]:
             raise ValueError("job must have a nonempty id")
-        validate_json = _encoded(job)
         envelope = None
         if job.get("version") == "adapter/1":
             validate(job)
             envelope = _encoded(job)
+        if job.get("legal") is True and job.get("privacy") == "public" and not share_cleared:
+            # H10: legal work stays local until sharing is explicitly cleared.
+            # A job that declares itself legal is never stored as public.
+            job = {**job, "privacy": "micah"}
+            if envelope is not None:
+                envelope = _encoded(job)
+        validate_json = _encoded(job)
         steps, lanes = self._steps(job)
+        register = {item["name"]: item for item in load_register()}
+        for requested in lanes.values():
+            lane = register.get(_LANE_ALIASES.get(requested, requested))
+            if lane is not None and not lane["on"]:
+                # H5: a paused (switched-off) route is never planned onto a new job.
+                raise ValueError("step lane is switched off: " + requested)
         now = time.time()
         record = (
             job["id"], validate_json, envelope, "queued", _encoded(steps), 0,
@@ -556,12 +665,26 @@ class JobStore:
                 for key, value in cost.items():
                     total_cost[key] = total_cost.get(key, 0) + value
             index = record["active_step"] + 1
-            done = index >= len(record["steps"])
+            final = index >= len(record["steps"])
+            if not final:
+                status, index = "queued", index
+            elif _result_failed(result):
+                # H3: a failed final step is a failed job, never "done".
+                status = "failed"
+            elif _verified_tests(tests) and _review_approved(record["steps"], results):
+                # H2 + one meaning of success: "done" needs a real test that
+                # ran and passed on the final change, plus reviewer approval
+                # when the job has a review step. A model's claim is neither.
+                status = "done"
+            else:
+                # Not verified: stay on the final step, lease released, so the
+                # step can be completed again with a real test result.
+                status, index = "queued", record["active_step"]
             self.db.execute(
                 "UPDATE job_records SET results=?,tests=?,decisions=?,cost=?,active_step=?,"
                 "status=?,lease_lane=NULL,lease_token=NULL,lease_until=NULL,updated=? WHERE id=?",
                 (_encoded(results), _encoded(tests), _encoded(decisions), _encoded(total_cost),
-                 index, "done" if done else "queued", now, job_id),
+                 index, status, now, job_id),
             )
             return True
 
@@ -957,7 +1080,18 @@ class JobStore:
                     "status": result.get("status"),
                     "reason": result.get("reason"),
                 })
-            state = "failed" if isinstance(result, dict) and result.get("status") == "failed" else "done"
+            proof = result.get("proof") if isinstance(result, dict) else None
+            if _result_failed(result) or (isinstance(proof, dict) and proof.get("ok") is False):
+                state = "failed"
+            elif not _verified_tests(tests):
+                # H2/H4: no recorded passing test, no completion — whatever
+                # the result text says (including "pull request not merged"
+                # or "done"). Success is counted from recorded test results,
+                # never from text matching. The job stays uncompleted so it
+                # can be finished properly or requeued when the lease ends.
+                return False
+            else:
+                state = "done"
             self.db.execute(
                 "UPDATE job_records SET status=?,active_step=?,results=?,tests=?,decisions=?,lease_lane=NULL,"
                 "lease_token=NULL,lease_until=NULL,updated=? WHERE id=?",
@@ -1053,7 +1187,11 @@ class CanonicalQueueView:
             raise ValueError("job must have a nonempty string id")
         value = json.loads(_encoded(job))
         if value.get("privacy") is None:
-            value["privacy"] = "public" if value.get("origin") == "github" else "unknown"
+            # H10: a job that declares itself legal never defaults to public.
+            value["privacy"] = (
+                "micah" if value.get("legal") is True
+                else "public" if value.get("origin") == "github" else "unknown"
+            )
         return value
 
     def enqueue(self, job, lane=None):
