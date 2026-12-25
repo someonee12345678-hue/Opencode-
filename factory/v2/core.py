@@ -231,8 +231,13 @@ class Gate:
             return "not approved"
         if job.state == "blocked":
             return job.blockers[-1]["reason"] if job.blockers else "blocked"
-        if not any(p["passed"] for p in job.proofs):
-            return "no test has passed"
+        # Only real test runs count here. A reviewer's approval is never a test,
+        # and the newest test run on the change must be the one that passed.
+        tests = [p for p in job.proofs if not p["name"].startswith("review:")]
+        if not tests:
+            return "no test has run"
+        if not tests[-1]["passed"]:
+            return "the latest test run failed"
         if any(p["name"].startswith("review:") and not p["passed"] for p in job.proofs):
             return "a reviewer asked for changes"
         if not any(p["name"].startswith("review:") and p["passed"] for p in job.proofs):
