@@ -400,21 +400,13 @@ class PhraseCycleTest(unittest.TestCase):
     def test_the_rotation_reaches_every_topic(self):
         windows = [
             set(harvest.nightly_topics(index))
-            for index in range(len(harvest.recon.TOPICS))
+            for index in range(len(harvest.QUESTIONS))
         ]
         self.assertTrue(all(len(window) == 7 for window in windows))
-        self.assertEqual(set().union(*windows), set(harvest.recon.TOPICS))
+        self.assertEqual(set().union(*windows), set(harvest.QUESTIONS))
 
-    def test_the_new_topics_are_queried_first(self):
-        first = harvest.nightly_topics(0)
-        self.assertIn(8, first)
-        self.assertIn(9, first)
-
-    def test_the_new_topics_are_asked_every_night(self):
-        for index in range(len(harvest.recon.TOPICS)):
-            topics = harvest.nightly_topics(index)
-            self.assertIn(8, topics)
-            self.assertIn(9, topics)
+    def test_the_rotation_starts_at_the_first_question(self):
+        self.assertEqual(harvest.nightly_topics(0), [1, 2, 3, 4, 5, 6, 7])
 
     def test_the_next_night_uses_the_next_phrase_with_the_same_request_count(self):
         today = dt.date(2026, 12, 6)
@@ -437,20 +429,20 @@ class PhraseCycleTest(unittest.TestCase):
         self.assertNotEqual(first, second)
         self.assertTrue(
             any(
-                urllib.parse.quote_plus(harvest.topic_query(8, "openalex", 0)) in url
+                urllib.parse.quote_plus(harvest.topic_query(4, "openalex", 0)) in url
                 for url in first
             )
         )
         self.assertTrue(
             any(
-                urllib.parse.quote_plus(harvest.topic_query(8, "openalex", 1)) in url
+                urllib.parse.quote_plus(harvest.topic_query(4, "openalex", 1)) in url
                 for url in second
             )
         )
 
     def test_the_phrase_wraps_around_the_list(self):
         topic = 1
-        phrases = harvest.recon.TOPICS[topic]["phrases"]
+        phrases = harvest.search_phrases(topic)
         self.assertEqual(
             harvest.topic_phrase(topic, len(phrases)),
             harvest.topic_phrase(topic, 0),
