@@ -39,6 +39,17 @@ def check_mcp():
         "job tools or the hermes lanes are missing (is the repo on the hermes-link branch?)"
 
 
+def check_hermes_has_tools():
+    try:
+        out = subprocess.run(["hermes", "mcp", "list"], capture_output=True, text=True, timeout=60,
+                             stdin=subprocess.DEVNULL)
+    except Exception as exc:
+        return False, "couldn't ask Hermes for its tool list (%s)" % str(exc)[:80]
+    if "panel_jobs" in (out.stdout + out.stderr):
+        return True, "Hermes has the shared job tools"
+    return False, "Hermes's settings don't list the shared job tools yet"
+
+
 def make_job(store):
     job = {
         "id": "h-check-%d" % int(time.time()),
@@ -108,6 +119,9 @@ def main():
     fail = 0
     ok, why = check_mcp()
     print(("PASS " if ok else "FAIL ") + "Job tools over MCP: " + why, flush=True)
+    fail |= not ok
+    ok, why = check_hermes_has_tools()
+    print(("PASS " if ok else "FAIL ") + why, flush=True)
     fail |= not ok
     store = common.open_store()
     job_id = make_job(store)
