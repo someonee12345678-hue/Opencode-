@@ -152,13 +152,21 @@ class ReadyTests(unittest.TestCase):
 
 
 class ModelTests(Home):
-    def test_default_model_is_glm_and_deepseek_is_refused(self):
-        self.assertEqual(pickup.model(), "glm-5.3")
+    def test_no_model_flag_when_using_hermes_own_setting(self):
+        argv, env = pickup.hermes_call("do it", pickup.hermes_flags(run=fake_run()))
+        self.assertEqual(argv, ["hermes", "-s", "micah-autopilot", "-z", "do it"]
+                         if Path("~/.hermes/skills/micah-autopilot/SKILL.md").expanduser().exists()
+                         else ["hermes", "-z", "do it"])
+        self.assertEqual(env, {})
+
+    def test_default_model_is_hermes_own_and_deepseek_is_refused(self):
+        self.assertEqual(pickup.model(), "")
         os.environ["HERMES_PICKUP_MODEL"] = "deepseek-v4.1-flash"
         with self.assertRaises(ValueError):
             pickup.model()
 
     def test_call_passes_only_flags_this_hermes_lists(self):
+        os.environ["HERMES_PICKUP_MODEL"] = "glm-5.3"
         flags = pickup.hermes_flags(run=fake_run(help_text=HELP_0236))
         argv, env = pickup.hermes_call("do it", flags, "/tmp/u.json")
         self.assertEqual(argv[:3], ["hermes", "--model", "glm-5.3"])
@@ -168,17 +176,20 @@ class ModelTests(Home):
         self.assertEqual(env["HERMES_INFERENCE_MODEL"], "glm-5.3")
 
     def test_newer_hermes_gets_turn_cap_and_usage_file(self):
+        os.environ["HERMES_PICKUP_MODEL"] = "glm-5.3"
         flags = pickup.hermes_flags(run=fake_run(help_text=HELP_0236 + "\n  --max-turns N\n  --usage-file PATH\n"))
         argv, _ = pickup.hermes_call("do it", flags, "/tmp/u.json")
         self.assertIn("--max-turns", argv)
         self.assertIn("--usage-file", argv)
 
     def test_unreadable_help_falls_back_to_one_shot_and_the_model_setting(self):
+        os.environ["HERMES_PICKUP_MODEL"] = "glm-5.3"
         argv, env = pickup.hermes_call("do it", pickup.hermes_flags(run=fake_run(help_text="")))
         self.assertEqual(argv, ["hermes", "-z", "do it"])
         self.assertEqual(env["HERMES_INFERENCE_MODEL"], "glm-5.3")
 
     def test_check_model_uses_the_job_call(self):
+        os.environ["HERMES_PICKUP_MODEL"] = "glm-5.3"
         made = []
         ok, detail = pickup.check_model(run=fake_run(stdout="OK", made=made))
         self.assertTrue(ok, detail)
@@ -227,7 +238,7 @@ class JobTests(Home):
         self.assertIn(pull["html_url"], bodies[2]["body"])
         self.assertIn(pickup.RESULT_MARK.format(n=5, status="done"), bodies[2]["body"])
         self.assertEqual(len(made), 1)
-        self.assertEqual(made[0][1:3], ["--model", "glm-5.3"])
+        self.assertNotIn("--model", made[0])  # Hermes's own model setting
 
     def test_job_text_goes_in_a_file_kept_out_of_git(self):
         gh = FakeGitHub([issue(9, ["hermes-job"], body="the details")])

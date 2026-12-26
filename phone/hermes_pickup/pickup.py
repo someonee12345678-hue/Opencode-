@@ -16,7 +16,7 @@ Which issues it takes, in this order, one per run:
 
 It never takes an issue that is labelled hold, hold-legal, legal or parked, that names
 the legal engine (uclrcde), or that names apccs and is worded as legal work. It never
-sends job text to a DeepSeek model: every run uses the safe model (GLM-5.3 by default), and the micah-guard plugin stays on
+sends job text to a DeepSeek model: a DeepSeek model setting is refused, and the micah-guard plugin stays on
 as the second guard.
 
 Every job is pre-approved for the steps it needs (Micah, 26 Dec 2026: "Once I give
@@ -60,7 +60,12 @@ CLAIM_MARK = "<!-- hermes-claim:{n} -->"
 RESULT_MARK = "<!-- hermes-result:{n}:{status} -->"
 CHATGPT_RESULT = re.compile(r"<!-- chatgpt-result:{n}:[0-9a-fA-F]{{16}} -->")
 RETRY_WORDS = re.compile(r"^\s*hermes\s+retry\s*$", re.I | re.M)
-DEFAULT_MODEL = "glm-5.3"
+# Empty means: use the model Micah set in Hermes's own settings. On 26 Dec 2026 a run with
+# "-m glm-5.3" said it was running on Kimi K3.1 Pro (the costly hard-problems model), so the
+# pickup no longer guesses a model name. A DeepSeek model is still refused, and if Hermes's
+# own model is DeepSeek, the micah-guard plugin stops every job turn (job prompts carry the
+# word "legal"), so nothing reaches DeepSeek.
+DEFAULT_MODEL = ""
 DEFAULT_DAILY_CAP = 6
 RUN_TIMEOUT = 2 * 60 * 60
 MAX_TURNS = 60
@@ -394,10 +399,13 @@ def hermes_flags(run=subprocess.run):
 
 def hermes_call(prompt, flags, usage_file=None):
     """(argv, extra environment) for one unattended Hermes turn on the safe model."""
-    env = {"HERMES_INFERENCE_MODEL": model()}
+    env = {}
     argv = ["hermes"]
-    if flags.get("model"):
-        argv += [flags["model"], model()]
+    chosen = model()
+    if chosen:
+        env["HERMES_INFERENCE_MODEL"] = chosen
+        if flags.get("model"):
+            argv += [flags["model"], chosen]
     provider = os.environ.get("HERMES_PICKUP_PROVIDER", "").strip()
     if provider:
         env["HERMES_INFERENCE_PROVIDER"] = provider
@@ -431,7 +439,7 @@ def check_model(run=subprocess.run):
     """One tiny turn through the exact call jobs use. Returns (ok, detail)."""
     code, out, err = run_hermes(Path.home(), "Reply with the single word OK.", run=run, timeout=180)
     if code == 0 and re.search(r"\bok\b", out, re.I):
-        return True, "Hermes answers on %s." % model()
+        return True, "Hermes answers on %s." % (model() or "its own model setting")
     return False, (err or out).strip().splitlines()[-1][:300] if (err or out).strip() else "exit code %d" % code
 
 
