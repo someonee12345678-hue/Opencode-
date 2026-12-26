@@ -73,15 +73,13 @@ EOF
     chmod 700 "$HOME/.hermes/scripts/micah-pickup.sh"
     pass "Command hermes-pickup is ready (type it to check for a job now)."
 
-    # 5. Does Hermes answer on the pickup's model? (One tiny turn.)
-    . "$CONF/env"
-    PROVIDER_ARGS=()
-    [ -n "${HERMES_PICKUP_PROVIDER:-}" ] && PROVIDER_ARGS=(--provider "$HERMES_PICKUP_PROVIDER")
-    ANSWER=$(timeout 180 hermes -m "$HERMES_PICKUP_MODEL" "${PROVIDER_ARGS[@]}" --max-turns 1 -z "Reply with the single word OK." </dev/null 2>"$STATE/model-check.log")
-    if echo "$ANSWER" | grep -qiw "ok"; then
-        pass "Hermes answers on $HERMES_PICKUP_MODEL."
+    # 5. Does Hermes answer on the pickup's model? One tiny turn through the exact call jobs use.
+    #    (Only flags this phone's Hermes lists in its own help are passed.)
+    CHECK=$("$BIN/hermes-pickup" --check-model 2>&1)
+    if echo "$CHECK" | grep -q "^PASS"; then
+        pass "${CHECK#PASS }"
     else
-        fail "Hermes didn't answer on $HERMES_PICKUP_MODEL: $(tail -n 2 "$STATE/model-check.log" | tr '\n' ' '). Send a screenshot of this screen to Claude."
+        fail "Hermes didn't answer on the pickup's model: ${CHECK#FAIL }. Send a screenshot of this screen to Claude."
     fi
 
     # 6. Every 15 minutes, on its own, and again after the phone restarts.

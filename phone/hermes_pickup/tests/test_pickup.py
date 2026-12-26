@@ -158,22 +158,57 @@ class ModelTests(Home):
         with self.assertRaises(ValueError):
             pickup.model()
 
-    def test_argv_names_the_model_turn_cap_and_usage_file(self):
-        argv = pickup.hermes_argv("do it", "/tmp/u.json")
-        self.assertEqual(argv[:3], ["hermes", "-m", "glm-5.3"])
+    def test_call_passes_only_flags_this_hermes_lists(self):
+        flags = pickup.hermes_flags(run=fake_run(help_text=HELP_0236))
+        argv, env = pickup.hermes_call("do it", flags, "/tmp/u.json")
+        self.assertEqual(argv[:3], ["hermes", "--model", "glm-5.3"])
         self.assertEqual(argv[-2:], ["-z", "do it"])
+        self.assertNotIn("--max-turns", argv)   # 0.23.6 read the 1 after it as a command
+        self.assertNotIn("--usage-file", argv)
+        self.assertEqual(env["HERMES_INFERENCE_MODEL"], "glm-5.3")
+
+    def test_newer_hermes_gets_turn_cap_and_usage_file(self):
+        flags = pickup.hermes_flags(run=fake_run(help_text=HELP_0236 + "\n  --max-turns N\n  --usage-file PATH\n"))
+        argv, _ = pickup.hermes_call("do it", flags, "/tmp/u.json")
         self.assertIn("--max-turns", argv)
         self.assertIn("--usage-file", argv)
 
+    def test_unreadable_help_falls_back_to_one_shot_and_the_model_setting(self):
+        argv, env = pickup.hermes_call("do it", pickup.hermes_flags(run=fake_run(help_text="")))
+        self.assertEqual(argv, ["hermes", "-z", "do it"])
+        self.assertEqual(env["HERMES_INFERENCE_MODEL"], "glm-5.3")
 
-def fake_run(stdout="RESULT: PASS - opened the pull request", code=0, made=None):
+    def test_check_model_uses_the_job_call(self):
+        made = []
+        ok, detail = pickup.check_model(run=fake_run(stdout="OK", made=made))
+        self.assertTrue(ok, detail)
+        self.assertEqual(made[0][:3], ["hermes", "--model", "glm-5.3"])
+        ok, detail = pickup.check_model(run=fake_run(stdout="", code=2, stderr="hermes: '1' is not a `hermes` command"))
+        self.assertFalse(ok)
+        self.assertIn("not a", detail)
+
+
+HELP_0236 = """usage: hermes [-h] [-m MODEL] [-s SKILLS] [-z PROMPT] {chat,cron,config,dashboard,gateway} ...
+options:
+  -m MODEL, --model MODEL   model for this run
+  -s SKILLS, --skills SKILLS
+  -z PROMPT                 one-shot
+"""
+
+
+def fake_run(stdout="RESULT: PASS - opened the pull request", code=0, made=None, help_text=None,
+             stderr="boom"):
+    help_text = HELP_0236 if help_text is None else help_text
+
     def run(cmd, **kwargs):
+        if cmd == ["hermes", "--help"]:
+            return SimpleNamespace(returncode=0, stdout=help_text, stderr="")
         if cmd[:2] == ["git", "clone"]:
             Path(cmd[-1], ".git", "info").mkdir(parents=True)
         if cmd and cmd[0] == "hermes" and made is not None:
             made.append(cmd)
         return SimpleNamespace(returncode=code if cmd[0] == "hermes" else 0,
-                               stdout=stdout if cmd[0] == "hermes" else "", stderr="boom")
+                               stdout=stdout if cmd[0] == "hermes" else "", stderr=stderr)
     return run
 
 
@@ -192,7 +227,7 @@ class JobTests(Home):
         self.assertIn(pull["html_url"], bodies[2]["body"])
         self.assertIn(pickup.RESULT_MARK.format(n=5, status="done"), bodies[2]["body"])
         self.assertEqual(len(made), 1)
-        self.assertEqual(made[0][1:3], ["-m", "glm-5.3"])
+        self.assertEqual(made[0][1:3], ["--model", "glm-5.3"])
 
     def test_job_text_goes_in_a_file_kept_out_of_git(self):
         gh = FakeGitHub([issue(9, ["hermes-job"], body="the details")])
