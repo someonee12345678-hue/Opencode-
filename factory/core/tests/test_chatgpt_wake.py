@@ -170,6 +170,8 @@ class FakeAPI:
         self.calls = []
         self.put_errors = []
         self.branch_race = False
+        self.job_branches = set()
+        self.comments = {}
 
     def call(self, method, path, data=None, params=None):
         self.calls.append((method, path, data, params))
@@ -181,6 +183,10 @@ class FakeAPI:
             if not self.branch:
                 raise APIError(404)
             return {"object": {"sha": "branch"}}
+        if path.startswith("/git/ref/heads/chatgpt/job-"):
+            if int(path.rsplit("-", 1)[1]) not in self.job_branches:
+                raise APIError(404)
+            return {"object": {"sha": "job"}}
         if path == "/git/ref/heads/main":
             return {"object": {"sha": "base"}}
         if path == "/git/refs":
@@ -208,6 +214,8 @@ class FakeAPI:
         self.calls.append(("PAGES", path, None, params))
         if path == "/issues":
             return self.issues
+        if path.endswith("/comments"):
+            return self.comments.get(int(path.split("/")[2]), [])
         if path.endswith("/events"):
             return self.events[int(path.split("/")[2])]
         if path == "/commits":
@@ -346,3 +354,57 @@ def test_cli_errors_are_generic(monkeypatch, capsys):
     assert main() == 1
     captured = capsys.readouterr()
     assert captured.out == "" and captured.err == "Wake publication failed.\n"
+
+
+def _two_jobs():
+    api = FakeAPI()
+    api.issues = [issue(1, "owner"), issue(2, "owner")]
+    api.events = {1: [label_event("owner")], 2: [label_event("owner")]}
+    return api
+
+
+def _published_number(api):
+    put = next(data for method, path, data, _ in api.calls if method == "PUT")
+    return json.loads(base64.b64decode(put["content"]))["issue_number"]
+
+
+def test_blank_wake_skips_a_job_whose_branch_exists():
+    api = _two_jobs()
+    api.job_branches = {1}
+    assert publish(api, clock=lambda: NOW)
+    assert _published_number(api) == 2
+
+
+def test_blank_wake_skips_a_job_with_an_owner_result_marker():
+    api = _two_jobs()
+    api.comments = {1: [{"id": 9, "user": {"login": "owner"},
+                         "body": "done <!-- chatgpt-result:1:0123456789abcdef -->"}]}
+    assert publish(api, clock=lambda: NOW)
+    assert _published_number(api) == 2
+
+
+def test_blank_wake_with_every_job_started_writes_nothing():
+    api = _two_jobs()
+    api.job_branches = {1, 2}
+    assert not publish(api, clock=lambda: NOW)
+    assert all(method not in ("POST", "PUT") for method, _, _, _ in api.calls)
+
+
+def test_explicit_number_still_rewakes_a_started_job():
+    api = _two_jobs()
+    api.job_branches = {1}
+    assert publish(api, 1, clock=lambda: NOW)
+    assert _published_number(api) == 1
+
+
+def test_branch_lookup_error_other_than_404_is_not_swallowed():
+    api = _two_jobs()
+    original = api.call
+
+    def call(method, path, data=None, params=None):
+        if path.startswith("/git/ref/heads/chatgpt/job-"):
+            raise APIError(500)
+        return original(method, path, data, params)
+    api.call = call
+    with pytest.raises(APIError):
+        publish(api, clock=lambda: NOW)
