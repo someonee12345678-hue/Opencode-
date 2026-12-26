@@ -121,6 +121,12 @@ class PickTests(Home):
                          issue(6, ["chatgpt-job", "legal"])])
         self.assertIsNone(pickup.pick(gh, "micah", now=NOW))
 
+    def test_apccs_panel_job_is_taken_but_apccs_legal_work_is_not(self):
+        gh = FakeGitHub([issue(3, ["hermes-job"], body="Fix the apccs Conductor. Never send legal text.")])
+        self.assertEqual(pickup.pick(gh, "micah", now=NOW)[1]["number"], 3)
+        gh = FakeGitHub([issue(3, ["hermes-job"], body="apccs: add the case law search")])
+        self.assertIsNone(pickup.pick(gh, "micah", now=NOW))
+
     def test_claimed_job_is_skipped_until_micah_says_retry(self):
         claim = {"body": "taking it " + pickup.CLAIM_MARK.format(n=9)}
         gh = FakeGitHub([issue(9, ["hermes-job"])], comments={9: [claim]})

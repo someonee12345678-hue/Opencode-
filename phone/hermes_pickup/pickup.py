@@ -14,9 +14,9 @@ Which issues it takes, in this order, one per run:
    marker. Hermes takes it over by itself, labels it ``hermes-job`` and says so on the
    issue. Takeovers are build jobs, so they wait until the phone is charging on Wi-Fi.
 
-It never takes an issue that is labelled hold, hold-legal, legal or parked, or that names
-the legal engine (uclrcde) or apccs, and it never sends job text to a DeepSeek model:
-every run uses the safe model (GLM-5.3 by default), and the micah-guard plugin stays on
+It never takes an issue that is labelled hold, hold-legal, legal or parked, that names
+the legal engine (uclrcde), or that names apccs and is worded as legal work. It never
+sends job text to a DeepSeek model: every run uses the safe model (GLM-5.3 by default), and the micah-guard plugin stays on
 as the second guard.
 
 Every job is pre-approved for the steps it needs (Micah, 26 Dec 2026: "Once I give
@@ -50,7 +50,11 @@ HERMES_LABEL = "hermes-job"
 CHATGPT_LABEL = "chatgpt-job"
 TITLE_PREFIX = re.compile(r"^\s*hermes\s*:", re.I)
 SKIP_LABELS = {"hold", "hold-legal", "legal", "parked", "wontfix", "invalid", "duplicate"}
-SKIP_TEXT = re.compile(r"\b(?:uclrcde|apccs)\b", re.I)
+SKIP_TEXT = re.compile(r"\buclrcde\b", re.I)  # the legal engine: never on this lane
+# apccs is also the builder control panel, so a job naming it is skipped only when it is
+# worded as legal work (rules that merely mention "legal text" do not count).
+APCCS = re.compile(r"\bapccs\b", re.I)
+LEGAL_WORK = re.compile(r"\b(?:case[\W_]*law|legal[\W_]+(?:engine|research|case|cases|answer|answers|document|documents|advice)|court|courts|tribunal|statute|statutes|litigant|litigation|lawsuit|plaintiff|defendant|affidavit|custody|parenting[\W_]+order)\b", re.I)
 STALL_HOURS = 24
 CLAIM_MARK = "<!-- hermes-claim:{n} -->"
 RESULT_MARK = "<!-- hermes-result:{n}:{status} -->"
@@ -204,7 +208,9 @@ def eligible(issue, owner):
     if _labels(issue) & SKIP_LABELS:
         return False
     text = "%s\n%s" % (issue.get("title") or "", issue.get("body") or "")
-    return not SKIP_TEXT.search(text)
+    if SKIP_TEXT.search(text):
+        return False
+    return not (APCCS.search(text) and LEGAL_WORK.search(text))
 
 
 def chatgpt_progress(gh, repo, number, comments):
