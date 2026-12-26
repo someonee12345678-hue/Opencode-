@@ -15,6 +15,12 @@ from .checker import Checker, check_skipped_work, collect_reviews
 from .gates import PolicyGate
 from .job_spec import DEFAULT_HANDOFF_CAP, JobSpec
 from .platform_checks import dispatch_platform_check, requested_os
+from .step_cache import (
+    StepResultCache,
+    build_step_inputs,
+    estimate_tokens,
+    step_input_hash,
+)
 
 
 class BudgetExceeded(Exception):
@@ -33,6 +39,7 @@ class Pipeline:
         fallback_chatbots=None,
         reviewers=None,
         lane_register=None,
+        step_cache=None,
     ):
         self._config = config
         self._chatbot = chatbot
@@ -63,6 +70,13 @@ class Pipeline:
             config.get("sandbox", {}).get("docker_image"),
         )
         self._step_checks = pipe.get("step_checks", [])
+        if step_cache is not None:
+            self._step_cache = step_cache
+        else:
+            cache_path = pipe.get("step_cache_path") or config.get(
+                "storage", {},
+            ).get("step_results")
+            self._step_cache = StepResultCache(cache_path)
 
     def run(self, job: dict) -> dict:
         deadline = time.monotonic() + self._max_seconds
@@ -125,6 +139,11 @@ class Pipeline:
         winner_metadata = None
         checks = None
         step_proofs = []
+        rerun_savings = {
+            "steps_reused": 0,
+            "seconds_saved": 0.0,
+            "tokens_saved": 0,
+        }
         has_steering = False
         lanes = [(None, self._chatbot), *self._fallback_chatbots]
         lane_index = 0
@@ -133,6 +152,22 @@ class Pipeline:
           winner_metadata = None
           attempt = 0
           step_notes = []
+          step_cacheable = True
+          attempt_started = None
+          candidate_tokens = 0
+          try:
+              _n = int(job.get("best_of_n")
+                       if job.get("best_of_n") is not None
+                       else self._best_of_n_default)
+          except (TypeError, ValueError):
+              _n = 1
+          current_lane = lanes[lane_index][0] or job.get("lane") or "primary"
+          step_hash = step_input_hash(build_step_inputs(
+              job=job, step=step, step_number=step_number,
+              code_before=code, lane=current_lane,
+              step_checks=self._step_checks,
+              best_of_n=min(max(_n, 1), 4), platform=platform,
+          ))
           while True:
             if budget_failed():
                 return budget_result()
@@ -145,10 +180,47 @@ class Pipeline:
             if note:
                 step_notes.append(note)
                 has_steering = True
+                step_cacheable = False
             if budget_failed():
                 return budget_result()
+            if attempt == 0 and step_cacheable:
+                cached = self._step_cache.get(step_hash)
+                if cached is not None:
+                    code = cached["code"]
+                    checks = cached["checks"]
+                    rerun_savings["steps_reused"] += 1
+                    rerun_savings["seconds_saved"] += float(
+                        cached.get("seconds") or 0.0)
+                    rerun_savings["tokens_saved"] += int(
+                        cached.get("tokens") or 0)
+                    self._ledger.record(
+                        job["id"], "step-reused",
+                        "step %d hash=%s time_saved_s=%.3f tokens_saved=%d"
+                        % (step_number, step_hash,
+                           float(cached.get("seconds") or 0.0),
+                           int(cached.get("tokens") or 0)),
+                    )
+                    self._ledger.record(
+                        job["id"], "rerun-savings",
+                        "steps_reused=%d time_saved_s=%.3f tokens_saved=%d"
+                        % (rerun_savings["steps_reused"],
+                           rerun_savings["seconds_saved"],
+                           rerun_savings["tokens_saved"]),
+                    )
+                    self._ledger.record(
+                        job["id"],
+                        "proof-green" if step_number == len(steps)
+                        else "step-green",
+                        "step %d reused" % step_number,
+                    )
+                    step_proofs.append({
+                        "step": step_number, "checks": checks,
+                        "reused": True, "input_hash": step_hash,
+                    })
+                    break
 
             attempt += 1
+            attempt_started = time.monotonic()
             prompt = job["text"]
             if job.get("steps") is not None:
                 prompt += "\nStep %d: %s" % (step_number, step)
@@ -186,6 +258,7 @@ class Pipeline:
                 reply = chatbot.complete(prompt)
                 if budget_failed():
                     return budget_result()
+                candidate_tokens = estimate_tokens(prompt, reply)
                 candidate_code = self._extract_code(reply)
                 if platform != "linux":
                     result = dispatch_platform_check(
@@ -234,6 +307,13 @@ class Pipeline:
                 checks = {"ok": False, "error": "step check failed"}
             if checks["ok"]:
                 code = candidate_code
+                if step_cacheable:
+                    self._step_cache.put(
+                        step_hash, code=code, checks=checks,
+                        seconds=(time.monotonic() - attempt_started)
+                        if attempt_started is not None else 0.0,
+                        tokens=candidate_tokens,
+                    )
                 if n != 1 and attempt == 1:
                     winner_metadata = {"n": n, "winner": candidate}
                 self._ledger.record(
@@ -356,6 +436,11 @@ class Pipeline:
             "steps": step_proofs,
             "review": review_record,
             "confidence": self._checker.confidence(True, reviews),
+            "rerun_savings": {
+                "steps_reused": rerun_savings["steps_reused"],
+                "seconds_saved": round(rerun_savings["seconds_saved"], 3),
+                "tokens_saved": rerun_savings["tokens_saved"],
+            },
         }
         if reviews is not None:
             proof["reviews"] = reviews
@@ -419,6 +504,7 @@ class Pipeline:
         }
         if winner_metadata is not None:
             artifact["best_of_n"] = winner_metadata
+        artifact["rerun_savings"] = proof["rerun_savings"]
         self._ledger.record(
             job["id"],
             "packaged",
