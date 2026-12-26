@@ -48,16 +48,23 @@ main() {
 
     # 3. Settings: the model every pickup run uses. Never a DeepSeek model, because job text
     #    can hold legal words. Your own edits to this file are kept.
+    # The first version wrote model glm-5.3, and a job run on it said it was on Kimi K3.1 Pro.
+    # That default is cleared, so jobs use the model in Hermes's own settings; a model you
+    # typed in yourself is kept.
+    if [ -f "$CONF/env" ] && grep -qx 'export HERMES_PICKUP_MODEL="glm-5.3"' "$CONF/env"; then
+        sed -i 's/^export HERMES_PICKUP_MODEL="glm-5.3"$/export HERMES_PICKUP_MODEL=""/' "$CONF/env"
+    fi
     if [ ! -f "$CONF/env" ]; then
         cat > "$CONF/env" <<'EOF'
-# Hermes pickup settings. Never put a DeepSeek model here.
-export HERMES_PICKUP_MODEL="glm-5.3"
+# Hermes pickup settings. Empty model = the model in Hermes's own settings.
+# Never put a DeepSeek model here.
+export HERMES_PICKUP_MODEL=""
 # export HERMES_PICKUP_PROVIDER=""
 export HERMES_PICKUP_DAILY_CAP="6"
 EOF
         chmod 600 "$CONF/env"
     fi
-    pass "Settings are in $CONF/env (model GLM-5.3, at most 6 jobs a day)."
+    pass "Settings are in $CONF/env (Hermes's own model, at most 6 jobs a day)."
 
     # 4. The command the scheduler runs, and a copy Hermes's own scheduler can run.
     cat > "$BIN/hermes-pickup" <<EOF
@@ -73,15 +80,40 @@ EOF
     chmod 700 "$HOME/.hermes/scripts/micah-pickup.sh"
     pass "Command hermes-pickup is ready (type it to check for a job now)."
 
-    # 5. Does Hermes answer on the pickup's model? (One tiny turn.)
-    . "$CONF/env"
-    PROVIDER_ARGS=()
-    [ -n "${HERMES_PICKUP_PROVIDER:-}" ] && PROVIDER_ARGS=(--provider "$HERMES_PICKUP_PROVIDER")
-    ANSWER=$(timeout 180 hermes -m "$HERMES_PICKUP_MODEL" "${PROVIDER_ARGS[@]}" --max-turns 1 -z "Reply with the single word OK." </dev/null 2>"$STATE/model-check.log")
-    if echo "$ANSWER" | grep -qiw "ok"; then
-        pass "Hermes answers on $HERMES_PICKUP_MODEL."
+    # 5. Does Hermes answer on the pickup's model? One tiny turn through the exact call jobs use.
+    #    (Only flags this phone's Hermes lists in its own help are passed.)
+    CHECK=$("$BIN/hermes-pickup" --check-model 2>&1)
+    if echo "$CHECK" | grep -q "^PASS"; then
+        pass "${CHECK#PASS }"
     else
-        fail "Hermes didn't answer on $HERMES_PICKUP_MODEL: $(tail -n 2 "$STATE/model-check.log" | tr '\n' ' '). Send a screenshot of this screen to Claude."
+        fail "Hermes didn't answer on the pickup's model: ${CHECK#FAIL }. Send a screenshot of this screen to Claude."
+    fi
+
+    #     Which model is that? (Reading the setting costs nothing.) DeepSeek can't take jobs,
+    #     because job text carries legal words and the guard stops those turns.
+    . "$CONF/env"
+    if [ -z "${HERMES_PICKUP_MODEL:-}" ]; then
+        CFG=$(hermes config get model 2>/dev/null | tr '\n' ' ' | cut -c1-120)
+        if echo "$CFG" | grep -qi "deepseek"; then
+            fail "Hermes's own model is DeepSeek ($CFG), and jobs can't run on DeepSeek. Put a GLM model name in $CONF/env, then paste the line again."
+        elif [ -n "$CFG" ]; then
+            pass "Jobs use Hermes's own model setting: $CFG"
+        else
+            pass "Jobs use Hermes's own model setting (Hermes didn't print its name)."
+        fi
+    fi
+
+    # 5b. One pickup only. The Dec 25 autopilot's GitHub intake also takes hermes-job issues,
+    #     so the same job ran twice. Its scheduled script is switched off (kept as .off);
+    #     its watch, usage and morning jobs keep running.
+    OLD="$HOME/.hermes/scripts/micah-intake.sh"
+    if [ -f "$OLD" ] && ! grep -q "hermes-pickup" "$OLD"; then
+        cp "$OLD" "$OLD.off"
+        printf '#!/usr/bin/env bash\n# GitHub jobs are taken by hermes-pickup now (one pickup only). Old script: micah-intake.sh.off\nexit 0\n' > "$OLD"
+        chmod 700 "$OLD"
+        pass "Turned off the older GitHub intake, so each job runs once (its copy is micah-intake.sh.off)."
+    elif [ -f "$OLD" ]; then
+        pass "The older GitHub intake is already off."
     fi
 
     # 6. Every 15 minutes, on its own, and again after the phone restarts.

@@ -16,7 +16,7 @@ Which issues it takes, in this order, one per run:
 
 It never takes an issue that is labelled hold, hold-legal, legal or parked, that names
 the legal engine (uclrcde), or that names apccs and is worded as legal work. It never
-sends job text to a DeepSeek model: every run uses the safe model (GLM-5.3 by default), and the micah-guard plugin stays on
+sends job text to a DeepSeek model: a DeepSeek model setting is refused, and the micah-guard plugin stays on
 as the second guard.
 
 Every job is pre-approved for the steps it needs (Micah, 26 Dec 2026: "Once I give
@@ -60,7 +60,12 @@ CLAIM_MARK = "<!-- hermes-claim:{n} -->"
 RESULT_MARK = "<!-- hermes-result:{n}:{status} -->"
 CHATGPT_RESULT = re.compile(r"<!-- chatgpt-result:{n}:[0-9a-fA-F]{{16}} -->")
 RETRY_WORDS = re.compile(r"^\s*hermes\s+retry\s*$", re.I | re.M)
-DEFAULT_MODEL = "glm-5.3"
+# Empty means: use the model Micah set in Hermes's own settings. On 26 Dec 2026 a run with
+# "-m glm-5.3" said it was running on Kimi K3.1 Pro (the costly hard-problems model), so the
+# pickup no longer guesses a model name. A DeepSeek model is still refused, and if Hermes's
+# own model is DeepSeek, the micah-guard plugin stops every job turn (job prompts carry the
+# word "legal"), so nothing reaches DeepSeek.
+DEFAULT_MODEL = ""
 DEFAULT_DAILY_CAP = 6
 RUN_TIMEOUT = 2 * 60 * 60
 MAX_TURNS = 60
@@ -366,27 +371,76 @@ def prepare_workdir(repo, number, run=subprocess.run):
     return work
 
 
-def hermes_argv(prompt, usage_file):
-    argv = ["hermes", "-m", model()]
+def _help_has(text, *flags):
+    return any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(flag), text) for flag in flags)
+
+
+def hermes_flags(run=subprocess.run):
+    """Which optional flags this phone's Hermes takes, read from ``hermes --help`` (free).
+
+    Hermes canary builds differ: 0.23.6 rejects ``--max-turns`` (it read the 1 after it as
+    a command), so the pickup only passes a flag its own Hermes lists.
+    """
+    try:
+        proc = run(["hermes", "--help"], capture_output=True, text=True, timeout=60,
+                   stdin=subprocess.DEVNULL)
+        text = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    except Exception:
+        text = ""
+    return {
+        "model": "--model" if _help_has(text, "--model") else ("-m" if _help_has(text, "-m") else None),
+        "provider": _help_has(text, "--provider"),
+        "skills": "--skills" if _help_has(text, "--skills") else ("-s" if _help_has(text, "-s") else None),
+        "max_turns": _help_has(text, "--max-turns"),
+        "usage_file": _help_has(text, "--usage-file"),
+        "oneshot": "-z" if _help_has(text, "-z") else ("--oneshot" if _help_has(text, "--oneshot") else "-z"),
+    }
+
+
+def hermes_call(prompt, flags, usage_file=None):
+    """(argv, extra environment) for one unattended Hermes turn on the safe model."""
+    env = {}
+    argv = ["hermes"]
+    chosen = model()
+    if chosen:
+        env["HERMES_INFERENCE_MODEL"] = chosen
+        if flags.get("model"):
+            argv += [flags["model"], chosen]
     provider = os.environ.get("HERMES_PICKUP_PROVIDER", "").strip()
     if provider:
-        argv += ["--provider", provider]
-    if Path("~/.hermes/skills/micah-autopilot/SKILL.md").expanduser().exists():
-        argv += ["-s", "micah-autopilot"]
-    return argv + ["--max-turns", str(MAX_TURNS), "--usage-file", str(usage_file), "-z", prompt]
+        env["HERMES_INFERENCE_PROVIDER"] = provider
+        if flags.get("provider"):
+            argv += ["--provider", provider]
+    if flags.get("skills") and Path("~/.hermes/skills/micah-autopilot/SKILL.md").expanduser().exists():
+        argv += [flags["skills"], "micah-autopilot"]
+    if flags.get("max_turns"):
+        argv += ["--max-turns", str(MAX_TURNS)]
+    if flags.get("usage_file") and usage_file:
+        argv += ["--usage-file", str(usage_file)]
+    return argv + [flags.get("oneshot") or "-z", prompt], env
 
 
-def run_hermes(work, prompt, run=subprocess.run):
+def run_hermes(work, prompt, run=subprocess.run, timeout=RUN_TIMEOUT):
     usage = home() / "usage" / ("%d.json" % int(time.time()))
     usage.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    argv, extra = hermes_call(prompt, hermes_flags(run=run), usage)
+    log("RUN " + " ".join(argv[:-1]) + " <prompt>")
     try:
-        proc = run(hermes_argv(prompt, usage), cwd=str(work), capture_output=True, text=True,
-                   timeout=RUN_TIMEOUT, stdin=subprocess.DEVNULL)
+        proc = run(argv, cwd=str(work), capture_output=True, text=True, timeout=timeout,
+                   stdin=subprocess.DEVNULL, env=dict(os.environ, **extra))
     except subprocess.TimeoutExpired:
-        return 124, "", "Hermes ran past %d minutes and was stopped" % (RUN_TIMEOUT // 60)
+        return 124, "", "Hermes ran past %d minutes and was stopped" % (timeout // 60)
     except FileNotFoundError:
         return 127, "", "the hermes command isn't installed"
     return proc.returncode, proc.stdout or "", proc.stderr or ""
+
+
+def check_model(run=subprocess.run):
+    """One tiny turn through the exact call jobs use. Returns (ok, detail)."""
+    code, out, err = run_hermes(Path.home(), "Reply with the single word OK.", run=run, timeout=180)
+    if code == 0 and re.search(r"\bok\b", out, re.I):
+        return True, "Hermes answers on %s." % (model() or "its own model setting")
+    return False, (err or out).strip().splitlines()[-1][:300] if (err or out).strip() else "exit code %d" % code
 
 
 def result_line(text):
@@ -495,8 +549,17 @@ def run_once(gh=None, now=None, ready=phone_ready, run=subprocess.run):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--quiet", action="store_true", help="print nothing unless it failed")
+    parser.add_argument("--check-model", action="store_true",
+                        help="one tiny Hermes turn through the same call jobs use, then stop")
     args = parser.parse_args(argv)
     home().mkdir(mode=0o700, parents=True, exist_ok=True)
+    if args.check_model:
+        try:
+            ok, detail = check_model()
+        except ValueError as exc:
+            ok, detail = False, str(exc)
+        print(("PASS " if ok else "FAIL ") + detail)
+        return 0 if ok else 1
     with open(home() / ".lock", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
