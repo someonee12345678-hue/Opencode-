@@ -1,0 +1,25 @@
+{
+  "site": "jsonplaceholder.typicode.com",
+  "task": "list-posts",
+  "terms_checked": {
+    "date": "2026-12-26",
+    "url": "https://jsonplaceholder.typicode.com/",
+    "allows_automation": true,
+    "note": "public fake REST API for testing and prototyping; no bot-check"
+  },
+  "access": "public",
+  "legal": false,
+  "pacing": {
+    "min_seconds_between": 2,
+    "max_per_hour": 60
+  },
+  "learned_by": "hermes",
+  "learned_at": "2026-12-26T00:00:00Z",
+  "last_clean_run": null,
+  "fail_count": 0,
+  "status": "ok",
+  "lanes_allowed": [
+    "recipe_http"
+  ],
+  "shape_hash": "d9900057c6e62790f4d4e51e3ce829631ad3a0f616c25f08e9b1405db1b7bc21"
+}

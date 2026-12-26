@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "web recipe expect.json (answer gate)",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["type"],
+  "properties": {
+    "type": {"enum": ["object", "array", "string", "number", "integer", "boolean", "null"]},
+    "required": {"type": "array", "items": {"type": "string"}},
+    "additionalProperties": {"type": "boolean"},
+    "properties": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#"}
+    },
+    "items": {"oneOf": [{"$ref": "#"}, {"type": "array", "items": {"$ref": "#"}}]},
+    "minLength": {"type": "integer", "minimum": 0},
+    "minimum": {"type": "number"},
+    "maximum": {"type": "number"},
+    "pattern": {"type": "string"},
+    "enum": {"type": "array"}
+  }
+}
