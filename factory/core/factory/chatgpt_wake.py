@@ -54,7 +54,7 @@ def _owner_labelled(issue, events, owner):
         return False
 
 
-def select_issue(issues, owner, *, number=None, label_events=None):
+def select_issue(issues, owner, *, number=None, label_events=None, started=()):
     """Select an open owner-approved issue, or return None.
 
     The caller must provide complete label-event histories; incomplete
@@ -73,7 +73,8 @@ def select_issue(issues, owner, *, number=None, label_events=None):
                 or "pull_request" in issue
                 or not isinstance(issue.get("user"), dict)
                 or _login(issue["user"].get("login")) != owner
-                or (number is not None and issue["number"] != number)):
+                or (number is not None and issue["number"] != number)
+                or (number is None and issue["number"] in started)):
             continue
         labels = issue.get("labels")
         if not isinstance(labels, list):
@@ -315,6 +316,30 @@ def _ensure_draft(api, default_branch, owner):
                  {"labels": ["chatgpt-wake"]})
 
 
+def _started_issues(api, candidates, owner):
+    """Issues ChatGPT has already taken up, so a blank wake moves to the next one.
+
+    A job counts as started when its branch ``chatgpt/job-<n>`` exists or the
+    issue already carries one owner-authored result marker. An explicit issue
+    number still re-wakes a started job on purpose.
+    """
+    started = set()
+    for item in candidates:
+        number = item["number"]
+        try:
+            api.call("GET", "/git/ref/heads/chatgpt/job-{}".format(number))
+        except APIError as exc:
+            if exc.status != 404:
+                raise
+        else:
+            started.add(number)
+            continue
+        comments = api.pages("/issues/{}/comments".format(number))
+        if result_comment_id(comments, number, owner) is not None:
+            started.add(number)
+    return started
+
+
 def publish(api, number=None, *, clock=None, sleep=time.sleep):
     if number is not None and (type(number) is not int or number < 1):
         raise ValueError("invalid issue number")
@@ -342,7 +367,9 @@ def publish(api, number=None, *, clock=None, sleep=time.sleep):
             candidates.append(issue)
     events = {item["number"]: api.pages("/issues/{}/events".format(item["number"]))
               for item in candidates}
-    issue = select_issue(candidates, owner, number=number, label_events=events)
+    started = _started_issues(api, candidates, owner) if number is None else set()
+    issue = select_issue(candidates, owner, number=number, label_events=events,
+                         started=started)
     if issue is None:
         return False
     payload = build_payload(issue, now=clock())
