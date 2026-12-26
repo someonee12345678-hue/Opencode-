@@ -63,11 +63,19 @@ class LaneMeasurementUsage:
             )
         except Exception:
             calibration = "unknown"
+        try:
+            honesty = (
+                self.score_store.honesty_summaries()
+                if self.score_store is not None else "unknown"
+            )
+        except Exception:
+            honesty = "unknown"
         return {
             "measurements": measurements,
             "ledger_available": ledger_available,
             "merge_readiness": merge_readiness,
             "calibration": calibration,
+            "honesty": honesty,
         }
 
     def morning_report(self, since, now=None):
