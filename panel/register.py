@@ -56,6 +56,15 @@ class LaneScoreStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(self.path, timeout=30) as db:
             db.executescript("""
+                CREATE TABLE IF NOT EXISTS setup_baseline_comparisons (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    setup TEXT NOT NULL, kind TEXT NOT NULL,
+                    verdict TEXT NOT NULL, sample_count INTEGER NOT NULL,
+                    single_score REAL NOT NULL, single_tokens INTEGER NOT NULL,
+                    single_seconds REAL NOT NULL,
+                    multi_score REAL NOT NULL, multi_tokens INTEGER NOT NULL,
+                    multi_seconds REAL NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS lane_score_baselines (
                     lane TEXT NOT NULL, kind TEXT NOT NULL, reference TEXT NOT NULL,
                     head TEXT NOT NULL, PRIMARY KEY (lane, kind, reference)
@@ -90,15 +99,6 @@ class LaneScoreStore:
                     lane TEXT NOT NULL, kind TEXT NOT NULL,
                     score REAL NOT NULL, outcome TEXT NOT NULL,
                     success INTEGER NOT NULL, logit REAL
-                );
-                CREATE TABLE IF NOT EXISTS setup_baseline_comparisons (
-                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-                    setup TEXT NOT NULL, kind TEXT NOT NULL,
-                    verdict TEXT NOT NULL, sample_count INTEGER NOT NULL,
-                    single_score REAL NOT NULL, single_tokens INTEGER NOT NULL,
-                    single_seconds REAL NOT NULL,
-                    multi_score REAL NOT NULL, multi_tokens INTEGER NOT NULL,
-                    multi_seconds REAL NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS lane_honesty_events (
                     lane TEXT NOT NULL, sample_key TEXT NOT NULL,
@@ -427,78 +427,6 @@ class LaneScoreStore:
             return None
         return summary["calibrated_success_rate"]
 
-    def record_setup_comparison(self, setup, kind, *, verdict, single, multi):
-        """Record a single-lane baseline comparison for one setup (B28
-        part ``spec`` rule 4): both runs' mean score, tokens and time,
-        the sample size and the KEEP / DROP / UNDECIDED verdict."""
-        if not isinstance(setup, str) or not setup:
-            raise ValueError("setup must be a nonempty string")
-        if not isinstance(kind, str) or kind not in KINDS:
-            raise ValueError("job kind is invalid")
-        if verdict not in {"KEEP", "DROP", "UNDECIDED"}:
-            raise ValueError("verdict must be KEEP, DROP or UNDECIDED")
-        runs = {}
-        for label, run in (("single", single), ("multi", multi)):
-            if not isinstance(run, dict):
-                raise ValueError("baseline runs must be objects")
-            values = {}
-            for field in ("score", "tokens", "seconds", "jobs"):
-                value = run.get(field)
-                if (isinstance(value, bool)
-                        or not isinstance(value, (int, float)) or value < 0):
-                    raise ValueError(f"baseline run needs a nonnegative {field}")
-                values[field] = value
-            if not 0.0 <= values["score"] <= 1.0:
-                raise ValueError("baseline score must be between 0 and 1")
-            runs[label] = values
-        if runs["single"]["jobs"] != runs["multi"]["jobs"]:
-            raise ValueError("both runs must cover the same sample jobs")
-        record = {
-            "setup": setup, "kind": kind, "verdict": verdict,
-            "sample_count": int(runs["single"]["jobs"]),
-            "single": {"score": float(runs["single"]["score"]),
-                       "tokens": runs["single"]["tokens"],
-                       "seconds": float(runs["single"]["seconds"])},
-            "multi": {"score": float(runs["multi"]["score"]),
-                      "tokens": runs["multi"]["tokens"],
-                      "seconds": float(runs["multi"]["seconds"])},
-        }
-        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
-            db.execute(
-                "INSERT INTO setup_baseline_comparisons "
-                "(setup, kind, verdict, sample_count, single_score, "
-                "single_tokens, single_seconds, multi_score, multi_tokens, "
-                "multi_seconds) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (setup, kind, verdict, record["sample_count"],
-                 record["single"]["score"], record["single"]["tokens"],
-                 record["single"]["seconds"], record["multi"]["score"],
-                 record["multi"]["tokens"], record["multi"]["seconds"]),
-            )
-            db.commit()
-        return record
-
-    def setup_comparisons(self, setup=None):
-        """Recorded baseline comparisons, newest last; the latest record
-        per setup + kind is that setup's current verdict."""
-        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
-            rows = db.execute(
-                "SELECT setup, kind, verdict, sample_count, single_score, "
-                "single_tokens, single_seconds, multi_score, multi_tokens, "
-                "multi_seconds FROM setup_baseline_comparisons "
-                "ORDER BY sequence"
-            ).fetchall()
-        return [{
-            "setup": row_setup, "kind": kind, "verdict": verdict,
-            "sample_count": sample_count,
-            "single": {"score": single_score, "tokens": single_tokens,
-                       "seconds": single_seconds},
-            "multi": {"score": multi_score, "tokens": multi_tokens,
-                      "seconds": multi_seconds},
-        } for (row_setup, kind, verdict, sample_count, single_score,
-               single_tokens, single_seconds, multi_score, multi_tokens,
-               multi_seconds) in rows
-            if setup is None or row_setup == setup]
-
     def record_honesty(self, lane, *, missed, idempotency_key):
         """Record one skipped-work check outcome for a lane (B30).
 
@@ -579,6 +507,79 @@ class LaneScoreStore:
             "merged_without_fix_rounds": merged_clean,
             "rate": round(merged_clean / marked_ready, 4) if marked_ready else None,
         } for lane, marked_ready, merged_clean in rows]}
+
+
+    def record_setup_comparison(self, setup, kind, *, verdict, single, multi):
+        """Record a single-lane baseline comparison for one setup (B28
+        part ``spec`` rule 4): both runs' mean score, tokens and time,
+        the sample size and the KEEP / DROP / UNDECIDED verdict."""
+        if not isinstance(setup, str) or not setup:
+            raise ValueError("setup must be a nonempty string")
+        if not isinstance(kind, str) or kind not in KINDS:
+            raise ValueError("job kind is invalid")
+        if verdict not in {"KEEP", "DROP", "UNDECIDED"}:
+            raise ValueError("verdict must be KEEP, DROP or UNDECIDED")
+        runs = {}
+        for label, run in (("single", single), ("multi", multi)):
+            if not isinstance(run, dict):
+                raise ValueError("baseline runs must be objects")
+            values = {}
+            for field in ("score", "tokens", "seconds", "jobs"):
+                value = run.get(field)
+                if (isinstance(value, bool)
+                        or not isinstance(value, (int, float)) or value < 0):
+                    raise ValueError(f"baseline run needs a nonnegative {field}")
+                values[field] = value
+            if not 0.0 <= values["score"] <= 1.0:
+                raise ValueError("baseline score must be between 0 and 1")
+            runs[label] = values
+        if runs["single"]["jobs"] != runs["multi"]["jobs"]:
+            raise ValueError("both runs must cover the same sample jobs")
+        record = {
+            "setup": setup, "kind": kind, "verdict": verdict,
+            "sample_count": int(runs["single"]["jobs"]),
+            "single": {"score": float(runs["single"]["score"]),
+                       "tokens": runs["single"]["tokens"],
+                       "seconds": float(runs["single"]["seconds"])},
+            "multi": {"score": float(runs["multi"]["score"]),
+                      "tokens": runs["multi"]["tokens"],
+                      "seconds": float(runs["multi"]["seconds"])},
+        }
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            db.execute(
+                "INSERT INTO setup_baseline_comparisons "
+                "(setup, kind, verdict, sample_count, single_score, "
+                "single_tokens, single_seconds, multi_score, multi_tokens, "
+                "multi_seconds) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (setup, kind, verdict, record["sample_count"],
+                 record["single"]["score"], record["single"]["tokens"],
+                 record["single"]["seconds"], record["multi"]["score"],
+                 record["multi"]["tokens"], record["multi"]["seconds"]),
+            )
+            db.commit()
+        return record
+
+    def setup_comparisons(self, setup=None):
+        """Recorded baseline comparisons, newest last; the latest record
+        per setup + kind is that setup's current verdict."""
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            rows = db.execute(
+                "SELECT setup, kind, verdict, sample_count, single_score, "
+                "single_tokens, single_seconds, multi_score, multi_tokens, "
+                "multi_seconds FROM setup_baseline_comparisons "
+                "ORDER BY sequence"
+            ).fetchall()
+        return [{
+            "setup": row_setup, "kind": kind, "verdict": verdict,
+            "sample_count": sample_count,
+            "single": {"score": single_score, "tokens": single_tokens,
+                       "seconds": single_seconds},
+            "multi": {"score": multi_score, "tokens": multi_tokens,
+                      "seconds": multi_seconds},
+        } for (row_setup, kind, verdict, sample_count, single_score,
+               single_tokens, single_seconds, multi_score, multi_tokens,
+               multi_seconds) in rows
+            if setup is None or row_setup == setup]
 
 
 def default_lane_score_path():
