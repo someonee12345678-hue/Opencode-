@@ -515,6 +515,19 @@ function render(name, data) {
         "Measurement ledger unavailable." : "Measurement ledger availability unknown."));
       showItems(content, data.measurements, "Lane measurement");
     }
+    if (data.calibration && Array.isArray(data.calibration.lanes)) {
+      content.append(element("h3", "Calibration"));
+      content.append(element("p",
+        "Calibration error and sample count per lane: a lane whose scores do not match its real success rate is visible here. UNDECIDED lanes have too few records to pass on their own."));
+      if (!data.calibration.lanes.length) {
+        content.append(element("p", "No calibration outcomes recorded yet."));
+      } else {
+        for (const entry of data.calibration.lanes) {
+          const {kinds, ...values} = entry;
+          content.append(card("Calibration", values));
+        }
+      }
+    }
     if (data.merge_readiness && Array.isArray(data.merge_readiness.lanes)) {
       content.append(element("h3", "Merge readiness"));
       content.append(element("p",

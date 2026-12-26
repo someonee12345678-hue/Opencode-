@@ -399,9 +399,20 @@ class JobStore:
         ]
         if not candidates:
             raise PermissionError("no eligible lane for step")
+        def routing_score(item):
+            # B28: higher calibrated success rate wins when CALIBRATED;
+            # UNDECIDED lanes fall back to the recorded lane score.
+            try:
+                rate = self._score_store.calibrated_success_rate(
+                    item["name"], routed["kind"])
+            except Exception:
+                rate = None
+            return rate if rate is not None else self._score_store.score(
+                item["name"], routed["kind"])
+
         candidates.sort(
             key=lambda item: (
-                -self._score_store.score(item["name"], routed["kind"]),
+                -routing_score(item),
                 next(index for index, value in enumerate(lanes)
                      if value["name"] == item["name"]),
             )

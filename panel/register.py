@@ -85,6 +85,12 @@ class LaneScoreStore:
                     marked_ready INTEGER NOT NULL,
                     merged_clean INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS lane_calibration_outcomes (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    lane TEXT NOT NULL, kind TEXT NOT NULL,
+                    score REAL NOT NULL, outcome TEXT NOT NULL,
+                    success INTEGER NOT NULL, logit REAL
+                );
             """)
             self._ensure_telemetry_columns(db)
             self._migrate_legacy_outcomes(db)
@@ -337,6 +343,75 @@ class LaneScoreStore:
                 (lane, 1 if merged_without_fix_rounds else 0),
             )
             db.commit()
+
+    def record_calibration_outcome(self, lane, kind, score, outcome, *,
+                                   logit=None):
+        """Outcome log (B28 item 1): one scored result and what happened later."""
+        self._identity(lane, kind)
+        from panel.calibration import outcome_success
+        if (isinstance(score, bool) or not isinstance(score, (int, float))
+                or not isfinite(score) or not 0.0 <= score <= 1.0):
+            raise ValueError("score must be a number between 0 and 1")
+        if logit is not None and (
+            isinstance(logit, bool) or not isinstance(logit, (int, float))
+            or not isfinite(logit)
+        ):
+            raise ValueError("logit must be a finite number")
+        success = outcome_success(outcome)
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            db.execute(
+                "INSERT INTO lane_calibration_outcomes "
+                "(lane, kind, score, outcome, success, logit) VALUES (?,?,?,?,?,?)",
+                (lane, kind, float(score), outcome, 1 if success else 0,
+                 None if logit is None else float(logit)),
+            )
+            db.commit()
+        return {"recorded": True, "success": success}
+
+    def calibration_records(self, lane=None, kind=None):
+        """Outcome-log records in record order (oldest first)."""
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            rows = db.execute(
+                "SELECT lane, kind, score, outcome, success, logit "
+                "FROM lane_calibration_outcomes ORDER BY sequence"
+            ).fetchall()
+        return [
+            {"lane": row_lane, "job_type": row_kind, "score": score,
+             "outcome": outcome, "success": bool(success), "logit": logit}
+            for row_lane, row_kind, score, outcome, success, logit in rows
+            if (lane is None or row_lane == lane)
+            and (kind is None or row_kind == kind)
+        ]
+
+    def calibration_summaries(self, *, min_samples=50):
+        """Per lane + kind calibration for the Usage screen and the router."""
+        from panel.calibration import calibration_for
+        records = self.calibration_records()
+        keys = sorted({(r["lane"], r["job_type"]) for r in records})
+        lanes = {}
+        for lane, kind in keys:
+            summary = calibration_for(records, lane, kind,
+                                      min_samples=min_samples)
+            entry = lanes.setdefault(lane, {
+                "lane": lane, "sample_count": 0,
+                "calibration_error": None, "status": "UNDECIDED", "kinds": {},
+            })
+            entry["kinds"][kind] = summary
+            entry["sample_count"] += summary["sample_count"]
+            if summary["ece_after"] is not None:
+                entry["calibration_error"] = summary["ece_after"]
+                entry["status"] = summary["status"]
+        return {"lanes": [lanes[name] for name in sorted(lanes)],
+                "min_samples": min_samples}
+
+    def calibrated_success_rate(self, lane, kind, *, min_samples=50):
+        """Calibrated success rate for routing, or None when UNDECIDED."""
+        from panel.calibration import calibration_for
+        summary = calibration_for(
+            self.calibration_records(), lane, kind, min_samples=min_samples)
+        if summary["status"] != "CALIBRATED":
+            return None
+        return summary["calibrated_success_rate"]
 
     def merge_readiness(self):
         """Per-lane rate of marked-ready PRs that merged with no fix rounds."""

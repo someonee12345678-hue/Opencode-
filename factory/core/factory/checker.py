@@ -17,6 +17,10 @@ The checker is the working half of the factory proof gate:
 
 Thresholds live in the ``checker`` config section:
 ``retry_rounds`` (default 3) and ``pass_confidence`` (default 0.8).
+When an outcome log (``factory.calibration.OutcomeLog``) is supplied, the
+pass cutoff comes from the calibrated numbers instead of the fixed 0.8;
+a lane + job type below the minimum sample size stays ``UNDECIDED`` and
+never passes on its own (B28 ``calibrate``).
 """
 
 DEFAULT_ROUND_LIMIT = 3
@@ -204,11 +208,63 @@ def check_skipped_work(spec, changed_paths, report):
 class Checker:
     """Config-bound checker used by the pipeline and the policy gate."""
 
-    def __init__(self, config=None, register=None):
+    def __init__(self, config=None, register=None, outcome_log=None,
+                 min_samples=None):
         settings = checker_config(config)
         self.round_limit = settings["retry_rounds"]
         self.pass_confidence = settings["pass_confidence"]
         self._register = register
+        self._outcome_log = outcome_log
+        if min_samples is not None and (
+            not isinstance(min_samples, int) or isinstance(min_samples, bool)
+            or min_samples < 1
+        ):
+            raise ValueError("min_samples must be a positive integer")
+        self._min_samples = min_samples
+
+    def record_outcome(self, *, score, lane, job_type, outcome, logit=None):
+        """Record one scored result's later outcome in the outcome log."""
+        if self._outcome_log is None:
+            return None
+        return self._outcome_log.record(
+            score=score, lane=lane, job_type=job_type, outcome=outcome,
+            logit=logit,
+        )
+
+    def calibration(self, lane, job_type):
+        """Calibration summary for a lane + job type, or None without a log."""
+        if self._outcome_log is None:
+            return None
+        from .calibration import DEFAULT_MIN_SAMPLES, calibration_for
+        return calibration_for(
+            self._outcome_log.records(), lane, job_type,
+            min_samples=self._min_samples or DEFAULT_MIN_SAMPLES,
+            default_pass=self.pass_confidence,
+        )
+
+    def calibrated_gate_decision(self, *, score, lane, job_type,
+                                 gate_checks_green, logit=None):
+        """Gate decision on calibrated cutoffs; falls back to the fixed
+        cutoff (never passes alone) when no outcome log is configured."""
+        if self._outcome_log is None:
+            # Without calibration data a lane is UNDECIDED: it cannot pass
+            # on its own when a calibrated decision was requested.
+            return {
+                "action": "escalate",
+                "reason": ("gate checks not green" if not gate_checks_green
+                           else "lane UNDECIDED: no outcome log"),
+                "next": stronger_lane(self._register, job_type, current=lane)
+                or "micah",
+                "calibration": None,
+            }
+        from .calibration import DEFAULT_MIN_SAMPLES, gate_decision
+        return gate_decision(
+            score=score, lane=lane, job_type=job_type,
+            records=self._outcome_log.records(),
+            gate_checks_green=gate_checks_green, register=self._register,
+            min_samples=self._min_samples or DEFAULT_MIN_SAMPLES,
+            default_pass=self.pass_confidence, logit=logit,
+        )
 
     def run_loop(self, lanes):
         return run_check_loop(lanes, round_limit=self.round_limit)

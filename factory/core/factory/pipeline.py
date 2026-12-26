@@ -348,7 +348,9 @@ class Pipeline:
                 "reason": decision["reason"],
                 "review": decision["review"],
             }
-            if decision["reason"].startswith("low confidence"):
+            if decision["reason"].startswith("low confidence") or decision.get(
+                "next"
+            ) == "stronger_lane":
                 next_lane = self._checker.stronger_lane(
                     job.get("kind", "code"), current=job.get("lane"),
                 )
