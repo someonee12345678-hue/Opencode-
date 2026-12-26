@@ -81,7 +81,33 @@ class PolicyGate:
                 "review": review,
             }
         confidence = proof.get("confidence")
-        if confidence is not None and confidence < self._pass_confidence:
+        calibration = proof.get("calibration")
+        if confidence is not None and isinstance(calibration, dict):
+            # B28: cutoffs come from the calibrated numbers. An UNDECIDED
+            # lane (too few records) never passes on its own; below the
+            # calibrated cutoff the job escalates to the next stronger
+            # lane in the register, then to Micah (caller resolves it).
+            if calibration.get("status") != "CALIBRATED" or not calibration.get(
+                "passes_alone", False
+            ):
+                return {
+                    "action": "escalate",
+                    "reason": "lane UNDECIDED: too few calibration records",
+                    "review": review,
+                    "next": "stronger_lane",
+                }
+            cutoff = calibration.get("pass_cutoff", self._pass_confidence)
+            if confidence < cutoff:
+                return {
+                    "action": "escalate",
+                    "reason": (
+                        "low confidence %.2f below calibrated threshold %.2f"
+                        % (confidence, cutoff)
+                    ),
+                    "review": review,
+                    "next": "stronger_lane",
+                }
+        elif confidence is not None and confidence < self._pass_confidence:
             return {
                 "action": "escalate",
                 "reason": (

@@ -70,6 +70,20 @@ class Router:
         except Exception:
             return 0.5
 
+    def _routing_score(self, lane, kind):
+        """B28: prefer the calibrated success rate for this job type when
+        the lane is CALIBRATED; UNDECIDED lanes keep the existing score.
+        Eligibility (register, lanes off stay off) is decided before this."""
+        if self.score_store is not None:
+            try:
+                rate = self.score_store.calibrated_success_rate(
+                    lane["name"], kind)
+            except Exception:
+                rate = None
+            if rate is not None:
+                return rate
+        return self._score(lane, kind)
+
     def _refresh_scores(self):
         if self.score_store is None:
             return
@@ -193,7 +207,7 @@ class Router:
         elif candidates:
             order = {lane["name"]: index for index, lane in enumerate(self.lanes)}
             candidates.sort(
-                key=lambda lane: (-self._score(lane, job["kind"]), order[lane["name"]])
+                key=lambda lane: (-self._routing_score(lane, job["kind"]), order[lane["name"]])
             )
         if preferred_lane is not None:
             preferred = next((lane for lane in candidates if lane["name"] == preferred_lane), None)

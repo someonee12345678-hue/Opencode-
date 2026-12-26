@@ -56,10 +56,18 @@ class LaneMeasurementUsage:
             )
         except Exception:
             merge_readiness = "unknown"
+        try:
+            calibration = (
+                self.score_store.calibration_summaries()
+                if self.score_store is not None else "unknown"
+            )
+        except Exception:
+            calibration = "unknown"
         return {
             "measurements": measurements,
             "ledger_available": ledger_available,
             "merge_readiness": merge_readiness,
+            "calibration": calibration,
         }
 
     def morning_report(self, since, now=None):
