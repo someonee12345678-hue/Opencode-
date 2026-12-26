@@ -11,7 +11,7 @@ on:
         description: Target OS
         required: true
         type: choice
-        options: [windows, macos]
+        options: [windows, macos, ubuntu]
       commit_sha:
         description: Exact commit SHA whose trusted workflow is being checked
         required: true
@@ -39,7 +39,9 @@ permissions:
 jobs:
   check:
     name: Factory ${{ inputs.platform }}
-    runs-on: ${{ inputs.platform == 'windows' && 'windows-latest' || 'macos-latest' }}
+    # ubuntu is the factory's Docker sandbox (Micah, 26 Dec 2026: "Fix the Docker lane").
+    # His phone has no Docker engine, so checks that need Docker run here instead.
+    runs-on: ${{ inputs.platform == 'windows' && 'windows-latest' || inputs.platform == 'ubuntu' && 'ubuntu-latest' || 'macos-latest' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -49,6 +51,24 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
+      - name: Get the pinned Docker image (Docker Hub first, Google's mirror as backup)
+        if: inputs.platform == 'ubuntu'
+        shell: bash
+        run: |
+          set -u
+          digest=sha256:d1f53c761efb83cc3c238a8ee02e85384c7482f2b282fcbc817e5a38e3d55cd7
+          docker info --format '{{.ServerVersion}}' || { echo "Docker engine not reachable on this runner"; exit 1; }
+          for source in docker.io/library/python mirror.gcr.io/library/python; do
+            for attempt in 1 2; do
+              if docker pull --quiet "$source@$digest"; then
+                echo "FACTORY_DOCKER_IMAGE=$source@$digest" >> "$GITHUB_ENV"
+                exit 0
+              fi
+              sleep 10
+            done
+          done
+          echo "Could not pull the pinned image from Docker Hub or its mirror"
+          exit 1
       - name: Run candidate and configured checks
         shell: bash
         run: python runner/factory-platform-check.py '${{ github.event_path }}'
