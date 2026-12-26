@@ -77,3 +77,21 @@ class ReportedBugTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HealthCheckProcessNames(unittest.TestCase):
+    """26 Dec check: the 30-minute health check looks for processes that no longer exist."""
+
+    @unittest.expectedFailure
+    def test_check_loops_sees_supervisor_and_gateway(self):
+        from panel.hermes_link import watch
+        # What `ps` shows on Micah's phone since the one-process supervisor (25 Dec):
+        cmdlines = ["/data/data/com.termux/files/usr/bin/python -m panel.hermes_link.supervisor",
+                    "python -c from hermes_cli.main import main; sys.exit(main()) gateway run"]
+        import re
+        old = watch.running
+        watch.running = lambda pattern: any(re.search(pattern, c) for c in cmdlines)
+        try:
+            self.assertEqual(watch.check_loops(heal=False), [])
+        finally:
+            watch.running = old
