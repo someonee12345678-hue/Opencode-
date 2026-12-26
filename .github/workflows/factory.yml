@@ -50,7 +50,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/factory/cache
-          key: factory-${{ hashFiles('repo/factory.json', 'repo/factory/**', 'repo/**/*.gradle') }}
+          # Only the image and step list decide the cache. Hashing every *.gradle in the
+          # whole checkout failed on one tree on 21 Dec 2026 and stopped the run in 14 seconds.
+          key: factory-${{ hashFiles('repo/factory.json', 'repo/factory/Dockerfile') }}
           restore-keys: factory-
       - name: Run the factory
         id: factory
