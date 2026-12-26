@@ -25,6 +25,12 @@ _JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,80}\Z")
 _LANE_ALIASES = {"copilot": "copilot-agent", "glm": "glm-5.3"}
 HELP_KINDS = {"review", "second_attempt", "missing_capability"}
 MAX_HELPERS_PER_JOB = 2
+# B28 part `spec` rule 2: hand-offs per job (lane fallback, reassignment,
+# help that takes over) are capped; the cap comes from the job spec's
+# lane limits (`max_handoffs`) and defaults to 3. Help *requests* keep
+# their own separate cap above (MAX_HELPERS_PER_JOB = 2).
+DEFAULT_HANDOFF_CAP = 3
+HANDOFF_LIMIT_KEY = "max_handoffs"
 
 
 def _encoded(value):
@@ -165,6 +171,20 @@ class JobStore:
                 "ALTER TABLE job_records ADD COLUMN help_events "
                 "TEXT NOT NULL DEFAULT '[]'"
             )
+        # B28 part `spec`: explicit owner + ownership history (rule 1) and
+        # hand-off count / events / cap (rule 2) on the shared record.
+        for name, ddl in (
+            ("owner", "TEXT"),
+            ("owner_history", "TEXT NOT NULL DEFAULT '[]'"),
+            ("handoffs", "TEXT NOT NULL DEFAULT '[]'"),
+            ("handoff_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("handoff_cap", f"INTEGER NOT NULL DEFAULT {DEFAULT_HANDOFF_CAP}"),
+            ("stalled", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if name not in columns:
+                self.db.execute(
+                    f"ALTER TABLE job_records ADD COLUMN {name} {ddl}"
+                )
         self.db.commit()
 
     def close(self):
@@ -250,6 +270,29 @@ class JobStore:
             lanes[str(index)] = lane
         return steps, lanes
 
+    @staticmethod
+    def _spec_handoff_cap(job):
+        """Hand-off cap from the job spec's lane limits, else the default.
+
+        Reads ``max_handoffs`` from ``job["spec"]["lane_limits"]``: the
+        ``"*"`` entry when present, otherwise the smallest lane-specific
+        value, otherwise ``DEFAULT_HANDOFF_CAP``.
+        """
+        spec = job.get("spec") if isinstance(job, dict) else None
+        limits = spec.get("lane_limits") if isinstance(spec, dict) else None
+        if isinstance(limits, dict):
+            values = []
+            for lane, entry in limits.items():
+                if isinstance(entry, dict):
+                    value = entry.get(HANDOFF_LIMIT_KEY)
+                    if type(value) is int and value >= 0:
+                        if lane == "*":
+                            return value
+                        values.append(value)
+            if values:
+                return min(values)
+        return DEFAULT_HANDOFF_CAP
+
     def create(self, job, *, legal=True, branch=None, share_cleared=False):
         if not isinstance(job, dict) or not isinstance(job.get("id"), str) or not job["id"]:
             raise ValueError("job must have a nonempty id")
@@ -276,6 +319,7 @@ class JobStore:
             job["id"], validate_json, envelope, "queued", _encoded(steps), 0,
             _encoded(lanes), "[]", "[]", "[]", "{}", "[]", "{}",
             branch, None, None, None, None, int(bool(legal)), now, now, "[]",
+            None, "[]", "[]", 0, self._spec_handoff_cap(job), 0,
         )
         with self._lock, self.db:
             old = self.db.execute(
@@ -283,7 +327,7 @@ class JobStore:
             ).fetchone()
             if old is None:
                 self.db.execute(
-                    "INSERT INTO job_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO job_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     record,
                 )
             else:
@@ -309,7 +353,9 @@ class JobStore:
         row = self.db.execute(
             "SELECT job,envelope,status,steps,active_step,step_lanes,results,tests,"
             "decisions,cost,checkpoints,context,branch,lane,lease_lane,lease_until,"
-            "legal,created,updated,help_events FROM job_records WHERE id=?", (job_id,),
+            "legal,created,updated,help_events,owner,owner_history,handoffs,"
+            "handoff_count,handoff_cap,stalled FROM job_records WHERE id=?",
+            (job_id,),
         ).fetchone()
         if row is None:
             return None
@@ -317,16 +363,99 @@ class JobStore:
             "job", "envelope", "status", "steps", "active_step", "step_lanes",
             "results", "tests", "decisions", "cost", "checkpoints", "context",
             "branch", "lane", "lease_lane", "lease_until", "legal", "created", "updated",
-            "help_events",
+            "help_events", "owner", "owner_history", "handoffs",
+            "handoff_count", "handoff_cap", "stalled",
         )
         value = dict(zip(keys, row))
         for key in ("job", "steps", "step_lanes", "results", "tests", "decisions",
-                    "cost", "checkpoints", "context", "help_events"):
+                    "cost", "checkpoints", "context", "help_events",
+                    "owner_history", "handoffs"):
             value[key] = json.loads(value[key])
         if value["envelope"] is not None:
             value["envelope"] = json.loads(value["envelope"])
         value["legal"] = bool(value["legal"])
+        value["stalled"] = bool(value["stalled"])
         return value
+
+    def _change_owner(self, job_id, new_owner, event, *, now=None, step=None):
+        """Sync the explicit ``owner`` field and its history (rule 1).
+
+        The current owner is whoever holds the lease; every change closes
+        the open history entry and, for a new owner, opens the next one.
+        Call inside the store lock/transaction after the lease update.
+        """
+        now = time.time() if now is None else now
+        row = self.db.execute(
+            "SELECT owner,owner_history FROM job_records WHERE id=?", (job_id,),
+        ).fetchone()
+        if row is None:
+            return
+        history = json.loads(row[1])
+        open_entry = (
+            history[-1] if history and history[-1].get("ended_at") is None
+            else None
+        )
+        if open_entry is not None and open_entry.get("owner") == new_owner:
+            if row[0] != new_owner:
+                self.db.execute(
+                    "UPDATE job_records SET owner=? WHERE id=?",
+                    (new_owner, job_id),
+                )
+            return
+        if open_entry is not None:
+            open_entry["ended_at"] = now
+            open_entry["end_event"] = event
+        if new_owner is not None:
+            history.append({
+                "owner": new_owner, "step": step, "started_at": now,
+                "ended_at": None, "event": event,
+            })
+        self.db.execute(
+            "UPDATE job_records SET owner=?,owner_history=? WHERE id=?",
+            (new_owner, _encoded(history), job_id),
+        )
+
+    def _record_handoff(self, job_id, *, kind, from_lane, to_lane, now=None):
+        """Count one hand-off (rule 2) and report whether the cap is hit.
+
+        At the cap the caller must send the job to the normal fallback
+        once and mark it stalled; ``_mark_stalled`` does the second half.
+        """
+        now = time.time() if now is None else now
+        record = self._row(job_id)
+        if record is None:
+            return None
+        count = record["handoff_count"] + 1
+        handoffs = record["handoffs"]
+        handoffs.append({
+            "count": count, "kind": kind, "from_lane": from_lane,
+            "to_lane": to_lane, "at": now,
+        })
+        self.db.execute(
+            "UPDATE job_records SET handoff_count=?,handoffs=?,updated=? "
+            "WHERE id=?",
+            (count, _encoded(handoffs), now, job_id),
+        )
+        return {"count": count, "cap": record["handoff_cap"],
+                "at_cap": count >= record["handoff_cap"]}
+
+    def _mark_stalled(self, job_id, *, now=None):
+        """Report a job as stalled at the hand-off cap: lease released,
+        owner cleared, status ``stalled`` — never passed round again."""
+        now = time.time() if now is None else now
+        self.db.execute(
+            "UPDATE job_records SET status='stalled',stalled=1,"
+            "lease_lane=NULL,lease_token=NULL,lease_until=NULL,updated=? "
+            "WHERE id=?",
+            (now, job_id),
+        )
+        self._change_owner(job_id, None, "stalled", now=now)
+
+    def owner_history(self, job_id):
+        """Who owned the job when: the recorded ownership history."""
+        with self._lock:
+            record = self._row(job_id)
+            return list(record["owner_history"]) if record else []
 
     def get(self, job_id):
         with self._lock:
@@ -342,7 +471,7 @@ class JobStore:
                 "UPDATE job_records SET job='{}',envelope=NULL,steps='[]',active_step=0,"
                 "step_lanes='{}',results='[]',tests='[]',decisions='[]',cost='{}',"
                 "checkpoints='[]',context='{}',branch=NULL,lane=NULL,lease_lane=NULL,"
-                "lease_token=NULL,lease_until=NULL,updated=? WHERE id=?",
+                "lease_token=NULL,lease_until=NULL,owner=NULL,updated=? WHERE id=?",
                 (time.time(), job_id),
             )
 
@@ -427,10 +556,16 @@ class JobStore:
             raise ValueError("lease duration must be positive")
         now = time.time()
         with self._lock, self.db:
+            expired = [row[0] for row in self.db.execute(
+                "SELECT id FROM job_records WHERE lease_until IS NOT NULL "
+                "AND lease_until<=?", (now,),
+            )]
             self.db.execute(
                 "UPDATE job_records SET lease_lane=NULL,lease_token=NULL,lease_until=NULL "
                 "WHERE lease_until IS NOT NULL AND lease_until<=?", (now,),
             )
+            for expired_id in expired:
+                self._change_owner(expired_id, None, "lease_expired", now=now)
             rows = self.db.execute(
                 "SELECT id FROM job_records WHERE status IN ('queued','running') "
                 "AND lease_token IS NULL ORDER BY created,id"
@@ -465,6 +600,28 @@ class JobStore:
                     continue
                 if requested == "router picks" and assigned != lane:
                     continue
+                # Rule 2: a different lane picking up the same step after
+                # the previous owner's lease expired is a hand-off (a
+                # planned checkpoint reassignment is counted there, at
+                # the checkpoint, not again here). One that would reach
+                # the cap is recorded, the job stalls, and it is not
+                # claimed.
+                history = record["owner_history"]
+                last = history[-1] if history else None
+                takeover = (
+                    last is not None and last.get("ended_at") is not None
+                    and last.get("end_event") == "lease_expired"
+                    and last.get("owner") not in (None, lane)
+                    and last.get("step") == index
+                )
+                if takeover and (
+                        record["handoff_count"] + 1 >= record["handoff_cap"]):
+                    self._record_handoff(
+                        job_id, kind="takeover", from_lane=last["owner"],
+                        to_lane=lane, now=now,
+                    )
+                    self._mark_stalled(job_id, now=now)
+                    continue
                 token = uuid.uuid4().hex
                 expires = now + lease_seconds
                 self.db.execute(
@@ -472,9 +629,16 @@ class JobStore:
                     "lease_token=?,lease_until=?,updated=? WHERE id=?",
                     (lane, lane, token, expires, now, job_id),
                 )
+                self._change_owner(job_id, lane, "claimed", now=now, step=index)
+                if takeover:
+                    self._record_handoff(
+                        job_id, kind="takeover", from_lane=last["owner"],
+                        to_lane=lane, now=now,
+                    )
                 return {
                     "job": record["job"], "step": current["name"], "step_index": index,
-                    "lane": lane, "lease_token": token, "lease_until": expires,
+                    "lane": lane, "owner": lane, "lease_token": token,
+                    "lease_until": expires,
                     "context": record["context"],
                 }
         return None
@@ -495,12 +659,28 @@ class JobStore:
     def reserve_external(self, job_id, lane, token, lease_until):
         now = time.time()
         with self._lock, self.db:
+            record = self._row(job_id)
             cursor = self.db.execute(
                 "UPDATE job_records SET status='running',lane=?,lease_lane=?,lease_token=?,"
                 "lease_until=?,updated=? WHERE id=? AND (lease_token IS NULL OR lease_until<=?)",
                 (lane, lane, token, lease_until, now, job_id, now),
             )
-            return cursor.rowcount == 1
+            if cursor.rowcount != 1:
+                return False
+            self._change_owner(
+                job_id, lane, "reserved", now=now,
+                step=record["active_step"] if record else None,
+            )
+            previous = record["owner"] if record else None
+            if previous is not None and previous != lane:
+                info = self._record_handoff(
+                    job_id, kind="reassignment", from_lane=previous,
+                    to_lane=lane, now=now,
+                )
+                if info is not None and info["at_cap"]:
+                    self._mark_stalled(job_id, now=now)
+                    return False
+            return True
 
     def release_external(self, job_id, token, *, status="queued", result=None):
         with self._lock, self.db:
@@ -521,6 +701,8 @@ class JobStore:
                 "WHERE id=? AND lease_token=?",
                 (status, _encoded(results), time.time(), job_id, token),
             )
+            if cursor.rowcount == 1:
+                self._change_owner(job_id, None, "released")
             return cursor.rowcount == 1
 
     @staticmethod
@@ -597,6 +779,7 @@ class JobStore:
                 item for item in context.get("decisions", []) if item not in decisions
             )
             step_lanes = record["step_lanes"]
+            previous_step_lane = step_lanes.get(str(record["active_step"]))
             if next_lane is not None:
                 folder_agent_job = any(
                     _LANE_ALIASES.get(value, value) == "folder-agent"
@@ -623,6 +806,18 @@ class JobStore:
                  None if release else record["lease_until"], _encoded(step_lanes),
                  _encoded(cost), _encoded(decisions), now, job_id),
             )
+            if release:
+                self._change_owner(job_id, None, "checkpoint_release", now=now)
+            # Rule 2: reassigning the unfinished step to a different lane
+            # is a hand-off; at the cap the job stalls instead of being
+            # passed round again.
+            if next_lane is not None and next_lane != previous_step_lane:
+                info = self._record_handoff(
+                    job_id, kind="reassignment", from_lane=previous_step_lane,
+                    to_lane=next_lane, now=now,
+                )
+                if info is not None and info["at_cap"]:
+                    self._mark_stalled(job_id, now=now)
             return True
 
     def result(self, job_id, lease_token, result, *, test_result=None, cost=None):
@@ -697,6 +892,7 @@ class JobStore:
                 (_encoded(results), _encoded(tests), _encoded(decisions), _encoded(total_cost),
                  index, status, now, job_id),
             )
+            self._change_owner(job_id, None, "step_result", now=now)
             return True
 
     @staticmethod
@@ -768,6 +964,16 @@ class JobStore:
                 "UPDATE job_records SET help_events=?,updated=? WHERE id=?",
                 (_encoded(events), now, job_id),
             )
+            # Rule 2: a `second_attempt` helper takes over the attempt, so
+            # it counts as a hand-off (unlike review / capability help,
+            # where the holder keeps the job). At the cap the job stalls.
+            if kind == "second_attempt" and event["helper"] is not None:
+                info = self._record_handoff(
+                    job_id, kind="help_takeover", from_lane=requester,
+                    to_lane=event["helper"], now=now,
+                )
+                if info is not None and info["at_cap"]:
+                    self._mark_stalled(job_id, now=now)
             return dict(event)
 
     def answer_help(self, job_id, help_id, lane, answer):
@@ -975,11 +1181,17 @@ class JobStore:
         now = time.time()
         caps = self.configure_lane_caps(lane_caps)
         with self._lock, self.db:
+            expired = [row[0] for row in self.db.execute(
+                "SELECT id FROM job_records WHERE status='running' "
+                "AND lease_until<=?", (now,),
+            )]
             self.db.execute(
                 "UPDATE job_records SET status='queued',lease_lane=NULL,lease_token=NULL,"
                 "lease_until=NULL WHERE status='running' AND lease_until<=?",
                 (now,),
             )
+            for expired_id in expired:
+                self._change_owner(expired_id, None, "lease_expired", now=now)
             active = {}
             for name, count in self.db.execute(
                 "SELECT lease_lane,COUNT(*) FROM job_records "
@@ -1010,9 +1222,11 @@ class JobStore:
                     "lease_token=?,lease_until=?,updated=? WHERE id=?",
                     (queue_lane, queue_lane, token, expires, now, job_id),
                 )
+                self._change_owner(job_id, queue_lane, "claimed", now=now, step=0)
                 self._queue_event(job_id, "claimed", now)
                 return {"job": record["job"], "lease_token": token,
-                        "lease_until": expires, "lane": queue_lane}
+                        "lease_until": expires, "lane": queue_lane,
+                        "owner": queue_lane}
         return None
 
     def factory_renew(self, job_id, token, lease_seconds=60.0):
@@ -1052,6 +1266,7 @@ class JobStore:
                 "UPDATE job_records SET status='queued',lease_lane=NULL,lease_token=NULL,"
                 "lease_until=NULL,updated=? WHERE id=?", (now, job_id),
             )
+            self._change_owner(job_id, None, "requeued", now=now)
             self._queue_event(job_id, "requeued", now)
             return True
 
@@ -1113,6 +1328,7 @@ class JobStore:
                 "INSERT OR REPLACE INTO job_queue_completions VALUES(?,?,?)",
                 (job_id, token, encoded),
             )
+            self._change_owner(job_id, None, "completed", now=now)
             self._queue_event(job_id, "completed", now)
             return True
 
@@ -1128,6 +1344,7 @@ class JobStore:
                 (now, now),
             )
             for job_id in ids:
+                self._change_owner(job_id, None, "lease_expired", now=now)
                 self._queue_event(job_id, "expired", now)
             return len(ids)
 
@@ -1250,7 +1467,10 @@ class CanonicalQueueView:
         result = record["results"][-1].get("result") if record["results"] else None
         return {"job": record["job"], "state": state,
                 "lease_until": record["lease_until"], "result": result,
-                "lane": record["lane"]}
+                "lane": record["lane"], "owner": record["owner"],
+                "owner_history": record["owner_history"],
+                "handoff_count": record["handoff_count"],
+                "handoff_cap": record["handoff_cap"]}
 
     def events(self, job_id):
         return self._records.queue_events(job_id)
@@ -1264,4 +1484,7 @@ class CanonicalQueueView:
             }.get(record["status"], record["status"]),
             "result": record["results"][-1].get("result") if record["results"] else None,
             "lane": record["lane"],
+            "owner": record["owner"],
+            "handoff_count": record["handoff_count"],
+            "handoff_cap": record["handoff_cap"],
         } for record in self._records.list()]

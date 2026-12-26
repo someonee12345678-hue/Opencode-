@@ -13,7 +13,7 @@ import time
 from .adapters.sandbox import Sandbox
 from .checker import Checker, check_skipped_work, collect_reviews
 from .gates import PolicyGate
-from .job_spec import JobSpec
+from .job_spec import DEFAULT_HANDOFF_CAP, JobSpec
 from .platform_checks import dispatch_platform_check, requested_os
 
 
@@ -120,6 +120,7 @@ class Pipeline:
                     "reason": "time budget", "clean": True}
 
         failures = 0
+        handoffs = 0
         code = ""
         winner_metadata = None
         checks = None
@@ -261,6 +262,30 @@ class Pipeline:
             failures += 1
             if failures >= self._max_retries:
                 if lane_index + 1 < len(lanes):
+                    # B28 part `spec` rule 2: a lane fallback is a
+                    # hand-off. At the job spec's hand-off cap (default
+                    # 3) the job is reported stalled instead of being
+                    # passed to yet another lane.
+                    handoffs += 1
+                    cap = (
+                        job_spec.handoff_cap(lanes[lane_index + 1][0])
+                        if job_spec is not None
+                        else DEFAULT_HANDOFF_CAP
+                    )
+                    if handoffs >= cap:
+                        self._ledger.record(
+                            job["id"],
+                            "stalled",
+                            "handoff cap %d reached" % cap,
+                        )
+                        return {
+                            "id": job["id"],
+                            "status": "stalled",
+                            "reason": "handoff cap reached",
+                            "clean": True,
+                            "handoffs": handoffs,
+                            "handoff_cap": cap,
+                        }
                     lane_index += 1
                     lane_name, chatbot = lanes[lane_index]
                     failures = 0

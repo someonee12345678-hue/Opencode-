@@ -646,6 +646,9 @@ class Controller:
                 if record is not None:
                     item["state"] = record["status"]
                     item["lane"] = record["lane"]
+                    item["owner"] = record["owner"]
+                    item["handoff_count"] = record["handoff_count"]
+                    item["handoff_cap"] = record["handoff_cap"]
         return result
 
     def panel_jobs(self):
@@ -657,6 +660,7 @@ class Controller:
         return [{
             "job_id": item["id"],
             "lane": item["lane"] or "unassigned",
+            "owner": item.get("owner"),
             "privacy": item["privacy"],
             "status": states.get(item["state"], item["state"]),
             "queued_at": item["progress"],

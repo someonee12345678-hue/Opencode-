@@ -60,6 +60,85 @@ leases, and result restrictions as the HTTP API. Send
 `notifications/initialized` after initialization. MCP requests also require
 `X-Panel-Token`.
 
+## Job-spec rules (B28 part `spec`)
+
+Four rules govern every job in the shared record and the factory spec
+(`factory/core/factory/job_spec.py`). They exist because every added
+lane costs tokens and adds a place to fail.
+
+### 1. One owner per job
+
+The record's lease holder is also its explicit **`owner`**: a job has
+exactly one owner at a time, or none while it waits in the queue. The
+owner is returned in the claim response of both the HTTP API
+(`POST /v1/jobs/claim`) and the MCP `jobs.claim` tool (the claim object
+carries `"owner"` alongside `"lane"`), and it is shown on the panel
+Queue screen (the `owner` field of each queue entry, supplied by the
+controller from the shared record). Every change of owner is appended
+to the record's **`owner_history`** — who owned the job, on which step,
+from when to when, and how that ownership ended (`step_result`,
+`checkpoint_release`, `lease_expired`, `completed`, `stalled`, …) — so
+"who owned it when" is always answerable from the record itself
+(`JobStore.owner_history(job_id)`).
+
+### 2. Hand-off cap
+
+Hand-offs are counted on the record (`handoff_count`, with one entry
+per hand-off in `handoffs`): a lane fallback in the factory pipeline, a
+reassignment of an unfinished step (`checkpoint` with a different
+`next_lane`), another lane taking over after a lease expires or through
+an external reservation, and help that takes over (a `second_attempt`
+help assignment). The cap is set in the job spec's lane limits as
+`max_handoffs` (`JobSpec.handoff_cap`: the lane's own value, else the
+`"*"`` value, else the smallest lane-specific value in the shared
+record) and **defaults to 3**. When a hand-off reaches the cap, that
+hand-off is recorded, the job goes to the normal fallback once and is
+reported as **stalled** (`status: "stalled"`, lease released, owner
+cleared) — it is never passed round again and no lane can claim it.
+Help *requests* keep their own separate cap of 2 helpers per job
+(`MAX_HELPERS_PER_JOB`); a review or capability helper does not take
+over and does not count as a hand-off.
+
+### 3. When lanes disagree: the fixed tie-break
+
+Parallel attempts (best-of-N, capped at 4) and split reviewers are
+settled by one fixed order, written into the spec and the code
+(`factory.checker.TIE_BREAK_ORDER`, `resolve_tie`, also exposed as
+`JobSpec.resolve_disagreement` and `Checker.resolve_tie`):
+
+1. **Deterministic checks** — a candidate whose checks pass beats one
+   whose checks fail.
+2. **Locked tests** — with checks equal, a candidate that keeps the
+   spec's locked tests passing beats one that breaks them.
+3. **Calibrated confidence** — with both equal, the higher calibrated
+   success rate from part `calibrate` wins; an UNDECIDED lane (too few
+   outcome records) ranks below every calibrated lane.
+4. **Lane rank** — with all of the above equal, the lane listed earlier
+   in the capability register wins.
+
+A split this order cannot settle (the leading candidates tie on every
+key but give different answers) goes to the **next stronger lane** —
+the strongest eligible register lane that was not among the tied
+candidates. A winner is never picked at random, and two different
+answers are never averaged into a third one.
+
+### 4. Single-lane baseline
+
+Any multi-lane setup (helpers, parallel attempts, extra reviewers) is
+kept only if it beats one lane alone on the same sample jobs on this
+setup. `factory.baseline.run_baseline_comparison` runs the same jobs
+twice through the same checks — once with the single lane, once with
+the multi-lane setup — and `record_comparison` records both runs'
+scores, tokens and time, plus the sample size, in the capability
+register (`LaneScoreStore.record_setup_comparison` /
+`setup_comparisons`). Each setup is reported as:
+
+- **KEEP** — the multi-lane mean score is strictly higher;
+- **DROP** — it is not (equal scores included: it did not beat the
+  baseline);
+- **UNDECIDED** — fewer than `MIN_BASELINE_JOBS` (5) sample jobs ran,
+  too few to tell.
+
 ## Help calls
 
 A lane holding a step can ask another lane for help without giving up the
