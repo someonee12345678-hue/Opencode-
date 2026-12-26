@@ -84,6 +84,53 @@ same record and the event becomes `"answered"`. Open help requests are
 listed in the queue payload as `help_requests` and shown on the panel Queue
 screen. MCP exposes the same call as the `jobs.help` tool.
 
+## Job notes and helper release (B30 part `notes`)
+
+Source: Microsoft's SMAT paper (arXiv 2612.34628) — teams did better at
+lower cost when any agent could correct or delete stale posts on a shared
+notes board, and drop helpers when their part was done.
+
+### Notes on the shared record
+
+The job record carries a shared notes board (`notes` on the record,
+`JobStore.add_note(job_id, lane, text)`; note text is a bounded nonempty
+string). Any lane can mark an earlier note as **superseded**, or as
+**wrong**, with `JobStore.supersede_note(job_id, note_id, lane=...,
+reason=..., wrong=False)`. The reason is **one line**: a bounded nonempty
+string with no newline. A note can be marked only once; marking an
+unknown or already-marked note returns `False`.
+
+A marked note is **not deleted**: it stays in the record's full history
+(`JobStore.notes(job_id, include_superseded=True)`, and the record's
+`notes` field) with its new status (`"superseded"` or `"wrong"`), who
+marked it (`superseded_by`), why (`supersede_reason`) and when
+(`superseded_at`). But it is **left out of the context the next lane
+gets**: the claim response's `notes` list and
+`JobStore.public_context(job_id)` carry active notes only
+(`JobStore.notes(job_id)` likewise defaults to active notes), so stale
+or wrong notes never reach the next lane while the correction trail
+stays auditable.
+
+### Releasing a helper
+
+A helper is assigned through a help call (see "Help calls") and is an
+**active helper** while its help event is `"open"`
+(`JobStore.active_helpers(job_id)` / `JobStore.is_helper(job_id, lane)`).
+When the helper's part is finished it is **released from the job**:
+
+- answering the help call (`answer_help`) releases the helper at the
+  same moment — the event becomes `"answered"` with
+  `helper_released: true`, `released_at` and `released_by` recorded;
+- a helper that finishes without an answer releases itself with
+  `JobStore.release_helper(job_id, help_id, lane)` — only the assigned
+  helper can do this, and only while its assignment is open; the event
+  stays in the history with status `"released"`.
+
+After release the helper is no longer an active helper on the job: it
+holds no lease (helpers never hold the job's lease — the requesting
+lane keeps it throughout) and it receives none of the job's context;
+open-help listings (`help_requests`) no longer include it.
+
 ## Shared Git workspace
 
 `factory.workspace.WorkspaceManager.prepare_job(owner, repo, job_id, base_sha)`

@@ -165,6 +165,14 @@ class JobStore:
                 "ALTER TABLE job_records ADD COLUMN help_events "
                 "TEXT NOT NULL DEFAULT '[]'"
             )
+        # B30 part `notes`: shared notes board on the record. A note is
+        # active until a lane marks it superseded or wrong; superseded
+        # notes stay in this history but leave the handed-on context.
+        if "notes" not in columns:
+            self.db.execute(
+                "ALTER TABLE job_records ADD COLUMN notes "
+                "TEXT NOT NULL DEFAULT '[]'"
+            )
         self.db.commit()
 
     def close(self):
@@ -275,7 +283,7 @@ class JobStore:
         record = (
             job["id"], validate_json, envelope, "queued", _encoded(steps), 0,
             _encoded(lanes), "[]", "[]", "[]", "{}", "[]", "{}",
-            branch, None, None, None, None, int(bool(legal)), now, now, "[]",
+            branch, None, None, None, None, int(bool(legal)), now, now, "[]", "[]",
         )
         with self._lock, self.db:
             old = self.db.execute(
@@ -283,7 +291,7 @@ class JobStore:
             ).fetchone()
             if old is None:
                 self.db.execute(
-                    "INSERT INTO job_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO job_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     record,
                 )
             else:
@@ -309,7 +317,7 @@ class JobStore:
         row = self.db.execute(
             "SELECT job,envelope,status,steps,active_step,step_lanes,results,tests,"
             "decisions,cost,checkpoints,context,branch,lane,lease_lane,lease_until,"
-            "legal,created,updated,help_events FROM job_records WHERE id=?", (job_id,),
+            "legal,created,updated,help_events,notes FROM job_records WHERE id=?", (job_id,),
         ).fetchone()
         if row is None:
             return None
@@ -317,11 +325,11 @@ class JobStore:
             "job", "envelope", "status", "steps", "active_step", "step_lanes",
             "results", "tests", "decisions", "cost", "checkpoints", "context",
             "branch", "lane", "lease_lane", "lease_until", "legal", "created", "updated",
-            "help_events",
+            "help_events", "notes",
         )
         value = dict(zip(keys, row))
         for key in ("job", "steps", "step_lanes", "results", "tests", "decisions",
-                    "cost", "checkpoints", "context", "help_events"):
+                    "cost", "checkpoints", "context", "help_events", "notes"):
             value[key] = json.loads(value[key])
         if value["envelope"] is not None:
             value["envelope"] = json.loads(value["envelope"])
@@ -342,7 +350,7 @@ class JobStore:
                 "UPDATE job_records SET job='{}',envelope=NULL,steps='[]',active_step=0,"
                 "step_lanes='{}',results='[]',tests='[]',decisions='[]',cost='{}',"
                 "checkpoints='[]',context='{}',branch=NULL,lane=NULL,lease_lane=NULL,"
-                "lease_token=NULL,lease_until=NULL,updated=? WHERE id=?",
+                "lease_token=NULL,lease_until=NULL,notes='[]',updated=? WHERE id=?",
                 (time.time(), job_id),
             )
 
@@ -476,6 +484,7 @@ class JobStore:
                     "job": record["job"], "step": current["name"], "step_index": index,
                     "lane": lane, "lease_token": token, "lease_until": expires,
                     "context": record["context"],
+                    "notes": self._active_notes(record),
                 }
         return None
 
@@ -789,6 +798,11 @@ class JobStore:
                 event["status"] = "answered"
                 event["answer"] = answer
                 event["answered_at"] = now
+                # B30 part `notes`: answering finishes the helper's part,
+                # so it is released from the job at the same moment.
+                event["helper_released"] = True
+                event["released_at"] = now
+                event["released_by"] = lane
                 self.db.execute(
                     "UPDATE job_records SET help_events=?,updated=? WHERE id=?",
                     (_encoded(events), now, job_id),
@@ -808,6 +822,152 @@ class JobStore:
                         continue
                     result.append({"job_id": record["job"]["id"], **event})
             return result
+
+    # --- B30 part `notes`: shared notes board + helper release ---------
+
+    @staticmethod
+    def _active_notes(record):
+        """The notes the next lane gets: active ones only, in post order.
+
+        Superseded or wrong notes stay on the record's full ``notes``
+        history but are left out of every handed-on context.
+        """
+        return [
+            {
+                "id": note["id"], "lane": note["lane"], "text": note["text"],
+                "at": note["at"],
+            }
+            for note in record["notes"] if note.get("status") == "active"
+        ]
+
+    def add_note(self, job_id, lane, text):
+        """Post a note on the job's shared board. Returns the note, or
+        False when the job does not exist."""
+        if not isinstance(lane, str) or not lane:
+            raise ValueError("note lane is required")
+        if (not isinstance(text, str) or not text.strip()
+                or len(text) > 1024):
+            raise ValueError("note text must be a bounded nonempty string")
+        now = time.time()
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if record is None:
+                return False
+            note = {
+                "id": uuid.uuid4().hex, "lane": lane, "text": text,
+                "at": now, "status": "active",
+                "superseded_by": None, "supersede_reason": None,
+                "superseded_at": None,
+            }
+            notes = record["notes"]
+            notes.append(note)
+            self.db.execute(
+                "UPDATE job_records SET notes=?,updated=? WHERE id=?",
+                (_encoded(notes), now, job_id),
+            )
+            return dict(note)
+
+    def supersede_note(self, job_id, note_id, *, lane, reason, wrong=False):
+        """Mark an earlier note superseded (or wrong, with ``wrong=True``).
+
+        ``reason`` is one line: a bounded nonempty string with no newline.
+        The note stays in the record's history with its status, who marked
+        it and why; it is only removed from the context later lanes get.
+        Returns True when a note was marked, False otherwise (unknown job
+        or note, or the note was already marked).
+        """
+        if not isinstance(lane, str) or not lane:
+            raise ValueError("marking lane is required")
+        if (not isinstance(reason, str) or not reason.strip()
+                or "\n" in reason or "\r" in reason or len(reason) > 256):
+            raise ValueError("supersede reason must be one bounded line")
+        if type(wrong) is not bool:
+            raise ValueError("wrong must be a bool")
+        now = time.time()
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if record is None:
+                return False
+            notes = record["notes"]
+            for note in notes:
+                if note.get("id") != note_id:
+                    continue
+                if note.get("status") != "active":
+                    return False
+                note["status"] = "wrong" if wrong else "superseded"
+                note["superseded_by"] = lane
+                note["supersede_reason"] = reason
+                note["superseded_at"] = now
+                self.db.execute(
+                    "UPDATE job_records SET notes=?,updated=? WHERE id=?",
+                    (_encoded(notes), now, job_id),
+                )
+                return True
+            return False
+
+    def notes(self, job_id, *, include_superseded=False):
+        """The job's notes: active only by default; with
+        ``include_superseded=True`` the full history, marked notes
+        included with their status and reason."""
+        with self._lock:
+            record = self._row(job_id)
+            if record is None:
+                return []
+            if include_superseded:
+                return [dict(note) for note in record["notes"]]
+            return self._active_notes(record)
+
+    def active_helpers(self, job_id):
+        """Lanes currently helping on the job (an open help assignment).
+
+        A helper leaves this list when it answers (see ``answer_help``)
+        or is released (see ``release_helper``); from then on it holds
+        no part of the job and receives none of the job's context.
+        """
+        with self._lock:
+            record = self._row(job_id)
+            if record is None:
+                return []
+            return [
+                event["helper"] for event in record["help_events"]
+                if event.get("status") == "open" and event.get("helper")
+            ]
+
+    def is_helper(self, job_id, lane):
+        return lane in self.active_helpers(job_id)
+
+    def release_helper(self, job_id, help_id, lane):
+        """Release a helper whose part is finished, without an answer.
+
+        Only the assigned helper can release itself, and only while its
+        assignment is still open. The event stays in the history with
+        status ``"released"``; the helper no longer counts as active,
+        holds no lease (helpers never hold the job's lease) and gets
+        none of the job's context. Returns True when released.
+        """
+        if not isinstance(lane, str) or not lane:
+            raise ValueError("helper lane is required")
+        now = time.time()
+        with self._lock, self.db:
+            record = self._row(job_id)
+            if record is None:
+                return False
+            events = record["help_events"]
+            for event in events:
+                if event.get("id") != help_id:
+                    continue
+                if event.get("status") != "open" or event.get("helper") != lane:
+                    return False
+                event["status"] = "released"
+                event["helper_released"] = True
+                event["released_at"] = now
+                event["released_by"] = lane
+                self.db.execute(
+                    "UPDATE job_records SET help_events=?,updated=? WHERE id=?",
+                    (_encoded(events), now, job_id),
+                )
+                return True
+            return False
 
     def record_live_lanes(self, live):
         if not isinstance(live, dict):
@@ -866,6 +1026,7 @@ class JobStore:
                 record["steps"][record["active_step"]]["name"]
                 if record["active_step"] < len(record["steps"]) else None,
             ),
+            "notes": self._active_notes(record),
             "updated": record["updated"],
         }
 
