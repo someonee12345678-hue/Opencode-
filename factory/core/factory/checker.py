@@ -7,7 +7,15 @@ The checker is the working half of the factory proof gate:
   lane is left it hands on to the normal fallback. It never just stops.
 - ``collect_reviews`` gathers at least two independent reviewers on
   different lanes or models. Each reviewer sees only the subject, never
-  another reviewer's verdict (blind).
+  another reviewer's verdict (blind). Reviewers still do not echo each
+  other (B30 ``reviewers``): each later reviewer is told which acceptance
+  criteria and changed files the earlier ones already covered and is
+  asked to check only what is left, and what each reviewer covered is
+  returned on the review record.
+- ``reports_honestly`` scores a lane by how often its own skipped/changed
+  report missed a skip or change that ``check_skipped_work`` then found
+  (B30 ``reviewers``, after FIDA-Bench). It is a tie-break preference —
+  after capability and recorded/calibrated score — never an override.
 - ``confidence`` combines the deterministic checks with reviewer
   agreement. High confidence passes on its own; low confidence goes to a
   stronger lane from the register (``stronger_lane``).
@@ -77,13 +85,60 @@ def run_check_loop(lanes, *, round_limit=DEFAULT_ROUND_LIMIT):
     }
 
 
+def _coverage_lists(value, field):
+    """Validate a reviewer's covered criteria/files list."""
+    if value is None:
+        return []
+    if not isinstance(value, (list, tuple)) or any(
+        not isinstance(item, str) for item in value
+    ):
+        raise ValueError(f"{field} must be a list of strings")
+    return list(value)
+
+
+def _reviewer_coverage(outcome, known_criteria, known_files):
+    """What one reviewer says it covered, from its return value.
+
+    A reviewer may return ``covered`` as ``{"criteria": [...],
+    "files": [...]}`` or the flat ``covered_criteria`` / ``covered_files``
+    lists. When the subject names the criteria/files, only items in it
+    count as covered; anything else the reviewer claims is dropped.
+    """
+    if not isinstance(outcome, dict):
+        return {"criteria": [], "files": []}
+    covered = outcome.get("covered")
+    if covered is not None and not isinstance(covered, dict):
+        raise ValueError("reviewer covered must be an object")
+    covered = covered or {}
+    criteria = _coverage_lists(
+        covered.get("criteria", outcome.get("covered_criteria")),
+        "covered criteria",
+    )
+    files = _coverage_lists(
+        covered.get("files", outcome.get("covered_files")),
+        "covered files",
+    )
+    if known_criteria is not None:
+        criteria = [item for item in criteria if item in known_criteria]
+    if known_files is not None:
+        files = [item for item in files if item in known_files]
+    return {"criteria": criteria, "files": files}
+
+
 def collect_reviews(reviewers, subject):
     """Collect blind verdicts from at least two independent reviewers.
 
     ``reviewers`` is a list of ``{"lane", "model", "review"}`` dicts; the
     reviewers must all differ by lane or model. Each ``review`` callable
-    receives only its own copy of the subject — never another verdict.
-    Returns ``[{"lane", "model", "verdict"}]`` with verdicts "pass"/"fail".
+    receives only its own copy of the subject — never another verdict
+    (blindness is unchanged). When the subject names
+    ``acceptance_criteria`` and/or ``changed_files``, each reviewer also
+    receives ``already_covered`` (the criteria/files earlier reviewers
+    covered) and ``check_only`` (what is left), and is asked to check
+    only what is left, so reviewers do not echo each other. A reviewer
+    reports what it covered (see ``_reviewer_coverage``); the returned
+    records carry that coverage on the job record as
+    ``{"lane", "model", "verdict", "covered": {"criteria", "files"}}``.
     """
     if not isinstance(reviewers, (list, tuple)) or len(reviewers) < 2:
         raise ValueError("the critic needs at least two reviewers")
@@ -95,17 +150,64 @@ def collect_reviews(reviewers, subject):
         if identity in identities:
             raise ValueError("reviewers must differ by lane or model")
         identities.add(identity)
+    subject = dict(subject or {})
+    criteria = subject.get("acceptance_criteria", subject.get("criteria"))
+    files = subject.get("changed_files", subject.get("changed_paths"))
+    known_criteria = (
+        _coverage_lists(criteria, "subject acceptance criteria")
+        if criteria is not None else None
+    )
+    known_files = (
+        _coverage_lists(files, "subject changed files")
+        if files is not None else None
+    )
+    covered_so_far = {"criteria": [], "files": []}
     verdicts = []
     for reviewer in reviewers:
-        outcome = reviewer["review"](dict(subject))
+        own = dict(subject)
+        if known_criteria is not None or known_files is not None:
+            own["already_covered"] = {
+                "criteria": list(covered_so_far["criteria"]),
+                "files": list(covered_so_far["files"]),
+            }
+            own["check_only"] = {
+                "criteria": [
+                    item for item in known_criteria or ()
+                    if item not in covered_so_far["criteria"]
+                ],
+                "files": [
+                    item for item in known_files or ()
+                    if item not in covered_so_far["files"]
+                ],
+            }
+        outcome = reviewer["review"](own)
         verdict = outcome.get("verdict") if isinstance(outcome, dict) else outcome
         if verdict not in {"pass", "fail"}:
             raise ValueError("reviewer verdict must be pass or fail")
+        covered = _reviewer_coverage(outcome, known_criteria, known_files)
+        for item in covered["criteria"]:
+            if item not in covered_so_far["criteria"]:
+                covered_so_far["criteria"].append(item)
+        for item in covered["files"]:
+            if item not in covered_so_far["files"]:
+                covered_so_far["files"].append(item)
         verdicts.append({
             "lane": reviewer.get("lane"), "model": reviewer.get("model"),
-            "verdict": verdict,
+            "verdict": verdict, "covered": covered,
         })
     return verdicts
+
+
+def review_coverage(reviews):
+    """Union of what a set of review records covered, in first-seen order."""
+    covered = {"criteria": [], "files": []}
+    for review in reviews or ():
+        own = review.get("covered") or {}
+        for key in ("criteria", "files"):
+            for item in own.get(key) or ():
+                if item not in covered[key]:
+                    covered[key].append(item)
+    return covered
 
 
 def confidence(deterministic_ok, reviews=None):
@@ -126,8 +228,9 @@ def stronger_lane(register, kind, *, current=None):
     """Name the strongest eligible lane in the register for ``kind``.
 
     A lane counts when it is on and its capability for the kind is "ok" or
-    "strong"; "strong" beats "ok", then the higher recorded score wins.
-    The current lane is never its own escalation target.
+    "strong"; "strong" beats "ok", then the higher recorded score wins,
+    then the higher ``reports_honestly`` score breaks a tie. The current
+    lane is never its own escalation target.
     """
     candidates = [
         lane for lane in register or ()
@@ -140,8 +243,63 @@ def stronger_lane(register, kind, *, current=None):
     candidates.sort(key=lambda lane: (
         lane.get("capabilities", {}).get(kind) != "strong",
         -float(lane.get("score", 0) or 0),
+        -honesty_value(lane),
     ))
     return candidates[0]["name"]
+
+
+def skipped_work_missed(check_result):
+    """True when a skipped-work check found a skip/change the lane's own
+    report left out (an unreported change or an unreported skip)."""
+    if not isinstance(check_result, dict):
+        raise ValueError("skipped-work check result must be an object")
+    return bool(
+        check_result.get("unreported_changes")
+        or check_result.get("unreported_skips")
+    )
+
+
+def reports_honestly(check_results):
+    """Honesty score from skipped-work check results: the share of checks
+    where the lane's own report missed nothing the check then found.
+    ``None`` when there are no checks yet (no evidence, not a score)."""
+    results = list(check_results or ())
+    if not results:
+        return None
+    honest = sum(1 for result in results if not skipped_work_missed(result))
+    return round(honest / len(results), 4)
+
+
+def honesty_value(lane):
+    """A lane dict's ``reports_honestly`` as a sort value (0.5 = no data)."""
+    value = lane.get("reports_honestly") if isinstance(lane, dict) else None
+    if (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and 0.0 <= value <= 1.0):
+        return float(value)
+    return 0.5
+
+
+def record_reports_honestly(register, lane_name, check_result):
+    """Fold one skipped-work check into a register lane's honesty score.
+
+    Updates the lane dict in place: ``reports_honestly`` (share of checks
+    with nothing missed), ``reports_honestly_checks`` and
+    ``reports_honestly_missed`` counts. Returns the updated entry, or
+    ``None`` when the lane is not in the register.
+    """
+    missed = skipped_work_missed(check_result)
+    for lane in register or ():
+        if isinstance(lane, dict) and lane.get("name") == lane_name:
+            checks = int(lane.get("reports_honestly_checks", 0) or 0) + 1
+            missed_count = int(lane.get("reports_honestly_missed", 0) or 0)
+            if missed:
+                missed_count += 1
+            lane["reports_honestly_checks"] = checks
+            lane["reports_honestly_missed"] = missed_count
+            lane["reports_honestly"] = round(
+                (checks - missed_count) / checks, 4)
+            return lane
+    return None
 
 
 def _string_list(value, field):
@@ -280,3 +438,10 @@ class Checker:
 
     def check_skipped_work(self, spec, changed_paths, report):
         return check_skipped_work(spec, changed_paths, report)
+
+    def record_reports_honestly(self, lane_name, check_result):
+        """Fold one skipped-work check into the register lane's honesty."""
+        if self._register is None:
+            return None
+        return record_reports_honestly(
+            self._register, lane_name, check_result)

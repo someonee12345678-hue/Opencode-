@@ -298,10 +298,25 @@ class Pipeline:
             "kept": True,
         }
         if self._reviewers:
-            reviews = collect_reviews(
-                self._reviewers,
-                {"diff": polished["diff"], "checks": checks},
-            )
+            subject = {"diff": polished["diff"], "checks": checks}
+            spec = job.get("spec") or {}
+            criteria = spec.get("acceptance_criteria")
+            if criteria:
+                subject["acceptance_criteria"] = list(criteria)
+            if job.get("_changed_paths"):
+                subject["changed_files"] = list(job["_changed_paths"])
+            reviews = collect_reviews(self._reviewers, subject)
+            for review in reviews:
+                covered = review.get("covered") or {}
+                self._ledger.record(
+                    job["id"],
+                    "review-coverage",
+                    "%s criteria=%s files=%s" % (
+                        review.get("lane"),
+                        ",".join(covered.get("criteria") or ()) or "-",
+                        ",".join(covered.get("files") or ()) or "-",
+                    ),
+                )
             passed = sum(
                 1 for review in reviews if review["verdict"] == "pass"
             )
@@ -325,6 +340,10 @@ class Pipeline:
                 job.get("_changed_paths", ()),
                 job.get("result_report"),
             )
+            if job.get("lane"):
+                self._checker.record_reports_honestly(
+                    job["lane"], proof["skipped_work"],
+                )
         if job_spec is not None and job_spec.locked_tests:
             touched = job_spec.locked_tests_in_paths(
                 job.get("_changed_paths", ())

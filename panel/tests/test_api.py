@@ -248,7 +248,7 @@ class PanelAPITests(unittest.TestCase):
         self.assertEqual(
             set(body),
             {"lanes", "measurements", "ledger_available", "merge_readiness",
-             "calibration"},
+             "calibration", "honesty"},
         )
         self.assertEqual(body["measurements"], [])
         self.assertEqual(body["ledger_available"], "unknown")
