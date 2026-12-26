@@ -160,10 +160,14 @@ the publisher re-reads, re-counts and retries once):
 | `source_sha256` | SHA-256 of the full issue body at wake time, so a later edit cannot ride on the old approval. |
 | `wake_id` | Unique id for this wake. |
 
-**Results:** one comment on the job issue by the owner account, ending with
-`<!-- chatgpt-result:<issue number>:<16 hex> -->`. A code result is a fenced
-diff the factory would apply in its own workspace — not applied while
-`accept_results` is false.
+**Results:** ChatGPT opens its work as one draft pull request from
+`chatgpt/job-<issue number>` ("Continues #<issue number>"), through the owner's
+ChatGPT GitHub connector, then posts one comment on the job issue with the pull
+request link, ending with `<!-- chatgpt-result:<issue number>:<16 hex> -->`.
+The pull request runs the same checks as any other, and the Ready gate keeps
+`chatgpt/job-*` red until the owner's "Ready to merge" comment, like Copilot's.
+The standing `chatgpt/wake` branch is always red. Sharing an answer to Termux
+(`phone/chatgpt_share/`) stays as the backup when a pull request can't be opened.
 
 **Pacing:** at most 25 wakes per rolling hour and 600 per rolling day,
 counted from the commits on `chatgpt/wake`, shared by the server workflow
