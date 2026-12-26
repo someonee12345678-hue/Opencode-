@@ -33,6 +33,19 @@ never passes on its own (B28 ``calibrate``).
 
 DEFAULT_ROUND_LIMIT = 3
 DEFAULT_PASS_CONFIDENCE = 0.8
+MAX_PARALLEL_ATTEMPTS = 4
+
+# B28 part `spec`, rule 3: the one fixed order that settles a disagreement
+# between lanes (parallel best-of-N attempts or split reviewers). Earlier
+# keys win outright; a later key is consulted only when every earlier key
+# ties. Nothing is ever picked at random and two different answers are
+# never averaged into a third one.
+TIE_BREAK_ORDER = (
+    "deterministic_checks",
+    "locked_tests",
+    "calibrated_confidence",
+    "lane_rank",
+)
 
 
 def checker_config(config):
@@ -222,6 +235,98 @@ def confidence(deterministic_ok, reviews=None):
         return deterministic
     passed = sum(1 for review in reviews if review["verdict"] == "pass")
     return round(0.5 * deterministic + 0.5 * (passed / len(reviews)), 4)
+
+
+def resolve_tie(candidates, register=None, *, kind="code",
+                calibrated_confidence=None):
+    """Settle a disagreement between lanes by ``TIE_BREAK_ORDER``.
+
+    ``candidates`` is a list of dicts, one per parallel attempt (best-of-N,
+    at most ``MAX_PARALLEL_ATTEMPTS``) or per split reviewer, each with:
+
+    - ``lane``: the lane that produced it;
+    - ``answer``: the answer itself (compared by equality, never averaged);
+    - ``checks_ok``: the deterministic checks passed;
+    - ``locked_tests_ok``: the spec's locked tests still pass
+      (defaults to ``checks_ok`` when not recorded separately);
+    - ``confidence``: the lane's raw confidence score, used only through
+      ``calibrated_confidence`` when that callable is supplied.
+
+    ``calibrated_confidence`` maps a candidate to its calibrated success
+    rate from part ``calibrate`` (a float, or None when the lane is
+    UNDECIDED for the job type — UNDECIDED ranks below every calibrated
+    value). ``register`` is the ordered lane register; earlier is higher
+    rank, and a lane missing from it ranks below every listed lane.
+
+    Returns ``{"status": "settled", "winner": candidate, "answer": ...,
+    "order": TIE_BREAK_ORDER}`` when the order picks one candidate, or
+    ``{"status": "escalate", "next": <stronger lane or None>, "tied":
+    [...]}`` when the leading candidates tie on every key while giving
+    different answers — that split goes to the next stronger lane.
+    Candidates that tie on every key with the *same* answer agree, so the
+    first of them (register order) is the winner.
+    """
+    if not isinstance(candidates, (list, tuple)) or not candidates:
+        raise ValueError("tie-break needs at least one candidate")
+    if len(candidates) > MAX_PARALLEL_ATTEMPTS:
+        raise ValueError("parallel attempts are capped at %d"
+                         % MAX_PARALLEL_ATTEMPTS)
+    rank = {}
+    for index, lane in enumerate(register or ()):
+        if isinstance(lane, dict) and isinstance(lane.get("name"), str):
+            rank.setdefault(lane["name"], index)
+
+    def key(candidate):
+        if not isinstance(candidate, dict) or not isinstance(
+                candidate.get("lane"), str):
+            raise ValueError("each candidate needs a lane")
+        checks = candidate.get("checks_ok") is True
+        locked = candidate.get("locked_tests_ok", checks) is True
+        calibrated = None
+        if calibrated_confidence is not None:
+            calibrated = calibrated_confidence(candidate)
+        if calibrated is None:
+            calibrated = candidate.get("calibrated_confidence")
+        if calibrated is not None and (
+                isinstance(calibrated, bool)
+                or not isinstance(calibrated, (int, float))):
+            raise ValueError("calibrated confidence must be a number or None")
+        return (
+            not checks,               # deterministic checks first
+            not locked,               # then locked tests
+            # then calibrated confidence, higher first; UNDECIDED (None)
+            # ranks below every calibrated value
+            calibrated is None,
+            -(float(calibrated) if calibrated is not None else 0.0),
+            rank.get(candidate["lane"], len(rank)),  # then lane rank
+        )
+
+    ordered = sorted(candidates, key=key)
+    winner = ordered[0]
+    tied = [item for item in ordered[1:] if key(item) == key(winner)]
+    if any(item.get("answer") != winner.get("answer") for item in tied):
+        excluded = {item["lane"] for item in [winner, *tied]}
+        stronger = [
+            lane for lane in register or ()
+            if isinstance(lane, dict) and lane.get("on")
+            and lane.get("name") not in excluded
+            and lane.get("capabilities", {}).get(kind) in {"ok", "strong"}
+        ]
+        stronger.sort(key=lambda lane: (
+            lane.get("capabilities", {}).get(kind) != "strong",
+            -float(lane.get("score", 0) or 0),
+            rank.get(lane["name"], len(rank)),
+        ))
+        return {
+            "status": "escalate",
+            "next": stronger[0]["name"] if stronger else None,
+            "tied": [winner, *tied],
+            "order": TIE_BREAK_ORDER,
+        }
+    return {
+        "status": "settled", "winner": winner,
+        "answer": winner.get("answer"), "order": TIE_BREAK_ORDER,
+    }
 
 
 def stronger_lane(register, kind, *, current=None):
@@ -435,6 +540,23 @@ class Checker:
 
     def stronger_lane(self, kind, *, current=None):
         return stronger_lane(self._register, kind, current=current)
+
+    def resolve_tie(self, candidates, *, kind="code"):
+        """Tie-break using this checker's outcome log for calibrated
+        confidence (part ``calibrate``); lanes with no calibrated rate are
+        UNDECIDED and rank below every calibrated lane."""
+        def calibrated(candidate):
+            if self._outcome_log is None:
+                return candidate.get("calibrated_confidence")
+            summary = self.calibration(candidate["lane"], kind)
+            if summary is None or summary.get("status") != "CALIBRATED":
+                return None
+            return summary.get("calibrated_success_rate")
+
+        return resolve_tie(
+            candidates, self._register, kind=kind,
+            calibrated_confidence=calibrated,
+        )
 
     def check_skipped_work(self, spec, changed_paths, report):
         return check_skipped_work(spec, changed_paths, report)
