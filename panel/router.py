@@ -84,6 +84,27 @@ class Router:
                 return rate
         return self._score(lane, kind)
 
+    def _honesty(self, lane):
+        """B30: the lane's ``reports_honestly`` score (0.5 = no data yet).
+
+        Read from the score store when available, else from the register
+        lane dict (``load_register`` attaches it). Used only as a
+        tie-break after the routing score, so the calibrated-confidence
+        preference keeps its existing order and eligibility is unchanged.
+        """
+        if self.score_store is not None:
+            try:
+                entry = self.score_store.reports_honestly(lane["name"])
+                if entry["reports_honestly"] is not None:
+                    return entry["reports_honestly"]
+            except Exception:
+                pass
+        value = lane.get("reports_honestly")
+        if (isinstance(value, (int, float)) and not isinstance(value, bool)
+                and 0.0 <= value <= 1.0):
+            return float(value)
+        return 0.5
+
     def _refresh_scores(self):
         if self.score_store is None:
             return
@@ -207,7 +228,8 @@ class Router:
         elif candidates:
             order = {lane["name"]: index for index, lane in enumerate(self.lanes)}
             candidates.sort(
-                key=lambda lane: (-self._routing_score(lane, job["kind"]), order[lane["name"]])
+                key=lambda lane: (-self._routing_score(lane, job["kind"]),
+                                  -self._honesty(lane), order[lane["name"]])
             )
         if preferred_lane is not None:
             preferred = next((lane for lane in candidates if lane["name"] == preferred_lane), None)

@@ -528,6 +528,16 @@ function render(name, data) {
         }
       }
     }
+    if (data.honesty && Array.isArray(data.honesty.lanes)) {
+      content.append(element("h3", "Reports honestly"));
+      content.append(element("p",
+        "Share of each lane's jobs where its own report missed no skip or change that the skipped-work check then found. Higher is more honest; lanes with no checks yet are not listed."));
+      if (!data.honesty.lanes.length) {
+        content.append(element("p", "No skipped-work checks recorded yet."));
+      } else {
+        showItems(content, data.honesty.lanes, "Reports honestly");
+      }
+    }
     if (data.merge_readiness && Array.isArray(data.merge_readiness.lanes)) {
       content.append(element("h3", "Merge readiness"));
       content.append(element("p",

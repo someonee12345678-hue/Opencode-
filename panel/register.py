@@ -91,6 +91,11 @@ class LaneScoreStore:
                     score REAL NOT NULL, outcome TEXT NOT NULL,
                     success INTEGER NOT NULL, logit REAL
                 );
+                CREATE TABLE IF NOT EXISTS lane_honesty_events (
+                    lane TEXT NOT NULL, sample_key TEXT NOT NULL,
+                    missed INTEGER NOT NULL,
+                    PRIMARY KEY (lane, sample_key)
+                );
             """)
             self._ensure_telemetry_columns(db)
             self._migrate_legacy_outcomes(db)
@@ -413,6 +418,73 @@ class LaneScoreStore:
             return None
         return summary["calibrated_success_rate"]
 
+    def record_honesty(self, lane, *, missed, idempotency_key):
+        """Record one skipped-work check outcome for a lane (B30).
+
+        ``missed`` is True when the lane's own report left out a skip or
+        change that the skipped-work check then found. Idempotent per
+        (lane, idempotency_key): a replayed check counts once.
+        """
+        if not isinstance(lane, str) or not lane:
+            raise ValueError("lane must be a nonempty string")
+        if not isinstance(missed, bool):
+            raise ValueError("missed must be a boolean")
+        if not isinstance(idempotency_key, str) or not idempotency_key:
+            raise ValueError("idempotency key is required")
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            cursor = db.execute(
+                "INSERT OR IGNORE INTO lane_honesty_events VALUES (?, ?, ?)",
+                (lane, idempotency_key, 1 if missed else 0),
+            )
+            db.commit()
+            return {"recorded": cursor.rowcount == 1,
+                    **self._honesty_entry(db, lane)}
+
+    def record_skipped_work_check(self, lane, check_result, idempotency_key):
+        """Record a factory skipped-work check result as an honesty event.
+
+        A check "missed" when it found an unreported change or an
+        unreported skip in the lane's own report.
+        """
+        if not isinstance(check_result, dict):
+            raise ValueError("skipped-work check result must be an object")
+        missed = bool(
+            check_result.get("unreported_changes")
+            or check_result.get("unreported_skips")
+        )
+        return self.record_honesty(
+            lane, missed=missed, idempotency_key=idempotency_key)
+
+    @staticmethod
+    def _honesty_entry(db, lane):
+        checks, missed = db.execute(
+            "SELECT COUNT(*), COALESCE(SUM(missed), 0) "
+            "FROM lane_honesty_events WHERE lane=?", (lane,),
+        ).fetchone()
+        return {
+            "lane": lane,
+            "reports_honestly": (
+                round((checks - missed) / checks, 4) if checks else None
+            ),
+            "checks": checks,
+            "missed": missed,
+        }
+
+    def reports_honestly(self, lane):
+        """One lane's honesty entry; score is None with no checks yet."""
+        if not isinstance(lane, str) or not lane:
+            raise ValueError("lane must be a nonempty string")
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            return self._honesty_entry(db, lane)
+
+    def honesty_summaries(self):
+        """Per-lane ``reports_honestly`` for the Usage screen and router."""
+        with self._lock, sqlite3.connect(self.path, timeout=30) as db:
+            lanes = [row[0] for row in db.execute(
+                "SELECT DISTINCT lane FROM lane_honesty_events ORDER BY lane"
+            ).fetchall()]
+            return {"lanes": [self._honesty_entry(db, lane) for lane in lanes]}
+
     def merge_readiness(self):
         """Per-lane rate of marked-ready PRs that merged with no fix rounds."""
         with self._lock, sqlite3.connect(self.path, timeout=30) as db:
@@ -468,4 +540,18 @@ def load_register(path=None, *, score_store=None):
         for lane in lanes:
             if lane["name"] in measurements:
                 lane["measurements"] = measurements[lane["name"]]
+        try:
+            honesty = {
+                entry["lane"]: entry
+                for entry in score_store.honesty_summaries()["lanes"]
+            }
+        except Exception:
+            honesty = {}
+        for lane in lanes:
+            entry = honesty.get(lane["name"])
+            lane["reports_honestly"] = (
+                entry["reports_honestly"] if entry else None
+            )
+            lane["reports_honestly_checks"] = entry["checks"] if entry else 0
+            lane["reports_honestly_missed"] = entry["missed"] if entry else 0
     return lanes
