@@ -16,6 +16,28 @@ results are shown (default 10).
 python3 tools/prior_art/check.py "a command line tool that finds prior art" --json --limit 5
 ```
 
+## One shared link: linkcheck.py (B30)
+
+Before a link Micah shares goes on the map, check that one repo:
+
+```bash
+python3 tools/prior_art/linkcheck.py https://github.com/google/artemis --claim "turns plain-language instructions into Android automation"
+```
+
+It answers three questions — does it do what the post claims (keyword
+overlap with the repo's own description and README), is it safe
+(licence, last push, stars, archived, and the outside hosts found in
+the README plus a bounded sample of source files), and does it fit
+one of our projects (plain rules over those facts, with the flags
+named). Public pages and the free GitHub API only; no keys.
+
+Saved GitHub search queries for this screen (stars, last-push, path
+and filename filters) live in `saved_queries.json`; list them with:
+
+```bash
+python3 tools/prior_art/linkcheck.py --queries
+```
+
 ## What it searches
 
 Free official APIs only, no API keys required and no page scraping:

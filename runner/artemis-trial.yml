@@ -1,0 +1,71 @@
+name: Artemis emulator trial (B30)
+
+# Trial Google's Artemis (https://github.com/google/artemis, Apache-2.0)
+# on a GitHub Actions Android emulator against the AOSP Settings app —
+# a small open-source app already on every emulator — with three
+# plain-language steps. Manual dispatch only: this file never runs on
+# its own. Claude moves this file into .github/workflows/ in a
+# reviewed pull request (AGENTS rule 6).
+#
+# The model key comes only from an existing repository secret
+# (ANTHROPIC_API_KEY or OPENAI_API_KEY — Artemis's own .env names
+# both). No new accounts, no purchases. This workflow deliberately
+# never wires a Google/Gemini key: bundle B30 forbids it.
+# Never run this against a personal phone, and never point Artemis
+# at the DeepSeek or Qwen chat sites.
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Artemis execution profile"
+        required: false
+        default: "flash"
+        type: choice
+        options: ["flash", "pro"]
+
+permissions:
+  contents: read
+
+jobs:
+  artemis-trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ARTEMIS_DEFAULT_PROFILE: ${{ inputs.profile }}
+      ARTEMIS_HELPER_AUTO_INSTALL: "true"
+    steps:
+      - name: Check out Artemis
+        uses: actions/checkout@v4
+        with:
+          repository: google/artemis
+          path: artemis
+
+      - name: Install uv and Artemis
+        working-directory: artemis
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          uv sync
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the three steps on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            START=$SECONDS
+            cd artemis
+            uv run artemis run "Open Settings, find Battery and tell me the current level" --profile "${ARTEMIS_DEFAULT_PROFILE}"
+            uv run artemis run "Open Settings, go to About phone and tell me the Android version" --profile "${ARTEMIS_DEFAULT_PROFILE}"
+            uv run artemis run "Open Settings, search for Wi-Fi and tell me whether Wi-Fi is on" --profile "${ARTEMIS_DEFAULT_PROFILE}"
+            echo "Artemis trial wall time: $((SECONDS - START)) seconds"

@@ -15,12 +15,27 @@ the locked tests and the per-lane limits for one job.
   a pull request that was marked ready later merged with no fix rounds,
   into the shared lane score store, so the panel Usage screen can show
   the clean-merge rate per lane.
+- **Hand-off cap (B28 part ``spec``, rule 2):** a job may change hands at
+  most ``DEFAULT_HANDOFF_CAP`` times (lane fallback, reassignment, help
+  that takes over). The cap lives in the spec's lane limits as
+  ``max_handoffs`` — per lane, or under the ``"*"`` key for every lane —
+  and defaults to 3. At the cap the shared job record sends the job to
+  the normal fallback once and marks it stalled; it is never passed
+  round again. (Help *requests* keep their own separate cap of 2.)
+- **Tie-break (rule 3):** disagreements between lanes are settled by the
+  one fixed order in ``factory.checker.TIE_BREAK_ORDER`` — deterministic
+  checks, locked tests, calibrated confidence, lane rank — exposed here
+  as ``JobSpec.resolve_disagreement``. Never random, never an average of
+  two different answers.
 """
 
 import hashlib
 import re
 
 _WORD = re.compile(r"[a-z0-9]+")
+
+DEFAULT_HANDOFF_CAP = 3
+HANDOFF_LIMIT_KEY = "max_handoffs"
 
 
 def _string_list(value, field):
@@ -119,6 +134,28 @@ class JobSpec:
 
     def lane_limit(self, lane, key, default=None):
         return self.lane_limits.get(lane, {}).get(key, default)
+
+    def handoff_cap(self, lane=None):
+        """Hand-off cap for a lane: its own ``max_handoffs`` lane limit,
+        else the ``"*"`` lane limit, else ``DEFAULT_HANDOFF_CAP`` (3)."""
+        for key in (lane, "*"):
+            if key is not None:
+                value = self.lane_limits.get(key, {}).get(HANDOFF_LIMIT_KEY)
+                if value is not None:
+                    return value
+        return DEFAULT_HANDOFF_CAP
+
+    @staticmethod
+    def resolve_disagreement(candidates, register=None, *, kind="code",
+                             calibrated_confidence=None):
+        """Settle parallel attempts / split reviewers by the fixed
+        tie-break order (see ``factory.checker.resolve_tie``)."""
+        from .checker import resolve_tie
+
+        return resolve_tie(
+            candidates, register, kind=kind,
+            calibrated_confidence=calibrated_confidence,
+        )
 
     def check_plan(self, plan_text):
         """Fail until the plan covers every acceptance criterion."""

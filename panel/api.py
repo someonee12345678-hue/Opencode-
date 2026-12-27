@@ -222,6 +222,10 @@ class PanelData:
         if privacy in {"public", "micah"} and isinstance(repo, str) and re.fullmatch(
                 r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) and len(repo) <= 201:
             result["target_repo"] = repo
+        # B28 part `spec` rule 1: the job's current owner, when known.
+        owner = job.get("owner")
+        if owner is not None:
+            result["owner"] = _text(owner, "owner", nullable=True)
         return result
 
     @staticmethod

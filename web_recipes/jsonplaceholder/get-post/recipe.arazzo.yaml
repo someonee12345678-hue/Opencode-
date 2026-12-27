@@ -1,0 +1,22 @@
+arazzo: 1.1.0
+info: {title: jsonplaceholder get-post, version: 1}
+sourceDescriptions:
+  - name: api
+    url: ./api.openapi.yaml
+    type: openapi
+workflows:
+  - workflowId: getPost
+    steps:
+      - stepId: listPosts
+        operationId: api.listPosts
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs: {firstId: $response.body#/0/id}
+      - stepId: getPost
+        operationId: api.getPost
+        parameters:
+          - {name: id, in: path, value: $steps.listPosts.outputs.firstId}
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs: {post: $response.body}
+    outputs: {post: $steps.getPost.outputs.post}

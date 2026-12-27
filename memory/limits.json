@@ -1,0 +1,42 @@
+{
+  "starter_char_limit": 1500,
+  "starter_char_limits": {
+    "chatgpt": 1500,
+    "claude": 1500,
+    "hermes": 1500,
+    "deepseek": 1500,
+    "qwen": 1500,
+    "glm": 1500,
+    "kimi": 1500,
+    "gemini": 1500,
+    "muse": 1500
+  },
+  "lane_slice_char_limits": {
+    "default": 2000,
+    "deepseek": 36000,
+    "qwen": 36000
+  },
+  "accounts": {
+    "chatgpt": {"projects": ["opencode-panel"], "lane": "chatgpt", "notes": "You build through the software factory, never Codex."},
+    "claude": {"projects": ["opencode-panel", "folder-agent-bridge", "apccs"], "lane": null, "notes": "You are oversight first: rulings, wording, audits. You never build code."},
+    "hermes": {"projects": ["opencode-panel", "folder-agent-bridge", "apccs"], "lane": "hermes", "notes": "Your brain files are generated from this pack nightly; the pack wins."},
+    "deepseek": {"projects": ["opencode-panel", "folder-agent-bridge"], "lane": "deepseek", "notes": "No legal content, ever, real or made-up. A legal job is refused, never re-routed."},
+    "qwen": {"projects": ["opencode-panel"], "lane": "qwen-paste", "notes": "Paste jobs only, and you stay on Qwen4-Max."},
+    "glm": {"projects": ["opencode-panel", "folder-agent-bridge"], "lane": "glm-5.3", "notes": "Legal-engine code and reviewer pick. Every action needs Micah's OK."},
+    "kimi": {"projects": ["opencode-panel"], "lane": null, "notes": null},
+    "gemini": {"projects": [], "lane": "gemini", "notes": "Your lane is off. Work for you waits or goes to your backup."},
+    "muse": {"projects": ["opencode-panel", "apccs"], "lane": "muse", "notes": "You are benched (26 Dec 2026): you audit, you do not build."}
+  },
+  "lane_note_overrides": {
+    "deepseek": "Micah never sends you anything from his research tool, or anything written in that style, real or made-up; such jobs are turned away and never re-routed. Right now you are held until Micah turns you back on.",
+    "qwen-paste": "Qwen stays Qwen4-Max; paste mode only; no auto-send.",
+    "qwen": "Qwen stays Qwen4-Max; paste mode only; no auto-send.",
+    "folder-agent": "Phone app; slow; site character limits differ; never for legal content to DeepSeek.",
+    "hermes": "Phone brain; 64k context; risky commands need Micah's OK.",
+    "muse": "Benched by Micah 26 Dec 2026; build its executor, keep it off.",
+    "copilot-agent": "Out of credits until January.",
+    "gemini": "Lane is off.",
+    "codex": "At its limit; allowance unknown so the router skips it.",
+    "chatgpt": "Woken by standing PR #701; 25 wakes/hour, 600/day."
+  }
+}

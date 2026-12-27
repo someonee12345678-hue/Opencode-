@@ -1,0 +1,20 @@
+openapi: 3.1.0
+info: {title: jsonplaceholder.typicode.com, version: 1}
+servers:
+  - url: https://jsonplaceholder.typicode.com
+paths:
+  /posts:
+    get:
+      operationId: listPosts
+      responses:
+        '200': {description: the posts list}
+  /posts/{id}:
+    get:
+      operationId: getPost
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer}
+      responses:
+        '200': {description: one post}

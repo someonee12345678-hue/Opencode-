@@ -1,0 +1,15 @@
+arazzo: 1.1.0
+info: {title: jsonplaceholder list-posts, version: 1}
+sourceDescriptions:
+  - name: api
+    url: ./api.openapi.yaml
+    type: openapi
+workflows:
+  - workflowId: listPosts
+    steps:
+      - stepId: listPosts
+        operationId: api.listPosts
+        successCriteria:
+          - condition: $statusCode == 200
+        outputs: {posts: $response.body}
+    outputs: {posts: $steps.listPosts.outputs.posts}
