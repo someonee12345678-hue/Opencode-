@@ -67,3 +67,9 @@ words only, each with its date. If two rules disagree, the newest ruling wins.
 48. Legal research engine work jumps the queue whenever legal jobs are waiting. ("the priority for the build right now is legal research engine", 17 Dec 2026)
 49. Projects stay separate, under one control panel. (Constitution Amendment 1)
 50. Never save to the old Drive or open "Dangerous credentials"; no keys in files. (7 Nov 2026)
+
+### Conversations and help (26 Dec 2026)
+
+42. "Let the main chat be only for conversation discussion for what to build." (26 Dec 2026) Every how-to, fix-it or "I need help doing this" back-and-forth (install lines, errors, FAIL pastes, screenshots, "how do I do this") goes in a side chat, never the main chat. "Even when you need help doing something. That should somehow trigger automatically a side chat." The side chat opens by itself; the main chat gets one line when help starts and one line when it's sorted.
+43. "I want a local log on my phone having a copy [verbatim] of what was said... you have to click to see what is inside it... you know the exact order that it came out nothing has changed." (26 Dec 2026) History is kept verbatim and in order, folded in a tree (project › decision or build › job › talk); a closed talk shrinks to what was decided and what got built, with the raw text kept underneath. The log lives on the phone, never in a public repo (Opencode- #744 Part 0, #760-#764).
+44. "It should not be standardized for one client... any AI bot should be able should already have these protocols." (26 Dec 2026) Every bot reads and searches the log with the same commands (#761).
