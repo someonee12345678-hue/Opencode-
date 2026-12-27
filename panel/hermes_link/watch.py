@@ -105,10 +105,13 @@ def clear_pause(name, source="watch"):
 # ---------- checks ----------
 
 def check_loops(heal=True):
+    """Hermes itself must run. The job loops are checked only where they are meant to run: since
+    27 Dec 2026 Hermes takes no jobs, so the start-up line removes their boot script."""
     problems = []
-    for pattern, boot, what in (("panel.hermes_link.worker", "hermes-link", "job worker"),
-                                ("panel.hermes_link.github_relay", "hermes-link", "GitHub relay"),
-                                ("hermes gateway", "hermes-brain", "Hermes gateway (runs the scheduler)")):
+    loops = [("gateway run", "hermes-brain", "Hermes gateway (runs the scheduler)")]
+    if os.path.exists(os.path.join(HOME, ".termux", "boot", "hermes-link")):
+        loops.append(("panel.hermes_link.supervisor", "hermes-link", "job worker and GitHub relay"))
+    for pattern, boot, what in loops:
         if running(pattern):
             continue
         if heal and start_boot(boot):

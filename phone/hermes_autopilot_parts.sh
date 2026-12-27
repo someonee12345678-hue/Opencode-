@@ -377,3 +377,61 @@ BOOTEOF
         fail "The background process didn't start: $(tail -n 2 "$HERMES_HOME/logs/link-supervisor.log" 2>/dev/null | tr '\n' ' ')"
     fi
 }
+
+# ---------- Hermes takes no jobs (Micah, 27 Dec 2026) ----------
+# "I do not want it to be taking jobs." "Hermes is just a client that takes apis." So the job worker,
+# the GitHub relay, the job intake and the job tools are turned off on this phone, and SOUL.md tells
+# Hermes it is Micah's own client. Hermes itself, the legal guard, the dashboard, the app port, the
+# health check, the usage view and the local model on demand stay as they are. Safe to run again.
+plugin_disable_by_config() {  # take a plugin out of plugins.enabled
+    local name="$1" current kept
+    current=$(hermes config get plugins.enabled --json 2>/dev/null) || return 0
+    kept=$(printf '%s' "$current" | "$PY" -c '
+import json, sys
+try:
+    value = json.loads(sys.stdin.read() or "[]")
+except ValueError:
+    value = []
+if isinstance(value, str):
+    value = [value]
+if not isinstance(value, list):
+    value = []
+print(json.dumps([str(v) for v in value if str(v).strip() and str(v) != sys.argv[1]]))' "$name") || return 1
+    [ "$kept" = "$current" ] && return 0
+    ap_log "plugins.enabled: $current -> $kept"
+    hermes config set plugins.enabled "$kept" >>"$AP_LOG" 2>&1 && NEED_RESTART=1
+}
+
+pickup_off() {
+    local noop f left
+    noop='#!/usr/bin/env bash
+# Job intake is off (Micah, 27 Dec 2026: Hermes is his client, not a job lane).
+exit 0'
+    # 1. Nothing restarts the job loops when the phone or Termux starts.
+    rm -f "$HOME/.termux/boot/hermes-link" "$HOME/.termux/boot/hermes-autopilot" "$HOME/.termux/boot/hermes-pickup"
+    command -v termux-job-scheduler >/dev/null 2>&1 && termux-job-scheduler --cancel --job-id 7071 >/dev/null 2>&1
+    # 2. The loops that are running now stop.
+    pkill -f "termux/boot/hermes-(link|autopilot|pickup)" 2>/dev/null
+    pkill -f "panel\.hermes_link\.(supervisor|worker|github_relay)" 2>/dev/null
+    pkill -f "hermes_pickup/pickup\.py" 2>/dev/null
+    # 3. Hermes's scheduled intake (GitHub issues to jobs, PR rescue) does nothing from now on.
+    mkdir -p "$SCRIPTS"
+    for f in "$SCRIPTS/micah-intake.sh" "$SCRIPTS/micah-pickup.sh"; do
+        [ -f "$f" ] && printf '%s\n' "$noop" > "$f" && chmod 700 "$f"
+    done
+    # 4. Hermes no longer has the job tools (take, check in, finish a job step).
+    plugin_disable_by_config micah-jobs
+    # 5. SOUL.md: the autopilot section is swapped for "you are Micah's client" (a .bak is kept).
+    (cd "$LINK_DIR" && PYTHONPATH="$LINK_DIR" "$PY" -m panel.hermes_link.rules_sync --client >>"$AP_LOG" 2>&1)
+    sleep 1
+    left=$(pgrep -f "panel\.hermes_link\.(supervisor|worker|github_relay)|hermes_pickup/pickup\.py" 2>/dev/null | head -n 1)
+    if [ -n "$left" ]; then
+        fail "A job loop is still running (process $left). Restart Termux and paste this line again."
+    elif [ -f "$SCRIPTS/micah-intake.sh" ] && ! grep -q "intake is off\|pickup is off" "$SCRIPTS/micah-intake.sh"; then
+        fail "Couldn't turn off the scheduled job intake ($SCRIPTS/micah-intake.sh)."
+    elif ! grep -q "^# Hermes is Micah's client" "$HERMES_HOME/SOUL.md" 2>/dev/null; then
+        fail "Couldn't update SOUL.md to say Hermes takes no jobs (details in ~/.hermes/logs/autopilot-install.log)."
+    else
+        pass "Hermes takes no jobs: the job worker, GitHub relay, job intake and job tools are off, and SOUL.md says Hermes is your own client."
+    fi
+}

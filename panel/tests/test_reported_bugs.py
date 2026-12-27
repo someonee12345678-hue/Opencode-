@@ -82,7 +82,6 @@ if __name__ == "__main__":
 class HealthCheckProcessNames(unittest.TestCase):
     """26 Dec check: the 30-minute health check looks for processes that no longer exist."""
 
-    @unittest.expectedFailure
     def test_check_loops_sees_supervisor_and_gateway(self):
         from panel.hermes_link import watch
         # What `ps` shows on Micah's phone since the one-process supervisor (25 Dec):
@@ -95,3 +94,20 @@ class HealthCheckProcessNames(unittest.TestCase):
             self.assertEqual(watch.check_loops(heal=False), [])
         finally:
             watch.running = old
+
+    def test_check_loops_needs_no_job_loop_once_hermes_takes_no_jobs(self):
+        import re
+        import tempfile
+        from panel.hermes_link import watch
+        cmdlines = ["python -c from hermes_cli.main import main; sys.exit(main()) gateway run"]
+        old_running, old_home = watch.running, watch.HOME
+        watch.running = lambda pattern: any(re.search(pattern, c) for c in cmdlines)
+        try:
+            with tempfile.TemporaryDirectory() as home:
+                watch.HOME = home  # no ~/.termux/boot/hermes-link: the job loops are off on purpose
+                self.assertEqual(watch.check_loops(heal=False), [])
+                cmdlines.clear()
+                self.assertEqual([k for k, _, _ in watch.check_loops(heal=False)],
+                                 ["loop:Hermes gateway (runs the scheduler)"])
+        finally:
+            watch.running, watch.HOME = old_running, old_home

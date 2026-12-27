@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts Hermes again after Termux was closed or killed (the start-up scripts only run when the
-# phone boots), opens the port the Hermes Mobile app connects to, and checks the legal guard and
-# the job tools. Safe to run any time; it only starts what isn't running.
+# phone boots), opens the port the Hermes Mobile app connects to, and checks the legal guard.
+# Hermes is Micah's own client and takes no jobs (27 Dec 2026): this line also turns off any job
+# loop, job intake or job tools an earlier setup left on. Safe to run any time.
 #   curl -fsSL https://raw.githubusercontent.com/someonee12345678-hue/Opencode-/<commit>/phone/hermes_up.sh | bash
 set -uo pipefail
 main() {
@@ -39,13 +40,11 @@ main() {
     # shellcheck source=hermes_autopilot_parts.sh
     . "$WT/phone/hermes_autopilot_parts.sh"
 
-    # 1. Background work in one process (fewer processes, so Android is less likely to stop Termux),
-    #    and the local model only while it is needed.
-    supervisor_on
+    # 1. No job taking (Micah, 27 Dec 2026), and the local model only while it is needed.
+    pickup_off
     local_model_on_demand
-    # 2. The legal guard (plugin plus its tested backup copy) and the shared job tools.
+    # 2. The legal guard (plugin plus its tested backup copy).
     guard_on
-    jobs_tools_on
     # 3. The Hermes Mobile app connects to Hermes on port 9120, which Hermes only opens when its
     #    web workspace is on. It stays on this phone only (127.0.0.1).
     if [ "$(hermes config get webapp.enabled 2>/dev/null | tr -d '[:space:]')" != "true" ]; then
@@ -64,7 +63,7 @@ main() {
         case "$f" in
             *hermes-brain*) gateway_up && continue ;;
             *hermes-dashboard*) up "$PORT" && continue ;;
-            *hermes-link*) continue ;;
+            *hermes-link*|*hermes-autopilot*|*hermes-pickup*) continue ;;
         esac
         nohup bash "$f" >/dev/null 2>&1 </dev/null &
         started=$((started + 1))

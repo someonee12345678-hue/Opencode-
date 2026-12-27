@@ -541,6 +541,15 @@ class FixLineTests(unittest.TestCase):
             (boot / "hermes-dashboard").write_text(
                 "#!/bin/bash\nexec %s -m http.server %d --bind 127.0.0.1\n" % (sys.executable, dash))
             env.update(HERMES_DASHBOARD_PORT=str(dash), HERMES_APP_PORT=str(app))
+            # what an earlier setup left on: the job loop's boot script, a running job loop, the
+            # job tools, the intake script and the autopilot section of SOUL.md
+            (boot / "hermes-link").write_text("#!/bin/bash\nexec -a 'python -m panel.hermes_link.supervisor %s' sleep 120\n" % marker)
+            loop = subprocess.Popen(["bash", str(boot / "hermes-link")], start_new_session=True)
+            (home / ".hermes" / "scripts" / "micah-intake.sh").write_text("#!/bin/sh\necho intake\n")
+            subprocess.run(["hermes", "config", "set", "plugins.enabled", '["micah-guard", "micah-jobs"]'],
+                           env=env, check=True)
+            from panel.hermes_link import rules_sync
+            (home / ".hermes" / "SOUL.md").write_text("# Who you are\nMicah's brain.\n\n" + rules_sync.AUTOPILOT_BLOCK)
             try:
                 run = subprocess.run(["bash", str(REPO / "phone" / "hermes_up.sh")], env=env,
                                      capture_output=True, text=True, timeout=200)
@@ -549,17 +558,29 @@ class FixLineTests(unittest.TestCase):
                 self.assertIn("PASS Browser dashboard is up", out)
                 self.assertIn("Hermes Mobile's port %d is open" % app, out)
                 self.assertIn("DeepSeek legal guard is on twice over", out)
-                self.assertIn("Shared job tools are in Hermes", out)
-                self.assertIn("Background work is one process now", out)
-                self.assertFalse((home / ".termux" / "boot" / "hermes-autopilot").exists())
+                self.assertIn("PASS Hermes takes no jobs", out)
+                self.assertNotIn("Shared job tools are in Hermes", out)
+                self.assertIsNotNone(loop.wait(timeout=10))  # the running job loop was stopped
+                for name in ("hermes-link", "hermes-autopilot", "hermes-pickup"):
+                    self.assertFalse((boot / name).exists(), name)
+                self.assertIn("intake is off", (home / ".hermes" / "scripts" / "micah-intake.sh").read_text())
+                soul = (home / ".hermes" / "SOUL.md").read_text()
+                self.assertIn("# Hermes is Micah's client (no job taking)", soul)
+                self.assertNotIn("# Autopilot", soul)
+                self.assertIn("Micah's brain.", soul)
+                self.assertNotIn("micah-jobs", json.loads((home / ".hermes" / "stub-config.json").read_text())["plugins"]["enabled"])
                 self.assertIn("ALL RUNNING.", out)
                 cfg = json.loads((home / ".hermes" / "stub-config.json").read_text())
                 self.assertEqual(cfg["webapp"], {"enabled": True, "host": "127.0.0.1"})
                 again = subprocess.run(["bash", str(REPO / "phone" / "hermes_up.sh")], env=env,
                                        capture_output=True, text=True, timeout=200)
                 self.assertNotIn("Started", again.stdout)  # nothing started twice
+                self.assertIn("PASS Hermes takes no jobs", again.stdout)
                 self.assertIn("ALL RUNNING.", again.stdout)
+                self.assertFalse(subprocess.run(["pgrep", "-f", "panel.hermes_link.supervisor %s" % marker]).returncode == 0)
             finally:
+                if loop.poll() is None:
+                    loop.kill()
                 subprocess.run(["pkill", "-f", "panel.hermes_link.supervisor"], check=False)
                 subprocess.run(["pkill", "-f", marker], check=False)
                 for port in (dash, app):
