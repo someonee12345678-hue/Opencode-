@@ -21,6 +21,7 @@ from .step_cache import (
     estimate_tokens,
     step_input_hash,
 )
+from .tripwire import find_decoys, post_alert_github
 
 
 class BudgetExceeded(Exception):
@@ -40,6 +41,7 @@ class Pipeline:
         reviewers=None,
         lane_register=None,
         step_cache=None,
+        tripwire_alerter=None,
     ):
         self._config = config
         self._chatbot = chatbot
@@ -69,6 +71,7 @@ class Pipeline:
             config.get("sandbox", {}).get("network_allowlist"),
             config.get("sandbox", {}).get("docker_image"),
         )
+        self._tripwire_alerter = tripwire_alerter or post_alert_github
         self._step_checks = pipe.get("step_checks", [])
         if step_cache is not None:
             self._step_cache = step_cache
@@ -85,6 +88,25 @@ class Pipeline:
             "queued",
             "entered the gate",
         )
+        decoy_hits = find_decoys(job)
+        if decoy_hits:
+            # B30 tripwire: a planted decoy key reached a job. Refuse the
+            # call, stop the job, and alert on a `tripwire` issue. The
+            # alert is best-effort; the stop and the ledger entry are not.
+            self._ledger.record(
+                job["id"],
+                "tripwire",
+                "decoy key in job: " + decoy_hits[0],
+            )
+            try:
+                self._tripwire_alerter(
+                    decoy_hits, where="factory pipeline", job_id=job["id"],
+                )
+            except Exception:
+                pass
+            return {"id": job["id"], "status": "failed",
+                    "reason": "tripwire: decoy key used — job stopped",
+                    "clean": True, "tripwire": decoy_hits}
         try:
             platform = requested_os(job)
         except ValueError:
