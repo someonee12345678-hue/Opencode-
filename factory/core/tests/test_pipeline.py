@@ -144,7 +144,8 @@ def test_steps_stop_and_repair_before_next_step(pipeline):
 def test_step_checks_fail_closed_in_mock_mode(pipeline):
     pipeline._step_checks = [["python", "-c", "raise SystemExit(1)"]]
     result = pipeline.run({"id": "mock-check", "text": "job", "steps": ["one", "two"]})
-    assert result["status"] == "failed"
+    assert result["status"] == "stalled"
+    assert result["reason"] == "sandbox-unavailable: no Docker lane"
     assert "artifact" not in result
     assert not any(state.startswith("proof-green") for state in pipeline._ledger.states("mock-check"))
 
@@ -231,12 +232,129 @@ def test_docker_unavailable_reason_is_recorded_on_job(pipeline, monkeypatch):
     pipeline._sandbox = Sandbox(True, 5, 128, ["allowed.example"])
     monkeypatch.setattr("factory.adapters.sandbox.shutil.which", lambda _: None)
     result = pipeline.run({"id": "network-job", "text": "build"})
-    assert result["status"] == "failed"
+    assert result["status"] == "stalled"
+    assert result["reason"] == "sandbox-unavailable: no Docker lane"
+    entries = [
+        entry for entry in pipeline._ledger.entries("network-job")
+        if entry["state"] == "sandbox-unavailable"
+    ]
+    assert len(entries) == 1
+    assert "no Docker lane" in entries[0]["detail"]
+    assert "local-docker:" in entries[0]["detail"]
+    assert "ubuntu:" in entries[0]["detail"]
+
+
+def test_no_local_docker_goes_to_hosted_ubuntu_lane(pipeline, monkeypatch):
+    from factory import pipeline as pipeline_module
+
+    seen = []
+
+    def dispatch(config, job_id, code, platform, checks, deadline):
+        seen.append((job_id, platform, checks))
+        return {"runtime_ok": True, "reason": "runtime checks passed",
+                "run_id": 777, "artifact_id": 888}
+
+    monkeypatch.setattr(pipeline._sandbox, "docker_ready",
+                        lambda: (False, "docker daemon unavailable"))
+    monkeypatch.setattr(pipeline_module, "dispatch_platform_check", dispatch)
+    pipeline._step_checks = [["python", "-c", "pass"]]
+    result = pipeline.run({"id": "docker-lane", "text": "job"})
+    assert result["status"] == "packaged"
+    assert seen == [("docker-lane", "ubuntu", [["python", "-c", "pass"]])]
+    assert result["proof"]["checks"]["lane"] == "ubuntu"
+    assert result["proof"]["checks"]["run_id"] == 777
     assert any(
-        entry["state"] == "sandbox-unavailable"
-        and entry["detail"] == "Docker network isolation unavailable"
-        for entry in pipeline._ledger.entries("network-job")
+        entry["state"] == "sandbox-lane" and "lane=ubuntu run_id=777" in entry["detail"]
+        for entry in pipeline._ledger.entries("docker-lane")
     )
+
+
+def test_hosted_lane_down_records_reasons_and_never_runs_on_host(pipeline, monkeypatch):
+    from factory import pipeline as pipeline_module
+
+    monkeypatch.setattr(pipeline._sandbox, "docker_ready",
+                        lambda: (False, "docker image not pinned"))
+    monkeypatch.setattr(
+        pipeline._sandbox, "run_checks",
+        lambda *a, **k: pytest.fail("candidate ran on the host"),
+    )
+    monkeypatch.setattr(
+        pipeline_module, "dispatch_platform_check",
+        lambda *args: {"runtime_ok": False, "reason": "hosted checks not configured"},
+    )
+    pipeline._step_checks = [["python", "-c", "pass"]]
+    result = pipeline.run({"id": "no-lane", "text": "job"})
+    assert result["status"] == "stalled"
+    assert result["reason"] == "sandbox-unavailable: no Docker lane"
+    assert "artifact" not in result
+    entries = [
+        entry for entry in pipeline._ledger.entries("no-lane")
+        if entry["state"] == "sandbox-unavailable"
+    ]
+    assert len(entries) == 1
+    assert "local-docker: docker image not pinned" in entries[0]["detail"]
+    assert "ubuntu: hosted checks not configured" in entries[0]["detail"]
+
+
+def test_local_docker_lane_used_when_ready(pipeline, monkeypatch):
+    from factory import pipeline as pipeline_module
+
+    monkeypatch.setattr(pipeline._sandbox, "docker_ready", lambda: (True, ""))
+    monkeypatch.setattr(
+        pipeline._sandbox, "run_checks",
+        lambda *a, **k: {"ok": True, "error": ""},
+    )
+    monkeypatch.setattr(
+        pipeline_module, "dispatch_platform_check",
+        lambda *args: pytest.fail("hosted lane called while local Docker works"),
+    )
+    pipeline._step_checks = [["python", "-c", "pass"]]
+    result = pipeline.run({"id": "local-docker", "text": "job"})
+    assert result["status"] == "packaged"
+    assert result["proof"]["checks"]["lane"] == "local-docker"
+    assert any(
+        entry["state"] == "sandbox-lane" and "lane=local-docker" in entry["detail"]
+        for entry in pipeline._ledger.entries("local-docker")
+    )
+
+
+def test_ubuntu_lane_check_failure_retries_before_packaging(pipeline, monkeypatch):
+    from factory import pipeline as pipeline_module
+
+    outcomes = iter([
+        {"runtime_ok": False, "check_failed": True,
+         "reason": "hosted step check failed", "run_id": 12, "artifact_id": 34},
+        {"runtime_ok": True, "reason": "runtime checks passed",
+         "run_id": 13, "artifact_id": 35},
+    ])
+    monkeypatch.setattr(pipeline._sandbox, "docker_ready",
+                        lambda: (False, "docker daemon unavailable"))
+    monkeypatch.setattr(
+        pipeline_module, "dispatch_platform_check", lambda *args: next(outcomes),
+    )
+    pipeline._step_checks = [["python", "-c", "pass"]]
+    result = pipeline.run({"id": "ubuntu-retry", "text": "job"})
+    assert result["status"] == "packaged"
+    assert result["proof"]["checks"]["run_id"] == 13
+    assert "platform-check-failed" in pipeline._ledger.states("ubuntu-retry")
+
+
+def test_config_pins_docker_image_and_platform_checks():
+    from pathlib import Path
+    config = json.loads(
+        (Path(__file__).resolve().parents[1] / "config.json").read_text()
+    )
+    assert config["sandbox"]["docker_image"] == (
+        "docker.io/library/python@sha256:"
+        "d1f53c761efb83cc3c238a8ee02e85384c7482f2b282fcbc817e5a38e3d55cd7"
+    )
+    lane = config["platform_checks"]
+    assert lane["repo"] == "someonee12345678-hue/Opencode-"
+    assert lane["workflow_ref"] == "main"
+    assert lane["token_env"] == "FACTORY_GITHUB_TOKEN"
+    assert lane["allow_public_payload"] is True
+    for key in ("head", "workflow_blob", "runner_blob"):
+        assert len(lane[key]) == 40
 
 
 def test_steering_is_not_persisted_in_failure_fingerprints(pipeline):

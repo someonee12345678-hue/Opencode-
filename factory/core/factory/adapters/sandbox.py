@@ -33,6 +33,18 @@ class Sandbox:
         self._network_allowlist = network_allowlist
         self._docker_image = docker_image
 
+    def docker_ready(self):
+        """True when local Docker can run the pinned image, else (False, reason)."""
+        if not self._pinned_image(self._docker_image):
+            return False, "docker image not pinned"
+        if sys.platform not in ("linux", "android") or not shutil.which("docker"):
+            return False, "docker daemon unavailable"
+        try:
+            self._docker(["info", "--format", "{{.ServerVersion}}"], 5)
+        except (OSError, subprocess.SubprocessError):
+            return False, "docker daemon unavailable"
+        return True, ""
+
     def run_checks(self, code: str, checks=None, timeout=None) -> dict:
         """Run candidate and trusted argv checks, passing candidate on stdin."""
         checks = [] if checks is None else checks
@@ -42,6 +54,17 @@ class Sandbox:
             for cmd in checks
         ):
             return {"ok": False, "error": "invalid step checks"}
+        if (
+            self._pinned_image(self._docker_image)
+            and sys.platform in ("linux", "android")
+            and shutil.which("docker")
+        ):
+            ready, _reason = self.docker_ready()
+            if not ready:
+                return {"ok": False, "error": "Docker network isolation unavailable"}
+            if self._network_allowlist not in (None, []):
+                return self._run_docker_checks(code, checks, timeout)
+            return self._run_docker_checks_plain(code, checks, timeout)
         if self._network_allowlist not in (None, []):
             if not self._allowed:
                 return {"ok": False, "error": "network allowlist requires isolated execution"}
@@ -126,6 +149,48 @@ class Sandbox:
             raise OSError("Docker isolation setup failed")
         return result.stdout.strip()
 
+    def _run_docker_checks_plain(self, code, checks, timeout):
+        """Run candidate checks in the pinned image with no network."""
+        if sys.platform not in ("linux", "android"):
+            return {"ok": False, "error": "Docker network isolation unavailable"}
+        seconds = min(self._seconds, timeout) if timeout is not None else self._seconds
+        if seconds <= 0:
+            return {"ok": False, "error": "sandbox timeout"}
+        deadline = time.monotonic() + seconds
+        commands = [
+            [sys.executable, "-I", "-c",
+             "import sys; exec(compile(sys.stdin.read(), '<candidate>', 'exec')); "
+             "assert callable(globals().get('solved')) and solved() is not None"]
+        ] + list(checks)
+        for index, command in enumerate(commands):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return {"ok": False, "error": "sandbox timeout"}
+            command = list(command)
+            if command[0] == sys.executable or os.path.basename(command[0]).lower().startswith("python"):
+                command[0] = "python3"
+            docker_args = [
+                "run", "--rm", "--interactive", "--network", "none",
+                "--read-only", "--cap-drop", "ALL", "--security-opt",
+                "no-new-privileges:true", "--pids-limit", "32", "--cpus", "1",
+                "--memory", "%dm" % max(64, self._memory_mb),
+                "--user", "65534:65534",
+                "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m",
+                "--env", "PYTHONDONTWRITEBYTECODE=1",
+                "--entrypoint", command[0], self._docker_image,
+            ] + command[1:]
+            try:
+                self._docker(docker_args, remaining, code)
+            except subprocess.TimeoutExpired:
+                return {"ok": False, "error": "sandbox timeout"}
+            except (OSError, subprocess.SubprocessError):
+                return {
+                    "ok": False,
+                    "error": "candidate failed" if index == 0
+                    else "step check %d failed" % index,
+                }
+        return {"ok": True, "error": ""}
+
     def _run_docker_checks(self, code, checks, timeout):
         if egress_proxy is None:
             return {"ok": False, "error": "Docker network isolation unavailable"}
@@ -133,7 +198,7 @@ class Sandbox:
             allowlist = egress_proxy.validate_allowlist(self._network_allowlist)
         except ValueError:
             return {"ok": False, "error": "invalid network allowlist"}
-        if sys.platform != "linux":
+        if sys.platform not in ("linux", "android"):
             return {"ok": False, "error": "Docker network isolation unavailable"}
         if not shutil.which("docker") or not self._pinned_image(self._docker_image):
             return {"ok": False, "error": "Docker network isolation unavailable"}

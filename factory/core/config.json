@@ -50,7 +50,21 @@
     "quarantine": "data/quarantine",
     "debounce_seconds": 0.2
   },
-  "sandbox": {"allow_host_exec": false, "max_seconds": 59, "max_memory_mb": 256},
+  "sandbox": {
+    "allow_host_exec": false,
+    "max_seconds": 59,
+    "max_memory_mb": 256,
+    "docker_image": "docker.io/library/python@sha256:d1f53c761efb83cc3c238a8ee02e85384c7482f2b282fcbc817e5a38e3d55cd7"
+  },
+  "platform_checks": {
+    "repo": "someonee12345678-hue/Opencode-",
+    "head": "967d7d070be2fce45c1e80b6c1b80d64d6bff755",
+    "workflow_ref": "main",
+    "workflow_blob": "ef136d5e9089a2c576676cfcc165ff2ad571cead",
+    "runner_blob": "3eefaeaf9d17752ac05227f2357f972a05f6f07b",
+    "token_env": "FACTORY_GITHUB_TOKEN",
+    "allow_public_payload": true
+  },
   "workers": {
     "max_workers": null,
     "lane_caps": {"local": 1, "github": 1, "phone": 1}
