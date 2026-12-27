@@ -539,7 +539,9 @@ def do_job(gh, repo, issue, comments, reason, run=subprocess.run):
 # --------------------------------------------------------------------------
 
 def write_status(lines):
-    write_private(home() / "STATUS.md", "# Hermes pickup\n\n" + "\n".join("- " + l for l in lines) + "\n")
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    write_private(home() / "STATUS.md", "# Hermes pickup (checked %s)\n\n" % stamp
+                  + "\n".join("- " + l for l in lines) + "\n")
 
 
 def run_once(gh=None, now=None, ready=phone_ready, run=subprocess.run):
