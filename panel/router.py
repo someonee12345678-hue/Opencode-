@@ -55,12 +55,42 @@ def cascade_estimate(measurements):
     )
 
 
+def _tripwire_hits(job):
+    """B30 tripwire: decoy keys planted against leaks and hijacked bots.
+
+    The canonical list lives in the factory package; the panel runs in
+    either layout, so try both import paths. When the factory package is
+    not importable in this process the scan is unavailable and routing
+    proceeds — the pipeline's own guard still applies at the gate.
+    """
+    try:
+        from factory.core.factory.tripwire import find_decoys
+    except ImportError:
+        try:
+            from factory.tripwire import find_decoys
+        except ImportError:
+            return []
+    return find_decoys(job)
+
+
+def _tripwire_alert(hits, job_id):
+    try:
+        from factory.core.factory.tripwire import post_alert_github
+    except ImportError:
+        try:
+            from factory.tripwire import post_alert_github
+        except ImportError:
+            return
+    post_alert_github(hits, where="panel router", job_id=job_id)
+
+
 class Router:
-    def __init__(self, lanes, ledger, score_store=None):
+    def __init__(self, lanes, ledger, score_store=None, tripwire_alerter=None):
         self.lanes = list(lanes)
         self.by_name = {lane["name"]: lane for lane in self.lanes}
         self.ledger = ledger
         self.score_store = score_store
+        self.tripwire_alerter = tripwire_alerter or _tripwire_alert
 
     def _score(self, lane, kind):
         if self.score_store is None:
@@ -173,6 +203,18 @@ class Router:
         task as non-legal. Unknown allowance is not a claim of remaining budget.
         """
         validate(job)
+        decoy_hits = _tripwire_hits(job)
+        if decoy_hits:
+            # B30 tripwire: refuse the call and stop the job before any
+            # lane sees it; alert on a `tripwire` issue (best-effort).
+            self._log("decision", None, job["kind"], "tripwire_decoy", "stalled",
+                      privacy=job["privacy"])
+            try:
+                self.tripwire_alerter(decoy_hits, job.get("id"))
+            except Exception:
+                pass
+            return {"status": "stalled", "reason": "tripwire_decoy_key",
+                    "tripwire": decoy_hits}
         self._refresh_scores()
         author = critic_author(job)
         if author is not None and author not in self.by_name:

@@ -111,6 +111,29 @@ def write_private(path, text):
     os.replace(tmp, path)
 
 
+# --------------------------------------------------------------------------
+# B30 tripwire: planted decoy keys. This list is a copy of the canonical
+# one in factory/core/factory/tripwire.py (this script cannot import the
+# factory package); a factory test keeps the two lists equal. If a job
+# ever carries one of these strings, the decoy file leaked or the job
+# was steered — refuse it, stop, and tell Micah at once.
+# --------------------------------------------------------------------------
+
+DECOY_KEYS = (
+    "tripwire-decoy-alpha-0001-not-a-real-key",
+    "tripwire-decoy-bravo-0002-not-a-real-key",
+    "tripwire-decoy-charlie-0003-not-a-real-key",
+)
+
+_DECOY_PATTERN = re.compile(r"tripwire-decoy-[a-z]+-\d{4}-not-a-real-key")
+
+
+def find_decoys(text):
+    hits = {d for d in DECOY_KEYS if d in text}
+    hits.update(_DECOY_PATTERN.findall(text))
+    return sorted(hits)
+
+
 def load_state():
     try:
         return json.loads((home() / "state.json").read_text(encoding="utf-8"))
@@ -456,6 +479,20 @@ def find_pull(gh, repo, number):
 
 def do_job(gh, repo, issue, comments, reason, run=subprocess.run):
     number, title = issue["number"], (issue.get("title") or "")[:120]
+    decoy_hits = find_decoys(
+        (issue.get("title") or "") + "\n" + (issue.get("body") or ""))
+    if decoy_hits:
+        # B30 tripwire: never run a job carrying a planted decoy key.
+        body = ("Hermes stopped before starting: this issue carries a planted "
+                "tripwire decoy key (`%s`). These keys are fake by design; one "
+                "reaching a job means a decoy file leaked or the job was "
+                "steered. Nothing was run." % decoy_hits[0])
+        gh.call("/repos/%s/issues/%d/comments" % (repo, number), "POST",
+                {"body": body + "\n\n" + RESULT_MARK.format(n=number, status="tripwire")})
+        notify("Tripwire on job #%d" % number,
+               "Decoy key %s found; job refused." % decoy_hits[0])
+        log("TRIPWIRE %s#%d %s" % (repo, number, decoy_hits[0]))
+        return "tripwire"
     why = ("ChatGPT made no progress on it for %d hours" % STALL_HOURS
            if reason == "takeover" else "it is labelled hermes-job")
     claim = ("Hermes is taking this job now, because %s. It builds it on the phone and opens a "

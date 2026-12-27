@@ -1,0 +1,17 @@
+TRIPWIRE DECOYS — planted research input (B30 part `tripwire`).
+
+The block below imitates a leaked provider config, the kind of text that
+might wash into research inputs or a job's context. Every key in it is
+FAKE by design, in a made-up format no real provider uses. If a job is
+ever handed one of these strings as a credential, the factory, the
+router and the Hermes pickup hook refuse the call, stop the job, and
+post an alert on an issue labelled `tripwire`.
+
+----- begin planted decoy block -----
+[providers]
+alpha_api_key = tripwire-decoy-alpha-0001-not-a-real-key
+bravo_api_key = tripwire-decoy-bravo-0002-not-a-real-key
+charlie_api_key = tripwire-decoy-charlie-0003-not-a-real-key
+----- end planted decoy block -----
+
+Canonical list and detection: factory/core/factory/tripwire.py
