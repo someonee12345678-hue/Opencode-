@@ -591,6 +591,12 @@ def main(argv=None):
     parser.add_argument("--check-model", action="store_true",
                         help="one tiny Hermes turn through the same call jobs use, then stop")
     args = parser.parse_args(argv)
+    # Off since 27 Dec 2026 (Micah: Hermes is a client for APIs, not a job lane).
+    # Nothing here takes a job any more; off.sh turns the phone's schedules off too.
+    if not args.check_model:
+        if not args.quiet:
+            print("Hermes pickup is off (Hermes is not a job lane).")
+        return 0
     home().mkdir(mode=0o700, parents=True, exist_ok=True)
     if args.check_model:
         try:

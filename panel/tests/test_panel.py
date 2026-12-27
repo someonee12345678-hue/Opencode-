@@ -50,10 +50,11 @@ class PanelTests(unittest.TestCase):
         by_name = {item["name"]: item for item in lanes}
         self.assertEqual({name for name, item in by_name.items() if item["on"]},
                          {"codex", "chatgpt", "copilot-agent", "factory", "folder-agent",
-                          "qwen-paste", "muse", "glm-5.3", "phone",
-                          # Merged in from the Hermes branch register (register
-                          # merge, 25 Dec 2026): on there, absent from main.
-                          "hermes", "hermes-backup"})
+                          "qwen-paste", "muse", "phone"})
+        # Off since 27 Dec 2026 (Micah: Hermes is not a job lane; "Yes, no Oathbreaker").
+        for name in ("hermes", "hermes-backup", "glm-5.3"):
+            self.assertFalse(by_name[name]["on"])
+            self.assertFalse(by_name[name]["automatic"])
         for item in lanes:
             if item["on"] and item["backup"] is not None:
                 self.assertIn(item["backup"], by_name)

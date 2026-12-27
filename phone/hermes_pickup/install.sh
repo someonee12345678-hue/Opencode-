@@ -8,6 +8,10 @@
 set -uo pipefail
 
 main() {
+    # Off since 27 Dec 2026 (Micah: "I do not want it to be taking jobs"; Hermes is a
+    # client for APIs, not a job lane). This installer no longer installs anything.
+    echo "FAIL The Hermes pickup is off: Hermes doesn't take jobs. Nothing was installed."
+    exit 1
     REPO="someonee12345678-hue/Opencode-"
     REF="${HERMES_PICKUP_REF:-main}"
     DIR="$HOME/.local/share/hermes-pickup"
