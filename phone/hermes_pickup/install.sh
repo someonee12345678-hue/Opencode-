@@ -11,7 +11,9 @@ main() {
     REPO="someonee12345678-hue/Opencode-"
     REF="${HERMES_PICKUP_REF:-main}"
     DIR="$HOME/.local/share/hermes-pickup"
-    BIN="$HOME/.local/bin"
+    # Termux's own bin folder is on PATH, so "hermes-pickup" works when typed.
+    # (The first versions used ~/.local/bin, which Termux doesn't put on PATH.)
+    BIN="${PREFIX:-$HOME/.local}/bin"
     CONF="$HOME/.config/hermes-pickup"
     STATE="$HOME/hermes-jobs/pickup"
     PY="$(command -v python3 || command -v python || true)"
@@ -106,14 +108,18 @@ EOF
     # 5b. One pickup only. The Dec 25 autopilot's GitHub intake also takes hermes-job issues,
     #     so the same job ran twice. Its scheduled script is switched off (kept as .off);
     #     its watch, usage and morning jobs keep running.
+    #     Hermes's own scheduler already runs that script every 10 minutes and has kept
+    #     running, while Android can hold back its own 15-minute job for a long time. So
+    #     the script now runs the pickup check instead: same schedule, new job.
     OLD="$HOME/.hermes/scripts/micah-intake.sh"
     if [ -f "$OLD" ] && ! grep -q "hermes-pickup" "$OLD"; then
         cp "$OLD" "$OLD.off"
-        printf '#!/usr/bin/env bash\n# GitHub jobs are taken by hermes-pickup now (one pickup only). Old script: micah-intake.sh.off\nexit 0\n' > "$OLD"
-        chmod 700 "$OLD"
         pass "Turned off the older GitHub intake, so each job runs once (its copy is micah-intake.sh.off)."
-    elif [ -f "$OLD" ]; then
-        pass "The older GitHub intake is already off."
+    fi
+    if [ -f "$OLD" ]; then
+        printf '#!/usr/bin/env bash\n# GitHub jobs are taken by hermes-pickup now (one pickup only). Old script: micah-intake.sh.off\nexec %q --quiet\n' "$BIN/hermes-pickup" > "$OLD"
+        chmod 700 "$OLD"
+        pass "Hermes's 10-minute scheduler now runs the pickup check too."
     fi
 
     # 6. Every 15 minutes, on its own, and again after the phone restarts.
@@ -126,13 +132,20 @@ EOF
             pass "Android runs the pickup check every 15 minutes."
         fi
     fi
+    if ! hermes cron list 2>/dev/null | grep -q "micah-intake"; then
+        SCHEDULED=0  # no Hermes schedule drives the pickup yet, so add one (Android's can lag)
+    fi
     if [ "$SCHEDULED" = 0 ]; then
         if hermes cron list 2>/dev/null | grep -q "micah-pickup"; then
             SCHEDULED=1; pass "Hermes's scheduler already runs the pickup check."
         elif hermes cron create "every 15m" --name micah-pickup --no-agent --script micah-pickup.sh --deliver local >/dev/null 2>&1; then
             SCHEDULED=1; pass "Hermes's scheduler runs the pickup check every 15 minutes."
         else
-            fail "Couldn't schedule the pickup check. Install the Termux:API app and run: pkg install -y termux-api   then paste the line again."
+            if command -v termux-job-scheduler >/dev/null 2>&1; then
+                pass "Only Android's scheduler runs the pickup check (Hermes's scheduler didn't take it)."
+            else
+                fail "Couldn't schedule the pickup check. Install the Termux:API app and run: pkg install -y termux-api   then paste the line again."
+            fi
         fi
     fi
     cat > "$HOME/.termux/boot/hermes-pickup" <<EOF
