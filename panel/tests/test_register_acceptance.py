@@ -20,7 +20,8 @@ class RegisterMergeTests(unittest.TestCase):
         self.assertEqual(len(lanes), 42)
         for name in ("hermes", "hermes-backup"):
             self.assertIn(name, lanes)
-            self.assertTrue(lanes[name]["on"])
+            # Off since 27 Dec 2026: Hermes is not a job lane, no job lane on Oathbreaker.
+            self.assertFalse(lanes[name]["on"])
 
     def test_off_in_either_list_stays_off(self):
         lanes = {item["name"]: item for item in load_register()}
