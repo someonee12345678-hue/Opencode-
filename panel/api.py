@@ -36,7 +36,6 @@ from panel.register import (
     load_register,
 )
 from panel.usage import GitHubUsage, LaneMeasurementUsage
-from panel.switchboard.savings import savings_from_ledger
 
 
 _PRIVACY = {"kid", "micah", "public", "unknown"}
@@ -983,14 +982,12 @@ class PanelHTTPServer(ThreadingHTTPServer):
 
     def __init__(self, address, data, write_token, webhook_adapter=None, actions=None,
                  takeover=None, flow_store=None, flow_runner=None, flow_state_dir=None,
-                 flow_dispatcher=None, flow_service=None, control=None,
-                 savings_ledger=None):
+                 flow_dispatcher=None, flow_service=None, control=None):
         if (not isinstance(address, tuple) or len(address) != 2
                 or not isinstance(address[0], str)
                 or address[0] not in {"localhost", "127.0.0.1"}):
             raise ValueError("panel API must bind to localhost")
         self.data = data
-        self.savings_ledger = savings_ledger
         self.control = control
         self.write_token = write_token
         self.webhook_adapter = webhook_adapter
@@ -1583,10 +1580,6 @@ class PanelRequestHandler(ControlRouter, BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if parsed.path == "/v1/savings":
-            self._json(200, savings_from_ledger(
-                getattr(self.server, "savings_ledger", None)))
-            return
         if parsed.path == "/v1/events":
             self._events()
             return
@@ -2019,7 +2012,7 @@ class PanelRequestHandler(ControlRouter, BaseHTTPRequestHandler):
 def create_server(*, host="localhost", port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
                   takeover=None, flow_store=None, flow_state_dir=None, flow_runner=None,
                   flow_dispatcher=None, flow_service=None, controller=None,
-                 controller_dispatcher=None, control=None, savings_ledger=None):
+                 controller_dispatcher=None, control=None):
     """Create a local API server.
 
     Flow runner mutations are unavailable unless a ``flow_service`` or
@@ -2053,9 +2046,7 @@ def create_server(*, host="localhost", port=8765, data=None, write_token=None, w
         control_store._queue_provider = panel_data.queue
     return PanelHTTPServer((host, port), panel_data, token, webhook_adapter,
                            actions, takeover, flow_store, flow_runner, flow_state_dir,
-                           flow_dispatcher, flow_service, control_store,
-                           savings_ledger=savings_ledger
-                           or os.environ.get("FACTORY_LEDGER"))
+                           flow_dispatcher, flow_service, control_store)
 
 
 def main():

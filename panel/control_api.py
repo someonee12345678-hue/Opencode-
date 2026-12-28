@@ -537,17 +537,38 @@ class ControlStore:
         series = []
         for item in _read_jsonl(self.ledger_path):
             tokens = item.get("tokens")
-            if not isinstance(tokens, int) or tokens < 0:
+            if isinstance(tokens, int) and tokens >= 0:
+                job = item.get("job") if isinstance(item.get("job"), str) else "unknown"
+                bot = item.get("bot") if isinstance(item.get("bot"), str) else "unknown"
+                per_job[job] = per_job.get(job, 0) + tokens
+                per_bot[bot] = per_bot.get(bot, 0) + tokens
+                day = (item.get("at") or "")[:10]
+                series.append({"at": item.get("at"), "job": job, "bot": bot,
+                               "tokens": tokens})
+                if day:
+                    series[-1]["day"] = day
+                continue
+            # Metered factory entries: state "tokens", detail is a JSON blob
+            # of byte/token counts written by the switchboard savings meter.
+            if item.get("state") != "tokens":
+                continue
+            try:
+                detail = json.loads(item.get("detail") or "")
+            except ValueError:
+                continue
+            if not isinstance(detail, dict):
+                continue
+            sent = detail.get("out_tokens")
+            raw = detail.get("in_tokens")
+            if not isinstance(sent, int) or sent < 0:
                 continue
             job = item.get("job") if isinstance(item.get("job"), str) else "unknown"
-            bot = item.get("bot") if isinstance(item.get("bot"), str) else "unknown"
-            per_job[job] = per_job.get(job, 0) + tokens
-            per_bot[bot] = per_bot.get(bot, 0) + tokens
-            day = (item.get("at") or "")[:10]
-            series.append({"at": item.get("at"), "job": job, "bot": bot,
-                           "tokens": tokens})
-            if day:
-                series[-1]["day"] = day
+            per_job[job] = per_job.get(job, 0) + sent
+            per_bot["factory"] = per_bot.get("factory", 0) + sent
+            series.append({"at": item.get("at"), "job": job, "bot": "factory",
+                           "tokens": sent, "raw_tokens": raw})
+            if item.get("at"):
+                series[-1]["day"] = item["at"][:10]
         return {"total_tokens": sum(per_job.values()),
                 "per_job": per_job, "per_bot": per_bot, "series": series}
 
