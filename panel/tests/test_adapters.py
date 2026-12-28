@@ -278,16 +278,17 @@ class AdapterTests(unittest.TestCase):
         task = job(payload={"request": "Please make a change."})
         destination = self.path / (task["idempotency_key"] + ".txt")
         barrier = threading.Barrier(2)
-        link = os.link
+        from panel.adapters import folder_drop
+        publish = folder_drop._publish
 
-        def simultaneous_link(source, target):
+        def simultaneous_link(source, target, content):
             self.assertEqual(Path(source).read_bytes(), task["payload"]["request"].encode("utf-8"))
             self.assertEqual(Path(source).stat().st_mode & 0o777, 0o600)
             self.assertFalse(destination.exists())
             barrier.wait(timeout=5)
-            link(source, target)
+            publish(source, target, content)
 
-        with patch("panel.adapters.folder_drop.os.link", side_effect=simultaneous_link):
+        with patch("panel.adapters.folder_drop._publish", side_effect=simultaneous_link):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 answers = list(pool.map(adapter.run, [task, task]))
         self.assertEqual([answer["status"] for answer in answers], ["queued", "queued"])
