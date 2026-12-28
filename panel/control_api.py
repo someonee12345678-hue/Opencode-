@@ -452,7 +452,7 @@ class ControlStore:
     def sandbox_action(self, name, action, body):
         if not _ID.fullmatch(name or ""):
             return 400, {"error": "invalid_sandbox"}
-        if action not in ("clone", "rebuild", "snapshot", "rollback"):
+        if action not in ("clone", "rebuild", "snapshot", "rollback", "assign"):
             return 400, {"error": "invalid_action"}
         body = body if isinstance(body, dict) else {}
         target = name
@@ -474,10 +474,16 @@ class ControlStore:
                 data["cloned_from"] = name
                 data["created"] = _utc_now_iso()
                 target = destination
-            elif action in ("rebuild", "snapshot", "rollback"):
+            elif action in ("rebuild", "snapshot", "rollback", "assign"):
                 if not isinstance(data, dict):
                     return 404, {"error": "unknown_sandbox"}
-                if action == "rebuild":
+                if action == "assign":
+                    agent = body.get("agent")
+                    if not isinstance(agent, str) or not agent.strip():
+                        return 400, {"error": "invalid_request"}
+                    data["agent"] = agent.strip()
+                    data["assigned_at"] = _utc_now_iso()
+                elif action == "rebuild":
                     data["last_test"] = None
                     data["last_build"] = None
                     data["rebuilt_at"] = _utc_now_iso()
@@ -500,6 +506,19 @@ class ControlStore:
             except OSError:
                 return 503, {"error": "sandbox_store_unavailable"}
         return 200, {"sandbox": data}
+
+    def delete_sandbox(self, name):
+        if not _ID.fullmatch(name or ""):
+            return 400, {"error": "invalid_sandbox"}
+        with self._lock:
+            path = self._sandbox_path(name)
+            if not path.exists():
+                return 404, {"error": "unknown_sandbox"}
+            try:
+                path.unlink()
+            except OSError:
+                return 503, {"error": "sandbox_store_unavailable"}
+        return 200, {"deleted": name, "ok": True}
 
     def create_sandbox(self, body):
         if not isinstance(body, dict):
@@ -673,6 +692,14 @@ class ControlRouter:
             self._json(status, payload)
             return True
         if method == "DELETE":
+            if path.startswith("/v1/sandboxes/"):
+                if not self._flow_authorized():
+                    self._json(401, {"error": "unauthorized"})
+                    return True
+                status, payload = control.delete_sandbox(
+                    path[len("/v1/sandboxes/"):])
+                self._json(status, payload)
+                return True
             if not path.startswith("/v1/secrets/"):
                 return False
             if not self._flow_authorized():

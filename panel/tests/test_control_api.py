@@ -351,6 +351,28 @@ class ControlAPITests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["total"], 2)
 
+    def test_sandbox_assign_and_delete(self):
+        status, body = request(self.server, "/v1/sandboxes", method="POST",
+                               body={"name": "sbx1"}, token=TOKEN)
+        self.assertEqual(status, 201)
+        status, body = request(self.server, "/v1/sandboxes/sbx1/assign",
+                               method="POST", body={"agent": "muse"}, token=TOKEN)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["sandbox"]["agent"], "muse")
+        status, _ = request(self.server, "/v1/sandboxes/sbx1/assign",
+                            method="POST", body={}, token=TOKEN)
+        self.assertEqual(status, 400)
+        status, body = request(self.server, "/v1/sandboxes/sbx1", method="DELETE",
+                               token=TOKEN)
+        self.assertEqual(status, 200)
+        self.assertTrue(body.get("ok"))
+        status, _ = request(self.server, "/v1/sandboxes/sbx1", method="DELETE",
+                            token=TOKEN)
+        self.assertEqual(status, 404)
+        status, _ = request(self.server, "/v1/sandboxes", method="DELETE",
+                            token=TOKEN)
+        self.assertIn(status, (400, 404))
+
     def test_sandbox_errors(self):
         status, _ = request(self.server, "/v1/sandboxes/ghost/rebuild", method="POST",
                             body={}, token=TOKEN)
