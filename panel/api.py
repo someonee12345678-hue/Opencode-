@@ -24,6 +24,7 @@ except ModuleNotFoundError as exc:
     if exc.name != "factory.core":
         raise
     from factory.control import controls_from_environment
+from panel.control_api import ControlRouter, ControlStore
 from panel.envelope import KINDS, PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.flow_store import FlowConflict, FlowNotFound, FlowStore, FlowStoreError
 from panel.ledger import Ledger
@@ -35,6 +36,7 @@ from panel.register import (
     load_register,
 )
 from panel.usage import GitHubUsage, LaneMeasurementUsage
+from panel.switchboard.savings import savings_from_ledger
 
 
 _PRIVACY = {"kid", "micah", "public", "unknown"}
@@ -981,12 +983,15 @@ class PanelHTTPServer(ThreadingHTTPServer):
 
     def __init__(self, address, data, write_token, webhook_adapter=None, actions=None,
                  takeover=None, flow_store=None, flow_runner=None, flow_state_dir=None,
-                 flow_dispatcher=None, flow_service=None):
+                 flow_dispatcher=None, flow_service=None, control=None,
+                 savings_ledger=None):
         if (not isinstance(address, tuple) or len(address) != 2
                 or not isinstance(address[0], str)
                 or address[0] not in {"localhost", "127.0.0.1"}):
             raise ValueError("panel API must bind to localhost")
         self.data = data
+        self.savings_ledger = savings_ledger
+        self.control = control
         self.write_token = write_token
         self.webhook_adapter = webhook_adapter
         self.actions = actions
@@ -1048,7 +1053,7 @@ class PanelHTTPServer(ThreadingHTTPServer):
             close()
 
 
-class PanelRequestHandler(BaseHTTPRequestHandler):
+class PanelRequestHandler(ControlRouter, BaseHTTPRequestHandler):
     server_version = "PanelAPI"
     sys_version = ""
 
@@ -1542,6 +1547,8 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlsplit(self.path)
+        if self._control_route("GET", parsed):
+            return
         if self._flow_route("GET", parsed):
             return
         static = {
@@ -1575,6 +1582,10 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(body)
+            return
+        if parsed.path == "/v1/savings":
+            self._json(200, savings_from_ledger(
+                getattr(self.server, "savings_ledger", None)))
             return
         if parsed.path == "/v1/events":
             self._events()
@@ -1675,6 +1686,8 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         key = self.headers.get("Idempotency-Key")
         parsed = urlsplit(self.path)
+        if self._control_route("POST", parsed):
+            return
         if (key is None or parsed.path == "/v1/adapters/webhook/callback"
                 or re.fullmatch(r"/v1/flows/[^/]+/run", parsed.path)):
             self._dispatch_post()
@@ -1970,7 +1983,10 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not_found"})
 
     def do_DELETE(self):
-        if self._flow_route("DELETE", urlsplit(self.path)):
+        parsed = urlsplit(self.path)
+        if self._control_route("DELETE", parsed):
+            return
+        if self._flow_route("DELETE", parsed):
             return
         self._json(404, {"error": "not_found"})
 
@@ -2003,7 +2019,7 @@ class PanelRequestHandler(BaseHTTPRequestHandler):
 def create_server(*, host="localhost", port=8765, data=None, write_token=None, webhook_adapter=None, actions=None,
                   takeover=None, flow_store=None, flow_state_dir=None, flow_runner=None,
                   flow_dispatcher=None, flow_service=None, controller=None,
-                  controller_dispatcher=None):
+                 controller_dispatcher=None, control=None, savings_ledger=None):
     """Create a local API server.
 
     Flow runner mutations are unavailable unless a ``flow_service`` or
@@ -2032,9 +2048,14 @@ def create_server(*, host="localhost", port=8765, data=None, write_token=None, w
             takeover = lambda target: dispatch(
                 lambda: controller.takeover(target["job_id"], target["lane"])
             )
+    control_store = control if control is not None else ControlStore()
+    if getattr(control_store, "_queue_provider", None) is None:
+        control_store._queue_provider = panel_data.queue
     return PanelHTTPServer((host, port), panel_data, token, webhook_adapter,
                            actions, takeover, flow_store, flow_runner, flow_state_dir,
-                           flow_dispatcher, flow_service)
+                           flow_dispatcher, flow_service, control_store,
+                           savings_ledger=savings_ledger
+                           or os.environ.get("FACTORY_LEDGER"))
 
 
 def main():
