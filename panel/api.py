@@ -25,6 +25,7 @@ except ModuleNotFoundError as exc:
         raise
     from factory.control import controls_from_environment
 from panel.control_api import ControlRouter, ControlStore
+from panel.control_api_v11 import ControlRouterV11, ControlStoreV11
 from panel.envelope import KINDS, PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.flow_store import FlowConflict, FlowNotFound, FlowStore, FlowStoreError
 from panel.ledger import Ledger
@@ -1050,7 +1051,7 @@ class PanelHTTPServer(ThreadingHTTPServer):
             close()
 
 
-class PanelRequestHandler(ControlRouter, BaseHTTPRequestHandler):
+class PanelRequestHandler(ControlRouterV11, ControlRouter, BaseHTTPRequestHandler):
     server_version = "PanelAPI"
     sys_version = ""
 
@@ -1544,6 +1545,8 @@ class PanelRequestHandler(ControlRouter, BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlsplit(self.path)
+        if self._control_v11_route("GET", parsed):
+            return
         if self._control_route("GET", parsed):
             return
         if self._flow_route("GET", parsed):
@@ -1679,6 +1682,8 @@ class PanelRequestHandler(ControlRouter, BaseHTTPRequestHandler):
     def do_POST(self):
         key = self.headers.get("Idempotency-Key")
         parsed = urlsplit(self.path)
+        if self._control_v11_route("POST", parsed):
+            return
         if self._control_route("POST", parsed):
             return
         if (key is None or parsed.path == "/v1/adapters/webhook/callback"
@@ -1977,6 +1982,8 @@ class PanelRequestHandler(ControlRouter, BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         parsed = urlsplit(self.path)
+        if self._control_v11_route("DELETE", parsed):
+            return
         if self._control_route("DELETE", parsed):
             return
         if self._flow_route("DELETE", parsed):
@@ -2041,7 +2048,7 @@ def create_server(*, host="localhost", port=8765, data=None, write_token=None, w
             takeover = lambda target: dispatch(
                 lambda: controller.takeover(target["job_id"], target["lane"])
             )
-    control_store = control if control is not None else ControlStore()
+    control_store = control if control is not None else ControlStoreV11()
     if getattr(control_store, "_queue_provider", None) is None:
         control_store._queue_provider = panel_data.queue
     return PanelHTTPServer((host, port), panel_data, token, webhook_adapter,
