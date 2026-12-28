@@ -8,6 +8,34 @@ from pathlib import Path
 from panel.adapters.base import Adapter, result
 
 
+def _publish(temporary, path, content):
+    """Publish a fully-written temporary file without replacing another job.
+
+    Linux uses a hard link. Android/Termux Python has no os.link, so an
+    exclusive create gives the same no-overwrite and idempotency behavior.
+    """
+    try:
+        if hasattr(os, "link"):
+            os.link(temporary, path)
+        else:
+            # The full UTF-8 payload is written before fsync. Any failure
+            # removes only the file this attempt created, never a previous
+            # handoff. No existing destination is ever overwritten.
+            destination = os.open(
+                path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            try:
+                with os.fdopen(destination, "wb") as output:
+                    output.write(content)
+                    output.flush()
+                    os.fsync(output.fileno())
+            except Exception:
+                path.unlink(missing_ok=True)
+                raise
+    except FileExistsError:
+        if not stat.S_ISREG(path.lstat().st_mode) or path.read_bytes() != content:
+            raise ValueError("idempotency key reused")
+
+
 class FolderDropAdapter(Adapter):
     def __init__(self, lane, ledger, *, folder, character_limit):
         super().__init__(lane, ledger)
@@ -30,11 +58,7 @@ class FolderDropAdapter(Adapter):
                 output.write(content)
                 output.flush()
                 os.fsync(output.fileno())
-            try:
-                os.link(temporary, path)
-            except FileExistsError:
-                if not stat.S_ISREG(path.lstat().st_mode) or path.read_bytes() != content:
-                    raise ValueError("idempotency key reused")
+            _publish(temporary, path, content)
         finally:
             os.unlink(temporary)
         return result(job, "queued", output={"file": str(path)})
