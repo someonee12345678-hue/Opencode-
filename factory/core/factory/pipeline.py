@@ -28,6 +28,15 @@ class BudgetExceeded(Exception):
     pass
 
 
+DOCKER_UNAVAILABLE_ERRORS = frozenset((
+    "Docker network isolation unavailable",
+    "invalid network allowlist",
+    "network allowlist requires isolated execution",
+    "step checks require host execution",
+    "docker daemon unavailable",
+))
+
+
 class Pipeline:
     def __init__(
         self,
@@ -300,6 +309,8 @@ class Pipeline:
                         checks = {
                             "ok": False, "error": result["reason"],
                             "platform_check": result,
+                            "lane": "hosted-" + platform,
+                            "run_id": result.get("run_id"),
                         }
                         self._ledger.record(
                             job["id"], "platform-check-failed",
@@ -307,12 +318,33 @@ class Pipeline:
                         )
                         continue
                     else:
-                        checks = {"ok": True, "error": "", "platform_check": result}
+                        self._ledger.record(
+                            job["id"], "sandbox-lane",
+                            "lane=hosted-%s run_id=%s" % (
+                                platform, result.get("run_id", ""),
+                            ),
+                        )
+                        checks = {
+                            "ok": True, "error": "",
+                            "platform_check": result,
+                            "lane": "hosted-" + platform,
+                            "run_id": result.get("run_id"),
+                        }
                         break
-                checks = self._sandbox.run_checks(
-                    candidate_code, self._step_checks,
-                    timeout=max(0, deadline - time.monotonic()),
-                )
+                needs_docker_lane = bool(self._step_checks) or bool(
+                    self._config.get("sandbox", {}).get("network_allowlist")
+                ) or bool(getattr(self._sandbox, "_network_allowlist", None))
+                if needs_docker_lane:
+                    checks, stalled = self._run_docker_lanes(
+                        job["id"], candidate_code, deadline,
+                    )
+                    if stalled is not None:
+                        return stalled
+                else:
+                    checks = self._sandbox.run_checks(
+                        candidate_code, self._step_checks,
+                        timeout=max(0, deadline - time.monotonic()),
+                    )
                 if budget_failed():
                     return budget_result()
                 if checks.get("error") in (
@@ -533,6 +565,82 @@ class Pipeline:
             polished["artifact"],
         )
         return artifact
+
+    def _run_docker_lanes(self, job_id, code, deadline):
+        """Run Linux checks through the Docker lane order.
+
+        (a) local Docker when `docker info` works and `sandbox.docker_image`
+        is pinned, (b) the hosted `ubuntu` Docker lane, (c) none: record
+        `sandbox-unavailable: no Docker lane` with each lane's reason and
+        report the job stalled. Candidate code never runs on the host.
+        """
+        reasons = []
+        if hasattr(self._sandbox, "docker_ready"):
+            ready, local_reason = self._sandbox.docker_ready()
+        else:  # pragma: no cover - older sandbox adapters
+            ready, local_reason = False, "docker daemon unavailable"
+        if ready:
+            local = self._sandbox.run_checks(
+                code, self._step_checks,
+                timeout=max(0, deadline - time.monotonic()),
+            )
+            error = local.get("error", "")
+            if local.get("ok"):
+                self._ledger.record(job_id, "sandbox-lane", "lane=local-docker")
+                return {
+                    "ok": True, "error": "", "lane": "local-docker",
+                    "local_check": local,
+                }, None
+            if error not in DOCKER_UNAVAILABLE_ERRORS:
+                self._ledger.record(job_id, "sandbox-lane", "lane=local-docker")
+                return {
+                    "ok": False, "error": error, "lane": "local-docker",
+                    "local_check": local,
+                }, None
+            reasons.append("local-docker: " + (error or "unavailable"))
+        else:
+            reasons.append("local-docker: " + (local_reason or "unavailable"))
+
+        hosted = dispatch_platform_check(
+            self._config.get("platform_checks"), job_id, code, "ubuntu",
+            self._step_checks, deadline,
+        )
+        if hosted.get("runtime_ok"):
+            self._ledger.record(
+                job_id, "sandbox-lane",
+                "lane=ubuntu run_id=%s" % hosted.get("run_id", ""),
+            )
+            return {
+                "ok": True, "error": "", "lane": "ubuntu",
+                "run_id": hosted.get("run_id"), "platform_check": hosted,
+            }, None
+        if hosted.get("check_failed"):
+            self._ledger.record(
+                job_id, "sandbox-lane",
+                "lane=ubuntu run_id=%s" % hosted.get("run_id", ""),
+            )
+            self._ledger.record(
+                job_id, "platform-check-failed",
+                "%s run=%s" % (hosted.get("reason", ""), hosted.get("run_id", "")),
+            )
+            return {
+                "ok": False, "error": hosted.get("reason", "step check failed"),
+                "lane": "ubuntu", "run_id": hosted.get("run_id"),
+                "platform_check": hosted,
+            }, None
+
+        reasons.append("ubuntu: " + hosted.get("reason", "unavailable"))
+        self._ledger.record(
+            job_id, "sandbox-unavailable",
+            "no Docker lane: " + "; ".join(reasons),
+        )
+        return None, {
+            "id": job_id,
+            "status": "stalled",
+            "reason": "sandbox-unavailable: no Docker lane",
+            "clean": True,
+            "sandbox_lanes": reasons,
+        }
 
     def _polish(
         self,

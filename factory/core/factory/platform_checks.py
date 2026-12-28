@@ -17,6 +17,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 WORKFLOW_PATH = ".github/workflows/factory-platform.yml"
 RUNNER_PATH = "runner/factory-platform-check.py"
 SUPPORTED_OS = frozenset(("linux", "windows", "macos"))
+# Hosted lanes. `ubuntu` is chosen by the factory for Docker checks, never by
+# a job (jobs may only ask for linux, windows or macos).
+HOSTED_PLATFORMS = frozenset(("windows", "macos", "ubuntu"))
 MAX_CANDIDATE_BYTES = 16000
 MAX_PAYLOAD_BYTES = 36000
 MAX_ARTIFACT_BYTES = 1024 * 1024
@@ -181,7 +184,7 @@ def dispatch_platform_check(config, job_id, code, platform, checks, deadline):
             or not isinstance(token_env, str)
             or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", token_env)
             or config.get("allow_public_payload") is not True
-            or platform not in ("windows", "macos")
+            or platform not in HOSTED_PLATFORMS
             or not isinstance(job_id, str) or not job_id or len(job_id) > 512
         ):
             return {"runtime_ok": False, "reason": "invalid hosted configuration or request"}
@@ -349,6 +352,7 @@ def dispatch_platform_check(config, job_id, code, platform, checks, deadline):
             type(result.get("candidate_ok")) is not bool
             or result.get("checks_count") != len(checks)
             or type(result.get("checks_ok")) is not bool
+            or (platform == "ubuntu" and result.get("sandbox") != "docker")
         ):
             return {"runtime_ok": False, "reason": "invalid hosted result"}
         passed = result["candidate_ok"] and result["checks_ok"]

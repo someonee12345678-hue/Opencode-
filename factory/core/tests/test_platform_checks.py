@@ -72,6 +72,8 @@ class HostedAPI:
             }
             if not self.check_result:
                 self.artifact_result["candidate_ok"] = False
+            if inputs["platform"] == "ubuntu":
+                self.artifact_result["sandbox"] = "docker"
             return {}
         if "/workflows/" in path and "/runs?" in path:
             inputs = self.body["inputs"]
@@ -122,12 +124,12 @@ def test_platform_selection_refuses_unknown():
     assert requested_os({}) == "linux"
     assert requested_os({"os": "windows"}) == "windows"
     assert requested_os({"os": "macos"}) == "macos"
-    for bad in ("Windows", "", None, 1):
+    for bad in ("Windows", "", None, 1, "ubuntu"):
         with pytest.raises(ValueError):
             requested_os({"os": bad})
 
 
-@pytest.mark.parametrize("platform", ["windows", "macos"])
+@pytest.mark.parametrize("platform", ["windows", "macos", "ubuntu"])
 def test_dispatch_executes_and_verifies_exact_run_and_artifact(monkeypatch, platform):
     api = HostedAPI()
 
@@ -175,6 +177,40 @@ def test_dispatch_rejects_untrusted_job(monkeypatch, changes):
     api.job_changes = changes
     api.artifact_result = {}
     assert not dispatch(monkeypatch, api)["runtime_ok"]
+
+
+@pytest.mark.parametrize("changes", [
+    {"name": "Factory windows"}, {"labels": ["windows-latest"]},
+    {"labels": ["ubuntu-22.04"]},
+])
+def test_ubuntu_lane_refuses_wrong_job_name_or_label(monkeypatch, changes):
+    api = HostedAPI()
+    api.job_changes = changes
+    api.artifact_result = {}
+    assert not dispatch(monkeypatch, api, platform="ubuntu")["runtime_ok"]
+
+
+def test_ubuntu_lane_requires_docker_sandbox_in_artifact(monkeypatch):
+    api = HostedAPI()
+
+    def download(_token, path, _deadline):
+        return _archive(dict(api.artifact_result, sandbox="host"))
+
+    monkeypatch.setattr(platform_checks, "_request", api.request)
+    monkeypatch.setattr(platform_checks, "_download_artifact", download)
+    monkeypatch.setenv("FACTORY_TEST_CREDENTIAL", "example")
+    result = platform_checks.dispatch_platform_check(
+        hosted_config(), "job 1", "def solved():\n    return 42\n", "ubuntu",
+        [], __import__("time").monotonic() + 10,
+    )
+    assert result["runtime_ok"] is False
+
+
+def test_ubuntu_lane_passing_artifact_gives_runtime_ok(monkeypatch):
+    api = HostedAPI()
+    result = dispatch(monkeypatch, api, platform="ubuntu")
+    assert result["runtime_ok"] is True
+    assert result["run_id"] == 123
 
 
 def test_failed_candidate_result_is_read_back_for_repair(monkeypatch):

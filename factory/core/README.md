@@ -154,6 +154,12 @@ commands and fails closed rather than reporting them green.
 
 ## Trust boundaries and limitations
 
+- Docker lane order on a Linux job: checks run (a) in local Docker when
+  `docker info` works and `sandbox.docker_image` is pinned, then (b) in the
+  hosted `ubuntu` Docker lane (`Factory ubuntu`, runner `ubuntu-latest`,
+  pinned image, no network), then (c) nowhere: the job records
+  `sandbox-unavailable: no Docker lane` with each lane's reason and is
+  reported stalled. Candidate code never falls back to the host.
 - Phone integration: the phone is a worker node, not the factory. There is no
   Docker on unrooted Android, so no hard sandboxes there; a phone pass does not
   prove a CI pass (different chip); Android may kill long background jobs. The
