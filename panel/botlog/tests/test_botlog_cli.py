@@ -130,6 +130,71 @@ class BotLogCliTest(unittest.TestCase):
             combined = p_ver_fail.stdout + p_ver_fail.stderr
             self.assertIn("cli-2", combined)
 
+    def test_cli_jsonl_import_with_git_and_node_navigation(self):
+        from panel.botlog import BotLogStore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # Prepare a JSONL file in a separate temp directory (outside repo & outside botlog_dir).
+            with tempfile.TemporaryDirectory() as src_tmp:
+                jsonl_in = Path(src_tmp) / "batch.jsonl"
+                rows = [
+                    {
+                        "id": "j-1",
+                        "source": "claude",
+                        "conversation": "conv-j",
+                        "author": "micah",
+                        "role": "user",
+                        "ts_utc": "2026-12-31T18:10:00+00:00",
+                        "text": "First follow-up check for CHG-20261231-0007.",
+                    },
+                    {
+                        "id": "j-2",
+                        "source": "claude",
+                        "conversation": "conv-j",
+                        "author": "bot",
+                        "role": "assistant",
+                        "ts_utc": "2026-12-31T18:11:00+00:00",
+                        "text": "Second follow-up check done.",
+                    },
+                ]
+                jsonl_in.write_text(
+                    "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+                )
+
+                p_imp = _run_cli(tmp, "--json", "import", str(jsonl_in))
+                self.assertEqual(p_imp.returncode, 0, p_imp.stderr)
+                imp = json.loads(p_imp.stdout)
+                self.assertEqual(imp["inserted"], 2)
+                self.assertTrue(imp["git_commit"])
+
+            # Attach nodes & pointers to test --node navigation across siblings via CLI.
+            with BotLogStore(tmp, auto_git=False) as store:
+                store.create_node(
+                    id="p-root", kind="project", title="Root", opened="2026-12-31T18:00:00+00:00"
+                )
+                store.create_node(
+                    id="s-1", kind="thread", parent_id="p-root", title="S1", opened="2026-12-31T18:01:00+00:00"
+                )
+                store.create_node(
+                    id="s-2", kind="thread", parent_id="p-root", title="S2", opened="2026-12-31T18:02:00+00:00"
+                )
+                store.add_pointer("s-1", "j-1", seq=1)
+                store.add_pointer("s-2", "j-2", seq=1)
+
+            p_next = _run_cli(tmp, "--json", "next", "j-1", "--node", "s-1")
+            self.assertEqual(p_next.returncode, 0, p_next.stderr)
+            self.assertEqual(json.loads(p_next.stdout)["id"], "j-2")
+
+            p_prev = _run_cli(tmp, "--json", "previous", "j-2", "--node", "s-2")
+            self.assertEqual(p_prev.returncode, 0, p_prev.stderr)
+            self.assertEqual(json.loads(p_prev.stdout)["id"], "j-1")
+
+            # Hyphenated FTS5 query falls back safely without syntax error.
+            p_search = _run_cli(tmp, "--json", "search", "CHG-20261231-0007")
+            self.assertEqual(p_search.returncode, 0, p_search.stderr)
+            hits = json.loads(p_search.stdout)
+            self.assertEqual([h["id"] for h in hits], ["j-1"])
+
 
 if __name__ == "__main__":
     unittest.main()
