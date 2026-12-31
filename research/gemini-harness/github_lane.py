@@ -46,7 +46,10 @@ def comment_once(number, mark, text):
 
 def program_for(issue) -> str:
     body = issue.get("body") or ""
-    return "critic.py" if "<!-- critic-round -->" in body else "cases.py" if "<!-- case-maker -->" in body else "bundle.py"
+    for mark, program in (("critic-round", "critic.py"), ("case-maker", "cases.py"), ("site-reader", "reader.py")):
+        if f"<!-- {mark} -->" in body:
+            return program
+    return "bundle.py"
 
 
 def pending(only=None):

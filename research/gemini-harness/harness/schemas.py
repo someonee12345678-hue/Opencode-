@@ -94,10 +94,31 @@ class MadeCases(BaseModel):
     not_covered: list[str] = Field(description="What the sources given don't settle.")
 
 
+class SiteRule(BaseModel):
+    page: int = Field(description="Number of the page under this link that the words come from.")
+    rule: str = Field(description="One plain sentence in your own words.")
+    words: str = Field(description="5 to 25 exact words copied from that page.")
+    section: str = Field(description="Act and section if the page names one, else NOT SAID.")
+    date: str = Field(description="The page's own date, else NOT SAID.")
+
+
+class SiteEntry(BaseModel):
+    id: str = Field(description="The link's id, copied exactly.")
+    who: str
+    kind: Literal["ACT", "COURT", "TRIBUNAL", "GOVERNMENT", "TEACHING", "OTHER"]
+    place: str
+    rules: list[SiteRule] = Field(max_length=5)
+
+
+class SiteRules(BaseModel):
+    links: list[SiteEntry]
+
+
 SCHEMAS: dict[str, type[BaseModel]] = {
     "research_answer": ResearchAnswer,
     "support_verdict": SupportVerdict,
     "doc_map": DocMap,
     "critic_answer": CriticAnswer,
     "made_cases": MadeCases,
+    "site_rules": SiteRules,
 }
