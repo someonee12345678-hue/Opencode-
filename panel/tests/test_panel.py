@@ -50,7 +50,7 @@ class PanelTests(unittest.TestCase):
         by_name = {item["name"]: item for item in lanes}
         self.assertEqual({name for name, item in by_name.items() if item["on"]},
                          {"codex", "chatgpt", "copilot-agent", "factory", "folder-agent",
-                          "qwen-paste", "muse", "phone"})
+                          "qwen-paste", "phone"})
         # Off since 27 Dec 2026 (Micah: Hermes is not a job lane; "Yes, no Oathbreaker").
         for name in ("hermes", "hermes-backup", "glm-5.3"):
             self.assertFalse(by_name[name]["on"])
@@ -64,14 +64,15 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(by_name["phone"]["target"], "phone")
         self.assertEqual(by_name["phone"]["backup"], "codex")
         self.assertEqual(by_name["phone"]["capabilities"]["scrape"], "ok")
-        self.assertEqual(by_name["chatgpt"]["backup"], "muse")
+        self.assertEqual(by_name["chatgpt"]["backup"], "codex")
         self.assertEqual(by_name["folder-agent"]["backup"], "codex")
         self.assertIn("folder-agent", by_name["muse"]["blocked_sources"])
         for name in ("folder-agent", "deepseek-web", "qwen-web", "phone-qwen3"):
             self.assertEqual(by_name[name]["capabilities"]["code"], "unknown")
         muse = by_name["muse"]
         self.assertEqual(muse["backup"], "chatgpt")
-        self.assertFalse(muse["automatic"])
+        self.assertFalse(muse["on"])
+        self.assertTrue(muse["automatic"])
         self.assertEqual(muse["capabilities"]["report"], "ok")
         self.assertTrue(all(value == "unknown" for kind, value in muse["capabilities"].items()
                             if kind != "report"))
@@ -88,6 +89,8 @@ class PanelTests(unittest.TestCase):
         by_name = {item["name"]: item for item in lanes}
         chatgpt, muse = by_name["chatgpt"], by_name["muse"]
         chatgpt["automatic"] = muse["automatic"] = True
+        chatgpt["backup"] = "muse"
+        muse["on"] = True
         for item in lanes:
             if item["name"] not in {"chatgpt", "muse"}:
                 item["on"] = False
@@ -113,14 +116,16 @@ class PanelTests(unittest.TestCase):
         def allowance(item):
             allowance_calls.append(item["name"])
             budget = available(item)
-            budget["used_requests"] = budget["daily_request_budget"]
+            if item["name"] == "codex":
+                budget["used_requests"] = budget["daily_request_budget"]
             return budget
 
         result = router.route(job(), allowance=allowance,
-                              execute=lambda item, _: executions.append(item["name"]))
-        self.assertEqual(result, {"status": "manual", "lane": "chatgpt"})
-        self.assertEqual(allowance_calls, ["codex"])
-        self.assertEqual(executions, [])
+                              execute=lambda item, _: executions.append(item["name"]) or {"status": "queued"})
+        self.assertEqual(result["status"], "queued")
+        self.assertEqual(result["lane"], "chatgpt")
+        self.assertEqual(allowance_calls, ["codex", "chatgpt"])
+        self.assertEqual(executions, ["chatgpt"])
         self.assertEqual(self.records()[0]["error"], "allowance_exhausted")
         self.assertEqual(self.records()[0]["next"], "chatgpt")
 
