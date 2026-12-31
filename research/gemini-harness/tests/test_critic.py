@@ -137,6 +137,13 @@ def test_refused_call_costs_nothing_and_damaged_file_stops(tmp_path):
         assert t.calls == 1
 
 
+def test_only_the_owners_issues_cost_money():
+    import neon_lane
+    issue = lambda n, who, **k: {"number": n, "user": {"login": who}, **k}  # noqa: E731
+    got = neon_lane.waiting([issue(3, "me"), issue(1, "stranger"), issue(2, "me", pull_request={})], "me")
+    assert [i["number"] for i in got] == [3]
+
+
 def test_pdf_that_cannot_be_read_says_so():
     from pypdf import PdfWriter
     w, buf = PdfWriter(), io.BytesIO()

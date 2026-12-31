@@ -1,0 +1,69 @@
+# Neon, the deep critic (paid from Micah's Google credit). Limits: US$1 a day, US$10 a month,
+# kept by research/gemini-harness/spend.py. The money book is on branch neon-book. Public pages only.
+name: Neon critic
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      hello:
+        description: "Only test the key (costs less than 2 cents)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: neon
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  neon:
+    # From main only: a bot's own branch never gets to spend.
+    if: github.repository == 'someonee12345678-hue/Opencode-' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Open the money book
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin refs/heads/neon-book >/dev/null; then
+            git fetch -q --depth 1 origin neon-book
+            git worktree add -q ../book FETCH_HEAD
+            test -f ../book/spend.json
+          else
+            git worktree add -q --orphan -b neon-book ../book
+            mkdir -p ../book/rounds
+            echo '{}' > ../book/spend.json
+          fi
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -q -r research/gemini-harness/requirements.txt
+      - run: python research/gemini-harness/tests/test_critic.py
+      - name: Ask Neon
+        working-directory: research/gemini-harness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_NEON_KEY }}
+          HELLO: ${{ inputs.hello }}
+        run: |
+          [ -n "$GEMINI_API_KEY" ] || { echo "GEMINI_NEON_KEY is missing"; exit 1; }
+          export SPEND_FILE="$GITHUB_WORKSPACE/../book/spend.json"
+          if [ "$HELLO" = true ]; then python hello_neon.py; else python neon_lane.py "$GITHUB_WORKSPACE/../book"; fi
+      - name: Save the book and the answers
+        if: always()
+        run: |
+          cd ../book
+          rm -f body.tmp
+          git add -A
+          git diff --cached --quiet || git commit -qm "Neon: answers and spending"
+          git push -q origin HEAD:refs/heads/neon-book
