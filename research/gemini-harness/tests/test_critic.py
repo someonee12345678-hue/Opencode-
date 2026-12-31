@@ -179,7 +179,7 @@ class FakeWeb:
 
 def test_reader_looks_inside_the_site_and_checks_the_words(tmp_path):
     import reader
-    rule = {"page": 3, "rule": "r", "words": "must appeal within 30 days", "section": "NOT SAID", "date": "NOT SAID"}
+    rule = {"page": 2, "rule": "r", "words": "must appeal within 30 days", "section": "NOT SAID", "date": "NOT SAID"}
     entry1 = {"id": "1", "who": "w", "kind": "TRIBUNAL", "place": "BC", "rules": [
         rule, {**rule, "words": "must appeal within 60 days"}, {**rule, "page": 9}]}
     h, t, _ = make(tmp_path, {"gemini-3.8-flash": [ok(json.dumps({"links": [entry1]}))]})
@@ -190,7 +190,7 @@ def test_reader_looks_inside_the_site_and_checks_the_words(tmp_path):
     out = tmp_path / "o.md"
     assert reader.main(["--issue", "1", "--body-file", str(tmp_path / "b.md"), "--out", str(out)]) == 0
     one, two = json.loads(out.read_text().split("```json")[1].split("```")[0])
-    assert one["read"] == ["https://b.ca", "https://b.ca/file-a-complaint", "https://b.ca/time-limits"]
+    assert one["read"] == ["https://b.ca", "https://b.ca/time-limits", "https://b.ca/file-a-complaint"]
     assert [r["words_found"] for r in one["rules"]] == [True, False, False]
     assert not two["opened"] and two["problem"] == "HTTP 403" and "LINK 2" not in t.calls[0].prompt
 
