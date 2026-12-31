@@ -74,9 +74,30 @@ class CriticAnswer(BaseModel):
     verdicts: list[CriticVerdict]
 
 
+class MadeCase(BaseModel):
+    kind: Literal["PAIR A", "PAIR B", "TRAP", "CLOSE CALL"]
+    pair: str = Field(description="The same short name for both cases of a pair; empty otherwise.")
+    facts: str = Field(description="3 to 5 plain sentences. Invented people.")
+    changed_fact: str = Field(description="For PAIR B: the one fact that differs from PAIR A; empty otherwise.")
+    law: str = Field(description="Which Act or case applies.")
+    order: Literal["FINAL", "TEMPORARY", "AGREEMENT", "NONE"]
+    answer: Literal["YES", "NO", "DEPENDS"]
+    reason: str = Field(description="One or two sentences.")
+    mistake: str = Field(description="The mistake most people would make.")
+    source: int = Field(description="Number of the source the words come from.")
+    place: str = Field(description="Section or paragraph number as printed in the source.")
+    words: str = Field(description="3 to 14 exact words copied from that source.")
+
+
+class MadeCases(BaseModel):
+    cases: list[MadeCase]
+    not_covered: list[str] = Field(description="What the sources given don't settle.")
+
+
 SCHEMAS: dict[str, type[BaseModel]] = {
     "research_answer": ResearchAnswer,
     "support_verdict": SupportVerdict,
     "doc_map": DocMap,
     "critic_answer": CriticAnswer,
+    "made_cases": MadeCases,
 }

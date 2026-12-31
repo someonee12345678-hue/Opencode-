@@ -144,6 +144,27 @@ def test_only_the_owners_issues_cost_money():
     assert [i["number"] for i in got] == [3]
 
 
+def test_made_cases_keep_only_words_that_are_on_the_page(tmp_path):
+    import cases
+    one = {"kind": "TRAP", "pair": "", "facts": "f", "changed_fact": "", "law": "l", "order": "FINAL", "answer": "NO",
+           "reason": "r", "mistake": "m", "source": 1, "place": "s. 1", "words": "except rarely"}
+    h, t, _ = make(tmp_path, {"gemini-3.8-flash": [ok(json.dumps(
+        {"cases": [one, {**one, "words": "words I made up"}], "not_covered": []}))]})
+    harness.cli._harness = lambda cfg: h
+    harness.verify.http_fetch = lambda u, *a: Fetched(u, 200, PAGE)
+    job = {"question": "q", "count": 2, "sources": [{"link": A, "near": ["a dissent is not a precedent"]}]}
+    (tmp_path / "b.md").write_text(cases.MARK + "\n```json\n" + json.dumps(job) + "\n```")
+    out = tmp_path / "o.md"
+    assert cases.main(["--issue", "1", "--body-file", str(tmp_path / "b.md"), "--out", str(out)]) == 0
+    got = json.loads(out.read_text().split("```json")[1].split("```")[0])["cases"]
+    assert [c["words_found"] for c in got] == [True, False] and "Start." not in t.calls[0].prompt
+
+
+def test_the_right_program_for_each_issue():
+    from github_lane import program_for
+    assert program_for({"body": "<!-- case-maker -->"}) == "cases.py" and program_for({"body": None}) == "bundle.py"
+
+
 def test_pdf_that_cannot_be_read_says_so():
     from pypdf import PdfWriter
     w, buf = PdfWriter(), io.BytesIO()
