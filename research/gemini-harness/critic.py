@@ -125,7 +125,7 @@ def judge(h, entries: list[dict], fetch) -> tuple[list[dict], list[str], str | N
     for i in range(0, len(ready), BATCH):
         batch = ready[i:i + BATCH]
         try:
-            res = h.run(Job(prompt=build_prompt(batch, pages, spans), system=SYSTEM, schema="critic_answer",
+            res = h.run(Job(prompt=build_prompt(batch, pages, spans), system=SYSTEM, schema="critic_answer", max_output_tokens=16000,
                             chain="research", kind="critic", thinking_level="high"))
         except QuotaExhausted as err:
             stopped, code = f"Gemini daily quota used up ({err})", 3
@@ -184,8 +184,9 @@ def main(argv=None) -> int:
     from harness.cli import _harness
     from harness.verify import http_fetch
     h = _harness(args.config)
-    if h.cfg.tier != "free":
-        return finish("stopped", 4, notes=["critic rounds run on the free tier only"])
+    if h.cfg.tier != "free":   # paid calls only ever go through the money brake
+        from spend import Brake
+        h.transport = Brake(h.transport, h.cfg)
     verdicts, job_ids, stopped, code = judge(
         h, entries, lambda u: http_fetch(u, h.cfg.fetch_timeout_s, h.cfg.user_agent))
     tokens = tokens_for(h.cfg.ledger_path, job_ids)

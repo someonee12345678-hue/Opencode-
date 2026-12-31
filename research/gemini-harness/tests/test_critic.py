@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import critic  # noqa: E402
+import spend  # noqa: E402
 import harness.cli  # noqa: E402
 import harness.verify  # noqa: E402
 from harness.errors import QuotaExhausted  # noqa: E402
@@ -80,6 +81,60 @@ def test_quota_keeps_what_is_done(tmp_path):
 def test_private_and_bad_lists_are_refused(tmp_path):
     assert run(tmp_path, [entry(1)], {}, labels="private")[0] == 5
     assert run(tmp_path, [entry(1), entry(1)], {})[0] == 6
+
+
+def brake(tmp, reply):
+    from harness import load_config
+    from harness.transport import Request
+
+    class T:
+        calls = 0
+
+        def generate(self, req):
+            T.calls += 1
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+    b = spend.Brake(T(), load_config(ROOT / "config.neon.toml"), tmp / "s.json")
+    return b, T, Request(model="gemini-4-neon", prompt="x" * 4000, max_output_tokens=16000)
+
+
+def total(tmp):
+    return sum(json.loads((tmp / "s.json").read_text()).values())
+
+
+def test_brake_books_the_real_cost(tmp_path):
+    b, _, req = brake(tmp_path, ok("{}", usage={"prompt_tokens": 1000, "output_tokens": 100, "thought_tokens": 900}))
+    b.generate(req)
+    assert abs(total(tmp_path) - 0.018) < 1e-6
+
+
+def test_brake_stops_before_the_limit_even_when_calls_time_out(tmp_path):
+    from harness.errors import BudgetExceeded
+    from harness.transport import ApiError
+    b, t, req = brake(tmp_path, ApiError(504, "T", "timeout"))
+    for _ in range(20):
+        try:
+            b.generate(req)
+        except (ApiError, BudgetExceeded):
+            pass
+    assert t.calls < 5 and total(tmp_path) <= spend.DAY_USD
+
+
+def test_refused_call_costs_nothing_and_damaged_file_stops(tmp_path):
+    from harness.transport import ApiError
+    b, t, req = brake(tmp_path, ApiError(400, "BAD", "no"))
+    try:
+        b.generate(req)
+    except ApiError:
+        pass
+    assert total(tmp_path) == 0
+    (tmp_path / "s.json").write_text("broken")
+    try:
+        b.generate(req)
+        assert False
+    except ValueError:
+        assert t.calls == 1
 
 
 def test_pdf_that_cannot_be_read_says_so():
