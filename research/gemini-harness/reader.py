@@ -65,7 +65,7 @@ def read_list(body: str) -> list[dict]:
     m = re.search(r"```json\s*(\[.*\])\s*```", body or "", re.S)
     if not m:
         raise ValueError("no json list in the issue")
-    items = json.loads(m.group(1))
+    items = json.loads(re.sub(r" ?`+ ?", "", m.group(1)))   # an issue can come back with code marks around a link
     ids = [i.get("id") for i in items]
     if not items or len(items) > MAX_LINKS or len(set(ids)) != len(ids) or not all(ids):
         raise ValueError(f"1 to {MAX_LINKS} links with different ids needed")

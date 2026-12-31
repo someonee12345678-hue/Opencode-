@@ -195,6 +195,12 @@ def test_reader_looks_inside_the_site_and_checks_the_words(tmp_path):
     assert not two["opened"] and two["problem"] == "HTTP 403" and "LINK 2" not in t.calls[0].prompt
 
 
+def test_reader_forgives_code_marks_around_a_link():
+    import reader
+    got = reader.read_list('```json\n[{"id": "1",\n"link": "`` https://b.ca/x" ``\n}]\n```')
+    assert got == [{"id": "1", "link": "https://b.ca/x"}]
+
+
 def test_reader_asks_robots_first():
     import reader
     from importlib import reload
