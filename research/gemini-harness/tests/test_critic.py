@@ -144,6 +144,81 @@ def test_only_the_owners_issues_cost_money():
     assert [i["number"] for i in got] == [3]
 
 
+def test_made_cases_keep_only_words_that_are_on_the_page(tmp_path):
+    import cases
+    one = {"kind": "TRAP", "pair": "", "facts": "f", "changed_fact": "", "law": "l", "order": "FINAL", "answer": "NO",
+           "reason": "r", "mistake": "m", "source": 1, "place": "s. 1", "words": "except rarely"}
+    h, t, _ = make(tmp_path, {"gemini-3.8-flash": [ok(json.dumps(
+        {"cases": [one, {**one, "words": "words I made up"}], "not_covered": []}))]})
+    harness.cli._harness = lambda cfg: h
+    harness.verify.http_fetch = lambda u, *a: Fetched(u, 200, PAGE)
+    job = {"question": "q", "count": 2, "sources": [{"link": A, "near": ["a dissent is not a precedent"]}]}
+    (tmp_path / "b.md").write_text(cases.MARK + "\n```json\n" + json.dumps(job) + "\n```")
+    out = tmp_path / "o.md"
+    assert cases.main(["--issue", "1", "--body-file", str(tmp_path / "b.md"), "--out", str(out)]) == 0
+    got = json.loads(out.read_text().split("```json")[1].split("```")[0])["cases"]
+    assert [c["words_found"] for c in got] == [True, False] and "Start." not in t.calls[0].prompt
+
+
+HOME = "<p>" + "Welcome to the board. " * 20 + """</p><a href="/login">Appeal login</a><a href="https://other.org/act">Act</a>
+<a href="/time-limits">Deadlines</a><a href="/about">About</a><a href="/file-a-complaint#top">File a complaint: steps</a>"""
+
+
+class FakeWeb:
+    pages = {"https://b.ca": HOME, "https://b.ca/time-limits": "<p>" + "Pad words. " * 30 + "You must appeal within 30 days of the decision.</p>",
+             "https://b.ca/file-a-complaint": "<p>" + "Use the form to start. " * 20 + "</p>"}
+
+    def __init__(self, *a, **k):
+        self.opened = []
+
+    def open(self, url):
+        self.opened.append(url)
+        raw = self.pages.get(url)
+        return (url, harness.verify.html_to_text(raw), raw, "") if raw else (url, "", "", "HTTP 403")
+
+
+def test_reader_looks_inside_the_site_and_checks_the_words(tmp_path):
+    import reader
+    rule = {"page": 2, "rule": "r", "words": "must appeal within 30 days", "section": "NOT SAID", "date": "NOT SAID"}
+    entry1 = {"id": "1", "who": "w", "kind": "TRIBUNAL", "place": "BC", "rules": [
+        rule, {**rule, "words": "must appeal within 60 days"}, {**rule, "page": 9}]}
+    h, t, _ = make(tmp_path, {"gemini-3.8-flash": [ok(json.dumps({"links": [entry1]}))]})
+    harness.cli._harness = lambda cfg: h
+    reader.Web = FakeWeb
+    items = [{"id": "1", "link": "https://b.ca"}, {"id": "2", "link": "https://closed.ca"}]
+    (tmp_path / "b.md").write_text(reader.MARK + "\n```json\n" + json.dumps(items) + "\n```")
+    out = tmp_path / "o.md"
+    assert reader.main(["--issue", "1", "--body-file", str(tmp_path / "b.md"), "--out", str(out)]) == 0
+    one, two = json.loads(out.read_text().split("```json")[1].split("```")[0])
+    assert one["read"] == ["https://b.ca", "https://b.ca/time-limits", "https://b.ca/file-a-complaint"]
+    assert [r["words_found"] for r in one["rules"]] == [True, False, False]
+    assert not two["opened"] and two["problem"] == "HTTP 403" and "LINK 2" not in t.calls[0].prompt
+
+
+def test_reader_forgives_code_marks_around_a_link():
+    import reader
+    got = reader.read_list('```json\n[{"id": "1",\n"link": "`` https://b.ca/x" ``\n}]\n```')
+    assert got == [{"id": "1", "link": "https://b.ca/x"}]
+
+
+def test_reader_asks_robots_first():
+    import reader
+    from importlib import reload
+    web = reload(reader).Web(5, "research-harness/0.1", wait=0)
+    asked = []
+
+    class R:
+        status_code, text = 200, "User-agent: *\nDisallow: /private"
+    web._get = lambda url: asked.append(url) or R()
+    assert web.open("https://c.ca/private/x")[3] == "the site's robots.txt says no" and asked == ["https://c.ca/robots.txt"]
+
+
+def test_the_right_program_for_each_issue():
+    from github_lane import program_for
+    assert program_for({"body": "<!-- site-reader -->"}) == "reader.py"
+    assert program_for({"body": "<!-- case-maker -->"}) == "cases.py" and program_for({"body": None}) == "bundle.py"
+
+
 def test_pdf_that_cannot_be_read_says_so():
     from pypdf import PdfWriter
     w, buf = PdfWriter(), io.BytesIO()

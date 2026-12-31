@@ -44,6 +44,14 @@ def comment_once(number, mark, text):
         gh("-X", "POST", f"repos/{OWNER_REPO}/issues/{number}/comments", "-f", f"body={text}\n{mark}")
 
 
+def program_for(issue) -> str:
+    body = issue.get("body") or ""
+    for mark, program in (("critic-round", "critic.py"), ("case-maker", "cases.py"), ("site-reader", "reader.py")):
+        if f"<!-- {mark} -->" in body:
+            return program
+    return "bundle.py"
+
+
 def pending(only=None):
     issues = gh(f"repos/{OWNER_REPO}/issues?state=open&labels={FOR_GEMINI}&per_page=100")
     out = []
@@ -75,6 +83,13 @@ def publish(issue, out: Path, result: dict):
     git("add", str(rel))
     git("commit", "-m", f"Gemini research for #{n}")
     git("push", "-f", "origin", f"HEAD:refs/heads/{branch}")
+    if program_for(issue) != "bundle.py":   # test material, never meant for main: no pull request
+        gh("-X", "DELETE", f"repos/{OWNER_REPO}/issues/{n}/labels/{FOR_GEMINI}")
+        gh("-X", "POST", f"repos/{OWNER_REPO}/issues/{n}/comments", "-f",
+           f"body=Done: {rel} on branch {branch}. Tokens used: {result['tokens']:,}. "
+           f"Answered: {result['answered']} of {result['questions']}.")
+        git("checkout", "--detach", "origin/main")
+        return f"branch {branch}"
     body = (f"Gemini lane (backup for Muse) for #{n}: {result['answered']} of {result['questions']} questions "
             f"answered from the issue's own source pages; {result['tokens']:,} tokens; model "
             f"{result.get('model')}. Quotes from pages outside the trusted list are marked for a person's look.")
@@ -106,7 +121,7 @@ def main(argv=None) -> int:
             body_file.write_text(issue.get("body") or "", encoding="utf-8")
             out = ROOT / "research" / "gemini" / f"{n}_GEMINI.md"
             labels = ",".join(l["name"] for l in issue.get("labels") or [])
-            program = "critic.py" if "<!-- critic-round -->" in (issue.get("body") or "") else "bundle.py"
+            program = program_for(issue)
             run = subprocess.run([sys.executable, program, "--issue", str(n), "--title", issue["title"],
                                   "--body-file", str(body_file), "--labels", labels, "--out", str(out)],
                                  cwd=HERE, capture_output=True, text=True)
