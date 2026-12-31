@@ -230,7 +230,15 @@ class VerbatimCaptureAndRoundTripTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = BotLogStore(tmp, auto_git=False)
             try:
-                # 2026-12-31 03:30 UTC is 2026-12-30 19:30 PST in America/Vancouver!
+                # 2026-12-31 03:30 UTC is still 2026-12-30 in America/Vancouver.
+                from datetime import datetime
+                from zoneinfo import ZoneInfo
+
+                expected_van = (
+                    datetime.fromisoformat("2026-12-31T03:30:00+00:00")
+                    .astimezone(ZoneInfo("America/Vancouver"))
+                    .isoformat()
+                )
                 m1 = store.add_message(
                     source="chatgpt",
                     conversation="tz-conv",
@@ -240,7 +248,8 @@ class VerbatimCaptureAndRoundTripTest(unittest.TestCase):
                     badge="🟢",
                     text="Evening in Vancouver, next day in UTC.",
                 )
-                self.assertTrue(m1["ts_vancouver"].startswith("2026-12-30T19:30:00"))
+                self.assertEqual(m1["ts_vancouver"], expected_van)
+                self.assertTrue(m1["ts_vancouver"].startswith("2026-12-30T"))
                 self.assertEqual(m1["corr_id"], "CORR-20261230-CHATGPT-0001")
                 self.assertTrue((Path(tmp) / "2026-12-30.jsonl").is_file())
 
@@ -640,7 +649,7 @@ class LegalIsolationAndSearchSpeedTest(unittest.TestCase):
         batch = []
         for i in range(10_000):
             w1 = words_pool[i % len(words_pool)]
-            w2 = words_pool[(i * 7) % len(words_pool)]
+            w2 = words_pool[(i * 7 + 1) % len(words_pool)]
             needle = " quantumneedle" if i in (1234, 5678, 9876) else ""
             batch.append(
                 {
