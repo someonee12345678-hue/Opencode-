@@ -63,8 +63,20 @@ class DocMap(BaseModel):
     sections: list[DocSection] = Field(max_length=40)
 
 
+class CriticVerdict(BaseModel):
+    id: str = Field(description="The entry's id, copied exactly.")
+    verdict: Literal["RIGHT", "WRONG", "MISSING A PIECE", "CAN'T TELL"]
+    reason: str = Field(description="One sentence.")
+    source_words: str = Field(description="3 to 14 exact words from the source; empty for RIGHT or CAN'T TELL.")
+
+
+class CriticAnswer(BaseModel):
+    verdicts: list[CriticVerdict]
+
+
 SCHEMAS: dict[str, type[BaseModel]] = {
     "research_answer": ResearchAnswer,
     "support_verdict": SupportVerdict,
     "doc_map": DocMap,
+    "critic_answer": CriticAnswer,
 }

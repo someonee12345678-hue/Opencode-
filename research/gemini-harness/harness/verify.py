@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import difflib
 import html
+import io
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -102,15 +103,24 @@ class Fetched:
     error: str = ""
 
 
+def _pdf(url: str, status: int, raw: bytes) -> Fetched:
+    try:
+        from pypdf import PdfReader
+        text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(raw)).pages)
+    except Exception as e:  # noqa: BLE001
+        return Fetched(url, status, "", f"PDF not read: {type(e).__name__}: {e}"[:200])
+    return Fetched(url, status, text, "" if text.strip() else "PDF holds no text (a scan?)")
+
+
 def http_fetch(url: str, timeout_s: int = 30, user_agent: str = "research-harness/0.1") -> Fetched:
-    import httpx  # installed with google-genai
+    import httpx  # listed in requirements.txt: google-genai doesn't bring it on every version
     try:
         r = httpx.get(url, follow_redirects=True, timeout=timeout_s, headers={"User-Agent": user_agent})
     except Exception as e:
         return Fetched(url, 0, "", f"{type(e).__name__}: {e}")
     ctype = r.headers.get("content-type", "")
     if "pdf" in ctype:
-        return Fetched(str(r.url), r.status_code, "", "PDF: extract text before checking (not built yet)")
+        return _pdf(str(r.url), r.status_code, r.content)
     text = html_to_text(r.text) if "html" in ctype or r.text.lstrip().startswith("<") else r.text
     return Fetched(str(r.url), r.status_code, text)
 

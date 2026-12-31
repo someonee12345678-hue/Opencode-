@@ -106,12 +106,16 @@ def main(argv=None) -> int:
             body_file.write_text(issue.get("body") or "", encoding="utf-8")
             out = ROOT / "research" / "gemini" / f"{n}_GEMINI.md"
             labels = ",".join(l["name"] for l in issue.get("labels") or [])
-            run = subprocess.run([sys.executable, "bundle.py", "--issue", str(n), "--title", issue["title"],
+            program = "critic.py" if "<!-- critic-round -->" in (issue.get("body") or "") else "bundle.py"
+            run = subprocess.run([sys.executable, program, "--issue", str(n), "--title", issue["title"],
                                   "--body-file", str(body_file), "--labels", labels, "--out", str(out)],
                                  cwd=HERE, capture_output=True, text=True)
         print(run.stderr[-2000:], file=sys.stderr)
         lines = [l for l in run.stdout.splitlines() if l.startswith("{")]
         result = json.loads(lines[-1]) if lines else {"status": "crashed"}
+        if run.returncode == 6 and "ModuleNotFoundError" in run.stdout:
+            print(f"#{n}: {result}\nA Python package is missing. Gemini wasn't asked; the batch stays waiting.")
+            return 1
         print(f"#{n}: exit {run.returncode} {result}")
         if run.returncode == 5:
             to_claude(issue, "it holds private data, which never goes to Gemini's free tier")
