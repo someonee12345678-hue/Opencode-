@@ -60,3 +60,39 @@ class Ledger:
             record["measurement"] = cleaned
         with self.path.open("a", encoding="utf-8") as output:
             output.write(json.dumps(record, ensure_ascii=True) + "\n")
+
+    def limit_observed(self, lane, kind, error, *, reference, occurred_at=None):
+        """Retain only recognized provider limit codes, never raw exception text."""
+        from panel.register import LIMIT_ERRORS, validate_limits_v2
+        if error not in LIMIT_ERRORS or type(error) not in {str, int}:
+            raise ValueError("unrecognized limit error")
+        stamp = occurred_at or datetime.now(timezone.utc).isoformat()
+        entry = {"kind": "requests", "value": None, "window": None,
+                 "reset_rule": "unknown", "error": error,
+                 "source": "measured: ledger/" + reference,
+                 "confidence": "high", "role": "wall", "observed_at": stamp}
+        validate_limits_v2([entry])
+        record = {"time": stamp, "event": "limit_observed", "lane": lane,
+                  "kind": kind, "privacy": "unknown", "error": error,
+                  "next": "reconcile_allowance", "reference": reference,
+                  "limit_entry": entry}
+        with self.path.open("a", encoding="utf-8") as output:
+            output.write(json.dumps(record, ensure_ascii=True) + "\n")
+
+    def allowance_records(self, lane, now):
+        """Read local evidence only; damaged/incomplete logs are not zero usage."""
+        try:
+            records = []
+            with self.path.open(encoding="utf-8") as source:
+                for line in source:
+                    item = json.loads(line)
+                    if item.get("lane") != lane or item.get("event") not in {
+                            "lane_measurement", "limit_observed"}:
+                        continue
+                    stamp = datetime.fromisoformat(item["time"].replace("Z", "+00:00"))
+                    if stamp.tzinfo is None or stamp > now:
+                        return None
+                    records.append((stamp, item))
+            return records
+        except (OSError, UnicodeError, TypeError, ValueError, KeyError, AttributeError):
+            return None

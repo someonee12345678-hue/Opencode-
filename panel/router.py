@@ -3,11 +3,15 @@
 from datetime import datetime, timezone
 from math import isfinite
 import time
+import re
+import threading
+from pathlib import PurePosixPath
 
 from research.architecture import router_math
 
 from panel.envelope import validate
 from panel.critics import critic_author
+from panel.usage import structured_allowance
 
 
 def _reported_count(value):
@@ -85,10 +89,11 @@ def _tripwire_alert(hits, job_id):
 
 
 class Router:
-    def __init__(self, lanes, ledger, score_store=None, tripwire_alerter=None):
+    def __init__(self, lanes, ledger, score_store=None, tripwire_alerter=None, clock=None):
         self.lanes = list(lanes)
         self.by_name = {lane["name"]: lane for lane in self.lanes}
         self.ledger = ledger
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.score_store = score_store
         self.tripwire_alerter = tripwire_alerter or _tripwire_alert
 
@@ -153,6 +158,7 @@ class Router:
                 event="lane_measurement", lane=lane["name"], kind=job["kind"],
                 privacy=job["privacy"], error=outcome, next_action=next_action,
                 reference=job["id"], measurement=measurement,
+                occurred_at=self.clock().isoformat(),
             )
         except Exception:
             return
@@ -196,7 +202,7 @@ class Router:
     def route(self, job, *, execute=None, allowance=None, legal=True,
               approved_by=None, verify_signature=None, measurements=None, policy=None,
               reconcile_failures=False, meter=None, preferred_lane=None,
-              source_lane=None):
+              source_lane=None, github=None):
         """Route and optionally execute a job, retrying eligible lanes on failure.
 
         legal defaults to True: callers may pass False only after classifying the
@@ -305,27 +311,48 @@ class Router:
                     self._log("decision", name, job["kind"], "allowance_exhausted", next_lane,
                               privacy=job["privacy"])
                     continue
-            if allowance is None and execute is not None and lane["automatic"]:
-                self._log("decision", name, job["kind"], "allowance_unknown", next_lane,
-                          privacy=job["privacy"])
+            queue_executor = (github if lane.get("harness") in {"chatgpt_wake", "github_lane"}
+                              and name in {"chatgpt", "muse"} else None)
+            active_execute = execute
+            if queue_executor is not None:
+                # Posting an issue does not run a model. Existing publisher and
+                # owner approval remain authoritative; no quota is fabricated.
+                if legal is not False or job["privacy"] != "public":
+                    continue
+                if job["approval"] != "micah" or approved_by != "micah":
+                    self._log("decision", name, job["kind"], "approval_required",
+                              "needs_approval", privacy=job["privacy"])
+                    return {"status": "needs_approval", "approval": "micah"}
+                active_execute = lambda current_lane, envelope: queue_executor(
+                    current_lane, envelope, legal=legal, approved_by=approved_by)
+            elif github is not None and execute is None and lane["automatic"]:
+                # This is an execution request, not a planning-only call.
                 continue
-            if allowance is not None and lane["automatic"]:
+            elif lane["automatic"] and (execute is not None or allowance is not None):
                 try:
-                    budget = allowance(lane)
+                    budget = allowance(lane) if allowance is not None else None
+                    if budget is None:
+                        budget = structured_allowance(lane, self.ledger, now=self.clock())
                     if budget is None:
                         self._log("decision", name, job["kind"], "allowance_unknown", next_lane,
                                   privacy=job["privacy"])
                         continue
-                    for key in ("daily_token_budget", "daily_request_budget",
-                                "used_tokens", "used_requests", "projected_tokens", "reserve_tokens"):
+                    if "structured_usage" in budget:
+                        keys = ()
+                        remaining = router_math.budget_left(budget, 0, 0)
+                        if remaining["tokens_left"] is not None:
+                            keys = ("projected_tokens", "reserve_tokens")
+                    else:
+                        keys = ("daily_token_budget", "daily_request_budget",
+                                "used_tokens", "used_requests", "projected_tokens", "reserve_tokens")
+                        remaining = router_math.budget_left(
+                            budget, budget["used_tokens"], budget["used_requests"])
+                    for key in keys:
                         value = budget[key]
-                        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                        if type(value) is not int or value < 0:
                             raise ValueError("invalid budget")
-                    remaining = router_math.budget_left(
-                        budget, budget["used_tokens"], budget["used_requests"]
-                    )
-                    if (remaining["exhausted"] or remaining["tokens_left"]
-                            < budget["projected_tokens"] + budget["reserve_tokens"]):
+                    if (remaining["exhausted"] or remaining["tokens_left"] is not None
+                            and remaining["tokens_left"] < budget["projected_tokens"] + budget["reserve_tokens"]):
                         self._log("decision", name, job["kind"], "allowance_exhausted", next_lane,
                                   privacy=job["privacy"])
                         continue
@@ -337,7 +364,7 @@ class Router:
                 self._log("decision", name, job["kind"], None, "manual",
                           privacy=job["privacy"])
                 return {"status": "manual", "lane": name}
-            if execute is None:
+            if active_execute is None:
                 self._log("decision", name, job["kind"], None, "selected",
                           privacy=job["privacy"])
                 return {"status": "selected", "lane": name}
@@ -345,9 +372,14 @@ class Router:
                       privacy=job["privacy"])
             started = time.monotonic()
             try:
-                result = execute(lane, job)
-            except Exception:
+                result = active_execute(lane, job)
+            except Exception as exc:
                 duration = time.monotonic() - started
+                from panel.register import LIMIT_ERRORS
+                status = getattr(exc, "status", getattr(exc, "code", None))
+                if status in LIMIT_ERRORS:
+                    self.ledger.limit_observed(name, job["kind"], status,
+                        reference=job["id"], occurred_at=self.clock().isoformat())
                 if reconcile_failures:
                     self._record_measurement(
                         lane, job, "unknown", None, duration, retries, "reconcile",
@@ -364,6 +396,11 @@ class Router:
                 continue
             duration = time.monotonic() - started
             if isinstance(result, dict):
+                from panel.register import LIMIT_ERRORS
+                error = result.get("http_status", result.get("error"))
+                if result.get("status") == "failed" and error in LIMIT_ERRORS:
+                    self.ledger.limit_observed(name, job["kind"], error,
+                        reference=job["id"], occurred_at=self.clock().isoformat())
                 if result.get("status") == "uncertain":
                     self._record_measurement(
                         lane, job, "unknown", result, duration, retries, "reconcile",
@@ -416,3 +453,97 @@ class Router:
         self._log("decision", None, job["kind"], "no_capable_lane", "stalled",
                   privacy=job["privacy"])
         return {"status": "stalled", "reason": "no_capable_lane"}
+
+
+class GitHubIssueExecutor:
+    """Queue one approved, public job through the existing owner GitHub API.
+
+    The supplied client must be the existing repository-scoped GitHub
+    client (call/pages). No sign-in, account or label protection is changed.
+    The publisher independently verifies owner authorship and label events.
+    An uncertain POST is never retried in this call.
+    """
+    REPOSITORY = "someonee12345678-hue/Opencode-"
+
+    def __init__(self, api):
+        if api.repository != self.REPOSITORY:
+            raise ValueError("wrong job repository")
+        self.api = api
+        self._lock = threading.RLock()
+
+    def __call__(self, lane, job, *, legal=True, approved_by=None):
+        validate(job)
+        if legal is not False or approved_by != "micah":
+            return {"status": "failed", "retry_safe": True}
+        try:
+            from factory.core.factory.adapters.browser_lane import BrowserFallbackLane
+        except ImportError:
+            try:
+                from factory.adapters.browser_lane import BrowserFallbackLane
+            except ImportError:
+                return {"status": "failed", "retry_safe": True}
+        if BrowserFallbackLane.refuses_legal(job):
+            return {"status": "failed", "retry_safe": True}
+        labels = {"chatgpt": "chatgpt-job", "muse": "for-muse"}
+        if (lane["name"] not in labels or not lane["on"] or not lane["automatic"]
+                or job["privacy"] != "public" or job["approval"] != "micah"
+                or job["payload_ref"] is not None):
+            return {"status": "failed", "retry_safe": True}
+        payload = job["payload"]
+        if set(payload) != {"title", "text", "files", "acceptance_test"}:
+            return {"status": "failed", "retry_safe": True}
+        title, text, files, test = (payload[key] for key in
+                                    ("title", "text", "files", "acceptance_test"))
+        if (any(not isinstance(value, str) or not value.strip()
+                for value in (title, text, test)) or "\n" in title or "\n" in test
+                or len(title) > 180 or not isinstance(files, list) or not files
+                or re.search(r"(?mi)^\s*(---\s*$|files?\s*:|deadline\s*:|acceptance test\s*:)", text)):
+            return {"status": "failed", "retry_safe": True}
+        for file in files:
+            if (not isinstance(file, str) or not re.fullmatch(r"[\w./-]+", file)
+                    or PurePosixPath(file).is_absolute() or ".." in PurePosixPath(file).parts
+                    or file.startswith((".github/", "runner/", "tools/", "bot-access"))
+                    or file in {"AGENTS.md", "TASK.md", "opencode.json", "phone/phone_runner.py"}
+                    or re.search(r"secret|token|auth", file, re.I)):
+                return {"status": "failed", "retry_safe": True}
+        # The classification and privacy gate are mandatory in Router. Also
+        # refuse known forbidden destinations and control markers here.
+        if re.search(r"apccs|uclrcde|<!--|chatgpt-result", title + "\n" + text + "\n" + test, re.I):
+            return {"status": "failed", "retry_safe": True}
+        marker = "<!-- panel-job:" + job["idempotency_key"] + " -->"
+        label = labels[lane["name"]]
+        body = (text.strip() + "\n\nFiles: " + ", ".join(files)
+                + "\nAcceptance test: " + test.strip()
+                + ("\nDeadline: " + job["deadline"] if job["deadline"] else "")
+                + "\n\n" + marker)
+        expected = {"title": title, "body": body, "labels": [label]}
+        with self._lock:
+            return self._queue(expected, marker, label)
+
+    def _queue(self, expected, marker, label):
+        title, body = expected["title"], expected["body"]
+        try:
+            existing = self.api.pages("/issues", {"state": "all"})
+            if not isinstance(existing, list):
+                return {"status": "uncertain"}
+            matches = [i for i in existing if isinstance(i, dict)
+                       and marker in (i.get("body") or "")]
+            if len(matches) > 1:
+                return {"status": "uncertain"}
+            if matches:
+                item = matches[0]
+            else:
+                item = self.api.call("POST", "/issues", data=expected)
+            raw_labels = item.get("labels", []) if isinstance(item, dict) else []
+            item_labels = {value.get("name") if isinstance(value, dict) else value
+                           for value in raw_labels}
+            if (label not in item_labels or not isinstance(item, dict)
+                    or type(item.get("number")) is not int
+                    or item["number"] < 1 or item.get("title") != title
+                    or item.get("body") != body or item.get("state") != "open"
+                    or item.get("user", {}).get("login", "").casefold()
+                        != self.REPOSITORY.split("/")[0].casefold()):
+                return {"status": "uncertain"}
+            return {"status": "queued", "issue_number": item["number"]}
+        except Exception:
+            return {"status": "uncertain"}

@@ -32,7 +32,9 @@
       "tier": "cheap",
       "provider_account": "unknown",
       "account": "unknown",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "agent-framework",
@@ -61,7 +63,9 @@
       "tier": "cheap",
       "provider_account": "unknown",
       "account": "unknown",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "codex",
@@ -95,7 +99,20 @@
       "tier": "frontier",
       "provider_account": "openai",
       "account": "openai",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "chatgpt_dispatch",
+      "limits_v2": [
+        {
+          "kind": "requests",
+          "value": null,
+          "window": null,
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "owner",
+          "confidence": "high",
+          "role": "limit"
+        }
+      ]
     },
     {
       "name": "folder-agent",
@@ -128,7 +145,9 @@
       "tier": "standard",
       "provider_account": "unknown",
       "account": "unknown",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "folder_watch_lane",
+      "limits_v2": []
     },
     {
       "name": "chatgpt",
@@ -136,8 +155,8 @@
       "target": "panel",
       "on": true,
       "kid_safe": false,
-      "automatic": false,
-      "backup": "muse",
+      "automatic": true,
+      "backup": "codex",
       "uses": [
         "review",
         "research"
@@ -162,7 +181,9 @@
       "tier": "frontier",
       "provider_account": "openai",
       "account": "openai",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "chatgpt_wake",
+      "limits_v2": []
     },
     {
       "name": "copilot-agent",
@@ -195,7 +216,9 @@
       "tier": "standard",
       "provider_account": "github",
       "account": "github",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "factory",
@@ -228,7 +251,31 @@
       "tier": "standard",
       "provider_account": "github",
       "account": "github",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "jobs_at_once",
+          "value": 1,
+          "window": null,
+          "reset_rule": "per_concurrent_job",
+          "error": null,
+          "source": "measured: research/architecture/LANE_LIMITS.md (2–9 Dec 2026)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "requests",
+          "value": 12,
+          "window": "day",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "measured: research/architecture/LANE_LIMITS.md (2–9 Dec 2026)",
+          "confidence": "medium",
+          "role": "observation",
+          "scope": "OpenCode dispatch queue"
+        }
+      ]
     },
     {
       "name": "qwen-paste",
@@ -261,7 +308,9 @@
       "tier": "standard",
       "provider_account": "qwen",
       "account": "qwen",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "paste",
+      "limits_v2": []
     },
     {
       "name": "nvidia-minimax",
@@ -298,7 +347,42 @@
       "checked": "2026-12-25",
       "tier": "cheap",
       "provider_account": "minimax",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "requests",
+          "value": 40,
+          "window": "minute",
+          "reset_rule": "unknown",
+          "error": 429,
+          "source": "https://forums.developer.nvidia.com/t/request-for-nvidia-build-api-rate-limit-increase-40-200-rpm-opencode-agentic-development/388544 (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "low",
+          "role": "observation"
+        },
+        {
+          "kind": "jobs_at_once",
+          "value": 1,
+          "window": null,
+          "reset_rule": "per_concurrent_job",
+          "error": 429,
+          "source": "measured: research/architecture/LANE_LIMITS.md (2–9 Dec 2026)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "requests",
+          "value": 14,
+          "window": null,
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "measured: research/architecture/LANE_LIMITS.md (2–9 Dec 2026)",
+          "confidence": "medium",
+          "role": "observation",
+          "observed_max": 20,
+          "observed_duration_minutes": 35
+        }
+      ]
     },
     {
       "name": "zen-deepseek",
@@ -335,7 +419,33 @@
       "checked": "2026-12-25",
       "tier": "cheap",
       "provider_account": "deepseek",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "requests",
+          "value": 2.5,
+          "window": "minute",
+          "reset_rule": "unknown",
+          "error": 429,
+          "source": "measured: research/architecture/LANE_LIMITS.md (2–9 Dec 2026)",
+          "confidence": "medium",
+          "role": "observation",
+          "observed_max": 3
+        },
+        {
+          "kind": "requests",
+          "value": 53,
+          "window": null,
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "measured: research/architecture/LANE_LIMITS.md (2–9 Dec 2026)",
+          "confidence": "medium",
+          "role": "observation",
+          "observed_max": 66,
+          "observed_duration_minutes": 20
+        }
+      ]
     },
     {
       "name": "groq",
@@ -372,7 +482,81 @@
       "checked": "2026-12-25",
       "tier": "cheap",
       "provider_account": "openai",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 131072,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "requests",
+          "value": 10,
+          "window": "minute",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "https://console.groq.com/docs/rate-limits (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "tokens",
+          "value": 8000,
+          "window": "minute",
+          "reset_rule": "unknown",
+          "error": 413,
+          "source": "https://console.groq.com/docs/rate-limits (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "requests",
+          "value": 100,
+          "window": "day",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "https://console.groq.com/docs/rate-limits (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "tokens",
+          "value": 200000,
+          "window": "day",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "https://console.groq.com/docs/rate-limits (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "requests",
+          "value": 1000,
+          "window": "day",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "measured: panel/register.json (Dec daily header)",
+          "confidence": "medium",
+          "role": "observation"
+        },
+        {
+          "kind": "tokens",
+          "value": 9300,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "measured: research/architecture/LANE_LIMITS.md (2–9 Dec 2026)",
+          "confidence": "medium",
+          "role": "observation",
+          "observed_max": 10000
+        }
+      ]
     },
     {
       "name": "opencode-mimo",
@@ -401,7 +585,9 @@
       "tier": "cheap",
       "provider_account": "mimo",
       "account": "mimo",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "opencode-nemotron",
@@ -431,7 +617,9 @@
       "tier": "cheap",
       "provider_account": "nvidia",
       "account": "nvidia",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "deepseek-web",
@@ -460,7 +648,9 @@
       "tier": "cheap",
       "provider_account": "deepseek",
       "account": "deepseek",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "browser_lane",
+      "limits_v2": []
     },
     {
       "name": "claude-web",
@@ -489,7 +679,9 @@
       "tier": "cheap",
       "provider_account": "anthropic",
       "account": "anthropic",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "browser_lane",
+      "limits_v2": []
     },
     {
       "name": "qwen-web",
@@ -518,7 +710,9 @@
       "tier": "cheap",
       "provider_account": "qwen",
       "account": "qwen",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "paste",
+      "limits_v2": []
     },
     {
       "name": "glm-5.3",
@@ -554,7 +748,9 @@
       "provider_account": "Oathbreaker (one key and one balance shared with every oathbreaker-* lane)",
       "tested": "untested",
       "shared_account": "oathbreaker",
-      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other."
+      "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
+      "harness": "hermes",
+      "limits_v2": []
     },
     {
       "name": "phone-qwen3",
@@ -584,7 +780,31 @@
       "provider_account": "qwen",
       "evidence": "phone/qwen4_backup_brain.sh and phone/llama_on_demand.py on this branch; the 2.6 tokens/second figure was the old Qwen3-4B and is retired.",
       "account": "qwen",
-      "tested": "tested"
+      "tested": "tested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "tokens",
+          "value": 156,
+          "window": "minute",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "measured: research/architecture/LANE_LIMITS.md (2–9 Dec 2026); #124 retired Qwen3",
+          "confidence": "medium",
+          "role": "observation"
+        },
+        {
+          "kind": "tokens",
+          "value": 660,
+          "window": "minute",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "measured: research/architecture/LANE_LIMITS.md (2–9 Dec 2026)",
+          "confidence": "medium",
+          "role": "observation",
+          "scope": "prompt throughput, retired Qwen3 model"
+        }
+      ]
     },
     {
       "name": "local-olmo",
@@ -613,7 +833,20 @@
       "tier": "cheap",
       "provider_account": "ai2",
       "account": "ai2",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 32768,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "measured: panel/register.json",
+          "confidence": "medium",
+          "role": "limit"
+        }
+      ]
     },
     {
       "name": "claude-opus-reference",
@@ -642,7 +875,20 @@
       "tier": "frontier",
       "provider_account": "anthropic",
       "account": "anthropic",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 1000000,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "low",
+          "role": "limit"
+        }
+      ]
     },
     {
       "name": "claude-haiku-reference",
@@ -671,7 +917,20 @@
       "tier": "standard",
       "provider_account": "anthropic",
       "account": "anthropic",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 1000000,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "low",
+          "role": "limit"
+        }
+      ]
     },
     {
       "name": "gpt-reference",
@@ -700,7 +959,20 @@
       "tier": "frontier",
       "provider_account": "openai",
       "account": "openai",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 1050000,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "low",
+          "role": "limit"
+        }
+      ]
     },
     {
       "name": "gemini",
@@ -736,15 +1008,49 @@
       "checked": "2026-12-25",
       "tier": "cheap",
       "provider_account": "google",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 1000000,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "tokens",
+          "value": 250000,
+          "window": "day",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "measured: research/architecture/API_GRADES_2026-12-25.md (nine quota errors)",
+          "confidence": "medium",
+          "role": "limit",
+          "token_scope": "input"
+        },
+        {
+          "kind": "requests",
+          "value": 20,
+          "window": "day",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "measured: research/architecture/LANE_LIMITS.md (2–9 Dec 2026); forum report for different model (3.8 Flash)",
+          "confidence": "low",
+          "role": "observation"
+        }
+      ]
     },
     {
       "name": "muse",
       "provider": "unknown",
       "target": "panel",
-      "on": true,
+      "on": false,
       "kid_safe": false,
-      "automatic": false,
+      "automatic": true,
       "backup": "chatgpt",
       "blocked_sources": [
         "folder-agent"
@@ -772,7 +1078,9 @@
       "tier": "frontier",
       "provider_account": "unknown",
       "account": "unknown",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "phone",
@@ -805,7 +1113,20 @@
       "tier": "standard",
       "provider_account": "phone-node",
       "account": "phone-node",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "jobs_at_once",
+          "value": 1,
+          "window": null,
+          "reset_rule": "per_concurrent_job",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "medium",
+          "role": "limit"
+        }
+      ]
     },
     {
       "name": "oathbreaker-glm-5.3",
@@ -846,7 +1167,7 @@
         "cost": "C",
         "terms_fit": "B; legal code ok, legal answers need review"
       },
-      "harness": {
+      "harness_settings": {
         "min_context_for_hermes": 65536,
         "retries": 2,
         "on_401": "pause every Oathbreaker lane and tell Micah",
@@ -863,7 +1184,9 @@
       "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
       "shared_account": "oathbreaker",
       "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "hermes",
+      "limits_v2": []
     },
     {
       "name": "oathbreaker-glm-5.4",
@@ -904,7 +1227,7 @@
         "cost": "C",
         "terms_fit": "B"
       },
-      "harness": {
+      "harness_settings": {
         "min_context_for_hermes": 65536,
         "retries": 2,
         "on_401": "pause every Oathbreaker lane and tell Micah",
@@ -921,7 +1244,9 @@
       "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
       "shared_account": "oathbreaker",
       "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "hermes",
+      "limits_v2": []
     },
     {
       "name": "oathbreaker-glm-5.3-flash",
@@ -962,7 +1287,7 @@
         "cost": "B",
         "terms_fit": "B"
       },
-      "harness": {
+      "harness_settings": {
         "min_context_for_hermes": 65536,
         "retries": 2,
         "on_401": "pause every Oathbreaker lane and tell Micah",
@@ -979,7 +1304,9 @@
       "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
       "shared_account": "oathbreaker",
       "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "hermes",
+      "limits_v2": []
     },
     {
       "name": "oathbreaker-kimi-k3.1-pro",
@@ -1020,7 +1347,7 @@
         "cost": "D",
         "terms_fit": "B"
       },
-      "harness": {
+      "harness_settings": {
         "min_context_for_hermes": 65536,
         "retries": 2,
         "on_401": "pause every Oathbreaker lane and tell Micah",
@@ -1038,7 +1365,20 @@
       "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
       "shared_account": "oathbreaker",
       "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "hermes",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 1000000,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "low",
+          "role": "limit"
+        }
+      ]
     },
     {
       "name": "oathbreaker-deepseek-v4.1-flash-1214",
@@ -1079,7 +1419,7 @@
         "cost": "A with membership",
         "terms_fit": "C never legal"
       },
-      "harness": {
+      "harness_settings": {
         "min_context_for_hermes": 65536,
         "retries": 2,
         "on_401": "pause every Oathbreaker lane and tell Micah",
@@ -1096,7 +1436,20 @@
       "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
       "shared_account": "oathbreaker",
       "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "hermes",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 1000000,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "low",
+          "role": "limit"
+        }
+      ]
     },
     {
       "name": "oathbreaker-deepseek-v4.1-flash-fast",
@@ -1137,7 +1490,7 @@
         "cost": "B",
         "terms_fit": "C never legal"
       },
-      "harness": {
+      "harness_settings": {
         "min_context_for_hermes": 65536,
         "retries": 2,
         "on_401": "pause every Oathbreaker lane and tell Micah",
@@ -1154,7 +1507,9 @@
       "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
       "shared_account": "oathbreaker",
       "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "hermes",
+      "limits_v2": []
     },
     {
       "name": "oathbreaker-qwen4-35b",
@@ -1195,7 +1550,7 @@
         "cost": "A",
         "terms_fit": "owner decision"
       },
-      "harness": {
+      "harness_settings": {
         "min_context_for_hermes": 65536,
         "retries": 2,
         "on_401": "pause every Oathbreaker lane and tell Micah",
@@ -1213,7 +1568,9 @@
       "provider_account": "Oathbreaker (one key and one balance shared by all oathbreaker-* lanes and Hermes)",
       "shared_account": "oathbreaker",
       "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "hermes",
+      "limits_v2": []
     },
     {
       "name": "kado-deepseek",
@@ -1251,7 +1608,7 @@
         "cost": "A free",
         "terms_fit": "C research only"
       },
-      "harness": {
+      "harness_settings": {
         "concurrency": 5,
         "verify": [
           "sources_present",
@@ -1262,7 +1619,72 @@
       "evidence": "free-llm.com Kado listing, read Dec 25; Opencode- deepseek-research.yml runs.",
       "checked": "2026-12-25",
       "provider_account": "Kado (GitHub secret KADO_API_KEY)",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 64000,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "measured: API_GRADES_2026-12-25.md",
+          "confidence": "medium",
+          "role": "limit",
+          "token_scope": "input"
+        },
+        {
+          "kind": "requests",
+          "value": 60,
+          "window": "minute",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "https://free-llm.com/provider/kado (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "jobs_at_once",
+          "value": 5,
+          "window": null,
+          "reset_rule": "per_concurrent_job",
+          "error": null,
+          "source": "https://free-llm.com/provider/kado (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "requests",
+          "value": 1000,
+          "window": "day",
+          "reset_rule": "utc_day",
+          "error": null,
+          "source": "https://free-llm.com/provider/kado (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "tokens",
+          "value": 2000000,
+          "window": "day",
+          "reset_rule": "utc_day",
+          "error": null,
+          "source": "https://free-llm.com/provider/kado (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "requests",
+          "value": 200,
+          "window": "day",
+          "reset_rule": "utc_day",
+          "error": null,
+          "source": "https://free-llm.com/provider/kado (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "observation",
+          "scope": "overflow model threshold"
+        }
+      ]
     },
     {
       "name": "zai-glm-5.3-flash",
@@ -1301,7 +1723,7 @@
         "cost": "A",
         "terms_fit": "B; Coding Plan is coding-only and bans other use"
       },
-      "harness": {
+      "harness_settings": {
         "on_429": {
           "1113": "pause lane: no balance",
           "1302": "slow down",
@@ -1318,7 +1740,9 @@
       "evidence": "Z.ai pricing and error-code pages, read Dec 25.",
       "checked": "2026-12-25",
       "provider_account": "none yet (candidate)",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "zai-glm-4.7-flash-free",
@@ -1356,7 +1780,7 @@
         "cost": "A free",
         "terms_fit": "unknown"
       },
-      "harness": {
+      "harness_settings": {
         "verify": [
           "tests really ran"
         ]
@@ -1364,7 +1788,9 @@
       "evidence": "Z.ai pricing page, read Dec 25.",
       "checked": "2026-12-25",
       "provider_account": "none yet (candidate)",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "cerebras-free",
@@ -1402,7 +1828,7 @@
         "cost": "A free",
         "terms_fit": "unknown"
       },
-      "harness": {
+      "harness_settings": {
         "verify": [
           "tests really ran"
         ],
@@ -1411,7 +1837,41 @@
       "evidence": "Cerebras rate-limit page, read Dec 25.",
       "checked": "2026-12-25",
       "provider_account": "none yet (candidate)",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "requests",
+          "value": 5,
+          "window": "minute",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "https://inference-docs.cerebras.ai/support/rate-limits (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "tokens",
+          "value": 30000,
+          "window": "minute",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "https://inference-docs.cerebras.ai/support/rate-limits (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit",
+          "token_scope": "uncached"
+        },
+        {
+          "kind": "tokens",
+          "value": 1000000,
+          "window": "day",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "https://inference-docs.cerebras.ai/support/rate-limits (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        }
+      ]
     },
     {
       "name": "openrouter-free",
@@ -1449,7 +1909,7 @@
         "cost": "A free",
         "terms_fit": "varies by model"
       },
-      "harness": {
+      "harness_settings": {
         "on_402": "check error.metadata.limit_source",
         "verify": [
           "tests really ran"
@@ -1458,7 +1918,41 @@
       "evidence": "OpenRouter limits docs and blog, read Dec 25.",
       "checked": "2026-12-25",
       "provider_account": "none yet (candidate)",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": [
+        {
+          "kind": "requests",
+          "value": 20,
+          "window": "minute",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "https://openrouter.ai/docs/api/reference/limits (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "requests",
+          "value": 50,
+          "window": "day",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "https://openrouter.ai/docs/api/reference/limits (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "requests",
+          "value": 1000,
+          "window": "day",
+          "reset_rule": "unknown",
+          "error": null,
+          "source": "https://openrouter.ai/docs/api/reference/limits (recorded in API_GRADES_2026-12-25.md, read 2026-12-25)",
+          "confidence": "medium",
+          "role": "observation",
+          "scope": "requires paid credit; not enabled"
+        }
+      ]
     },
     {
       "name": "sambanova",
@@ -1493,7 +1987,7 @@
         "cost": "unknown",
         "terms_fit": "unknown"
       },
-      "harness": {
+      "harness_settings": {
         "verify": [
           "tests really ran"
         ]
@@ -1501,7 +1995,9 @@
       "evidence": "SambaNova rate-limit page, read Dec 25; research/tools/PROVIDERS.md.",
       "checked": "2026-12-25",
       "provider_account": "SambaNova (key reported, unverified)",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "cloudflare-workers-ai",
@@ -1542,7 +2038,7 @@
         "cost": "A free tier small",
         "terms_fit": "unknown"
       },
-      "harness": {
+      "harness_settings": {
         "verify": [
           "tests really ran"
         ]
@@ -1550,7 +2046,9 @@
       "evidence": "Cloudflare Workers AI pricing page, read Dec 25.",
       "checked": "2026-12-25",
       "provider_account": "none yet (candidate)",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "mistral-experiment",
@@ -1588,7 +2086,7 @@
         "cost": "A free",
         "terms_fit": "F for private, legal or kid text"
       },
-      "harness": {
+      "harness_settings": {
         "verify": [
           "tests really ran"
         ]
@@ -1596,7 +2094,9 @@
       "evidence": "Mistral help page, read Dec 25.",
       "checked": "2026-12-25",
       "provider_account": "none yet (candidate)",
-      "tested": "untested"
+      "tested": "untested",
+      "harness": "github_lane",
+      "limits_v2": []
     },
     {
       "name": "hermes",
@@ -1634,7 +2134,30 @@
       "account": "oathbreaker",
       "shared_account": "oathbreaker",
       "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
-      "tested": "tested"
+      "tested": "tested",
+      "harness": "hermes",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 64000,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "medium",
+          "role": "limit"
+        },
+        {
+          "kind": "jobs_at_once",
+          "value": 1,
+          "window": null,
+          "reset_rule": "per_concurrent_job",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "medium",
+          "role": "limit"
+        }
+      ]
     },
     {
       "name": "hermes-backup",
@@ -1670,7 +2193,31 @@
       "account": "oathbreaker",
       "shared_account": "oathbreaker",
       "account_note": "Shares the one Oathbreaker credential (one key, one balance) with every other Oathbreaker-account lane, Hermes included: for backup purposes these lanes are ONE account, not independent backups of each other.",
-      "tested": "tested"
+      "tested": "tested",
+      "harness": "hermes",
+      "limits_v2": [
+        {
+          "kind": "context",
+          "value": 8192,
+          "window": null,
+          "reset_rule": "per_request",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "medium",
+          "role": "limit",
+          "scope": "Qwen4 backup only"
+        },
+        {
+          "kind": "jobs_at_once",
+          "value": 1,
+          "window": null,
+          "reset_rule": "per_concurrent_job",
+          "error": null,
+          "source": "recorded: panel/register.json (legacy evidence; provider date not recorded)",
+          "confidence": "medium",
+          "role": "limit"
+        }
+      ]
     }
   ]
 }

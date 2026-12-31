@@ -133,3 +133,17 @@ class SuccessMeaningTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StructuredRegisterAcceptanceTests(unittest.TestCase):
+    def test_adapter_names_and_benched_muse(self):
+        from panel.register import HARNESSES
+        lanes = load_register()
+        self.assertTrue(all(lane["harness"] in HARNESSES for lane in lanes))
+        self.assertTrue(all(isinstance(lane["limits_v2"], list) for lane in lanes))
+        by_name = {lane["name"]: lane for lane in lanes}
+        self.assertFalse(by_name["muse"]["on"])
+        self.assertTrue(by_name["chatgpt"]["automatic"])
+        self.assertTrue(all(lane["backup"] != "muse" for lane in lanes if lane["on"]))
+        self.assertFalse(by_name["qwen-paste"]["automatic"])
+        self.assertIn("verify", by_name["oathbreaker-glm-5.3"]["harness_settings"])
