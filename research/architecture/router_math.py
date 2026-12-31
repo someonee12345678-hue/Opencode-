@@ -108,6 +108,27 @@ def reach_from_pass(pass_probs):
 
 def budget_left(profile, used_tokens, used_requests):
     """Return the tokens and requests left for a profile, clamped at zero."""
+    if "structured_usage" in profile:
+        entries = profile["structured_usage"]
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("structured usage must not be empty")
+        left = {"tokens": None, "requests": None, "messages": None}
+        exhausted = False
+        for entry in entries:
+            kind = entry["kind"]
+            if (kind not in left or type(entry["limit"]) is not int or entry["limit"] < 0
+                    or type(entry.get("blocked", False)) is not bool):
+                raise ValueError("invalid structured usage")
+            if entry["used"] is None and entry.get("blocked", False):
+                exhausted = True
+                continue
+            if type(entry["used"]) is not int or entry["used"] < 0:
+                raise ValueError("invalid structured usage")
+            remaining = max(0, entry["limit"] - entry["used"])
+            left[kind] = remaining if left[kind] is None else min(left[kind], remaining)
+            exhausted = exhausted or remaining == 0 or entry.get("blocked", False)
+        return {"tokens_left": left["tokens"], "requests_left": left["requests"],
+                "messages_left": left["messages"], "exhausted": exhausted}
     for key in ("daily_token_budget", "daily_request_budget"):
         if key not in profile:
             raise ValueError("profile is missing " + key)

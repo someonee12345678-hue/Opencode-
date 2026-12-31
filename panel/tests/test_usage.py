@@ -138,8 +138,31 @@ class UsageTests(unittest.TestCase):
             controller.submit(task)
             controller.run_queue()
             row = controller.db.execute("SELECT state, lane FROM jobs WHERE id=?", (task["id"],)).fetchone()
-            self.assertEqual(row, ("manual", "chatgpt"))
+            # No live executor was supplied; the automatic lane is queued for dispatch.
+            self.assertEqual(row, ("queued", "chatgpt"))
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OwnerQuotaStorageTests(unittest.TestCase):
+    def test_owner_limit_is_persisted_without_changing_legacy_data(self):
+        import json
+        from panel.usage import write_owner_limit
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "register.json"
+            source = Path(__file__).resolve().parents[1] / "register.json"
+            original = json.loads(source.read_text())
+            path.write_text(json.dumps(original))
+            args = dict(kind="requests", value=12, window="week", reset_rule="rolling")
+            with self.assertRaises(PermissionError):
+                write_owner_limit(path, "codex", approved_by="panel", **args)
+            write_owner_limit(path, "codex", approved_by="micah", **args)
+            current = json.loads(path.read_text())
+            before = next(l for l in original["lanes"] if l["name"] == "codex")
+            after = next(l for l in current["lanes"] if l["name"] == "codex")
+            self.assertEqual(after["limits"], before["limits"])
+            self.assertEqual(after["limits_v2"][0]["value"], 12)
+            self.assertEqual([l for l in current["lanes"] if l["name"] != "codex"],
+                             [l for l in original["lanes"] if l["name"] != "codex"])

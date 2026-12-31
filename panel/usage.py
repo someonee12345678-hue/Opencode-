@@ -255,3 +255,114 @@ class GitHubUsage:
         except Exception:
             pass
         return result
+
+
+def structured_allowance(lane, ledger, *, now=None):
+    """Conservative quota view from explicit limits plus measured local usage.
+
+    Historical throughput observations and context/concurrency constraints
+    are not balances. A ledger is not a provider meter; incomplete counts do
+    not become zero. For unknown calendar boundaries use a full rolling
+    window (never a guessed reset timestamp).
+    """
+    from datetime import timedelta
+    from panel.register import validate_limits_v2
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        raise ValueError("clock must include timezone")
+    now = now.astimezone(timezone.utc)
+    entries = validate_limits_v2(lane.get("limits_v2", []))
+    caps = [e for e in entries if e.get("role", "limit") == "limit"
+            and e.get("value") is not None and e["kind"] in {"tokens", "requests", "messages"}
+            and e.get("window") is not None]
+    if not caps:
+        return None
+    records = ledger.allowance_records(lane["name"], now)
+    if records is None:
+        return None
+    duration = {"minute": timedelta(minutes=1), "hour": timedelta(hours=1),
+                "3h": timedelta(hours=3), "day": timedelta(days=1),
+                "week": timedelta(days=7)}
+    usage = []
+    for cap in caps:
+        window = duration[cap["window"]]
+        rule = cap.get("reset_rule", "unknown")
+        if cap.get("resets_at"):
+            end = datetime.fromisoformat(cap["resets_at"].replace("Z", "+00:00"))
+            if now >= end or now < end - window:
+                return None  # a stale reset is not new allowance
+            start = end - window
+        elif rule == "utc_day" and cap["window"] == "day":
+            start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        elif rule in {"rolling", "unknown"}:
+            start = now - window
+        else:
+            return None
+        field = {"requests": "reported_requests", "tokens": "reported_tokens"}.get(cap["kind"])
+        if field is None:
+            return None  # request and message counts are not interchangeable
+        blocked = any(stamp >= start and item["event"] == "limit_observed"
+                      and item.get("error") in (429, "Free usage limit reached")
+                      for stamp, item in records)
+        amounts = []
+        for stamp, item in records:
+            if stamp < start or item["event"] != "lane_measurement":
+                continue
+            count = item.get("measurement", {}).get(field)
+            if type(count) is not int or count < 0:
+                if blocked:
+                    amounts = None
+                    break
+                return None
+            amounts.append(count)
+        # A measured lane may have no events in this window, but no evidence
+        # ever having been measured is not evidence of a zero balance.
+        if not any(item["event"] == "lane_measurement" for _, item in records):
+            return None
+        usage.append({"kind": cap["kind"], "limit": cap["value"],
+                      "used": sum(amounts) if amounts is not None else None, "blocked": blocked,
+                      "window": cap["window"]})
+    return {"structured_usage": usage, "projected_tokens": None, "reserve_tokens": None}
+
+
+def write_owner_limit(register_path, lane_name, *, kind, value, window, reset_rule,
+                      approved_by):
+    """Persist an explicit owner edit for a local Usage screen, atomically.
+
+    This is a storage helper, not an authentication endpoint. The calling
+    screen must authenticate the owner first and pass the verified identity.
+    """
+    import fcntl
+    import tempfile
+    from pathlib import Path
+    from panel.register import load_register, with_owner_limit
+    if approved_by != "micah":
+        raise PermissionError("owner approval required")
+    path = Path(register_path)
+    if path.is_symlink():
+        raise ValueError("register cannot be a symlink")
+    with path.with_suffix(path.suffix + ".lock").open("a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        load_register(path)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        matches = [i for i, lane in enumerate(data["lanes"]) if lane["name"] == lane_name]
+        if len(matches) != 1:
+            raise ValueError("unknown lane")
+        index = matches[0]
+        data["lanes"][index] = with_owner_limit(data["lanes"][index], kind=kind,
+            value=value, window=window, reset_rule=reset_rule)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                             delete=False) as output:
+                temporary = Path(output.name)
+                json.dump(data, output, ensure_ascii=False, indent=2)
+                output.write("\n")
+                output.flush()
+                os.fsync(output.fileno())
+            load_register(temporary)
+            os.replace(temporary, path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+        return data["lanes"][index]["limits_v2"]

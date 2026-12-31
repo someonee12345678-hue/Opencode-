@@ -605,6 +605,11 @@ def load_register(path=None, *, score_store=None):
             raise ValueError("lane switches must be boolean")
         if not isinstance(lane["automatic"], bool):
             raise ValueError("automatic must be boolean")
+        if "limits_v2" in lane:
+            validate_limits_v2(lane["limits_v2"])
+        if ("limits_v2" in lane and (not isinstance(lane.get("harness"), str)
+                                      or lane["harness"] not in HARNESSES)):
+            raise ValueError("invalid harness")
         if not isinstance(lane.get("owner_only", False), bool):
             raise ValueError("owner_only must be boolean")
         if set(lane["capabilities"]) != KINDS or any(
@@ -637,3 +642,71 @@ def load_register(path=None, *, score_store=None):
             lane["reports_honestly_checks"] = entry["checks"] if entry else 0
             lane["reports_honestly_missed"] = entry["missed"] if entry else 0
     return lanes
+
+
+# #793: structured evidence is additive; absent readings never become invented quotas.
+LIMIT_KINDS = frozenset({"requests", "tokens", "messages", "jobs_at_once", "context"})
+LIMIT_WINDOWS = frozenset({"minute", "hour", "3h", "day", "week"})
+HARNESSES = frozenset({"chatgpt_dispatch", "chatgpt_wake", "browser_lane",
+                       "folder_watch_lane", "github_lane", "paste", "hermes"})
+LIMIT_ERRORS = (429, 413, "Free usage limit reached")
+
+
+def validate_limits_v2(entries):
+    """Validate structured evidence; a null window is non-temporal or unknown."""
+    from datetime import datetime
+    if not isinstance(entries, list):
+        raise ValueError("limits_v2 must be a list")
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("limit must be an object")
+        if not isinstance(entry.get("kind"), str) or entry["kind"] not in LIMIT_KINDS:
+            raise ValueError("unknown limit kind")
+        role = entry.get("role", "limit")
+        if not isinstance(role, str) or role not in {"limit", "observation", "wall"}:
+            raise ValueError("invalid limit role")
+        if entry.get("window") is not None and (not isinstance(entry["window"], str)
+                                                   or entry["window"] not in LIMIT_WINDOWS):
+            raise ValueError("unknown limit window")
+        value = entry.get("value")
+        if value is None:
+            if role != "wall" and entry.get("source") != "owner":
+                raise ValueError("only an owner placeholder or wall may have no value")
+        elif (type(value) not in {int, float} or not isfinite(value) or value < 0
+              or (role != "observation" and type(value) is not int)):
+            raise ValueError("invalid limit value")
+        if not isinstance(entry.get("source"), str) or not entry["source"].strip():
+            raise ValueError("limit evidence is required")
+        if not isinstance(entry.get("confidence"), str) or entry["confidence"] not in {"high", "medium", "low"}:
+            raise ValueError("invalid confidence")
+        if "error" not in entry or (entry["error"] is not None
+                                   and entry["error"] not in LIMIT_ERRORS):
+            raise ValueError("invalid or unsafe limit error")
+        if entry.get("resets_at") is not None:
+            if not isinstance(entry["resets_at"], str):
+                raise ValueError("reset must be an ISO timestamp")
+            stamp = datetime.fromisoformat(entry["resets_at"].replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                raise ValueError("reset must include timezone")
+        elif not isinstance(entry.get("reset_rule"), str) or not entry["reset_rule"]:
+            raise ValueError("reset rule is required")
+    return entries
+
+
+def with_owner_limit(lane, *, kind, value, window, reset_rule):
+    """Return a validated new lane snapshot; caller owns persistence/approval."""
+    if kind not in {"requests", "tokens", "messages"}:
+        raise ValueError("owner allowance must count requests, tokens or messages")
+    if value is not None and (window not in LIMIT_WINDOWS
+                              or reset_rule not in {"rolling", "utc_day"}):
+        raise ValueError("owner must supply a supported reset rule and window")
+    if reset_rule == "utc_day" and window != "day":
+        raise ValueError("UTC daily reset requires day window")
+    entries = [dict(item) for item in lane.get("limits_v2", [])
+               if not (item.get("source") == "owner" and
+                       (item.get("value") is None or item.get("kind") == kind))]
+    entries.append({"kind": kind, "value": value, "window": window,
+                    "reset_rule": reset_rule, "error": None, "source": "owner",
+                    "confidence": "high", "role": "limit"})
+    validate_limits_v2(entries)
+    return {**lane, "limits_v2": entries}
