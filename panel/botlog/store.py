@@ -6,16 +6,23 @@ Storage lives behind one plain Python class (:class:`BotLogStore`) so jobs
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import sqlite3
 import subprocess
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Iterator, Mapping, Sequence
 from zoneinfo import ZoneInfo
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
 
 from panel.botlog.chain import (
     GENESIS_HASH,
@@ -36,7 +43,21 @@ from panel.botlog.schema import (
 
 VANCOUVER_TZ = ZoneInfo("America/Vancouver")
 DEFAULT_DB_FILENAME = "botlog.sqlite"
+LOCK_FILENAME = ".botlog.lock"
+BUSY_TIMEOUT_MS = 30_000
 _SOURCE_CODE_RE = re.compile(r"[^A-Za-z0-9]+")
+_PROCESS_LOCKS_GUARD = threading.Lock()
+_PROCESS_LOCKS: dict[Path, threading.RLock] = {}
+
+
+def _get_thread_lock(path: Path) -> threading.RLock:
+    resolved = path.resolve()
+    with _PROCESS_LOCKS_GUARD:
+        lock = _PROCESS_LOCKS.get(resolved)
+        if lock is None:
+            lock = threading.RLock()
+            _PROCESS_LOCKS[resolved] = lock
+        return lock
 
 
 def resolve_botlog_dir(botlog_dir: str | Path | None = None) -> Path:
@@ -61,6 +82,12 @@ def is_legal_blocked(*, lane: str | None = None, public: bool = False) -> bool:
 def _normalize_source_code(source: str) -> str:
     cleaned = _SOURCE_CODE_RE.sub("", source or "").upper()
     return (cleaned[:12] or "UNK")
+
+
+def _clean_text_field(value: str | None) -> tuple[str | None, int]:
+    if value is None:
+        return None, 0
+    return sanitize_text(str(value))
 
 
 def _parse_timestamps(ts_utc: str | datetime | None) -> tuple[str, str, str]:
@@ -95,6 +122,15 @@ def _escape_fts_query(query: str) -> str:
     return " ".join('"' + tok.replace('"', '""') + '"' for tok in tokens)
 
 
+def _split_lf_lines(content: str) -> list[str]:
+    """Split JSONL text strictly on ``\\n`` (never U+2028, U+2029, or U+0085)."""
+    if not content:
+        return []
+    if content.endswith("\n"):
+        return content[:-1].split("\n")
+    return content.split("\n")
+
+
 class BotLogStore:
     """Single plain Python class for the master conversation log store.
 
@@ -114,15 +150,22 @@ class BotLogStore:
         self.botlog_dir: Path = resolve_botlog_dir(botlog_dir)
         self.botlog_dir.mkdir(parents=True, exist_ok=True)
         self.db_path: Path = self.botlog_dir / DEFAULT_DB_FILENAME
+        self._lock_path: Path = self.botlog_dir / LOCK_FILENAME
+        self._thread_lock: threading.RLock = _get_thread_lock(self._lock_path)
         self.auto_git: bool = auto_git
 
-        self._conn = sqlite3.connect(str(self.db_path))
+        self._conn = sqlite3.connect(
+            str(self.db_path),
+            timeout=BUSY_TIMEOUT_MS / 1000.0,
+            isolation_level=None,
+        )
         self._conn.row_factory = sqlite3.Row
+        self._conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS};")
         self._conn.execute("PRAGMA foreign_keys = ON;")
-        self._conn.execute("PRAGMA journal_mode = WAL;")
-        self._conn.execute("PRAGMA synchronous = NORMAL;")
-        self._conn.executescript(SCHEMA_SQL)
-        self._conn.commit()
+        with self._write_lock():
+            self._conn.execute("PRAGMA journal_mode = WAL;")
+            self._conn.execute("PRAGMA synchronous = NORMAL;")
+            self._conn.executescript(SCHEMA_SQL)
 
     def close(self) -> None:
         """Close the underlying SQLite connection."""
@@ -135,6 +178,57 @@ class BotLogStore:
 
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
+
+    # ------------------------------------------------------------------
+    # Locking & transaction helpers
+    # ------------------------------------------------------------------
+
+    @contextlib.contextmanager
+    def _write_lock(self) -> Iterator[None]:
+        """Serialize SQLite + daily JSONL + private git writes across threads and processes."""
+        with self._thread_lock:
+            lock_fh = self._lock_path.open("a+b")
+            try:
+                if fcntl is not None:
+                    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    if fcntl is not None:
+                        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            finally:
+                lock_fh.close()
+
+    @contextlib.contextmanager
+    def _read_lock(self) -> Iterator[None]:
+        """Acquire a shared lock across processes so verify() sees a consistent SQLite+JSONL snapshot."""
+        with self._thread_lock:
+            lock_fh = self._lock_path.open("a+b")
+            try:
+                if fcntl is not None:
+                    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_SH)
+                try:
+                    yield
+                finally:
+                    if fcntl is not None:
+                        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            finally:
+                lock_fh.close()
+
+    @contextlib.contextmanager
+    def _write_transaction(self) -> Iterator[None]:
+        """Acquire cross-process lock and execute inside SQLite ``BEGIN IMMEDIATE``."""
+        with self._write_lock():
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+            except BaseException:
+                if self._conn.in_transaction:
+                    self._conn.execute("ROLLBACK")
+                raise
+            else:
+                if self._conn.in_transaction:
+                    self._conn.execute("COMMIT")
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -173,6 +267,7 @@ class BotLogStore:
             with jsonl_path.open("a", encoding="utf-8", newline="\n") as fh:
                 for row in rows:
                     fh.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+                fh.flush()
 
     def _prepare_message_row(
         self,
@@ -197,28 +292,50 @@ class BotLogStore:
             raise TypeError("message text must be a str")
 
         ts_utc_iso, ts_van_iso, van_day = _parse_timestamps(ts_utc)
-        clean_text, secret_marks = sanitize_text(text)
 
-        if corr_id is None:
+        clean_text, marks_text = sanitize_text(text)
+        clean_source, marks_source = sanitize_text(str(source))
+        clean_conv, marks_conv = sanitize_text(str(conversation))
+        clean_author, marks_author = sanitize_text(str(author))
+        clean_role, marks_role = sanitize_text(str(role))
+        clean_parent, marks_parent = _clean_text_field(parent_id)
+
+        if id is not None:
+            clean_id, marks_id = sanitize_text(str(id))
+        else:
+            clean_id, marks_id = f"msg-{uuid.uuid4().hex[:16]}", 0
+
+        if corr_id is not None:
+            clean_corr_id, marks_corr = sanitize_text(str(corr_id))
+        else:
             ymd = van_day.replace("-", "")
-            source_code = _normalize_source_code(source)
+            source_code = _normalize_source_code(clean_source)
             prefix = f"CORR-{ymd}-{source_code}-"
             seq = self._next_corr_seq(prefix, cache=corr_cache)
-            corr_id = f"{prefix}{seq:04d}"
+            clean_corr_id, marks_corr = f"{prefix}{seq:04d}", 0
 
-        msg_id = str(id) if id is not None else f"msg-{uuid.uuid4().hex[:16]}"
+        secret_marks = (
+            marks_text
+            + marks_source
+            + marks_conv
+            + marks_author
+            + marks_role
+            + marks_parent
+            + marks_id
+            + marks_corr
+        )
         legal_int = 1 if bool(legal) else 0
 
         row: dict[str, Any] = {
-            "id": msg_id,
-            "source": str(source),
-            "conversation": str(conversation),
-            "parent_id": str(parent_id) if parent_id is not None else None,
-            "author": str(author),
-            "role": str(role),
+            "id": clean_id,
+            "source": clean_source,
+            "conversation": clean_conv,
+            "parent_id": clean_parent,
+            "author": clean_author,
+            "role": clean_role,
             "ts_utc": ts_utc_iso,
             "ts_vancouver": ts_van_iso,
-            "corr_id": str(corr_id),
+            "corr_id": clean_corr_id,
             "text": clean_text,
             "prev_hash": prev_hash,
             "badge": badge,
@@ -233,50 +350,60 @@ class BotLogStore:
     # 0.1 Private git commit inside BOTLOG_DIR
     # ------------------------------------------------------------------
 
+    def _ensure_private_git_exclude(self) -> None:
+        exclude_path = self.botlog_dir / ".git" / "info" / "exclude"
+        exclude_path.parent.mkdir(parents=True, exist_ok=True)
+        existing = exclude_path.read_text(encoding="utf-8") if exclude_path.exists() else ""
+        if LOCK_FILENAME not in existing.splitlines():
+            sep = "" if (not existing or existing.endswith("\n")) else "\n"
+            exclude_path.write_text(f"{existing}{sep}{LOCK_FILENAME}\n", encoding="utf-8")
+
     def commit_import_run(self, message: str | None = None) -> dict[str, Any]:
         """Commit current botlog state in ``botlog_dir``'s own private git repo."""
         root = str(self.botlog_dir)
-        # Flush WAL into botlog.sqlite so the commit captures a consistent snapshot.
-        self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        with self._write_lock():
+            # Flush WAL into botlog.sqlite so the commit captures a consistent snapshot.
+            self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
 
-        if not (self.botlog_dir / ".git").exists():
-            subprocess.run(["git", "-C", root, "init", "-q"], check=True)
-            subprocess.run(
-                ["git", "-C", root, "config", "user.name", "botlog"], check=True
+            if not (self.botlog_dir / ".git").exists():
+                subprocess.run(["git", "-C", root, "init", "-q"], check=True)
+                subprocess.run(
+                    ["git", "-C", root, "config", "user.name", "botlog"], check=True
+                )
+                subprocess.run(
+                    ["git", "-C", root, "config", "user.email", "botlog@local"], check=True
+                )
+            self._ensure_private_git_exclude()
+
+            subprocess.run(["git", "-C", root, "add", "-A"], check=True)
+            status = subprocess.check_output(
+                ["git", "-C", root, "status", "--porcelain"], text=True
+            ).strip()
+
+            changed = False
+            if status:
+                commit_msg = message or f"botlog import {datetime.now(timezone.utc).isoformat()}"
+                subprocess.run(
+                    ["git", "-C", root, "commit", "-q", "-m", commit_msg], check=True
+                )
+                changed = True
+
+            head_check = subprocess.run(
+                ["git", "-C", root, "rev-parse", "--verify", "HEAD"],
+                capture_output=True,
+                text=True,
             )
-            subprocess.run(
-                ["git", "-C", root, "config", "user.email", "botlog@local"], check=True
-            )
+            if head_check.returncode != 0:
+                return {"commit": None, "committed_at": None, "changed": False}
 
-        subprocess.run(["git", "-C", root, "add", "-A"], check=True)
-        status = subprocess.check_output(
-            ["git", "-C", root, "status", "--porcelain"], text=True
-        ).strip()
-
-        changed = False
-        if status:
-            commit_msg = message or f"botlog import {datetime.now(timezone.utc).isoformat()}"
-            subprocess.run(
-                ["git", "-C", root, "commit", "-q", "-m", commit_msg], check=True
-            )
-            changed = True
-
-        head_check = subprocess.run(
-            ["git", "-C", root, "rev-parse", "--verify", "HEAD"],
-            capture_output=True,
-            text=True,
-        )
-        if head_check.returncode != 0:
-            return {"commit": None, "committed_at": None, "changed": False}
-
-        out = subprocess.check_output(
-            ["git", "-C", root, "log", "-1", "--format=%H%n%cI"], text=True
-        ).splitlines()
-        return {
-            "commit": out[0] if len(out) > 0 else None,
-            "committed_at": out[1] if len(out) > 1 else None,
-            "changed": changed,
-        }
+            out = subprocess.check_output(
+                ["git", "-C", root, "log", "-1", "--format=%H%n%cI"], text=True
+            ).splitlines()
+            return {
+                "commit": out[0] if len(out) > 0 else None,
+                "committed_at": out[1] if len(out) > 1 else None,
+                "changed": changed,
+            }
 
     # ------------------------------------------------------------------
     # 0.2 Verbatim message capture & idempotent batch import
@@ -298,30 +425,33 @@ class BotLogStore:
         corr_id: str | None = None,
         commit_git: bool = False,
     ) -> dict[str, Any]:
-        """Append one verbatim message to SQLite and its daily JSONL mirror."""
-        prev_hash = self._last_conversation_hash(conversation)
-        row, van_day = self._prepare_message_row(
-            source=source,
-            conversation=conversation,
-            author=author,
-            role=role,
-            text=text,
-            id=id,
-            parent_id=parent_id,
-            ts_utc=ts_utc,
-            badge=badge,
-            legal=legal,
-            corr_id=corr_id,
-            prev_hash=prev_hash,
-        )
+        """Append one verbatim message atomically to SQLite and its daily JSONL mirror."""
+        clean_conv, _ = sanitize_text(str(conversation))
         placeholders = ", ".join("?" for _ in MESSAGE_COLUMNS)
         cols = ", ".join(MESSAGE_COLUMNS)
-        with self._conn:
+
+        with self._write_transaction():
+            prev_hash = self._last_conversation_hash(clean_conv)
+            row, van_day = self._prepare_message_row(
+                source=source,
+                conversation=conversation,
+                author=author,
+                role=role,
+                text=text,
+                id=id,
+                parent_id=parent_id,
+                ts_utc=ts_utc,
+                badge=badge,
+                legal=legal,
+                corr_id=corr_id,
+                prev_hash=prev_hash,
+            )
             self._conn.execute(
                 f"INSERT INTO messages ({cols}) VALUES ({placeholders})",
                 tuple(row[c] for c in MESSAGE_COLUMNS),
             )
-        self._append_jsonl_batch({van_day: [row]})
+            self._append_jsonl_batch({van_day: [row]})
+
         if commit_git:
             self.commit_import_run(f"botlog add {row['id']}")
         return row
@@ -335,72 +465,89 @@ class BotLogStore:
     ) -> dict[str, Any]:
         """Import a batch of messages idempotently without altering existing order.
 
-        Records whose ``id`` is already stored are skipped untouched.
+        Records whose ``id`` is already stored are kept as originally stored and
+        counted in ``skipped``; if the incoming text differs from the stored
+        text, the ``id`` is also listed under ``conflicts``.
         When ``commit_git`` is enabled (default ``self.auto_git``), creates one
         commit in ``botlog_dir``'s private git repository for the import run.
         """
-        existing_ids: set[str] = {
-            str(r[0]) for r in self._conn.execute("SELECT id FROM messages").fetchall()
-        }
-        last_hashes: dict[str, str] = {
-            str(r["conversation"]): str(r["sha256"])
-            for r in self._conn.execute(
-                """
-                SELECT m.conversation, m.sha256
-                FROM messages m
-                JOIN (
-                    SELECT conversation, MAX(rowid) AS max_rowid
-                    FROM messages
-                    GROUP BY conversation
-                ) latest ON m.rowid = latest.max_rowid
-                """
-            ).fetchall()
-        }
-        corr_cache: dict[str, int] = {}
-
-        to_insert: list[tuple[Any, ...]] = []
-        rows_by_day: dict[str, list[dict[str, Any]]] = {}
+        records_list = list(records)
         inserted = 0
         skipped = 0
+        conflicts: list[str] = []
 
-        for rec in records:
-            rec_id = rec.get("id")
-            if rec_id is not None and str(rec_id) in existing_ids:
-                skipped += 1
-                continue
+        with self._write_transaction():
+            existing_texts: dict[str, str] = {
+                str(r[0]): str(r[1])
+                for r in self._conn.execute("SELECT id, text FROM messages").fetchall()
+            }
+            last_hashes: dict[str, str] = {
+                str(r["conversation"]): str(r["sha256"])
+                for r in self._conn.execute(
+                    """
+                    SELECT m.conversation, m.sha256
+                    FROM messages m
+                    JOIN (
+                        SELECT conversation, MAX(rowid) AS max_rowid
+                        FROM messages
+                        GROUP BY conversation
+                    ) latest ON m.rowid = latest.max_rowid
+                    """
+                ).fetchall()
+            }
+            corr_cache: dict[str, int] = {}
 
-            conv = str(rec["conversation"])
-            prev_hash = last_hashes.get(conv, GENESIS_HASH)
-            row, van_day = self._prepare_message_row(
-                source=str(rec["source"]),
-                conversation=conv,
-                author=str(rec["author"]),
-                role=str(rec["role"]),
-                text=rec["text"],
-                id=str(rec_id) if rec_id is not None else None,
-                parent_id=rec.get("parent_id"),
-                ts_utc=rec.get("ts_utc"),
-                badge=str(rec.get("badge", "🟢")),
-                legal=bool(rec.get("legal", False)),
-                corr_id=rec.get("corr_id"),
-                prev_hash=prev_hash,
-                corr_cache=corr_cache,
-            )
-            existing_ids.add(row["id"])
-            last_hashes[conv] = row["sha256"]
-            to_insert.append(tuple(row[c] for c in MESSAGE_COLUMNS))
-            rows_by_day.setdefault(van_day, []).append(row)
-            inserted += 1
+            to_insert: list[tuple[Any, ...]] = []
+            rows_by_day: dict[str, list[dict[str, Any]]] = {}
 
-        if to_insert:
-            placeholders = ", ".join("?" for _ in MESSAGE_COLUMNS)
-            cols = ", ".join(MESSAGE_COLUMNS)
-            with self._conn:
+            for rec in records_list:
+                raw_rec_id = rec.get("id")
+                clean_rec_id = (
+                    sanitize_text(str(raw_rec_id))[0] if raw_rec_id is not None else None
+                )
+                if clean_rec_id is not None and clean_rec_id in existing_texts:
+                    incoming_text = rec["text"]
+                    if not isinstance(incoming_text, str):
+                        raise TypeError("message text must be a str")
+                    clean_incoming_text, _ = sanitize_text(incoming_text)
+                    if clean_incoming_text != existing_texts[clean_rec_id]:
+                        if clean_rec_id not in conflicts:
+                            conflicts.append(clean_rec_id)
+                    skipped += 1
+                    continue
+
+                raw_conv = str(rec["conversation"])
+                clean_conv, _ = sanitize_text(raw_conv)
+                prev_hash = last_hashes.get(clean_conv, GENESIS_HASH)
+                row, van_day = self._prepare_message_row(
+                    source=str(rec["source"]),
+                    conversation=raw_conv,
+                    author=str(rec["author"]),
+                    role=str(rec["role"]),
+                    text=rec["text"],
+                    id=str(raw_rec_id) if raw_rec_id is not None else None,
+                    parent_id=rec.get("parent_id"),
+                    ts_utc=rec.get("ts_utc"),
+                    badge=str(rec.get("badge", "🟢")),
+                    legal=bool(rec.get("legal", False)),
+                    corr_id=rec.get("corr_id"),
+                    prev_hash=prev_hash,
+                    corr_cache=corr_cache,
+                )
+                existing_texts[row["id"]] = row["text"]
+                last_hashes[clean_conv] = row["sha256"]
+                to_insert.append(tuple(row[c] for c in MESSAGE_COLUMNS))
+                rows_by_day.setdefault(van_day, []).append(row)
+                inserted += 1
+
+            if to_insert:
+                placeholders = ", ".join("?" for _ in MESSAGE_COLUMNS)
+                cols = ", ".join(MESSAGE_COLUMNS)
                 self._conn.executemany(
                     f"INSERT INTO messages ({cols}) VALUES ({placeholders})",
                     to_insert,
                 )
-            self._append_jsonl_batch(rows_by_day)
+                self._append_jsonl_batch(rows_by_day)
 
         do_git = self.auto_git if commit_git is None else commit_git
         git_info: dict[str, Any] = {"commit": None, "committed_at": None, "changed": False}
@@ -411,6 +558,7 @@ class BotLogStore:
         return {
             "inserted": inserted,
             "skipped": skipped,
+            "conflicts": conflicts,
             "total": inserted + skipped,
             "git_commit": git_info["commit"],
             "git_time": git_info["committed_at"],
@@ -479,6 +627,10 @@ class BotLogStore:
 
     def verify(self, *, check_jsonl: bool = True) -> ChainVerificationResult:
         """Walk every conversation hash chain and (optionally) verify daily JSONL mirrors."""
+        with self._read_lock():
+            return self._verify_unlocked(check_jsonl=check_jsonl)
+
+    def _verify_unlocked(self, *, check_jsonl: bool = True) -> ChainVerificationResult:
         all_rows = [
             _row_to_message(r)
             for r in self._conn.execute("SELECT * FROM messages ORDER BY rowid ASC").fetchall()
@@ -491,7 +643,7 @@ class BotLogStore:
         if not chain_res.ok or not check_jsonl:
             return chain_res
 
-        # Verify daily JSONL mirrors match stored rows byte for byte.
+        # Verify daily JSONL mirrors match stored rows byte for byte (splitting strictly on \n).
         expected_by_day: dict[str, list[dict[str, Any]]] = {}
         for row in all_rows:
             day = str(row["ts_vancouver"])[:10]
@@ -520,7 +672,7 @@ class BotLogStore:
                     failures=[fail],
                 )
 
-            raw_lines = jsonl_path.read_text(encoding="utf-8").splitlines()
+            raw_lines = _split_lf_lines(jsonl_path.read_text(encoding="utf-8"))
             if len(raw_lines) != len(expected_rows):
                 idx = min(len(raw_lines), len(expected_rows) - 1)
                 ref = expected_rows[idx]
@@ -609,20 +761,25 @@ class BotLogStore:
             raise ValueError(f"invalid node kind {kind!r}; must be one of {VALID_NODE_KINDS}")
         if state not in VALID_NODE_STATES:
             raise ValueError(f"invalid node state {state!r}; must be one of {VALID_NODE_STATES}")
+
+        clean_id, _ = sanitize_text(str(id))
+        clean_parent, _ = _clean_text_field(parent_id)
+        clean_title, _ = sanitize_text(str(title))
         opened_ts = opened if opened is not None else datetime.now(timezone.utc).isoformat()
-        with self._conn:
+
+        with self._write_transaction():
             self._conn.execute(
                 """
                 INSERT INTO nodes (id, kind, parent_id, title, state, opened, closed)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (id, kind, parent_id, title, state, opened_ts, closed),
+                (clean_id, kind, clean_parent, clean_title, state, opened_ts, closed),
             )
         return {
-            "id": id,
+            "id": clean_id,
             "kind": kind,
-            "parent_id": parent_id,
-            "title": title,
+            "parent_id": clean_parent,
+            "title": clean_title,
             "state": state,
             "opened": opened_ts,
             "closed": closed,
@@ -671,7 +828,7 @@ class BotLogStore:
         closed_ts = closed
         if closed_ts is None and state in ("done", "dead_end"):
             closed_ts = datetime.now(timezone.utc).isoformat()
-        with self._conn:
+        with self._write_transaction():
             cur = self._conn.execute(
                 "UPDATE nodes SET state = ?, closed = COALESCE(?, closed) WHERE id = ?",
                 (state, closed_ts, node_id),
@@ -690,13 +847,13 @@ class BotLogStore:
         seq: int | None = None,
     ) -> dict[str, Any]:
         """Attach a message to a node at an explicit or auto-incremented sequence."""
-        if seq is None:
-            row = self._conn.execute(
-                "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM pointers WHERE node_id = ?",
-                (node_id,),
-            ).fetchone()
-            seq = int(row["max_seq"]) + 1
-        with self._conn:
+        with self._write_transaction():
+            if seq is None:
+                row = self._conn.execute(
+                    "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM pointers WHERE node_id = ?",
+                    (node_id,),
+                ).fetchone()
+                seq = int(row["max_seq"]) + 1
             self._conn.execute(
                 "INSERT INTO pointers (node_id, message_id, seq) VALUES (?, ?, ?)",
                 (node_id, message_id, int(seq)),
@@ -887,17 +1044,18 @@ class BotLogStore:
         """Apply one tag (signal|noise|done|decision|howto) to a message without altering text."""
         if tag not in VALID_TAGS:
             raise ValueError(f"invalid tag {tag!r}; must be one of {VALID_TAGS}")
+        clean_by, _ = sanitize_text(str(by))
         at_ts = at if at is not None else datetime.now(timezone.utc).isoformat()
-        with self._conn:
+        with self._write_transaction():
             self._conn.execute(
                 """
                 INSERT INTO tags (message_id, tag, by, at)
                 VALUES (?, ?, ?, ?)
                 ON CONFLICT(message_id, tag) DO UPDATE SET by = excluded.by, at = excluded.at
                 """,
-                (message_id, tag, by, at_ts),
+                (message_id, tag, clean_by, at_ts),
             )
-        return {"message_id": message_id, "tag": tag, "by": by, "at": at_ts}
+        return {"message_id": message_id, "tag": tag, "by": clean_by, "at": at_ts}
 
     def get_tags(self, message_id: str) -> list[dict[str, Any]]:
         rows = self._conn.execute(
@@ -916,9 +1074,12 @@ class BotLogStore:
         made_by: str,
         made_at: str | None = None,
     ) -> dict[str, Any]:
-        """Write or update the summary row for ``node_id`` (indexed in FTS5)."""
+        """Write or update the summary row for ``node_id`` (indexed in FTS5, secrets cleaned)."""
+        clean_decided, _ = sanitize_text(str(decided))
+        clean_built, _ = sanitize_text(str(built))
+        clean_made_by, _ = sanitize_text(str(made_by))
         made_at_ts = made_at if made_at is not None else datetime.now(timezone.utc).isoformat()
-        with self._conn:
+        with self._write_transaction():
             self._conn.execute(
                 """
                 INSERT INTO summaries (node_id, decided, built, raw_count, made_by, made_at)
@@ -930,14 +1091,14 @@ class BotLogStore:
                     made_by = excluded.made_by,
                     made_at = excluded.made_at
                 """,
-                (node_id, decided, built, int(raw_count), made_by, made_at_ts),
+                (node_id, clean_decided, clean_built, int(raw_count), clean_made_by, made_at_ts),
             )
         return {
             "node_id": node_id,
-            "decided": decided,
-            "built": built,
+            "decided": clean_decided,
+            "built": clean_built,
             "raw_count": int(raw_count),
-            "made_by": made_by,
+            "made_by": clean_made_by,
             "made_at": made_at_ts,
         }
 
@@ -978,26 +1139,30 @@ class BotLogStore:
         status: str = "open",
     ) -> dict[str, Any]:
         """Record an entry in the change register (``change_id`` must start with ``CHG-``)."""
-        if not str(change_id).startswith("CHG-"):
+        clean_change_id, _ = sanitize_text(str(change_id))
+        if not clean_change_id.startswith("CHG-"):
             raise ValueError(f"change_id must start with 'CHG-'; got {change_id!r}")
+        clean_what, _ = sanitize_text(str(what))
+        clean_status, _ = sanitize_text(str(status))
         if isinstance(files, str):
-            files_json = files
+            files_json, _ = sanitize_text(files)
         else:
-            files_json = json.dumps(list(files), ensure_ascii=False)
-        with self._conn:
+            cleaned_files = [sanitize_text(str(f))[0] for f in files]
+            files_json = json.dumps(cleaned_files, ensure_ascii=False)
+        with self._write_transaction():
             self._conn.execute(
                 """
                 INSERT INTO changes (change_id, message_id, what, files, status)
                 VALUES (?, ?, ?, ?, ?)
                 """,
-                (change_id, message_id, what, files_json, status),
+                (clean_change_id, message_id, clean_what, files_json, clean_status),
             )
         return {
-            "change_id": change_id,
+            "change_id": clean_change_id,
             "message_id": message_id,
-            "what": what,
+            "what": clean_what,
             "files": files_json,
-            "status": status,
+            "status": clean_status,
         }
 
     def list_changes(

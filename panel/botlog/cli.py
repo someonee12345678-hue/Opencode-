@@ -29,7 +29,12 @@ def _load_import_records(source_path: str) -> list[dict[str, Any]]:
         if not isinstance(data, list):
             raise ValueError("JSON import file must contain a list of message objects")
         return data
-    return [json.loads(line) for line in raw.splitlines() if line.strip()]
+    lines = [
+        line[:-1] if line.endswith("\r") else line
+        for line in raw.split("\n")
+        if line != ""
+    ]
+    return [json.loads(line) for line in lines if line.strip()]
 
 
 def _emit(payload: Any, *, as_json: bool) -> None:
@@ -70,6 +75,14 @@ def _emit(payload: Any, *, as_json: bool) -> None:
                     f"index={fail.get('index')} message_id={fail.get('message_id')} "
                     f"reason={fail.get('reason')}"
                 )
+            return
+        if "inserted" in payload and "conflicts" in payload:
+            conflicts = payload.get("conflicts") or []
+            print(
+                f"imported: inserted={payload['inserted']} "
+                f"skipped={payload['skipped']} "
+                f"conflicts={conflicts}"
+            )
             return
         print(json.dumps(payload, ensure_ascii=False))
         return

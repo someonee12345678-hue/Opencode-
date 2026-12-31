@@ -18,7 +18,7 @@ Part 0 of `#744` (issue `#796`). Pure Python standard library only (`sqlite3` wi
 ## 2. Database schema (`botlog.sqlite`)
 
 ### `messages`
-Verbatim capture table. `text` is stored byte for byte as received, except recognized secret/key/token patterns are replaced in place with `[secret removed sha256:<first 12>]` and counted in `secret_marks`. Nothing else is ever changed.
+Verbatim capture table. `text` is stored byte for byte as received, except recognized secret/key/token patterns (API keys including Google `AQ.`, Telegram bot tokens, URL logins `scheme://user:pass@host`, `PASSWORD=<value>`, `password is: <value>`, JWTs, Bearer tokens, PEM keys) are replaced in place with `[secret removed sha256:<first 12>]` and counted in `secret_marks`. Ordinary sentences containing the word "password" are left untouched. Secrets appearing in message metadata (`id`, `source`, `conversation`, `parent_id`, `author`, `role`, `corr_id`) as well as `nodes.title`, `summaries`, `tags.by`, and `changes` are also cleaned before storage so raw secrets never land in SQLite or JSONL. Nothing else is ever changed. Daily JSONL mirrors are split strictly on `\n` so Unicode line separators (`U+2028`, `U+2029`, `U+0085`), `\r\n`, and NUL bytes round-trip and verify cleanly.
 
 | Column | Type / Constraint | Purpose |
 | --- | --- | --- |
@@ -132,8 +132,8 @@ with BotLogStore() as store:  # uses $BOTLOG_DIR or ~/botlog
 | Group | Method | Notes |
 | --- | --- | --- |
 | Lifecycle | `BotLogStore(botlog_dir=None, *, auto_git=True)`, `.close()`, context manager | Creates `botlog.sqlite` and schema on open |
-| Capture | `add_message(*, source, conversation, author, role, text, id=None, parent_id=None, ts_utc=None, badge='🟢', legal=False, corr_id=None, commit_git=False)` | Redacts secrets in place, hashes chain, writes SQLite + daily JSONL |
-| Batch import | `import_messages(records, *, commit_git=None, commit_message=None)` | Idempotent by `id` (never reorders or duplicates), single SQLite transaction, one private git commit per run |
+| Capture | `add_message(*, source, conversation, author, role, text, id=None, parent_id=None, ts_utc=None, badge='🟢', legal=False, corr_id=None, commit_git=False)` | Serialized across processes (`flock` + `BEGIN IMMEDIATE` + `busy_timeout`), redacts secrets across text & metadata, hashes chain, writes SQLite + daily JSONL |
+| Batch import | `import_messages(records, *, commit_git=None, commit_message=None)` | Idempotent by `id` (never reorders or duplicates; existing IDs with changed text keep the first copy and are listed in `conflicts`), single `BEGIN IMMEDIATE` transaction, one private git commit per run |
 | Private git | `commit_import_run(message=None)` | Checkpoints WAL, initializes `.git` inside `BOTLOG_DIR` if needed, commits changes, returns commit hash + timestamp |
 | Read | `get_message(message_id, *, lane=None, public=False)` | Returns `None` for `legal=1` when caller is DeepSeek or public |
 | Read | `list_messages(*, conversation=None, source=None, since=None, until=None, limit=None, lane=None, public=False)` | Insertion/chain order (`rowid ASC`), legal-filtered |

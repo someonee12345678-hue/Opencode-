@@ -31,13 +31,38 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], int], ...] = (
     (re.compile(r"\bgsk_[A-Za-z0-9]{20,}\b"), 0),
     (re.compile(r"\bnvapi-[A-Za-z0-9_-]{20,}\b"), 0),
     (re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b"), 0),
+    (re.compile(r"\bAQ\.[A-Za-z0-9_.-]{15,}[A-Za-z0-9_-]"), 0),
     (re.compile(r"\bhf_[A-Za-z0-9]{20,}\b"), 0),
     (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"), 0),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), 0),
+    # Telegram bot tokens (<digits>:<token>)
+    (re.compile(r"\b\d{7,12}:[A-Za-z0-9_-]{25,}\b"), 0),
+    # Login inside a URL (scheme://name:pass@host)
+    (re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://([^/\s:@]*:[^/\s@]+)@"), 1),
     # JWT tokens
     (re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"), 0),
     # Bearer tokens (replace only the token value, preserving "Bearer ")
     (re.compile(r"\bBearer[ \t]+([A-Za-z0-9._~+/=-]{20,})"), 1),
+    # Explicit password assignments (PASSWORD=<value>, password is: <value>, "password": "<value>")
+    # Ordinary sentences containing the word "password" are left untouched.
+    (
+        re.compile(
+            r"(?i)\b(?:[a-z0-9_]*password|passwd|passphrase)[ \t]*=[ \t]*['\"]?([^\s'\",;]{3,})['\"]?"
+        ),
+        1,
+    ),
+    (
+        re.compile(
+            r"(?i)\b(?:[a-z0-9_]*password|passwd|passphrase)[ \t]+is[ \t]*[:=][ \t]*['\"]?([^\s'\",;]{3,})['\"]?"
+        ),
+        1,
+    ),
+    (
+        re.compile(
+            r"(?i)['\"]?(?:[a-z0-9_]*password|passwd|passphrase)['\"]?[ \t]*:[ \t]*['\"]([^'\"\s]{3,})['\"]"
+        ),
+        1,
+    ),
     # Explicit key/token assignments (replace only the secret value)
     (
         re.compile(
