@@ -396,3 +396,18 @@ the displayed report time in that browser as the next `since` checkpoint.
 It does not change controller state, and sample mode cannot change it. Other
 clients may pass an ISO-8601 timestamp to `/v1/morning-report?since=...` and
 manage their own checkpoint.
+
+### Routing by task type
+
+A job envelope can carry a `task_type` from T1 through T12 as defined in
+`research/architecture/CAPABILITY_MAP_2026-12.md`. The controller retains it
+in the stored envelope. Older producers may omit it and retain legacy
+routing. Producers should supply the task type when they know it.
+
+For typed jobs the router needs a matching measured certification in the
+lane's `capability_profile.measured` map. Records use bars version `v0`, a
+`CERT-` run ID, a score between zero and one, and an explicit
+`hard_gates_passed: true`. The score must be at least 95% of the best eligible
+certified score. The cheapest eligible tier is tried first, with existing
+routing order within a tier. Missing evidence returns `measure_first`.
+Published proxies and operational labels do not count as certification.

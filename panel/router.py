@@ -88,6 +88,22 @@ def _tripwire_alert(hits, job_id):
     post_alert_github(hits, where="panel router", job_id=job_id)
 
 
+def _certified_score(lane, task_type):
+    profile = lane.get("capability_profile")
+    if not isinstance(profile, dict) or profile.get("bars_version") != "v0":
+        return None
+    measured = profile.get("measured")
+    record = measured.get(task_type) if isinstance(measured, dict) else None
+    if not isinstance(record, dict) or record.get("hard_gates_passed") is not True:
+        return None
+    score = record.get("score")
+    run = record.get("run_id")
+    if (type(score) not in (int, float) or not 0 < score <= 1
+            or not isinstance(run, str) or not re.fullmatch(r"CERT-[A-Za-z0-9_.-]+", run)):
+        return None
+    return score
+
+
 class Router:
     def __init__(self, lanes, ledger, score_store=None, tripwire_alerter=None, clock=None):
         self.lanes = list(lanes)
@@ -262,6 +278,16 @@ class Router:
                 if lane.get("tier") in tiers
                 and (lane.get("tier") != policy["top_tier"] or policy["human_ok"] is True)
             ]
+        task_type = job.get("task_type")
+        if task_type is not None:
+            certified = [(lane, _certified_score(lane, task_type)) for lane in candidates]
+            best = max((score for _, score in certified if score is not None), default=None)
+            if best is None:
+                self._log("decision", None, job["kind"], "measure_first", "stalled",
+                          privacy=job["privacy"], reference=job["id"])
+                return {"status": "stalled", "reason": "measure_first"}
+            candidates = [lane for lane, score in certified
+                          if score is not None and score >= 0.95 * best]
         if measurements is not None and candidates and all(
             item["name"] in measurements for item in candidates
         ):
@@ -279,6 +305,9 @@ class Router:
                 key=lambda lane: (-self._routing_score(lane, job["kind"]),
                                   -self._honesty(lane), order[lane["name"]])
             )
+        if task_type is not None:
+            tiers_by_cost = {"cheap": 0, "standard": 1, "frontier": 2}
+            candidates.sort(key=lambda lane: tiers_by_cost.get(lane.get("tier"), 3))
         if preferred_lane is not None:
             preferred = next((lane for lane in candidates if lane["name"] == preferred_lane), None)
             if preferred is None:
