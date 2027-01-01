@@ -8,6 +8,7 @@ from math import isfinite
 from pathlib import Path
 
 from panel.envelope import KINDS
+from panel.task_types import validate_capability_profile
 
 
 OUTCOME_SCORES = {
@@ -639,6 +640,8 @@ def load_register(path=None, *, score_store=None):
             raise ValueError("lane switches must be boolean")
         if not isinstance(lane["automatic"], bool):
             raise ValueError("automatic must be boolean")
+        if "capability_profile" in lane:
+            validate_capability_profile(lane["capability_profile"])
         if "limits_v2" in lane:
             validate_limits_v2(lane["limits_v2"])
         if ("limits_v2" in lane and (not isinstance(lane.get("harness"), str)

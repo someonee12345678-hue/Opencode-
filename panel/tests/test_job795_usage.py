@@ -55,12 +55,12 @@ class Job795UsageTests(unittest.TestCase):
     def test_controller_uses_injected_connection_only_after_approval(self):
         from panel.controller import Controller
         from panel.register import load_register
-        from panel.tests.test_panel import job
+        from panel.tests.test_panel import fixture_register, job
         from panel.tests.test_router_executors import FakeGitHub
 
         with tempfile.TemporaryDirectory() as directory:
             github = FakeGitHub()
-            lanes = [lane for lane in load_register() if lane["name"] == "chatgpt"]
+            lanes = [lane for lane in fixture_register() if lane["name"] == "chatgpt"]
             controller = Controller(directory, lanes=lanes, meters={},
                                     status_path=Path(directory) / "status.md",
                                     approval_verifier=lambda _, proof: proof == "synthetic")

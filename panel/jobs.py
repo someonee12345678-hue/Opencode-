@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 from panel.envelope import KINDS, validate
+from panel.task_types import task_type, tier_rank
 from panel.critics import critic_author
 from panel.register import LaneScoreStore, default_lane_score_path, load_register
 from panel.router import Router
@@ -193,6 +194,14 @@ class JobStore:
                 "ALTER TABLE job_records ADD COLUMN notes "
                 "TEXT NOT NULL DEFAULT '[]'"
             )
+        if "task_type" not in columns:
+            self.db.execute("ALTER TABLE job_records ADD COLUMN task_type TEXT")
+            for job_id, encoded, envelope in self.db.execute(
+                    "SELECT id,job,envelope FROM job_records").fetchall():
+                original = json.loads(envelope or encoded)
+                if original:
+                    self.db.execute("UPDATE job_records SET task_type=? WHERE id=?",
+                                    (task_type(original), job_id))
         self.db.commit()
 
     def close(self):
@@ -304,6 +313,7 @@ class JobStore:
     def create(self, job, *, legal=True, branch=None, share_cleared=False):
         if not isinstance(job, dict) or not isinstance(job.get("id"), str) or not job["id"]:
             raise ValueError("job must have a nonempty id")
+        typed = task_type(job)
         envelope = None
         if job.get("version") == "adapter/1":
             validate(job)
@@ -331,7 +341,7 @@ class JobStore:
         )
         with self._lock, self.db:
             old = self.db.execute(
-                "SELECT job,envelope FROM job_records WHERE id=?", (job["id"],)
+                "SELECT job,envelope,task_type FROM job_records WHERE id=?", (job["id"],)
             ).fetchone()
             if old is None:
                 self.db.execute(
@@ -344,6 +354,8 @@ class JobStore:
                 )
             else:
                 old_job = json.loads(old[0])
+                if old[2] is not None and old[2] != typed:
+                    raise ValueError("job id already exists with a different task type")
                 if envelope is not None:
                     if old[1] is not None and old[1] != envelope:
                         raise ValueError("job id already exists with a different envelope")
@@ -359,6 +371,8 @@ class JobStore:
                     )
                 elif old_job != job:
                     raise ValueError("job id already exists with different content")
+            self.db.execute("UPDATE job_records SET task_type=? WHERE id=?",
+                            (typed, job["id"]))
         return self.get(job["id"])
 
     def _row(self, job_id):
@@ -366,7 +380,7 @@ class JobStore:
             "SELECT job,envelope,status,steps,active_step,step_lanes,results,tests,"
             "decisions,cost,checkpoints,context,branch,lane,lease_lane,lease_until,"
             "legal,created,updated,help_events,owner,owner_history,handoffs,"
-            "handoff_count,handoff_cap,stalled,notes FROM job_records WHERE id=?",
+            "handoff_count,handoff_cap,stalled,notes,task_type FROM job_records WHERE id=?",
             (job_id,),
         ).fetchone()
         if row is None:
@@ -376,7 +390,7 @@ class JobStore:
             "results", "tests", "decisions", "cost", "checkpoints", "context",
             "branch", "lane", "lease_lane", "lease_until", "legal", "created", "updated",
             "help_events", "owner", "owner_history", "handoffs",
-            "handoff_count", "handoff_cap", "stalled", "notes",
+            "handoff_count", "handoff_cap", "stalled", "notes", "task_type",
         )
         value = dict(zip(keys, row))
         for key in ("job", "steps", "step_lanes", "results", "tests", "decisions",
@@ -482,7 +496,7 @@ class JobStore:
             self.db.execute(
                 "UPDATE job_records SET job='{}',envelope=NULL,steps='[]',active_step=0,"
                 "step_lanes='{}',results='[]',tests='[]',decisions='[]',cost='{}',"
-                "checkpoints='[]',context='{}',branch=NULL,lane=NULL,lease_lane=NULL,"
+                "checkpoints='[]',context='{}',branch=NULL,lane=NULL,lease_lane=NULL,task_type=NULL,"
                 "lease_token=NULL,lease_until=NULL,owner=NULL,notes='[]',updated=? WHERE id=?",
                 (time.time(), job_id),
             )
@@ -507,6 +521,9 @@ class JobStore:
                 and target in {"panel", "laptop", "phone", "any"} else "any"
             )
             routed["privacy"] = routed.get("privacy", "public")
+        # A coding workflow's review is not certified merely by a T9 build.
+        if step_name.casefold() == "review":
+            routed["task_type"] = "T10" if routed["kind"] == "code" else "T7"
         author = critic_author(routed) if routed.get("version") == "adapter/1" else None
         author_provider = lane_map.get(author, {}).get("provider") if author else None
 
@@ -530,7 +547,7 @@ class JobStore:
                     or not router._eligible(lane, routed, legal, source_lane=source_lane)):
                 raise PermissionError("step lane is not eligible")
             return requested
-        router = Router(lanes, _NullLedger())
+        router = Router(lanes, _NullLedger(), score_store=self._score_store)
         candidates = [
             item for item in lanes
             if router._eligible(item, routed, legal, source_lane=source_lane)
@@ -553,7 +570,8 @@ class JobStore:
 
         candidates.sort(
             key=lambda item: (
-                -routing_score(item),
+                tier_rank(item), -routing_score(item),
+                -router._honesty(item),
                 next(index for index, value in enumerate(lanes)
                      if value["name"] == item["name"]),
             )
@@ -600,7 +618,8 @@ class JobStore:
                     else None
                 )
                 try:
-                    assigned = self._lane(record["job"], current["name"], requested,
+                    assigned = self._lane(dict(record["job"], task_type=record["task_type"]),
+                                          current["name"], requested,
                                           record["legal"], source_lane=source_lane)
                 except PermissionError:
                     if _LANE_ALIASES.get(requested, requested) == lane:
@@ -1425,7 +1444,8 @@ class JobStore:
                 if canonical.get("id") != job_id or self._queue_lane(canonical) != record["lease_lane"]:
                     raise ValueError("updated job must keep its identity and queue lane")
                 self.db.execute(
-                    "UPDATE job_records SET job=? WHERE id=?", (_encoded(canonical), job_id)
+                    "UPDATE job_records SET job=?,task_type=? WHERE id=?",
+                    (_encoded(canonical), task_type(canonical), job_id)
                 )
             self.db.execute(
                 "UPDATE job_records SET status='queued',lease_lane=NULL,lease_token=NULL,"

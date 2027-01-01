@@ -401,16 +401,22 @@ manage their own checkpoint.
 
 A job envelope can carry a `task_type` from T1 through T12 as defined in
 `research/architecture/CAPABILITY_MAP_2026-12.md`. The controller retains it
-in the stored envelope. Older producers may omit it and retain legacy
-routing. Producers should supply the task type when they know it.
+in the stored envelope. Older producers can omit it for envelope compatibility, but no longer
+bypass certification: code maps to T9, chat T12, scrape T2, report T6,
+health/control T11, code reviews T10, and conversation critics T7.
+Producers must declare the actual type for finer tasks (such as T5).
+The canonical job store records the derived type without changing signed
+envelopes, and the routing ledger includes the type in decision metadata.
 
-For typed jobs the router needs a matching measured certification in the
-lane's `capability_profile.measured` map. Records use bars version `v0`, a
+For every job the router needs a matching current measured certification in the
+lane's `capability_profile.measured` map and `tested: tested` status. Records use bars version `v0`, a
 `CERT-` run ID, a score between zero and one, and an explicit
-`hard_gates_passed: true`. The score must be at least 95% of the best eligible
-certified score. The cheapest eligible tier is tried first, with existing
+`hard_gates_passed: true`. The score must be at least 95% of the best current
+certified score in the roster. The cheapest eligible tier is tried first, with existing
 routing order within a tier. Missing evidence returns `measure_first`.
 Published proxies and operational labels do not count as certification.
+No new measurement is seeded here; unmeasured registered lanes must be
+certified with synthetic fixtures before model dispatch can resume.
 
 ### Nightly lane change check
 

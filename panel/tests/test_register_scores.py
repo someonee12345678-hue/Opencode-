@@ -1,3 +1,4 @@
+from panel.tests.test_panel import fixture_register
 from uuid import uuid4
 
 from panel.register import LaneScoreStore, load_register
@@ -37,6 +38,6 @@ def test_persisted_merge_ready_score_routes_by_lane_and_job_kind(tmp_path):
     restarted = LaneScoreStore(path)
     assert restarted.score("factory", "code") == 1.0
     assert restarted.score("factory", "chat") == 0.5
-    assert Router(load_register(), Ledger(), score_store=restarted).route(
+    assert Router(fixture_register(), Ledger(), score_store=restarted).route(
         _job("code"),
     ) == {"status": "selected", "lane": "factory"}

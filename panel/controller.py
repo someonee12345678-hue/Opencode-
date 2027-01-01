@@ -746,7 +746,8 @@ class Controller:
         lane = next((item for item in self.lanes if item["name"] == lane_name), None)
         if lane is None or lane.get("provider") == "deepseek":
             return False
-        candidate_router = Router([lane], self.router.ledger, score_store=self.score_store)
+        candidate_router = Router([lane], self.router.ledger, score_store=self.score_store,
+                                  capability_roster=self.lanes)
         decision = candidate_router.route(
             job, legal=True, approved_by=job["approval"] if approved else None,
         )
@@ -991,7 +992,7 @@ class Controller:
             router = Router(
                 available_lanes,
                 self.router.ledger,
-                score_store=self.score_store,
+                score_store=self.score_store, capability_roster=configured_lanes,
             )
             with self.db:
                 cursor = self.db.execute(
@@ -1027,7 +1028,8 @@ class Controller:
                     if status == "failed" and reconciled.get("retry_safe") is True:
                         available_lanes = [lane for lane in available_lanes
                                            if lane["name"] != previous_lane]
-                        router = Router(available_lanes, self.router.ledger)
+                        router = Router(available_lanes, self.router.ledger, score_store=self.score_store,
+                                        capability_roster=configured_lanes)
                     else:
                         if status == "failed":
                             status = "uncertain"

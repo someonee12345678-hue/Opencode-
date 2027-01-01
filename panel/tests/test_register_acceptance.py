@@ -50,6 +50,11 @@ class RegisterMergeTests(unittest.TestCase):
 
 class SuccessMeaningTests(unittest.TestCase):
     def setUp(self):
+        from unittest.mock import patch
+        from panel.tests.test_panel import fixture_register
+        guard = patch("panel.jobs.load_register", side_effect=fixture_register)
+        guard.start()
+        self.addCleanup(guard.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = JobStore(Path(self.tmp.name) / "jobs.sqlite3")

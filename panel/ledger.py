@@ -12,7 +12,7 @@ class Ledger:
         self.path = Path(path)
 
     def append(self, *, event, lane, kind, privacy="unknown", error, next_action,
-               reference=None, occurred_at=None, measurement=None, runner_up=None):
+               reference=None, occurred_at=None, measurement=None, runner_up=None, task_type=None):
         if occurred_at is None:
             timestamp = datetime.now(timezone.utc).isoformat()
         else:
@@ -34,6 +34,11 @@ class Ledger:
             "error": error,
             "next": next_action,
         }
+        if task_type is not None:
+            from panel.task_types import TASK_TYPES
+            if task_type not in TASK_TYPES:
+                raise ValueError("invalid task type")
+            record["task_type"] = task_type
         if event == "decision":
             record.update(decision_id=str(uuid4()), runner_up=runner_up,
                           reason_code=error or next_action or "unspecified")
