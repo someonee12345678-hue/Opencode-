@@ -411,3 +411,19 @@ lane's `capability_profile.measured` map. Records use bars version `v0`, a
 certified score. The cheapest eligible tier is tried first, with existing
 routing order within a tier. Missing evidence returns `measure_first`.
 Published proxies and operational labels do not count as certification.
+
+### Nightly lane change check
+
+A factory deployment can pass a writable register and an injected public
+HTTPS fetcher as `watch_register` and `watch_fetch` to `FactoryApp`. The
+worker checks each configured source once per UTC day. A lane can list
+`{kind, url}` entries in `watch`. Supported kinds are `rss`, `atom`,
+`status`, `changelog`, `page` and `github_releases`. GitHub release sources
+use the JSON releases endpoint. Other lanes can omit the list.
+
+The first successful check establishes a baseline. A source change
+invalidates the lane’s test status and queues a deduplicated synthetic retest.
+The trusted measurement path can call
+`app.change_watcher.record_result(job_id, limits)` with validated evidence
+from that retest. Use the same writable register for consumers that need the
+updated evidence. Deployments without both injected inputs do not poll.
