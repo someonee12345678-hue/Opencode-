@@ -2,6 +2,13 @@
 
 const screens = ["nodes", "queue", "swarm", "approvals", "usage", "logs", "morning-report",
   "projects", "bots", "fix-it", "conductor", "health", "context", "flows"];
+const groups = {
+  "catch-up": ["morning-report", "approvals"],
+  map: ["nodes", "swarm", "flows", "conductor"],
+  problems: ["fix-it"],
+  work: ["queue", "projects", "bots", "usage"]
+};
+const groupFor = name => Object.keys(groups).find(group => groups[group].includes(name));
 const sources = ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"];
 const sample = document.querySelector("#sample");
 const connection = document.querySelector("#connection");
@@ -23,6 +30,7 @@ let generation = 0;
 let checkpoint = null;
 const steeringDrafts = new Map();
 const takeoverDrafts = new Map();
+const expandedJobs = new Set();
 try {
   checkpoint = localStorage.getItem("panel-report-checkpoint");
 } catch (_) {
@@ -674,7 +682,15 @@ function renderMission(name, data) {
         button.addEventListener("click", async () => { connection.textContent = await requestTakeover(job.job_id, select.value); });
         container.append(select, button);
       }
-      parent.append(container);
+      const fold = element("details", undefined, "swarm-job");
+      const summary = element("summary", `${job.job_id} — ${job.status ?? "unknown"}`);
+      fold.open = expandedJobs.has(job.job_id);
+      summary.addEventListener("click", () => {
+        if (fold.open) expandedJobs.delete(job.job_id);
+        else expandedJobs.add(job.job_id);
+      });
+      fold.append(summary, container);
+      parent.append(fold);
       const descendants = children.get(job.job_id) ?? [];
       if (descendants.length) {
         const branch = element("div", undefined, "swarm-children");
@@ -683,9 +699,10 @@ function renderMission(name, data) {
           for (const child of descendants.slice(20)) suppress(child);
           branch.append(element("p", `${descendants.length - 20} additional helper(s) not shown (limit 20 per coordinator).`));
         }
-        parent.append(branch);
+        fold.append(branch);
       }
     }
+    for (const id of expandedJobs) if (!byId.has(id)) expandedJobs.delete(id);
     if (!jobs.length) content.append(element("p", "No swarm jobs available."));
     for (const job of jobs) if (!job.parent_id || !byId.has(job.parent_id)) showJob(job, content);
     for (const job of jobs) showJob(job, content);
@@ -816,6 +833,20 @@ async function refresh() {
     }
   }
   const data = Object.fromEntries(results.filter(result => !result.error).map(result => [result.name, result.data]));
+  const stallStatus = document.querySelector("#stall-status");
+  const stallOpen = document.querySelector("#stall-open");
+  if (stallStatus && stallOpen) {
+    const source = results.find(result => result.name === "stalled");
+    const items = source?.data?.items;
+    const count = Array.isArray(items) ? items.length : null;
+    const line = !Array.isArray(items) ? "Stall status unavailable." :
+      count ? `${count} stall${count === 1 ? " — " + (items[0].type ?? "source") + ": " + (items[0].id ?? "unknown") : "s"}${source.stale ? " (cached)" : ""}` :
+      source.stale ? "Stall status cached — current state unknown." : "";
+    const text = line && isSample ? `Sample: ${line}` : line;
+    if (stallStatus.textContent !== text) stallStatus.textContent = text;
+    stallStatus.className = count ? "status-problem" : "status-unknown";
+    stallOpen.hidden = !count;
+  }
   renderCommandSuggestions(data);
   for (const name of ["swarm", "projects", "bots", "fix-it", "conductor", "health", "context"]) {
     const needed = {swarm: ["queue", "nodes", "lanes"], projects: ["queue", "logs"], bots: ["nodes", "lanes"],
@@ -830,14 +861,33 @@ async function refresh() {
 }
 
 function selectScreen(name) {
+  if (Object.hasOwn(groups, name)) name = groups[name][0];
+  if (!screens.includes(name)) return;
+  const group = groupFor(name);
   for (const button of document.querySelectorAll("nav button")) {
-    if (button.dataset.tab === name) button.setAttribute("aria-current", "page");
+    if (button.dataset.tab === group) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
+  for (const button of document.querySelectorAll("[data-view]")) {
+    button.hidden = button.dataset.group !== group;
+    if (button.dataset.view === name) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  const views = document.querySelector("#group-views");
+  if (views) views.hidden = !group || groups[group].length === 1;
   for (const screen of screens) document.getElementById(screen).hidden = screen !== name;
+  const menu = document.querySelector("#more-menu");
+  const toggle = document.querySelector("#more-button");
+  if (menu && toggle) {
+    menu.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+  }
 }
 for (const button of document.querySelectorAll("nav button")) {
   button.addEventListener("click", () => selectScreen(button.dataset.tab));
+}
+for (const button of document.querySelectorAll("[data-view]")) {
+  button.addEventListener("click", () => selectScreen(button.dataset.view));
 }
 const moreButton = document.querySelector("#more-button");
 const moreMenu = document.querySelector("#more-menu");
@@ -848,23 +898,23 @@ if (moreButton && moreMenu) {
     moreButton.setAttribute("aria-expanded", String(opening));
   });
   for (const button of document.querySelectorAll("[data-more-tab]")) {
-    button.addEventListener("click", () => {
-      const name = button.dataset.moreTab;
-      if (!name) return;
-      for (const other of document.querySelectorAll("nav button")) other.removeAttribute("aria-current");
-      for (const screenName of screens) {
-        const section = document.getElementById(screenName);
-        if (section) section.hidden = screenName !== name;
-      }
+    button.addEventListener("click", () => selectScreen(button.dataset.moreTab));
+  }
+  moreMenu.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
       moreMenu.hidden = true;
       moreButton.setAttribute("aria-expanded", "false");
-    });
-  }
+      moreButton.focus();
+    }
+  });
 }
+document.querySelector("#stall-open")?.addEventListener("click", () => selectScreen("problems"));
+selectScreen("catch-up");
 sample.addEventListener("change", () => {
   if (sample.checked) {
     steeringDrafts.clear();
     takeoverDrafts.clear();
+    expandedJobs.clear();
   }
   else replayOffline();
   const pending = refresh();
@@ -2435,6 +2485,9 @@ events.addEventListener("queue_changed", () => {
     if (flowUI && !document.querySelector("#flows").hidden && token.value) refreshFlowRuns();
   }
 });
+for (const event of ["flow_stalled", "health_changed"]) {
+  events.addEventListener(event, () => { if (!sample.checked) return refresh(); });
+}
 events.addEventListener("flow_run_changed", () => {
   if (!sample.checked && flowUI && !document.querySelector("#flows").hidden && token.value) {
     return refreshFlowRuns();

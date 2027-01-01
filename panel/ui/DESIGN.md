@@ -1,13 +1,17 @@
 # Panel design
 
-The six bottom tabs—Nodes, Queue, Approvals, Usage, Logs and Morning report—
-stay in a fixed bar within thumb reach. At 360 pixels wide, all six fit in one
-row without sideways scrolling. Buttons and the sample-data control have at least
-48 pixels of height. The bar leaves room for the phone's bottom safe area;
-content wraps instead of scrolling sideways.
-Projects, Bots, Fix-it, Conductor, Health, Context and Flows remain available
-from a separate More menu outside the six-tab bottom bar.
-
+The four bottom tabs — Catch-up, Map, Problems and Work — stay in a fixed
+bar within thumb reach. At 360 pixels wide they fit on one row, with at least
+48-pixel tap targets and room for the phone's bottom safe area. Content wraps.
+The group view buttons expose existing views without removing their controls:
+Catch-up: Report and Approvals; Map: Nodes, Job tree, Flows and Conductor;
+Problems: Fix-it; Work: Queue, Projects, Bots and Usage. The ⋮ menu contains
+Logs, Health and Context. A job tree starts folded; tap a job's plain summary
+to see details and its helpers. A current stall count is visible on every tab
+and links to Problems; cached or unavailable status is marked as such.
+The existing polling and event connection remain active, including flow stall
+and health events.
+ 
 Cards put attention, problems and unseen nodes before quiet successes where
 the available data allows it. The same colours mean OK, attention, problem and
 unknown throughout; words remain visible, so colour is never the only clue.

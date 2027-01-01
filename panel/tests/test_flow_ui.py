@@ -375,6 +375,8 @@ setImmediate(async () => {
       {node_id: "out", kind: "output", state: "started"}
     ]
   }];
+  context.selectScreen("flows");
+  assert.equal(sections.flows.hidden, false, "live run events are tested while Map › Flows is open");
   const readsBeforeRuntimeEvent = apiRequests.filter(item =>
     item.path === "/v1/flows/imported-flow/runs").length;
   await eventListeners.flow_run_changed();
