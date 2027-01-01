@@ -36,9 +36,7 @@
       <p id="stall-status" role="status" aria-live="polite"></p>
       <button id="stall-open" type="button" hidden>Open Problems</button>
     </div>
-    <div id="group-views" role="group" aria-label="Views in the selected tab">
-      <button type="button" data-group="catch-up" data-view="morning-report" aria-current="page">Report</button>
-      <button type="button" data-group="catch-up" data-view="approvals">Approvals</button>
+    <div id="group-views" hidden role="group" aria-label="Views in the selected tab">
       <button type="button" data-group="map" data-view="nodes" hidden>Nodes</button>
       <button type="button" data-group="map" data-view="swarm" hidden>Job tree</button>
       <button type="button" data-group="map" data-view="flows" id="flows-tab" hidden>Flows</button>
@@ -76,24 +74,31 @@
     <div id="offline-status" role="status"></div>
     <section id="nodes" hidden><h2>Nodes</h2><div class="content"></div></section>
     <section id="queue" hidden><h2>Queue</h2><div class="content"></div></section>
-    <section id="approvals" hidden>
-      <h2>Approvals</h2>
-      <div class="pairing">
+    <section id="morning-report">
+      <h2>Catch-up</h2>
+      <label for="report-window">Since you left</label>
+      <select id="report-window">
+        <option value="8h">Last 8 hours</option>
+        <option value="48h">Last 2 days</option>
+        <option value="read" disabled>Since last marked read</option>
+      </select>
+      <p>Sample data uses its recorded window. Live reports show the actual start and end below.</p>
+      <div class="content"></div>
+      <button id="mark-read" type="button">Mark report read</button>
+    </section>
+    <section id="approvals">
+      <h2>Needs your answer</h2>
+      <details class="pairing">
+        <summary>Connect or forget write access</summary>
         <label for="paired">Paired write token</label>
         <input id="paired" type="password" autocomplete="off">
         <button id="forget-token" type="button">Forget token</button>
         <p>The token is stored in this browser on this device and sent only with panel requests that need it. Use only on a trusted device; choose “Forget token” to remove it.</p>
-      </div>
+      </details>
       <div class="content"></div>
     </section>
     <section id="usage" hidden><h2>Usage</h2><div class="content"></div></section>
     <section id="logs" hidden><h2>Logs</h2><div class="content"></div></section>
-    <section id="morning-report">
-      <h2>Morning report</h2>
-      <p>Shows available metadata since the last report marked read on this browser, or the last 24 hours.</p>
-      <div class="content"></div>
-      <button id="mark-read" type="button">Mark report read</button>
-    </section>
     <section id="swarm" hidden><h2>Swarm</h2><p>Current jobs and the nodes reporting them. Select a destination lane to request approval for a takeover, not an immediate handoff.</p><div class="content"></div></section>
     <section id="projects" hidden><h2>Projects</h2><div class="content"></div></section>
     <section id="bots" hidden><h2>Bots</h2><div class="content"></div></section>

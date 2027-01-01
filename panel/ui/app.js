@@ -20,6 +20,7 @@ const tokenPromptInput = document.querySelector("#token-prompt-input");
 const tokenPromptError = document.querySelector("#token-prompt-error");
 const tokenPromptCancel = document.querySelector("#token-prompt-cancel");
 const markRead = document.querySelector("#mark-read");
+const reportWindow = document.querySelector("#report-window");
 const commandForm = document.querySelector("#command-form");
 const commandInput = document.querySelector("#command");
 const commandStatus = document.querySelector("#command-status");
@@ -36,6 +37,31 @@ try {
 } catch (_) {
   // The report still works for the default window without browser storage.
 }
+function validReportTime(value) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) &&
+    Date.parse(value) <= Date.now();
+}
+if (!validReportTime(checkpoint)) checkpoint = null;
+let reportSince = checkpoint ?? new Date(Date.now() - 8 * 3600000).toISOString();
+function setReportWindow(mode) {
+  if (mode === "read" && checkpoint) reportSince = checkpoint;
+  else {
+    const hours = mode === "48h" ? 48 : 8;
+    reportSince = new Date(Date.now() - hours * 3600000).toISOString();
+  }
+}
+function updateReportWindow() {
+  if (!reportWindow) return;
+  // The third option preserves the existing mark-read checkpoint behaviour.
+  const readOption = reportWindow.options?.[2];
+  if (readOption) readOption.disabled = !checkpoint;
+  reportWindow.value = checkpoint ? "read" : "8h";
+}
+updateReportWindow();
+reportWindow?.addEventListener("change", () => {
+  setReportWindow(reportWindow.value);
+  return refresh();
+});
 function showTokenPromptError(message) {
   tokenPromptError.textContent = message;
   tokenPromptError.hidden = !message;
@@ -480,7 +506,7 @@ function render(name, data) {
     }
   }
   if (name === "approvals") {
-    approvalItems(content, data.approvals);
+    approvalItems(content, data.approvals.filter(item => item.status === "pending"));
   }
   if (name === "usage") {
     if (!data.lanes.length) content.append(element("p", "No metered lanes available."));
@@ -609,15 +635,17 @@ function render(name, data) {
     }
     content.append(summary);
     content.append(card("Report window", {since: data.since, generated_at: data.generated_at}));
+    content.append(element("h3", "What moved"));
     for (const [key, title] of [
       ["jobs_run", "Jobs run"], ["pull_requests_opened", "Pull requests opened"],
-      ["scrape_results", "Scrape results"], ["failures", "Failures"], ["stalls", "Stalls"],
-      ["logs", "Routing logs (last 1000 records)"]
+      ["scrape_results", "Scrape results"], ["failures", "Failures"], ["stalls", "Stalls"]
     ]) {
       content.append(element("h3", title));
       if (data[key] === null) content.append(element("p", "Unknown — source unavailable or not recorded."));
       else showItems(content, data[key], title);
     }
+    content.append(element("h3", "What fixed itself"));
+    content.append(element("p", "Automatic recovery is not recorded by this API.", "status-unknown"));
     content.append(element("h3", "Lane measurements"));
     const measurements = data.lane_measurements;
     if (!measurements || measurements.available !== true || !Array.isArray(measurements.measurements)) {
@@ -806,10 +834,11 @@ async function refresh() {
   const current = ++generation;
   const isSample = sample.checked;
   markRead.disabled = isSample;
+  if (reportWindow) reportWindow.disabled = isSample;
   const results = await Promise.all(sources.map(async name => {
     let path = isSample ? `/fixtures/${name}.json` : `/v1/${name}`;
-    if (!isSample && name === "morning-report" && checkpoint) {
-      path += `?since=${encodeURIComponent(checkpoint)}`;
+    if (!isSample && name === "morning-report") {
+      path += `?since=${encodeURIComponent(reportSince)}`;
     }
     try {
       const response = await fetch(path, {cache: "no-store"});
@@ -874,8 +903,11 @@ function selectScreen(name) {
     else button.removeAttribute("aria-current");
   }
   const views = document.querySelector("#group-views");
-  if (views) views.hidden = !group || groups[group].length === 1;
-  for (const screen of screens) document.getElementById(screen).hidden = screen !== name;
+  if (views) views.hidden = !group || group === "catch-up" || groups[group].length === 1;
+  for (const screen of screens) {
+    document.getElementById(screen).hidden = group === "catch-up" ?
+      !groups[group].includes(screen) : screen !== name;
+  }
   const menu = document.querySelector("#more-menu");
   const toggle = document.querySelector("#more-button");
   if (menu && toggle) {
@@ -939,11 +971,13 @@ window.addEventListener("online", replayOffline);
 window.addEventListener("panel-offline-queue", event => showOfflineQueue(event.detail));
 replayOffline();
 markRead.addEventListener("click", () => {
-  if (!reportTime || sample.checked) return;
+  if (!validReportTime(reportTime) || sample.checked) return;
   try {
     localStorage.setItem("panel-report-checkpoint", reportTime);
     checkpoint = reportTime;
-    refresh();
+    setReportWindow("read");
+    updateReportWindow();
+    return refresh();
   } catch (_) {
     connection.textContent = "Could not save the report checkpoint in this browser.";
   }

@@ -20,7 +20,7 @@ GROUPS = {
     "problems": ["fix-it"],
     "work": ["queue", "projects", "bots", "usage"],
 }
-SECTIONS = ["nodes", "queue", "approvals", "usage", "logs", "morning-report",
+SECTIONS = ["nodes", "queue", "morning-report", "approvals", "usage", "logs",
             "swarm", "projects", "bots", "fix-it", "conductor", "health", "context", "flows"]
 
 
@@ -68,8 +68,8 @@ class PanelUITests(unittest.TestCase):
         self.assertEqual(page.more_tabs, MORE_SCREENS)
         self.assertTrue(page.more_button)
         self.assertEqual(page.sections, SECTIONS)
-        self.assertEqual(page.views, {view: group for group, views in GROUPS.items() for view in views})
-        self.assertEqual(set(page.sections), set(page.views) | set(page.more_tabs))
+        self.assertEqual(page.views, {view: group for group, views in GROUPS.items() if group != "catch-up" for view in views})
+        self.assertEqual(set(page.sections), set(page.views) | set(page.more_tabs) | set(GROUPS["catch-up"]))
         self.assertIn("stall-status", page.ids)
         self.assertTrue(page.resources)
         for resource in page.resources:
@@ -278,7 +278,7 @@ class Node {
   dispatchEvent() {}
 }
 const tabs = navScreens.map(name => { const n = new Node("button"); n.dataset.tab = name; return n; });
-const views = Object.entries(groups).flatMap(([group, names]) => names.map(name => {
+const views = Object.entries(groups).filter(([group]) => group !== "catch-up").flatMap(([group, names]) => names.map(name => {
   const n = new Node("button"); n.dataset.view = name; n.dataset.group = group; return n;
 }));
 const menuTabs = moreScreens.map(name => { const n = new Node("button"); n.dataset.moreTab = name; return n; });
@@ -288,7 +288,7 @@ const controls = Object.fromEntries([
   "sample", "connection", "paired", "forget-token", "mark-read", "token-prompt",
   "token-prompt-form", "token-prompt-input", "token-prompt-error", "token-prompt-cancel",
   "command-form", "command", "command-status", "offline-status", "commands",
-  "stall-status", "stall-open", "group-views", "more-button", "more-menu"
+  "stall-status", "stall-open", "group-views", "more-button", "more-menu", "report-window"
 ].map(name => [name, new Node()]));
 let postError = null;
 const document = {
@@ -312,6 +312,7 @@ const fixture = {
     {id: "example", kind: "example", status: "pending",
       requested_by: "Panel API", approval_effect: "Enable the selected lane.",
       approval_source: "panel_action"},
+    {id: "completed-example", kind: "outbound_send", status: "approved"},
     {id: "controller-example", kind: "code", status: "pending",
       requested_by: "Flow flow-example", approval_effect: "Run the approved flow task.",
       approval_source: "controller"}
@@ -351,7 +352,7 @@ const context = {
       if (postError) return postError;
       return {ok: true, json: async () => ({})};
     }
-    const name = path.split("/").pop().replace(".json", "").split("?")[0];
+    const name = path.split("?")[0].split("/").pop().replace(".json", "");
     return {ok: true, headers: {get: () => stale ? "1" : null}, json: async () => fixture[name]};
   },
   EventSource: class { constructor(path) { local(path); } addEventListener(name, callback) { eventHandlers[name] = callback; } },
@@ -409,6 +410,27 @@ setImmediate(async () => {
   fixture.stalled.items = [];
   await eventHandlers.health_changed();
   assert.equal(controls["stall-open"].hidden, true);
+  tabs[0].click();
+  assert.equal(sections.approvals.hidden, false);
+  assert.equal(sections["morning-report"].hidden, false);
+  assert.equal(controls["group-views"].hidden, true);
+  assert.equal(contents.approvals.children.length, 2, "only pending approvals shown");
+  const recent = requests.filter(path => typeof path === "string" && path.startsWith("/v1/morning-report?since=")).at(-1);
+  assert(recent, "default catch-up requests an explicit since window");
+  const recentSince = new Date(decodeURIComponent(recent.split("=")[1])).getTime();
+  assert(Math.abs(Date.now() - recentSince - 8*3600000) < 10000);
+  controls["report-window"].value = "48h";
+  await controls["report-window"].listeners.change();
+  const longer = requests.filter(path => typeof path === "string" && path.startsWith("/v1/morning-report?since=")).at(-1);
+  assert(Math.abs(Date.now() - new Date(decodeURIComponent(longer.split("=")[1])).getTime() - 48*3600000) < 10000);
+  assert(contents["morning-report"].children.some(child => child.textContent === "Automatic recovery is not recorded by this API."));
+  assert(!JSON.stringify(contents["morning-report"].children).includes("Routing logs (last 1000 records)"));
+  fixture["morning-report"].generated_at = new Date(Date.now()-1000).toISOString();
+  await context.refresh();
+  await controls["mark-read"].listeners.click();
+  assert.equal(controls["report-window"].value, "read");
+  assert.equal(storage.get("panel-report-checkpoint"), fixture["morning-report"].generated_at);
+  assert(requests.some(path => path === "/v1/morning-report?since=" + encodeURIComponent(fixture["morning-report"].generated_at)));
   assert.equal(contents.nodes.children[0].children[1].children[1].textContent, "unseen");
   assert.equal(contents.usage.children[0].children[0].textContent, "low");
   assert(contents.usage.children[0].children.some(child => child.tag === "progress"));
@@ -564,7 +586,7 @@ setImmediate(async () => {
   assert(sampleActions.children[2].disabled);
   assert(requests.includes("/v1/events"));
   for (const name of ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"]) {
-    assert(requests.includes(`/v1/${name}`));
+    assert(requests.some(path => path === `/v1/${name}` || (typeof path === "string" && path.startsWith(`/v1/${name}?`))));
     assert(requests.includes(`/fixtures/${name}.json`));
   }
   controls.sample.checked = false;
