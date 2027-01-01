@@ -300,3 +300,10 @@ counted from the commits on `chatgpt/wake`, shared by the server workflow
 and the phone trigger. Over the limit means wait for the next slot, not
 fail. A step with no result by its deadline falls back to the backup lane
 (the ChatGPT lane's registered backup) through the panel router.
+
+### Routing authority
+
+The panel router owns lane selection, qualification, approval and fallback.
+The OpenCode model lanes stay off. LiteLLM is an option for API-lane
+cooldowns later. Any such integration must use the panel's lane decisions
+and preserve its approval and privacy checks.

@@ -6,6 +6,7 @@ from uuid import UUID
 
 
 KINDS = frozenset({"chat", "code", "scrape", "health", "control", "report"})
+TASK_TYPES = frozenset(f"T{number}" for number in range(1, 13))
 FIELDS = frozenset({
     "version", "id", "kind", "target", "privacy", "payload", "payload_ref",
     "priority", "idempotency_key", "deadline", "approval", "reply_to", "created",
@@ -37,8 +38,11 @@ def _timestamp(value):
 
 def validate(envelope):
     """Validate an envelope; return it unchanged or raise ValueError."""
-    if not isinstance(envelope, dict) or set(envelope) - (FIELDS | {"sig", "parent_id"}):
+    if not isinstance(envelope, dict) or set(envelope) - (FIELDS | {"sig", "parent_id", "task_type"}):
         raise ValueError("invalid envelope fields")
+    if "task_type" in envelope and (not isinstance(envelope["task_type"], str)
+                                    or envelope["task_type"] not in TASK_TYPES):
+        raise ValueError("invalid task type")
     if FIELDS - set(envelope):
         raise ValueError("missing envelope fields")
     if envelope["version"] != "adapter/1":
