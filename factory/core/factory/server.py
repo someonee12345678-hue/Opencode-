@@ -362,6 +362,7 @@ class FactoryApp:
             self.fingerprints,
             self.ledger,
             None,
+            feedback_source=self._routing_disagreements,
         )
         phone = config.get("phone_bridge", {})
         if phone:
@@ -680,10 +681,24 @@ class FactoryApp:
                 str(exc),
             )
         proposal = self.self_audit.run()
+        proposals = self.self_audit.feedback_proposals()
         if proposal is not None:
-            if not self.queue.contains(proposal["id"]):
-                self.queue.enqueue(proposal)
+            proposals.append(proposal)
+        for item in proposals:
+            if not self.queue.contains(item["id"]):
+                self.queue.enqueue(item)
         return result
+
+    @staticmethod
+    def _routing_disagreements():
+        try:
+            from panel.register import LaneScoreStore, default_lane_score_path
+            path = default_lane_score_path()
+            if path.is_file():
+                return LaneScoreStore(path).repeated_disagreements()
+        except (ImportError, OSError):
+            pass
+        return []
 
     def _run_browser_job(self, job):
         if not self.browser_lane_enabled or self.browser_lane is None:

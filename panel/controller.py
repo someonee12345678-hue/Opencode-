@@ -14,6 +14,7 @@ import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import UUID, uuid5
 
 from panel.envelope import PHONE_HEARTBEAT_FIELDS, validate, validate_phone_heartbeat_fields
 from panel.critics import critic_author
@@ -485,7 +486,7 @@ class Controller:
             requested_by=requested_by,
         )
 
-    def _submit(self, job, *, flow_policy=None, requested_by=None):
+    def _submit(self, job, *, flow_policy=None, requested_by=None, preferred_lane=None):
         validate(job)
         author = critic_author(job)
         if author is not None and author not in self.router.by_name:
@@ -511,9 +512,9 @@ class Controller:
             try:
                 self.db.execute(
                     "INSERT INTO jobs(id,idempotency_key,envelope,state,created,progress,"
-                    "requested_by,approval_effect) VALUES(?,?,?,?,?,?,?,?)",
+                    "requested_by,approval_effect,takeover_lane) VALUES(?,?,?,?,?,?,?,?,?)",
                     (job["id"], job["idempotency_key"], json.dumps(job, allow_nan=False),
-                     "approval" if hold else "queued", now, now, requester, effect),
+                     "approval" if hold else "queued", now, now, requester, effect, preferred_lane),
                 )
                 if flow_policy is not None:
                     self.db.execute(
@@ -681,6 +682,47 @@ class Controller:
                 listener()
             except Exception:
                 pass
+
+    def decision_feedback(self, decision_id, verdict, lane=None, reason=None):
+        decision = next((row for row in self.router.ledger.decisions()
+                         if row["decision_id"] == decision_id), None)
+        if decision is None:
+            raise LookupError("decision unavailable")
+        if verdict not in ("agree", "disagree"):
+            raise ValueError("invalid verdict")
+        if reason is not None and (not isinstance(reason, str) or len(reason) > 240
+                                   or not reason.isprintable()):
+            raise ValueError("invalid reason")
+        rerun = None
+        if verdict == "disagree":
+            lane = lane or decision["runner_up"]
+            if not isinstance(lane, str) or lane not in self.router.by_name or not self.router.by_name[lane]["on"]:
+                raise ValueError("choose an available lane")
+            row = self.db.execute(
+                "SELECT envelope,state FROM jobs WHERE id=?", (decision.get("reference"),)
+            ).fetchone()
+            if row is None or row[1] not in {"done", "blocked", "failed"}:
+                raise ValueError("job cannot be safely rerun")
+            original = json.loads(row[0])
+            if original["privacy"] != "public" or original["kind"] == "control" or "sig" in original:
+                raise ValueError("job cannot be safely rerun")
+            if original["deadline"] is not None and datetime.fromisoformat(
+                    original["deadline"].replace("Z", "+00:00")) <= self.clock():
+                raise ValueError("job deadline has expired")
+            if self.db.execute("SELECT 1 FROM flow_job_policy WHERE job_id=?",
+                               (original["id"],)).fetchone() is not None:
+                raise ValueError("flow jobs must be rerun from their flow")
+            retry_id = str(uuid5(UUID(original["id"]), "decision-feedback"))
+            rerun = {**original, "id": retry_id, "idempotency_key": retry_id,
+                     "parent_id": original["id"], "created": _stamp(self.clock()),
+                     "approval": "micah"}
+        self.score_store.record_decision_feedback(
+            decision_id, decision["reason_code"], verdict, lane, reason)
+        if rerun is not None and not self.db.execute(
+                "SELECT 1 FROM jobs WHERE id=?", (rerun["id"],)).fetchone():
+            self._submit(rerun, requested_by="micah", preferred_lane=lane)
+        return {"decision_id": decision_id, "verdict": verdict,
+                "rerun_job_id": rerun["id"] if rerun is not None else None}
 
     def takeover(self, job_id, lane_name):
         """Atomically queue a stalled public job for a router-validated lane.

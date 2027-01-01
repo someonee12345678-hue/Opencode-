@@ -193,10 +193,10 @@ class Router:
             return False
         return True
 
-    def _log(self, event, lane, kind, error=None, next_action=None, *, privacy, reference=None):
+    def _log(self, event, lane, kind, error=None, next_action=None, *, privacy, reference=None, runner_up=None):
         self.ledger.append(
             event=event, lane=lane, kind=kind, privacy=privacy,
-            error=error, next_action=next_action, reference=reference,
+            error=error, next_action=next_action, reference=reference, runner_up=runner_up,
         )
 
     def route(self, job, *, execute=None, allowance=None, legal=True,
@@ -214,7 +214,7 @@ class Router:
             # B30 tripwire: refuse the call and stop the job before any
             # lane sees it; alert on a `tripwire` issue (best-effort).
             self._log("decision", None, job["kind"], "tripwire_decoy", "stalled",
-                      privacy=job["privacy"])
+                      privacy=job["privacy"], reference=job["id"])
             try:
                 self.tripwire_alerter(decoy_hits, job.get("id"))
             except Exception:
@@ -229,17 +229,17 @@ class Router:
             job["deadline"].replace("Z", "+00:00")
         ) <= datetime.now(timezone.utc):
             self._log("decision", None, job["kind"], "deadline_expired", "stalled",
-                      privacy=job["privacy"])
+                      privacy=job["privacy"], reference=job["id"])
             return {"status": "stalled", "reason": "deadline_expired"}
         if job["kind"] == "control" and (
             verify_signature is None or not verify_signature(job)
         ):
             self._log("decision", None, job["kind"], "signature_unverified", "stalled",
-                      privacy=job["privacy"])
+                      privacy=job["privacy"], reference=job["id"])
             return {"status": "stalled", "reason": "signature_unverified"}
         if job["approval"] != "none" and approved_by != job["approval"]:
             self._log("decision", None, job["kind"], "approval_required", "needs_approval",
-                      privacy=job["privacy"])
+                      privacy=job["privacy"], reference=job["id"])
             return {"status": "needs_approval", "approval": job["approval"]}
 
         author_provider = self.by_name[author].get("provider") if author else None
@@ -309,7 +309,7 @@ class Router:
                     exhausted = False
                 if exhausted:
                     self._log("decision", name, job["kind"], "allowance_exhausted", next_lane,
-                              privacy=job["privacy"])
+                              privacy=job["privacy"], reference=job["id"], runner_up=next_lane if candidates else None)
                     continue
             queue_executor = (github if lane.get("harness") in {"chatgpt_wake", "github_lane"}
                               and name in {"chatgpt", "muse"} else None)
@@ -321,7 +321,7 @@ class Router:
                     continue
                 if job["approval"] != "micah" or approved_by != "micah":
                     self._log("decision", name, job["kind"], "approval_required",
-                              "needs_approval", privacy=job["privacy"])
+                              "needs_approval", privacy=job["privacy"], reference=job["id"], runner_up=next_lane if candidates else None)
                     return {"status": "needs_approval", "approval": "micah"}
                 active_execute = lambda current_lane, envelope: queue_executor(
                     current_lane, envelope, legal=legal, approved_by=approved_by)
@@ -335,7 +335,7 @@ class Router:
                         budget = structured_allowance(lane, self.ledger, now=self.clock())
                     if budget is None:
                         self._log("decision", name, job["kind"], "allowance_unknown", next_lane,
-                                  privacy=job["privacy"])
+                                  privacy=job["privacy"], reference=job["id"], runner_up=next_lane if candidates else None)
                         continue
                     if "structured_usage" in budget:
                         keys = ()
@@ -354,22 +354,22 @@ class Router:
                     if (remaining["exhausted"] or remaining["tokens_left"] is not None
                             and remaining["tokens_left"] < budget["projected_tokens"] + budget["reserve_tokens"]):
                         self._log("decision", name, job["kind"], "allowance_exhausted", next_lane,
-                                  privacy=job["privacy"])
+                                  privacy=job["privacy"], reference=job["id"], runner_up=next_lane if candidates else None)
                         continue
                 except Exception:
                     self._log("decision", name, job["kind"], "allowance_invalid", next_lane,
-                              privacy=job["privacy"])
+                              privacy=job["privacy"], reference=job["id"], runner_up=next_lane if candidates else None)
                     continue
             if not lane["automatic"]:
                 self._log("decision", name, job["kind"], None, "manual",
-                          privacy=job["privacy"])
+                          privacy=job["privacy"], reference=job["id"], runner_up=next_lane if candidates else None)
                 return {"status": "manual", "lane": name}
             if active_execute is None:
                 self._log("decision", name, job["kind"], None, "selected",
-                          privacy=job["privacy"])
+                          privacy=job["privacy"], reference=job["id"], runner_up=next_lane if candidates else None)
                 return {"status": "selected", "lane": name}
             self._log("decision", name, job["kind"], None, "execute",
-                      privacy=job["privacy"])
+                      privacy=job["privacy"], reference=job["id"], runner_up=next_lane if candidates else None)
             started = time.monotonic()
             try:
                 result = active_execute(lane, job)
@@ -451,7 +451,7 @@ class Router:
             )
             return {"status": "done", "lane": name, "result": result}
         self._log("decision", None, job["kind"], "no_capable_lane", "stalled",
-                  privacy=job["privacy"])
+                  privacy=job["privacy"], reference=job["id"])
         return {"status": "stalled", "reason": "no_capable_lane"}
 
 

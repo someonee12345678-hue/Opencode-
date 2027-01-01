@@ -1555,6 +1555,12 @@ class PanelRequestHandler(ControlRouterV11, ControlRouter, BaseHTTPRequestHandle
 
     def do_GET(self):
         parsed = urlsplit(self.path)
+        if parsed.path == "/v1/decisions":
+            if not self._decision_access():
+                return
+            ledger = self.server.data._ledger_path
+            self._json(200, {"decisions": Ledger(ledger).decisions() if ledger else []})
+            return
         if self._control_v11_route("GET", parsed):
             return
         if self._control_route("GET", parsed):
@@ -1689,9 +1695,47 @@ class PanelRequestHandler(ControlRouterV11, ControlRouter, BaseHTTPRequestHandle
             db.execute("UPDATE actions SET status=?, response=? WHERE key=?",
                        (status, json.dumps(body, ensure_ascii=True), self._idempotency_key))
 
+    def _decision_access(self):
+        expected = self.server.write_token
+        supplied = self.headers.get("X-Panel-Token", "")
+        if expected and hmac.compare_digest(supplied.encode(), expected.encode()):
+            return True
+        self._json(401, {"error": "unauthorized"})
+        return False
+
+    def _submit_decision_feedback(self, decision_id):
+        if not self._decision_access():
+            return
+        service = self.server.flow_service
+        if service is None:
+            self._json(503, {"error": "controller_unavailable"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= _MAX_BODY:
+                raise ValueError("invalid body size")
+            body = json.loads(self.rfile.read(length))
+            if (not isinstance(body, dict) or "verdict" not in body
+                    or set(body) - {"verdict", "lane", "reason"}):
+                raise ValueError("invalid feedback")
+            result = service.dispatch(lambda: service.controller.decision_feedback(
+                decision_id, body["verdict"], body.get("lane"), body.get("reason")))
+        except LookupError:
+            self._json(404, {"error": "decision_unavailable"})
+        except (ValueError, UnicodeError):
+            self._json(400, {"error": "invalid_feedback"})
+        except (RuntimeError, OSError, sqlite3.Error):
+            self._json(503, {"error": "feedback_unavailable"})
+        else:
+            self._json(200, result)
+
     def do_POST(self):
         key = self.headers.get("Idempotency-Key")
         parsed = urlsplit(self.path)
+        feedback = re.fullmatch(r"/v1/decisions/([0-9a-f-]{36})/feedback", parsed.path)
+        if feedback:
+            self._submit_decision_feedback(feedback[1])
+            return
         if parsed.path == "/v1/usage/codex-limit":
             expected = self.server.write_token
             supplied = self.headers.get("X-Panel-Token", "")
