@@ -132,6 +132,12 @@ class ChangeWatcher:
                     changed = True
                     if previous and previous["digest"] != digest:
                         lane["tested"] = "untested"
+                        # A limit retest does not re-certify model abilities.
+                        # Retire pre-change capability evidence before any
+                        # successful limit receipt can mark the lane tested.
+                        profile = lane.get("capability_profile")
+                        if isinstance(profile, dict):
+                            profile["measured"] = {}
                         job_id = "lane-retest-" + hashlib.sha256(
                             f"{name}\n{day}".encode("utf-8")).hexdigest()[:24]
                         state["latest"][name] = job_id

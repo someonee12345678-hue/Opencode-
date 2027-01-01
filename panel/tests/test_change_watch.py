@@ -14,6 +14,9 @@ class ChangeWatchTests(unittest.TestCase):
             url = "https://example.invalid/releases"
             path.write_text(json.dumps({"lanes": [{
                 "name": "sample", "tested": "tested", "limits_v2": [],
+                "capability_profile": {"bars_version": "v0", "measured": {
+                    "T9": {"score": 1, "run_id": "CERT-old", "hard_gates_passed": True}
+                }},
                 "watch": [{"kind": "page", "url": url}],
             }]}))
             page = ["<main>Version one</main><footer>One</footer>"]
@@ -32,6 +35,9 @@ class ChangeWatchTests(unittest.TestCase):
             watcher.record_result(ids[0], [limit])
             watcher.record_result(ids[0], [limit])
             self.assertEqual(json.loads(path.read_text())["lanes"][0]["limits_v2"], [limit])
+            # The retest only measured limits, not task certification.
+            self.assertEqual(json.loads(path.read_text())["lanes"][0]
+                             ["capability_profile"]["measured"], {})
 
     def test_feed_and_release_metadata_does_not_trigger_retest(self):
         from factory.core.factory.change_watch import source_digest
