@@ -1112,6 +1112,10 @@ components:
           $ref: "#/components/schemas/UsageValue"
         left:
           $ref: "#/components/schemas/UsageValue"
+        limits_v2:
+          type: array
+          items:
+            type: object
         sessions_used:
           $ref: "#/components/schemas/UsageValue"
         sessions_left:

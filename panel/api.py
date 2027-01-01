@@ -36,7 +36,7 @@ from panel.register import (
     default_lane_score_path,
     load_register,
 )
-from panel.usage import GitHubUsage, LaneMeasurementUsage
+from panel.usage import GitHubUsage, LaneMeasurementUsage, owner_configured_lanes, write_owner_limit
 
 
 _PRIVACY = {"kid", "micah", "public", "unknown"}
@@ -119,6 +119,7 @@ class PanelData:
             "copilot-agent": github.copilot, "muse": github.muse,
         }
         state_dir = controller_state_dir or os.environ.get("PANEL_CONTROLLER_STATE_DIR")
+        self._owner_register = Path(state_dir) / "owner-register.json" if state_dir else None
         self._controller_db = Path(state_dir) / "controller.sqlite3" if state_dir else None
         self._default_action_store = not bool(state_dir)
         self._idempotency_db = ((Path(state_dir) if state_dir
@@ -755,6 +756,15 @@ class PanelData:
         except (OSError, sqlite3.Error):
             return []
 
+    def set_codex_limit(self, value):
+        if type(value) is not int or not 0 < value <= 2**53 - 1:
+            raise ValueError("limit must be a positive whole number")
+        if self._owner_register is None:
+            raise OSError("controller state unavailable")
+        return write_owner_limit(self._owner_register, "codex", kind="requests",
+                                 value=value, window="day", reset_rule="rolling",
+                                 approved_by="micah")
+
     def usage(self):
         readings = {}
         for name, source in self._meters.items():
@@ -764,17 +774,17 @@ class PanelData:
                 pass
         with self._lock:
             result = []
-            for lane in self._lanes:
+            for lane in owner_configured_lanes(self._lanes, self._owner_register):
+                limits = lane.get("limits_v2", [])
                 if lane["name"] in readings:
-                    result.append(readings[lane["name"]])
+                    result.append({**readings[lane["name"]], "limits_v2": limits})
                     continue
                 allowance = lane.get("limits", {}).get("daily_allowance", "unknown")
-                if allowance == "unknown":
-                    continue
                 values = self._usage.get(lane["name"], {"used": "unknown", "left": "unknown"})
                 result.append({
                     "lane": lane["name"],
                     "allowance": allowance,
+                    "limits_v2": limits,
                     **values,
                 })
             return {"lanes": result, **self._measurements.readings()}
@@ -1682,6 +1692,27 @@ class PanelRequestHandler(ControlRouterV11, ControlRouter, BaseHTTPRequestHandle
     def do_POST(self):
         key = self.headers.get("Idempotency-Key")
         parsed = urlsplit(self.path)
+        if parsed.path == "/v1/usage/codex-limit":
+            expected = self.server.write_token
+            supplied = self.headers.get("X-Panel-Token", "")
+            if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+                self._json(401, {"error": "unauthorized"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= _MAX_BODY:
+                    raise ValueError
+                body = json.loads(self.rfile.read(length))
+                if not isinstance(body, dict) or set(body) != {"value"}:
+                    raise ValueError
+                limits = self.server.data.set_codex_limit(body["value"])
+            except (ValueError, UnicodeError):
+                self._json(400, {"error": "invalid_limit"})
+            except OSError:
+                self._json(503, {"error": "storage_unavailable"})
+            else:
+                self._json(200, {"limits_v2": limits})
+            return
         if self._control_v11_route("POST", parsed):
             return
         if self._control_route("POST", parsed):

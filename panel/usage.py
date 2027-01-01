@@ -325,6 +325,22 @@ def structured_allowance(lane, ledger, *, now=None):
     return {"structured_usage": usage, "projected_tokens": None, "reserve_tokens": None}
 
 
+def owner_configured_lanes(lanes, register_path):
+    from panel.register import load_register
+    if register_path is None or not register_path.exists():
+        return lanes
+    if register_path.is_symlink():
+        raise ValueError("register cannot be a symlink")
+    saved_codex = next(lane for lane in load_register(register_path) if lane["name"] == "codex")
+    limits = [entry for entry in saved_codex["limits_v2"] if entry["source"] == "owner"]
+    return [
+        {**lane, "limits_v2": [
+            entry for entry in lane.get("limits_v2", []) if entry["source"] != "owner"
+        ] + limits} if lane["name"] == "codex" else lane
+        for lane in lanes
+    ]
+
+
 def write_owner_limit(register_path, lane_name, *, kind, value, window, reset_rule,
                       approved_by):
     """Persist an explicit owner edit for a local Usage screen, atomically.
@@ -343,8 +359,9 @@ def write_owner_limit(register_path, lane_name, *, kind, value, window, reset_ru
         raise ValueError("register cannot be a symlink")
     with path.with_suffix(path.suffix + ".lock").open("a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        load_register(path)
-        data = json.loads(path.read_text(encoding="utf-8"))
+        source = path if path.exists() else Path(__file__).with_name("register.json")
+        load_register(source)
+        data = json.loads(source.read_text(encoding="utf-8"))
         matches = [i for i, lane in enumerate(data["lanes"]) if lane["name"] == lane_name]
         if len(matches) != 1:
             raise ValueError("unknown lane")

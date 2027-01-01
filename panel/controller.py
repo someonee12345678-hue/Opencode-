@@ -21,8 +21,8 @@ from panel.ledger import Ledger
 from panel.notify import StallNotifier
 from panel.jobs import JobStore
 from panel.register import LaneScoreStore, default_lane_score_path, load_register
-from panel.router import Router
-from panel.usage import GitHubUsage
+from panel.router import GitHubIssueExecutor, Router
+from panel.usage import GitHubUsage, owner_configured_lanes, structured_allowance
 
 
 HEARTBEAT_SECONDS = 30
@@ -855,7 +855,14 @@ class Controller:
         self._panel_changed()
 
     def run_queue(self, *, execute=None, allowance=None, verify_signature=None, legal=True,
-                  reconcile=None):
+                  reconcile=None, github_connection=None):
+        github = GitHubIssueExecutor(github_connection) if github_connection is not None else None
+        configured_lanes = owner_configured_lanes(
+            self.lanes, self.state_dir / "owner-register.json")
+        if allowance is None and execute is not None:
+            def allowance(lane):
+                return structured_allowance(lane, self.router.ledger, now=self.clock())
+
         rows = self.db.execute(
             "SELECT id,envelope,approved,lane,result,takeover_lane,handoff_note "
             "FROM jobs WHERE state IN ('queued','blocked') "
@@ -889,7 +896,7 @@ class Controller:
                 (job_id,),
             ).fetchone()
             job_legal = legal
-            lanes = self.lanes
+            lanes = configured_lanes
             classification = policy_row[0] if policy_row else None
             if policy_row:
                 # Flow policy is deliberately scoped to flow-created jobs.
@@ -916,10 +923,10 @@ class Controller:
                             {"codex"} if job_legal or job_legal_declared
                             else {"codex", "qwen-paste"}
                         )
-                        lanes = [lane for lane in self.lanes if lane["name"] in allowed]
+                        lanes = [lane for lane in configured_lanes if lane["name"] in allowed]
                     else:
                         job_legal = True
-                        lanes = [lane for lane in self.lanes if lane["name"] == "codex"]
+                        lanes = [lane for lane in configured_lanes if lane["name"] == "codex"]
                 elif classification != "non_legal":
                     # Unknown and legal content are never promoted to a
                     # non-legal route by the caller's global setting.
@@ -1002,7 +1009,7 @@ class Controller:
                         approved_by=job["approval"] if approved else None,
                         verify_signature=verify_signature, reconcile_failures=True, meter=meter,
                         preferred_lane=takeover_lane,
-                        source_lane=previous_lane,
+                        source_lane=previous_lane, github=github,
                     )
             except Exception:
                 # A takeover requested mid-run fences even a failed run:
