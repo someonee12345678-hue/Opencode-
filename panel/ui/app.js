@@ -484,8 +484,43 @@ function render(name, data) {
         ? used / (used + left) : null;
     };
     for (const lane of [...data.lanes].sort((a, b) => (ratio(b) ?? -1) - (ratio(a) ?? -1))) {
-      const {lane: laneName, ...values} = lane;
+      const {lane: laneName, limits_v2: limits = [], ...values} = lane;
       const container = card(laneName, values);
+      if (limits.length) {
+        container.append(element("h4", "Recorded limits"));
+        showItems(container, limits, "Limit");
+      }
+      if (laneName === "codex" && !sample.checked) {
+        const form = element("form");
+        const label = element("label", "Codex requests per rolling day ");
+        const input = element("input");
+        input.type = "number";
+        input.min = "1";
+        input.step = "1";
+        input.required = true;
+        input.value = limits.find(item => item.source === "owner" &&
+          item.kind === "requests" && item.window === "day")?.value ?? "";
+        label.append(input);
+        const save = element("button", "Save Codex limit");
+        const status = element("p");
+        status.setAttribute("role", "status");
+        form.append(label, save, status);
+        form.addEventListener("submit", async event => {
+          event.preventDefault();
+          save.disabled = true;
+          try {
+            await flowRequest("/v1/usage/codex-limit", {
+              method: "POST", body: {value: input.valueAsNumber}
+            });
+            await refresh();
+          } catch (error) {
+            status.textContent = error.message;
+          } finally {
+            save.disabled = false;
+          }
+        });
+        container.append(form);
+      }
       if (lane.warning === "80 percent" || lane.warning === "exhausted") {
         container.append(element("p", `Warning: ${laneName} ${lane.warning}.`, "status-attention"));
       }
@@ -770,6 +805,7 @@ async function refresh() {
   if (current !== generation) return;
   let failed = false;
   for (const result of results) {
+    if (!isSample && result.name === "usage" && document.activeElement?.closest("#usage form")) continue;
     if (result.error) {
       failed = true;
       const content = document.querySelector(`#${result.name} .content`);
