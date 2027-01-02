@@ -274,6 +274,127 @@ paths:
           description: Decision unavailable
         "503":
           description: Controller or score store unavailable
+  /v1/slips:
+    get:
+      operationId: listJobSlips
+      summary: Newest job slips, without the replaced ones
+      responses:
+        "200":
+          description: Slips with their fingerprints
+        "400":
+          description: Something is missing or has the wrong shape (error/1)
+        "401":
+          description: Pairing required
+    post:
+      operationId: createJobSlip
+      summary: Keep his exact words and make a slip; starts nothing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [owner_words, privacy]
+              properties:
+                owner_words:
+                  type: string
+                privacy:
+                  enum: [public, private, family, legal]
+      responses:
+        "201":
+          description: Slip made
+        "400":
+          description: Something is missing or has the wrong shape (error/1)
+        "401":
+          description: Pairing required
+        "503":
+          description: Nothing was saved
+  /v1/slips/{job_id}:
+    get:
+      operationId: getJobSlip
+      summary: One slip with its earlier versions
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The slip
+        "401":
+          description: Pairing required
+        "404":
+          description: Unknown slip
+  /v1/slips/{job_id}/change:
+    post:
+      operationId: changeJobSlip
+      summary: Make a new slip that replaces this one
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [changes]
+              properties:
+                changes:
+                  type: object
+      responses:
+        "201":
+          description: New slip made
+        "400":
+          description: Something is missing or has the wrong shape (error/1)
+        "401":
+          description: Pairing required
+        "404":
+          description: Unknown slip
+        "409":
+          description: Replaced, or changed since it was seen
+        "503":
+          description: Nothing was saved
+  /v1/slips/{job_id}/agree:
+    post:
+      operationId: agreeJobSlip
+      summary: Agree to exactly the slip that was seen; starts nothing
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [seen]
+              properties:
+                seen:
+                  type: string
+      responses:
+        "200":
+          description: Agreed
+        "400":
+          description: Something is missing or has the wrong shape (error/1)
+        "401":
+          description: Pairing required
+        "404":
+          description: Unknown slip
+        "409":
+          description: Replaced, or changed since it was seen
+        "503":
+          description: Nothing was saved
   /v1/usage:
     get:
       operationId: getUsage

@@ -50,7 +50,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const screens = ["nodes", "queue", "swarm", "approvals", "usage", "logs", "morning-report",
-  "projects", "bots", "fix-it", "conductor", "health", "context", "flows"];
+  "projects", "bots", "fix-it", "conductor", "health", "context", "flows", "slips"];
 const sources = [...screens, "lanes", "stalled"];
 class Node {
   constructor(tag = "") {

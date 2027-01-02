@@ -1,12 +1,12 @@
 "use strict";
 
 const screens = ["nodes", "queue", "swarm", "approvals", "usage", "logs", "morning-report",
-  "projects", "bots", "fix-it", "conductor", "health", "context", "flows"];
+  "projects", "bots", "fix-it", "conductor", "health", "context", "flows", "slips"];
 const groups = {
   "catch-up": ["morning-report", "approvals"],
   map: ["nodes", "swarm", "flows", "conductor"],
   problems: ["fix-it"],
-  work: ["queue", "projects", "bots", "usage"]
+  work: ["queue", "slips", "projects", "bots", "usage"]
 };
 const groupFor = name => Object.keys(groups).find(group => groups[group].includes(name));
 const sources = ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"];
@@ -1064,6 +1064,33 @@ async function refresh() {
     failed ? "Some data could not be loaded." : "Live data";
 }
 
+// Slips hold his own words, so reading them needs the paired token too.
+async function slipRequest(path, {method = "GET", body} = {}) {
+  if (sample.checked) throw new Error("This is sample data. Switch it off to make a job.");
+  if (!token.value) throw new Error("Enter the paired write token first, on the Catch-up tab.");
+  let response;
+  try {
+    response = await fetch(path, {method, cache: "no-store",
+      headers: {"X-Panel-Token": token.value, ...(body ? {"Content-Type": "application/json"} : {})},
+      ...(body ? {body: JSON.stringify(body)} : {})});
+  } catch (_) {
+    throw new Error("The panel can't be reached. Your words are still here; try again.");
+  }
+  let data = null;
+  try { data = await response.json(); } catch (_) { /* Handled below. */ }
+  if (response.status === 401) throw new Error("The panel didn't accept the token. Enter it again on the Catch-up tab.");
+  if (!response.ok || !data) throw new Error(data?.plain ?? "That didn't work. Try again.");
+  return data;
+}
+
+let slipsView = null;
+function openSlips() {
+  const box = document.querySelector("#slips .content");
+  if (!box || !globalThis.PanelSlips) return;
+  if (slipsView) slipsView.reload();
+  else slipsView = globalThis.PanelSlips.mount(box, {request: slipRequest});
+}
+
 function selectScreen(name) {
   if (Object.hasOwn(groups, name)) name = groups[name][0];
   if (!screens.includes(name)) return;
@@ -1080,6 +1107,7 @@ function selectScreen(name) {
   const views = document.querySelector("#group-views");
   if (views) views.hidden = !group || group === "catch-up" || groups[group].length === 1;
   for (const screen of screens) {
+    if (screen === "slips" && screen === name) openSlips();
     document.getElementById(screen).hidden = group === "catch-up" ?
       !groups[group].includes(screen) : screen !== name;
   }
@@ -1143,7 +1171,17 @@ commandForm.addEventListener("submit", async event => {
   event.preventDefault();
   commandStatus.textContent = (await runCommand(commandInput.value)) ?? "";
 });
-token.addEventListener("change", async () => { await replayOffline(); return refresh(); });
+token.addEventListener("change", async () => {
+  // Forgetting the token also takes his words off the screen.
+  if (slipsView && !token.value) {
+    slipsView = null;
+    document.querySelector("#slips .content").replaceChildren();
+  }
+  const slipsScreen = document.querySelector("#slips");
+  if (slipsScreen && slipsScreen.hidden === false) openSlips();
+  await replayOffline();
+  return refresh();
+});
 window.addEventListener("online", replayOffline);
 window.addEventListener("panel-offline-queue", event => showOfflineQueue(event.detail));
 replayOffline();

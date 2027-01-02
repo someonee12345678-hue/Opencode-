@@ -8,7 +8,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/slips.css">
   <script src="/offline.js" defer></script>
+  <script src="/slips.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -42,6 +44,7 @@
       <button type="button" data-group="map" data-view="flows" id="flows-tab" hidden>Flows</button>
       <button type="button" data-group="map" data-view="conductor" hidden>Conductor</button>
       <button type="button" data-group="problems" data-view="fix-it" hidden>Fix-it</button>
+      <button type="button" data-group="work" data-view="slips" hidden>New job</button>
       <button type="button" data-group="work" data-view="queue" hidden>Queue</button>
       <button type="button" data-group="work" data-view="projects" hidden>Projects</button>
       <button type="button" data-group="work" data-view="bots" hidden>Lanes</button>
@@ -73,6 +76,7 @@
     </form>
     <div id="offline-status" role="status"></div>
     <section id="nodes" hidden><h2>Nodes</h2><div class="content"></div></section>
+    <section id="slips" hidden><h2>New job</h2><div class="content"></div></section>
     <section id="queue" hidden><h2>Queue</h2><div class="content"></div></section>
     <section id="morning-report">
       <h2>Catch-up</h2>

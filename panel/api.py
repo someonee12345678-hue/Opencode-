@@ -24,12 +24,14 @@ except ModuleNotFoundError as exc:
     if exc.name != "factory.core":
         raise
     from factory.control import controls_from_environment
+from panel.botlog import BotLogStore
 from panel.control_api import ControlRouter, ControlStore
 from panel.control_api_v11 import ControlRouterV11, ControlStoreV11
 from panel.envelope import KINDS, PHONE_HEARTBEAT_FIELDS, validate_phone_heartbeat_fields
 from panel.flow_store import FlowConflict, FlowNotFound, FlowStore, FlowStoreError
 from panel.ledger import Ledger
 from panel.controller import Controller
+from panel.job_slips import JobSlips, make_error
 from panel.jobs import JobStore
 from panel.register import (
     LaneScoreStore,
@@ -43,6 +45,7 @@ _PRIVACY = {"kid", "micah", "public", "unknown"}
 _STATUSES = {"queued", "running", "waiting", "done", "failed", "stalled"}
 _MAX_BODY = 1024
 _MAX_CONTROL_BODY = 8192
+_MAX_SLIP_BODY = 131072  # 6,000 characters can take 12 bytes each in JSON
 _MAX_CALLBACK_BODY = 1024 * 1024
 _MAX_FLOW_BODY = 512 * 1024
 _MAX_JOB_BODY = 64 * 1024
@@ -130,6 +133,7 @@ class PanelData:
         if job_store_path is None and state_dir:
             job_store_path = str(Path(state_dir) / "jobs.sqlite3")
         self._job_store = JobStore(job_store_path) if job_store_path else None
+        self._job_slips = None
         configured_path = (ledger_path or os.environ.get("PANEL_LEDGER_PATH")
                            or (Path(state_dir) / "routing.jsonl" if state_dir else None))
         self._ledger_path = Path(configured_path) if configured_path else None
@@ -337,6 +341,14 @@ class PanelData:
         if self._job_store is not None:
             self._job_store.close()
             self._job_store = None
+            self._job_slips = None
+
+    def job_slips(self):
+        """The slips live in the one job database; his words go to the one log."""
+        with self._lock:
+            if self._job_slips is None and self._job_store is not None:
+                self._job_slips = JobSlips(self._job_store, BotLogStore)
+            return self._job_slips
 
     def set_approvals(self, approvals):
         cleaned = [self._clean_approval(item) for item in approvals]
@@ -1567,8 +1579,36 @@ class PanelRequestHandler(ControlRouterV11, ControlRouter, BaseHTTPRequestHandle
         self._json(404, {"error": "not_found"})
         return True
 
+    def _slips_route(self, method, parsed):
+        """Job slips: his words, seen back and agreed. Nothing is started here."""
+        if parsed.path != "/v1/slips" and not parsed.path.startswith("/v1/slips/"):
+            return False
+        if not self._decision_access():
+            return True
+        try:
+            slips = self.server.data.job_slips()
+        except (OSError, RuntimeError, sqlite3.Error):
+            slips = None
+        if slips is None:
+            self._json(503, make_error("STOPPED", "The panel has no place to keep jobs yet.", step=1))
+            return True
+        body = None
+        if method == "POST":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= _MAX_SLIP_BODY:
+                    raise ValueError
+                body = json.loads(self.rfile.read(length))
+            except (ValueError, RecursionError):
+                self._json(400, make_error("BAD_ANSWER_FORMAT", "The panel couldn't read that.", step=1))
+                return True
+        self._json(*slips.handle(method, self.path, body))
+        return True
+
     def do_GET(self):
         parsed = urlsplit(self.path)
+        if self._slips_route("GET", parsed):
+            return
         if parsed.path == "/v1/decisions":
             if not self._decision_access():
                 return
@@ -1586,6 +1626,8 @@ class PanelRequestHandler(ControlRouterV11, ControlRouter, BaseHTTPRequestHandle
             "/theme.css": ("ui/theme.css", "text/css; charset=utf-8"),
             "/app.js": ("ui/app.js", "text/javascript; charset=utf-8"),
             "/offline.js": ("ui/offline.js", "text/javascript; charset=utf-8"),
+            "/slips.js": ("ui/slips.js", "text/javascript; charset=utf-8"),
+            "/slips.css": ("ui/slips.css", "text/css; charset=utf-8"),
             "/service-worker.js": ("ui/service-worker.js", "text/javascript; charset=utf-8"),
             "/manifest.webmanifest": ("ui/manifest.webmanifest", "application/manifest+json; charset=utf-8"),
             "/icon.svg": ("ui/icon.svg", "image/svg+xml; charset=utf-8"),
@@ -1746,6 +1788,8 @@ class PanelRequestHandler(ControlRouterV11, ControlRouter, BaseHTTPRequestHandle
     def do_POST(self):
         key = self.headers.get("Idempotency-Key")
         parsed = urlsplit(self.path)
+        if self._slips_route("POST", parsed):
+            return
         feedback = re.fullmatch(r"/v1/decisions/([0-9a-f-]{36})/feedback", parsed.path)
         if feedback:
             self._submit_decision_feedback(feedback[1])
