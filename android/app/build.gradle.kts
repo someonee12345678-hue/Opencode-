@@ -40,6 +40,8 @@ android {
     }
 
     packaging {
+        // Packed inside the APK, so the download is far smaller.
+        jniLibs { useLegacyPackaging = true }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

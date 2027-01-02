@@ -46,3 +46,29 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64"; cd android; gradle --version | grep ^Gradle
           gradle --no-daemon --console=plain :app:assembleRelease
           ls -l app/build/outputs/apk/release; sha256sum app/build/outputs/apk/release/*.apk
+  try:
+    name: Use the app on a test phone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Parts
+        run: |
+          S="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$S/sdkmanager" "platforms;android-37.2" emulator platform-tools "system-images;android-35;default;x86_64" >/dev/null
+          echo no | "$S/avdmanager" create avd -n t -k "system-images;android-35;default;x86_64" -d pixel_6
+          command -v convert || (sudo apt-get -qq update; sudo apt-get -qq install -y imagemagick) >/dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"; cd android
+          gradle --no-daemon --console=plain -q -PforComputer=1 :app:assembleDebug; ls -l app/build/outputs/apk/debug
+      - name: Use it
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          touch /tmp/seen.log; python3 android/try/server.py /tmp/seen.log & 
+          emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 >/tmp/emu.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 10; adb shell settings put global hide_error_dialogs 1
+          adb install android/app/build/outputs/apk/debug/app-debug.apk
+          python3 -u android/try/try_app.py /tmp/seen.log || { E=$?; adb logcat -d | grep -E "AndroidRuntime|FATAL|GeckoRuntime|GeckoConsole|universal" | tail -60; cat /tmp/seen.log; exit $E; }
