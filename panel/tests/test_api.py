@@ -955,7 +955,8 @@ class PanelAPITests(unittest.TestCase):
                 "reply_to": "queue",
                 "created": timestamp(),
             }
-            result = Router([lane], Ledger(path)).route(task)
+            from panel.tests.test_panel import certified_fixture
+            result = Router([certified_fixture(lane)], Ledger(path)).route(task)
             self.assertEqual(result["status"], "selected")
             stored = json.loads(path.read_text().splitlines()[0])
             self.assertEqual(stored["privacy"], "kid")
@@ -1005,11 +1006,31 @@ class PanelAPITests(unittest.TestCase):
         self.assertEqual(json.loads(lines[1][6:])["type"], "queue_changed")
         connection.close()
 
+    def test_work_queue_read_metadata_is_optional_and_bounded(self):
+        job = {"job_id": "sample-job", "lane": "sample-lane", "privacy": "public",
+               "status": "running", "work_category": "training", "batch_id": "sample-batch",
+               "auto_run": True, "finish_at": "2027-01-03T00:00:00Z"}
+        cleaned = PanelData._clean_job(job)
+        for key in ("work_category", "batch_id", "auto_run", "finish_at"):
+            self.assertEqual(cleaned[key], job[key])
+        missing = PanelData._clean_job({key: value for key, value in job.items()
+                                       if key not in ("work_category", "batch_id", "auto_run", "finish_at")})
+        for key in ("work_category", "batch_id", "auto_run", "finish_at"):
+            self.assertNotIn(key, missing)
+        bad = PanelData._clean_job({**job, "work_category": "invented",
+            "batch_id": "../unsafe", "auto_run": "yes", "finish_at": "tomorrow"})
+        for key in ("work_category", "batch_id", "auto_run", "finish_at"):
+            self.assertNotIn(key, bad)
+        private = PanelData._clean_job({**job, "privacy": "kid"})
+        for key in ("work_category", "batch_id", "auto_run", "finish_at"):
+            self.assertNotIn(key, private)
+
     def test_ui_and_only_expected_fixtures_are_served(self):
         for path, content_type in [
             ("/", "text/html"), ("/app.js", "text/javascript"),
             ("/theme.css", "text/css"), ("/fixtures/nodes.json", "application/json"),
             ("/fixtures/morning-report.json", "application/json"),
+            ("/fixtures/decisions.json", "application/json"),
             ("/manifest.webmanifest", "application/manifest+json"),
             ("/icon.svg", "image/svg+xml"),
             ("/icon-192.png", "image/png"),

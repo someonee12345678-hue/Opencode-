@@ -28,6 +28,11 @@ def call(server, path, body, token="write-example"):
 
 class SharedJobTests(unittest.TestCase):
     def setUp(self):
+        from unittest.mock import patch
+        from panel.tests.test_panel import fixture_register
+        guard = patch("panel.jobs.load_register", side_effect=fixture_register)
+        guard.start()
+        self.addCleanup(guard.stop)
         import tempfile
 
         self.tmp = tempfile.TemporaryDirectory()

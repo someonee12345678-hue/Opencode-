@@ -3,6 +3,7 @@
 import json
 from datetime import datetime
 from uuid import UUID
+from panel.task_types import TASK_TYPES, task_type
 
 
 KINDS = frozenset({"chat", "code", "scrape", "health", "control", "report"})
@@ -37,8 +38,9 @@ def _timestamp(value):
 
 def validate(envelope):
     """Validate an envelope; return it unchanged or raise ValueError."""
-    if not isinstance(envelope, dict) or set(envelope) - (FIELDS | {"sig", "parent_id"}):
+    if not isinstance(envelope, dict) or set(envelope) - (FIELDS | {"sig", "parent_id", "task_type"}):
         raise ValueError("invalid envelope fields")
+    task_type(envelope)
     if FIELDS - set(envelope):
         raise ValueError("missing envelope fields")
     if envelope["version"] != "adapter/1":

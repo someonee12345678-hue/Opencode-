@@ -69,6 +69,12 @@
     },
     {
       "name": "codex",
+      "watch": [
+        {
+          "kind": "github_releases",
+          "url": "https://api.github.com/repos/openai/codex/releases"
+        }
+      ],
       "provider": "openai",
       "target": "panel",
       "on": true,

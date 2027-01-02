@@ -250,12 +250,14 @@ def _check_config(node):
         return
 
     if kind == "task":
-        allowed = {"kind", "payload", "privacy", "target", "approval", "engine", "job"}
+        allowed = {"kind", "payload", "privacy", "target", "approval", "engine", "job", "task_type"}
         if set(config) - allowed or not {"kind", "payload"} <= set(config):
             raise ValueError("task config requires kind and payload")
         _check_declarations(config)
         if not isinstance(config["kind"], str) or config["kind"] not in TASK_KINDS:
             raise ValueError("task kind is unsupported")
+        from panel.task_types import task_type
+        task_type(config)
         payload = config["payload"]
         if (
             not isinstance(payload, dict)
@@ -380,7 +382,7 @@ def _validate_lanes(nodes, lanes):
             try:
                 # This checks only whether the lane could serve the task. The
                 # trusted runtime classifier must still enforce legal routing.
-                eligible = Router._eligible(None, lane, job, legal=False)
+                eligible = Router._eligible(None, lane, job, legal=False, measured=False)
             except (KeyError, TypeError):
                 eligible = False
             if not eligible:

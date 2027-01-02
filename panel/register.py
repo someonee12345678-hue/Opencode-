@@ -8,6 +8,7 @@ from math import isfinite
 from pathlib import Path
 
 from panel.envelope import KINDS
+from panel.task_types import validate_capability_profile
 
 
 OUTCOME_SCORES = {
@@ -108,6 +109,40 @@ class LaneScoreStore:
             """)
             self._ensure_telemetry_columns(db)
             self._migrate_legacy_outcomes(db)
+
+    def record_decision_feedback(self, decision_id, code, verdict, lane, reason):
+        with sqlite3.connect(self.path, timeout=30) as db:
+            self._feedback_schema(db)
+            db.execute("BEGIN IMMEDIATE")
+            values = (code, verdict, lane, reason)
+            row = db.execute(
+                "SELECT code, verdict, lane, reason FROM decision_feedback WHERE id=?",
+                (decision_id,),
+            ).fetchone()
+            if row is not None and row != values:
+                raise ValueError("feedback already recorded")
+            if row is None:
+                db.execute(
+                    "INSERT INTO decision_feedback VALUES (?, ?, ?, ?, ?, unixepoch())",
+                    (decision_id, *values),
+                )
+
+    @staticmethod
+    def _feedback_schema(db):
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS decision_feedback (id TEXT PRIMARY KEY, "
+            "code TEXT NOT NULL, verdict TEXT NOT NULL, lane TEXT, reason TEXT, "
+            "recorded INTEGER NOT NULL)"
+        )
+
+    def repeated_disagreements(self):
+        with sqlite3.connect(self.path, timeout=30) as db:
+            self._feedback_schema(db)
+            return [row[0] for row in db.execute(
+                "SELECT code FROM decision_feedback WHERE verdict='disagree' "
+                "AND recorded BETWEEN unixepoch()-14*86400 AND unixepoch() "
+                "GROUP BY code HAVING count(*) >= 3 ORDER BY code"
+            )]
 
     @staticmethod
     def _ensure_telemetry_columns(db):
@@ -605,6 +640,8 @@ def load_register(path=None, *, score_store=None):
             raise ValueError("lane switches must be boolean")
         if not isinstance(lane["automatic"], bool):
             raise ValueError("automatic must be boolean")
+        if "capability_profile" in lane:
+            validate_capability_profile(lane["capability_profile"])
         if "limits_v2" in lane:
             validate_limits_v2(lane["limits_v2"])
         if ("limits_v2" in lane and (not isinstance(lane.get("harness"), str)

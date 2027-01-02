@@ -9,7 +9,7 @@ from panel.ledger import Ledger
 from panel.register import load_register, validate_limits_v2, with_owner_limit
 from panel.router import Router
 from panel.usage import structured_allowance
-from panel.tests.test_panel import job
+from panel.tests.test_panel import fixture_register, job
 from research.architecture.router_math import budget_left
 
 NOW = datetime(2026, 12, 31, 12, tzinfo=timezone.utc)
@@ -20,7 +20,7 @@ class StructuredLimitsTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.ledger = Ledger(Path(self.tmp.name) / "ledger")
-        self.codex = next(l for l in load_register() if l["name"] == "codex")
+        self.codex = next(l for l in fixture_register() if l["name"] == "codex")
         self.ledger.append(event="lane_measurement", lane="codex", kind="code",
             privacy="public", error="unknown", next_action="done",
             occurred_at="2026-12-31T11:00:00Z",
@@ -72,7 +72,7 @@ class StructuredLimitsTests(unittest.TestCase):
                                     0, 0)["exhausted"])
 
     def test_observation_is_not_a_quota(self):
-        zen = next(l for l in load_register() if l["name"] == "zen-deepseek")
+        zen = next(l for l in fixture_register() if l["name"] == "zen-deepseek")
         self.assertTrue(any(e["role"] == "observation" for e in zen["limits_v2"]))
         self.assertIsNone(structured_allowance(zen, self.ledger, now=NOW))
 

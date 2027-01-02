@@ -16,29 +16,37 @@
     <div class="header-row">
       <h1>Control panel</h1>
       <label class="sample-toggle"><input id="sample" type="checkbox"> Sample data</label>
-      <button id="more-button" type="button" aria-haspopup="menu" aria-controls="more-menu" aria-expanded="false">More</button>
+      <button id="more-button" type="button" aria-haspopup="menu" aria-controls="more-menu" aria-expanded="false" aria-label="More screens">⋮</button>
     </div>
     <p id="connection" role="status">Connecting…</p>
   </header>
-  <nav aria-label="Panel screens">
-    <button type="button" data-tab="nodes" aria-current="page"><span aria-hidden="true">◉</span>Nodes</button>
-    <button type="button" data-tab="queue"><span aria-hidden="true">≡</span>Queue</button>
-    <button type="button" data-tab="approvals"><span aria-hidden="true">✓</span>Approvals</button>
-    <button type="button" data-tab="usage"><span aria-hidden="true">◔</span>Usage</button>
-    <button type="button" data-tab="logs"><span aria-hidden="true">☰</span>Logs</button>
-    <button type="button" data-tab="morning-report"><span aria-hidden="true">☀</span>Morning<br>report</button>
+  <nav aria-label="Panel tabs">
+    <button type="button" data-tab="catch-up" aria-current="page"><span aria-hidden="true">☀</span>Catch-up</button>
+    <button type="button" data-tab="map"><span aria-hidden="true">◉</span>Map</button>
+    <button type="button" data-tab="problems"><span aria-hidden="true">!</span>Problems</button>
+    <button type="button" data-tab="work"><span aria-hidden="true">▣</span>Work</button>
   </nav>
   <div id="more-menu" class="more-menu" role="menu" aria-label="More panel screens" hidden>
-    <button type="button" role="menuitem" data-more-tab="swarm"><span aria-hidden="true">⬡</span>Swarm</button>
-    <button type="button" role="menuitem" data-more-tab="projects"><span aria-hidden="true">▣</span>Projects</button>
-    <button type="button" role="menuitem" data-more-tab="bots"><span aria-hidden="true">◇</span>Bots</button>
-    <button type="button" role="menuitem" data-more-tab="fix-it"><span aria-hidden="true">⚒</span>Fix-it</button>
-    <button type="button" role="menuitem" data-more-tab="conductor"><span aria-hidden="true">⇄</span>Conductor</button>
-    <button type="button" role="menuitem" data-more-tab="health"><span aria-hidden="true">♡</span>Health</button>
-    <button type="button" role="menuitem" data-more-tab="context"><span aria-hidden="true">▤</span>Context</button>
-    <button type="button" role="menuitem" id="flows-tab" data-more-tab="flows"><span aria-hidden="true">⑂</span>Flows</button>
+    <button type="button" role="menuitem" data-more-tab="logs">Logs</button>
+    <button type="button" role="menuitem" data-more-tab="health">Health</button>
+    <button type="button" role="menuitem" data-more-tab="context">Context</button>
   </div>
   <main>
+    <div class="stall-notice">
+      <p id="stall-status" role="status" aria-live="polite"></p>
+      <button id="stall-open" type="button" hidden>Open Problems</button>
+    </div>
+    <div id="group-views" hidden role="group" aria-label="Views in the selected tab">
+      <button type="button" data-group="map" data-view="nodes" hidden>Nodes</button>
+      <button type="button" data-group="map" data-view="swarm" hidden>Job tree</button>
+      <button type="button" data-group="map" data-view="flows" id="flows-tab" hidden>Flows</button>
+      <button type="button" data-group="map" data-view="conductor" hidden>Conductor</button>
+      <button type="button" data-group="problems" data-view="fix-it" hidden>Fix-it</button>
+      <button type="button" data-group="work" data-view="queue" hidden>Queue</button>
+      <button type="button" data-group="work" data-view="projects" hidden>Projects</button>
+      <button type="button" data-group="work" data-view="bots" hidden>Lanes</button>
+      <button type="button" data-group="work" data-view="usage" hidden>Usage</button>
+    </div>
     <form id="command-form" class="command-form">
       <label for="command">Slash command</label>
       <div class="command-row">
@@ -64,29 +72,36 @@
       <p id="command-status" role="status"></p>
     </form>
     <div id="offline-status" role="status"></div>
-    <section id="nodes"><h2>Nodes</h2><div class="content"></div></section>
+    <section id="nodes" hidden><h2>Nodes</h2><div class="content"></div></section>
     <section id="queue" hidden><h2>Queue</h2><div class="content"></div></section>
-    <section id="approvals" hidden>
-      <h2>Approvals</h2>
-      <div class="pairing">
+    <section id="morning-report">
+      <h2>Catch-up</h2>
+      <label for="report-window">Since you left</label>
+      <select id="report-window">
+        <option value="8h">Last 8 hours</option>
+        <option value="48h">Last 2 days</option>
+        <option value="read" disabled>Since last marked read</option>
+      </select>
+      <p>Sample data uses its recorded window. Live reports show the actual start and end below.</p>
+      <div class="content"></div>
+      <button id="mark-read" type="button">Mark report read</button>
+    </section>
+    <section id="approvals">
+      <h2>Needs your answer</h2>
+      <details class="pairing">
+        <summary>Connect or forget write access</summary>
         <label for="paired">Paired write token</label>
         <input id="paired" type="password" autocomplete="off">
         <button id="forget-token" type="button">Forget token</button>
         <p>The token is stored in this browser on this device and sent only with panel requests that need it. Use only on a trusted device; choose “Forget token” to remove it.</p>
-      </div>
+      </details>
       <div class="content"></div>
     </section>
     <section id="usage" hidden><h2>Usage</h2><div class="content"></div></section>
     <section id="logs" hidden><h2>Logs</h2><div class="content"></div></section>
-    <section id="morning-report" hidden>
-      <h2>Morning report</h2>
-      <p>Shows available metadata since the last report marked read on this browser, or the last 24 hours.</p>
-      <div class="content"></div>
-      <button id="mark-read" type="button">Mark report read</button>
-    </section>
     <section id="swarm" hidden><h2>Swarm</h2><p>Current jobs and the nodes reporting them. Select a destination lane to request approval for a takeover, not an immediate handoff.</p><div class="content"></div></section>
     <section id="projects" hidden><h2>Projects</h2><div class="content"></div></section>
-    <section id="bots" hidden><h2>Bots</h2><div class="content"></div></section>
+    <section id="bots" hidden><h2>Lanes and bots</h2><div class="content"></div></section>
     <section id="fix-it" hidden><h2>Fix-it</h2><div class="content"></div></section>
     <section id="conductor" hidden><h2>Conductor</h2><div class="content"></div></section>
     <section id="health" hidden><h2>Health</h2><div class="content"></div></section>

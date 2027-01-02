@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE = "panel-offline-v1";
+const CACHE = "panel-offline-v4";
 const ASSETS = ["/", "/theme.css", "/app.js", "/offline.js"];
 const DATA = new Set(["/v1/nodes", "/v1/queue", "/v1/approvals", "/v1/usage",
   "/v1/logs", "/v1/morning-report", "/v1/lanes", "/v1/stalled"]);

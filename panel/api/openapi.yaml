@@ -227,6 +227,53 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /v1/decisions:
+    get:
+      operationId: listRoutingDecisions
+      summary: List recent public routing decisions with the paired panel sign-in
+      responses:
+        "200":
+          description: Recent decision records
+        "401":
+          description: Pairing required
+  /v1/decisions/{decision_id}/feedback:
+    post:
+      operationId: recordRoutingFeedback
+      summary: Record feedback and queue a fresh approval for a safe rerun
+      parameters:
+        - name: decision_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [verdict]
+              properties:
+                verdict:
+                  enum: [agree, disagree]
+                lane:
+                  type: string
+                reason:
+                  type: string
+                  maxLength: 240
+      responses:
+        "200":
+          description: Feedback recorded
+        "400":
+          description: Invalid feedback or unavailable rerun
+        "401":
+          description: Pairing required
+        "404":
+          description: Decision unavailable
+        "503":
+          description: Controller or score store unavailable
   /v1/usage:
     get:
       operationId: getUsage
@@ -860,6 +907,24 @@ components:
           type: string
         parent_id:
           type: string
+        kind:
+          type: string
+          enum: [chat, code, scrape, health, control, report]
+        owner:
+          type: string
+        work_category:
+          type: string
+          enum: [research, building, legal, training]
+        batch_id:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$'
+        auto_run:
+          type: boolean
+          description: Recorded automatic-run setting, omitted when unknown.
+        finish_at:
+          type: string
+          format: date-time
+          description: Recorded finish estimate, not a deadline; omitted when unknown.
         control:
           $ref: "#/components/schemas/JobControlState"
     JobControlState:
@@ -1112,6 +1177,10 @@ components:
           $ref: "#/components/schemas/UsageValue"
         left:
           $ref: "#/components/schemas/UsageValue"
+        limits_v2:
+          type: array
+          items:
+            type: object
         sessions_used:
           $ref: "#/components/schemas/UsageValue"
         sessions_left:
@@ -1466,6 +1535,9 @@ components:
       additionalProperties: false
       required: [kind, payload]
       properties:
+        task_type:
+          type: string
+          enum: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12]
         kind:
           $ref: "#/components/schemas/FlowTaskKind"
         payload:

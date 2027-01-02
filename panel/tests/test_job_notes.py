@@ -13,6 +13,8 @@ import unittest
 from pathlib import Path
 
 from panel.jobs import JobStore
+from panel.tests.test_panel import fixture_register
+from unittest.mock import patch
 
 
 def make_job(job_id, lane="codex"):
@@ -24,6 +26,11 @@ def make_job(job_id, lane="codex"):
 
 class NoteTests(unittest.TestCase):
     def setUp(self):
+        # #742 requires measured eligibility for explicit claims. These
+        # tests exercise notes/release, not real provider certification.
+        guard = patch("panel.jobs.load_register", side_effect=fixture_register)
+        guard.start()
+        self.addCleanup(guard.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = JobStore(Path(self.tmp.name) / "jobs.sqlite3")
@@ -110,6 +117,11 @@ class NoteTests(unittest.TestCase):
 
 class HelperReleaseTests(unittest.TestCase):
     def setUp(self):
+        # #742 requires measured eligibility for explicit claims. These
+        # tests exercise notes/release, not real provider certification.
+        guard = patch("panel.jobs.load_register", side_effect=fixture_register)
+        guard.start()
+        self.addCleanup(guard.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = JobStore(Path(self.tmp.name) / "jobs.sqlite3")
