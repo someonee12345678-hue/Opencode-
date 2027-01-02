@@ -12,6 +12,7 @@ from panel.api import PanelData, create_server
 from panel.controller import Controller, ControllerService
 from panel.flow_runner import FlowRunner
 from panel.flow_store import FlowStore
+from panel.tests.test_panel import certified_fixture
 
 
 _TOKEN = "flow-service-test-token"
@@ -81,7 +82,7 @@ def _envelope(prompt, *, job_id=None, payload_ref=None):
 class FlowServiceIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.root = _private_test_dir()
-        self.lane = {
+        self.lane = certified_fixture({
             "name": "cloud",
             "on": True,
             "owner_only": False,
@@ -96,7 +97,7 @@ class FlowServiceIntegrationTests(unittest.TestCase):
             "tier": "standard",
             "backup": None,
             "limits": {},
-        }
+        })
         data = PanelData(lanes=[self.lane])
         service = ControllerService(
             self.root / "controller",
@@ -329,6 +330,25 @@ class FlowServiceIntegrationTests(unittest.TestCase):
                 controller.submit_flow_job(
                     unresolved, declared_engine=True, requested_lane="qwen-paste",
                 )
+        finally:
+            controller.close()
+
+    def test_unmeasured_flow_lane_does_not_execute(self):
+        lane = dict(self.lane, tested="untested", capability_profile={})
+        directory = self.root / "unmeasured-controller"
+        controller = Controller(directory, lanes=[lane],
+                                status_path=directory / "status.md")
+        try:
+            envelope = _envelope("Build fictional example.")
+            controller.submit_flow_job(envelope)
+            controller.run_once(execute=lambda *_: self.fail("uncertified execution"))
+            record = next(item for item in controller.jobs() if item["id"] == envelope["id"])
+            self.assertEqual(record["state"], "blocked")
+            self.assertIsNone(record["lane"])
+            records = [json.loads(line) for line in
+                       (directory / "routing.jsonl").read_text().splitlines()]
+            self.assertTrue(any(item.get("error") == "measure_first"
+                                for item in records))
         finally:
             controller.close()
 

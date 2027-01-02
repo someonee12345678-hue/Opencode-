@@ -955,7 +955,8 @@ class PanelAPITests(unittest.TestCase):
                 "reply_to": "queue",
                 "created": timestamp(),
             }
-            result = Router([lane], Ledger(path)).route(task)
+            from panel.tests.test_panel import certified_fixture
+            result = Router([certified_fixture(lane)], Ledger(path)).route(task)
             self.assertEqual(result["status"], "selected")
             stored = json.loads(path.read_text().splitlines()[0])
             self.assertEqual(stored["privacy"], "kid")

@@ -10,7 +10,7 @@ from panel.controller import Controller
 from panel.ledger import Ledger
 from panel.register import load_register
 from panel.router import Router
-from panel.tests.test_panel import job, lane
+from panel.tests.test_panel import fixture_register, job, lane
 from panel.usage import GitHubUsage
 
 
@@ -129,7 +129,7 @@ class UsageTests(unittest.TestCase):
                      "user": {"login": "example"}}]
         source = GitHubUsage(fetch=fetch, clock=lambda: NOW)
         with tempfile.TemporaryDirectory() as tmp:
-            lanes = [item for item in load_register() if item["name"] in {"muse", "chatgpt"}]
+            lanes = [item for item in fixture_register() if item["name"] in {"muse", "chatgpt"}]
             lanes.reverse()
             controller = Controller(tmp, lanes=lanes, status_path=Path(tmp) / "status",
                                     meters={"muse": source.muse})

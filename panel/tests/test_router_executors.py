@@ -6,7 +6,7 @@ from pathlib import Path
 from panel.ledger import Ledger
 from panel.register import load_register
 from panel.router import Router, GitHubIssueExecutor
-from panel.tests.test_panel import job
+from panel.tests.test_panel import fixture_register, job
 
 
 class FakeGitHub:
@@ -34,7 +34,7 @@ class ExecutorTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.ledger = Ledger(Path(self.tmp.name) / "ledger")
-        self.lanes = {lane["name"]: lane for lane in load_register()}
+        self.lanes = {lane["name"]: lane for lane in fixture_register()}
         self.github = FakeGitHub()
         self.task = job(approval="micah", payload={
             "title": "Example", "text": "Add a small calculator",
