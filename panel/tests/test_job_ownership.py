@@ -30,7 +30,14 @@ def make_job(job_id, *, cap=None, lane="codex"):
 class OwnerTests(unittest.TestCase):
     def setUp(self):
         import tempfile
+        from unittest.mock import patch
+        from panel.tests.test_panel import fixture_register
 
+        # Ownership and handoff tests use synthetic certified lanes. Since
+        # #742, operational capability alone cannot qualify a claim.
+        guard = patch("panel.jobs.load_register", side_effect=fixture_register)
+        guard.start()
+        self.addCleanup(guard.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = JobStore(Path(self.tmp.name) / "jobs.sqlite3")
@@ -64,6 +71,24 @@ class OwnerTests(unittest.TestCase):
         self.assertIsNotNone(history[0]["ended_at"])
         self.assertEqual(history[0]["end_event"], "step_result")
         self.assertEqual(self.store.owner_history("own-job"), history)
+
+    def test_uncertified_explicit_claim_cannot_acquire_ownership(self):
+        from unittest.mock import patch
+        from panel.tests.test_panel import fixture_register
+
+        lanes = fixture_register()
+        codex = next(item for item in lanes if item["name"] == "codex")
+        codex["tested"] = "untested"
+        codex["capability_profile"] = {}
+        with patch("panel.jobs.load_register", return_value=lanes):
+            self.store.create(make_job("unmeasured-job"))
+            with self.assertRaises(PermissionError):
+                self.store.claim("codex")
+        record = self.store.get("unmeasured-job")
+        self.assertIsNone(record["owner"])
+        self.assertIsNone(record["lease_lane"])
+        self.assertEqual(record["owner_history"], [])
+        self.assertEqual(record["handoff_count"], 0)
 
     def test_factory_claim_sets_owner(self):
         self.store.enqueue({

@@ -154,8 +154,14 @@ class FlowTests(unittest.TestCase):
         qwen_lane = next(lane for lane in fixture_register() if lane["name"] == "qwen-paste")
         code_job = {"kind": "code", "privacy": "public", "target": "panel"}
         self.assertFalse(qwen_lane["automatic"])
-        self.assertTrue(Router._eligible(None, qwen_lane, code_job, legal=False))
-        self.assertFalse(Router._eligible(None, qwen_lane, code_job, legal=True))
+        # #742 makes eligibility depend on the full measured roster.
+        # Exercise the real instance, including the existing privacy gates.
+        router = Router([qwen_lane], None)
+        self.assertTrue(router._eligible(qwen_lane, code_job, legal=False))
+        self.assertFalse(router._eligible(qwen_lane, code_job, legal=True))
+        unmeasured = dict(qwen_lane, tested="untested", capability_profile={})
+        self.assertFalse(Router([unmeasured], None)._eligible(
+            unmeasured, code_job, legal=False))
 
     def test_six_triggers_have_strict_configs_and_common_output(self):
         configurations = {
