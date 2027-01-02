@@ -17,17 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
-      - name: Newest versions, to pin by hand
-        run: |
-          for a in org/mozilla/geckoview/geckoview-arm64-v8a org/mozilla/geckoview/geckoview-x86_64; do
-            echo "$a $(curl -fsS https://maven.mozilla.org/maven2/$a/maven-metadata.xml | grep -oP '(?<=<release>)[^<]+')"; done
-          for a in com/android/tools/build/gradle androidx/compose/compose-bom androidx/core/core-ktx androidx/activity/activity-compose; do
-            echo "$a $(curl -fsS https://dl.google.com/android/maven2/$a/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+' | grep -vE 'alpha|beta|rc' | tail -2 | tr '\n' ' ')"; done
-          ls "$ANDROID_HOME/platforms"; gradle --version | grep ^Gradle
       - name: Tests without any Android code
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          mkdir -p /tmp/w && cd /tmp/w && touch settings.gradle && gradle -q wrapper --gradle-version 8.11.1
+          mkdir -p /tmp/w && cd /tmp/w && touch settings.gradle && gradle -q wrapper --gradle-version 9.9.3
           cp -r gradlew gradle "$GITHUB_WORKSPACE/android/"
           cd "$GITHUB_WORKSPACE/android" && ./gradlew --no-daemon :core:test --console=plain
       - if: always()
@@ -39,21 +32,17 @@ jobs:
               for c in r.iter('testcase'):
                   for x in c.findall('failure'): print('  FAILED', c.get('name'), (x.get('message') or '')[:400])
           P
-  engine-api:
-    name: What the engine really offers
+  app:
+    name: Build the app
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
-      - run: |
-          V=162.0.20261218144139; mkdir w; cd w
-          curl -fsS -o g.aar https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/$V/geckoview-arm64-v8a-$V.aar
-          ls -l g.aar; unzip -q g.aar -d a; cat a/META-INF/com/android/build/gradle/aar-metadata.properties || true; head -60 a/AndroidManifest.xml
-          curl -fsS https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/$V/geckoview-arm64-v8a-$V.pom | grep -A4 '<dependency>' || true
-          P=org.mozilla.geckoview
-          for c in BuildConfig GeckoRuntimeSettings 'GeckoRuntimeSettings$Builder' ContentBlocking 'ContentBlocking$Settings' 'ContentBlocking$Settings$Builder' 'ContentBlocking$AntiTracking' 'ContentBlocking$SafeBrowsing' 'ContentBlocking$CookieBehavior' 'ContentBlocking$EtpLevel' 'ContentBlocking$BlockEvent' 'ContentBlocking$Delegate' StorageController 'StorageController$ClearFlags' GeckoResult GeckoSession 'GeckoSession$NavigationDelegate' 'GeckoSession$NavigationDelegate$LoadRequest' 'GeckoSession$ProgressDelegate' 'GeckoSession$ProgressDelegate$SecurityInformation' 'GeckoSession$ContentDelegate' 'GeckoSession$PermissionDelegate' 'GeckoSession$PermissionDelegate$ContentPermission' 'GeckoSession$PermissionDelegate$MediaCallback' 'GeckoSession$PermissionDelegate$Callback' 'GeckoSession$PromptDelegate' 'GeckoSession$FinderResult' SessionFinder GeckoSessionSettings 'GeckoSessionSettings$Builder' WebResponse WebRequestError GeckoView GeckoRuntime; do echo "== $c"; javap -constants -public -cp a/classes.jar "$P.$c" | grep -v '^Compiled' || true; done
-          for c in $(unzip -l a/classes.jar | grep -oP 'org/mozilla/geckoview/GeckoSession\$PromptDelegate\$[\w$]+(?=\.class)' | tr / .); do echo "== $c"; javap -constants -public -cp a/classes.jar "$c" | grep -v '^Compiled' || true; done
-      - run: |
-          for a in org/jetbrains/kotlin/kotlin-gradle-plugin org/jetbrains/kotlinx/kotlinx-coroutines-core org/jetbrains/kotlinx/kotlinx-serialization-json; do
-            echo "$a $(curl -fsS https://repo1.maven.org/maven2/$a/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+' | grep -viE 'alpha|beta|rc|dev' | tail -3 | tr '\n' ' ')"; done
-          for a in androidx/lifecycle/lifecycle-runtime-ktx androidx/compose/material/material-icons-extended androidx/test/runner androidx/test/ext/junit androidx/test/uiautomator/uiautomator; do
-            echo "$a $(curl -fsS https://dl.google.com/android/maven2/$a/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+' | grep -viE 'alpha|beta|rc' | tail -2 | tr '\n' ' ')"; done
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Android 37 parts
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" >/dev/null || ls "$ANDROID_HOME/platforms"
+      - name: Phone version
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"; cd android; gradle --version | grep ^Gradle
+          gradle --no-daemon --console=plain :app:assembleRelease
+          ls -l app/build/outputs/apk/release; sha256sum app/build/outputs/apk/release/*.apk

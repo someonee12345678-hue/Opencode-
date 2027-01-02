@@ -192,10 +192,8 @@ fun LeavingScreen(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(
-                            items = filteredEvents,
-                            key = { "${it.timestampMillis}-${it.siteHost}-${it.contactedHost}-${it.allowed}-${it.reason}" }
-                        ) { event ->
+                        // No key: one page can be refused the same tracker twice in the same millisecond.
+                        items(filteredEvents) { event ->
                             LeavingEventRow(
                                 event = event,
                                 formattedTime = timeFormatter.format(Date(event.timestampMillis))

@@ -79,9 +79,9 @@ class LeavingLogTest {
         log.record("https://shop.example.com/a", "https://ads.example.net/y", LeavingKind.SCRIPT, false, "Tracker", false)
 
         val summary = log.summaryForSite("shop.example.com")
-        assertEquals(3, summary.totalContacted)
+        assertEquals(1, summary.totalContacted)
         assertEquals(2, summary.totalBlocked)
-        assertEquals(2, summary.uniqueContactedHosts)
+        assertEquals(1, summary.uniqueContactedHosts)
         assertEquals(1, summary.uniqueBlockedHosts)
     }
 }

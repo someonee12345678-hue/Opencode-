@@ -25,6 +25,7 @@ enum class SitePermission(val label: String) {
     NOTIFICATIONS("Notifications"),
     MEDIA_PLAYBACK("Protected media"),
     STORAGE_ACCESS("Storage access"),
+    LOCAL_NETWORK("Devices on your own network"),
     OTHER("Other permission")
 }
 
@@ -237,6 +238,9 @@ interface BrowserEngine {
     val version: String
     val leaving: LeavingLog
     val applyReport: StateFlow<ApplyReport>
+
+    /** A page opened a link in a new tab. The tab is already in the same cookie jar. */
+    var onTabOpenedByPage: ((EngineTab) -> Unit)?
 
     fun apply(choices: Choices)
     fun open(jar: Jar): EngineTab

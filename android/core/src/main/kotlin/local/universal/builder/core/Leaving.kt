@@ -114,12 +114,12 @@ class LeavingLog(
     }
 
     private fun buildSummary(siteHost: String, events: List<LeavingEvent>): SiteLeavingSummary {
-        val blocked = events.filter { !it.allowed }
+        val (contacted, blocked) = events.partition { it.allowed }
         return SiteLeavingSummary(
             siteHost = siteHost,
-            totalContacted = events.size,
+            totalContacted = contacted.size,
             totalBlocked = blocked.size,
-            uniqueContactedHosts = events.map { it.contactedHost }.toSet().size,
+            uniqueContactedHosts = contacted.map { it.contactedHost }.toSet().size,
             uniqueBlockedHosts = blocked.map { it.contactedHost }.toSet().size
         )
     }

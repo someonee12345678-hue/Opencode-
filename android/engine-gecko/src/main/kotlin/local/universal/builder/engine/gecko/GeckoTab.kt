@@ -1,6 +1,8 @@
 package local.universal.builder.engine.gecko
 
 import android.Manifest
+import android.content.Context
+import java.io.InputStream
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,13 +29,17 @@ import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 
 class GeckoTab internal constructor(
+    private val context: Context,
     override val id: String,
     override val jar: Jar,
     private val runtime: GeckoRuntime,
     private val leaving: LeavingLog,
     private val choicesProvider: () -> Choices?,
     private val androidPermissionRequester: (Array<String>, (Boolean) -> Unit) -> Unit,
-    private val onDownloadApproved: (url: String, fileName: String, mimeType: String) -> Unit
+    private val onDownloadApproved: (fileName: String, mimeType: String, body: InputStream) -> Unit,
+    private val onPageWantsTab: (Jar) -> GeckoTab,
+    private val onClosed: (GeckoTab) -> Unit,
+    openNow: Boolean
 ) : EngineTab {
 
     internal val session: GeckoSession
@@ -52,6 +58,9 @@ class GeckoTab internal constructor(
     private var lastFindQuery: String = ""
     private var lastHost: String? = null
     private var closed: Boolean = false
+    private var failedUrl: String? = null
+    private val answeredPermissions =
+        mutableListOf<Pair<String, GeckoSession.PermissionDelegate.ContentPermission>>()
 
     init {
         val settingsBuilder = GeckoSessionSettings.Builder()
@@ -65,7 +74,8 @@ class GeckoTab internal constructor(
 
         session = GeckoSession(settingsBuilder.build())
         wireDelegates()
-        session.open(runtime)
+        // A tab that a page asked for is opened by the engine itself.
+        if (openNow) session.open(runtime)
     }
 
     override fun load(url: String) {
@@ -78,6 +88,7 @@ class GeckoTab internal constructor(
             return
         }
         _state.update { it.copy(crashed = false, error = null) }
+        if (!session.isOpen) session.open(runtime)
         session.loadUri(url)
     }
 
@@ -90,8 +101,11 @@ class GeckoTab internal constructor(
     override fun reload() {
         if (closed) return
         val currentUrl = _state.value.url
-        if (_state.value.crashed && currentUrl.isNotEmpty()) {
-            session.open(runtime)
+        val failed = failedUrl
+        if (failed != null) {
+            load(failed)
+        } else if (_state.value.crashed && currentUrl.isNotEmpty()) {
+            if (!session.isOpen) session.open(runtime)
             _state.update { it.copy(crashed = false, error = null) }
             session.loadUri(currentUrl)
         } else {
@@ -181,15 +195,30 @@ class GeckoTab internal constructor(
         _grantedVisitPermissions.update { current ->
             current - cleanHost
         }
+        resetEngineAnswers { it == cleanHost }
+    }
+
+    /** The engine remembers an answer for good unless told otherwise, and ours are for one visit only. */
+    private fun resetEngineAnswers(which: (String) -> Boolean) {
+        val done = answeredPermissions.filter { which(it.first) }
+        answeredPermissions.removeAll(done)
+        done.forEach { (_, perm) ->
+            runtime.storageController.setPermission(
+                perm,
+                GeckoSession.PermissionDelegate.ContentPermission.VALUE_PROMPT
+            )
+        }
     }
 
     override fun close() {
         if (closed) return
         closed = true
+        resetEngineAnswers { true }
         _pendingAsk.value?.dismiss()
         _pendingAsk.value = null
         _grantedVisitPermissions.value = emptyMap()
         session.close()
+        onClosed(this)
     }
 
     private fun presentAsk(ask: PageAsks) {
@@ -205,6 +234,7 @@ class GeckoTab internal constructor(
 
     private fun wireDelegates() {
         session.promptDelegate = GeckoPromptBridge(
+            context = context,
             currentUrlProvider = { _state.value.url },
             presentAsk = ::presentAsk,
             clearAsk = ::clearAsk
@@ -214,9 +244,10 @@ class GeckoTab internal constructor(
             override fun onLocationChange(
                 session: GeckoSession,
                 url: String?,
-                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>
+                perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
+                hasUserGesture: Boolean
             ) {
-                val safeUrl = url.orEmpty()
+                val safeUrl = url.orEmpty().takeUnless { it == "about:blank" }.orEmpty()
                 val newHost = Address.extractHostOnly(safeUrl)
                 if (lastHost != null && newHost != null && !lastHost.equals(newHost, ignoreCase = true)) {
                     clearVisitPermissions(lastHost!!)
@@ -241,6 +272,11 @@ class GeckoTab internal constructor(
                         isPrivate = jar.isPrivate
                     )
                 }
+            }
+
+            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                if (closed || choicesProvider()?.canGoOnline != true) return null
+                return GeckoResult.fromValue(onPageWantsTab(jar).session)
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
@@ -276,8 +312,11 @@ class GeckoTab internal constructor(
                 error: WebRequestError
             ): GeckoResult<String>? {
                 val plainMessage = plainErrorMessage(error)
+                failedUrl = uri
                 _state.update {
                     it.copy(
+                        url = uri ?: it.url,
+                        security = SecurityState.NONE,
                         isLoading = false,
                         progress = 0,
                         error = plainMessage
@@ -289,9 +328,11 @@ class GeckoTab internal constructor(
 
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                failedUrl = null
                 _state.update {
                     it.copy(
-                        url = url,
+                        url = if (url == "about:blank") it.url else url,
+                        security = SecurityState.NONE,
                         isLoading = true,
                         progress = 5,
                         crashed = false,
@@ -325,7 +366,7 @@ class GeckoTab internal constructor(
                 val url = _state.value.url
                 val mapped = when {
                     url.isBlank() -> SecurityState.NONE
-                    isLocalAddress(url) && !securityInfo.isSecure -> SecurityState.LOCAL
+                    Address.isLocalAddress(url) && !securityInfo.isSecure -> SecurityState.LOCAL
                     securityInfo.isSecure && !securityInfo.isException -> SecurityState.SECURE
                     else -> SecurityState.INSECURE
                 }
@@ -365,13 +406,11 @@ class GeckoTab internal constructor(
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 val url = response.uri
                 val host = Address.extractHostOnly(url) ?: Address.extractHostOnly(_state.value.url) ?: "this site"
-                val contentDisposition = response.headers["Content-Disposition"]
-                    ?: response.headers["content-disposition"]
-                val mimeType = response.headers["Content-Type"]
-                    ?: response.headers["content-type"]
-                    ?: "application/octet-stream"
-                val contentLength = (response.headers["Content-Length"]
-                    ?: response.headers["content-length"])?.toLongOrNull() ?: -1L
+                fun header(name: String) =
+                    response.headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+                val contentDisposition = header("Content-Disposition")
+                val mimeType = header("Content-Type") ?: "application/octet-stream"
+                val contentLength = header("Content-Length")?.toLongOrNull() ?: -1L
                 val fileName = guessFileName(url, contentDisposition)
 
                 val id = "download-${UUID.randomUUID()}"
@@ -384,8 +423,13 @@ class GeckoTab internal constructor(
                     contentLength = contentLength
                 ) { save ->
                     clearAsk(id)
-                    if (save) {
-                        onDownloadApproved(url, fileName, mimeType.substringBefore(';').trim())
+                    // The engine's own stream keeps the sign-in, the jar and the DNS choice.
+                    val body = response.body
+                    if (save && body != null) {
+                        onDownloadApproved(fileName, mimeType.substringBefore(';').trim(), body)
+                    } else {
+                        body?.close()
+                        if (save) _state.update { it.copy(error = "That file could not be read.") }
                     }
                 }
                 presentAsk(ask)
@@ -393,6 +437,18 @@ class GeckoTab internal constructor(
         }
 
         session.contentBlockingDelegate = object : ContentBlocking.Delegate {
+            override fun onContentLoaded(session: GeckoSession, event: ContentBlocking.BlockEvent) {
+                if (event.antiTrackingCategory == 0) return
+                leaving.record(
+                    siteUrlOrHost = _state.value.url,
+                    contactedUrlOrHost = event.uri,
+                    kind = LeavingKind.SCRIPT,
+                    allowed = true,
+                    reason = "Tracker allowed",
+                    isPrivate = jar.isPrivate
+                )
+            }
+
             override fun onContentBlocked(
                 session: GeckoSession,
                 event: ContentBlocking.BlockEvent
@@ -467,6 +523,16 @@ class GeckoTab internal constructor(
                 session: GeckoSession,
                 perm: GeckoSession.PermissionDelegate.ContentPermission
             ): GeckoResult<Int> {
+                when (perm.permission) {
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE ->
+                        return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                    GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
+                    GeckoSession.PermissionDelegate.PERMISSION_TRACKING,
+                    GeckoSession.PermissionDelegate.PERMISSION_XR,
+                    // This version can't show a site's notifications, so it doesn't pretend to allow them.
+                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION ->
+                        return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                }
                 val sitePerm = mapContentPermission(perm.permission)
                 if (policyFor(sitePerm) == PermissionPolicy.NEVER) {
                     return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
@@ -490,6 +556,7 @@ class GeckoTab internal constructor(
                     message = "$host wants ${sitePerm.label.lowercase()} access for this visit only."
                 ) { allow ->
                     clearAsk(id)
+                    answeredPermissions += host to perm
                     if (allow) {
                         recordVisitGrants(host, listOf(sitePerm))
                         result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
@@ -573,6 +640,7 @@ class GeckoTab internal constructor(
             SitePermission.NOTIFICATIONS -> choices.notifications ?: PermissionPolicy.NEVER
             SitePermission.MEDIA_PLAYBACK,
             SitePermission.STORAGE_ACCESS,
+            SitePermission.LOCAL_NETWORK,
             SitePermission.OTHER -> PermissionPolicy.ASK_EACH_TIME
         }
     }
@@ -594,6 +662,8 @@ class GeckoTab internal constructor(
             GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> SitePermission.NOTIFICATIONS
             GeckoSession.PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> SitePermission.MEDIA_PLAYBACK
             GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS -> SitePermission.STORAGE_ACCESS
+            GeckoSession.PermissionDelegate.PERMISSION_LOCAL_DEVICE_ACCESS,
+            GeckoSession.PermissionDelegate.PERMISSION_LOCAL_NETWORK_ACCESS -> SitePermission.LOCAL_NETWORK
             else -> SitePermission.OTHER
         }
     }
@@ -616,21 +686,11 @@ class GeckoTab internal constructor(
     private fun computeFallbackSecurity(url: String): SecurityState {
         return when {
             url.isBlank() -> SecurityState.NONE
-            isLocalAddress(url) && url.startsWith("http://") -> SecurityState.LOCAL
-            url.startsWith("https://") -> SecurityState.SECURE
+            Address.isLocalAddress(url) && url.startsWith("http://") -> SecurityState.LOCAL
+            // https is not called safe until the engine has checked the certificate.
             url.startsWith("http://") -> SecurityState.INSECURE
             else -> SecurityState.NONE
         }
-    }
-
-    private fun isLocalAddress(url: String): Boolean {
-        val host = Address.extractHostOnly(url) ?: return false
-        return host == "localhost" ||
-            host.endsWith(".localhost") ||
-            host.startsWith("127.") ||
-            host.startsWith("192.168.") ||
-            host.startsWith("10.") ||
-            host == "[::1]"
     }
 
     private fun plainErrorMessage(error: WebRequestError): String {

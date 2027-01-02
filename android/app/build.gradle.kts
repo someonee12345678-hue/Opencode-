@@ -1,22 +1,24 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
+// -PforComputer builds the app for the test phone on GitHub's machines.
+val forComputer = providers.gradleProperty("forComputer").isPresent
+
 android {
     namespace = "local.universal.builder"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "local.universal.builder.preview"
         minSdk = 28
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0-preview"
 
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters += if (forComputer) "x86_64" else "arm64-v8a"
         }
     }
 
@@ -29,10 +31,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     buildFeatures {

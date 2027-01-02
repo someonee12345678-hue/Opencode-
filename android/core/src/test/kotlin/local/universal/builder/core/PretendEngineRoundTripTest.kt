@@ -139,6 +139,8 @@ private class PretendEngine : BrowserEngine {
     var currentChoices: Choices? = null
         private set
 
+    override var onTabOpenedByPage: ((EngineTab) -> Unit)? = null
+
     val openedTabs = mutableListOf<PretendTab>()
     val wipedCategories = mutableSetOf<Wipe>()
     val forgottenSites = mutableSetOf<String>()
@@ -213,7 +215,7 @@ class PretendEngineRoundTripTest {
         // 4. Block: tracker is blocked and logged without query strings.
         tab.simulateTrackerBlocked("https://track.example.net/c.js?user=123")
         val summary = engine.leaving.summaryForSite("meeting.example.com")
-        assertEquals(2, summary.totalContacted)
+        assertEquals(1, summary.totalContacted)
         assertEquals(1, summary.totalBlocked)
 
         // 5. Private tab writes nothing to Leaving.

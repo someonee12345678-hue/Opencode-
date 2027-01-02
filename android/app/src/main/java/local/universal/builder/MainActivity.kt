@@ -9,14 +9,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import java.io.BufferedInputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,7 +43,11 @@ class MainActivity : ComponentActivity() {
     private val requestPermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        val allGranted = results.isNotEmpty() && results.values.all { it }
+        // Giving only an approximate location is a yes, not a no.
+        val approximate = results[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val allGranted = results.isNotEmpty() && results.all { (name, granted) ->
+            granted || (approximate && name == android.Manifest.permission.ACCESS_FINE_LOCATION)
+        }
         pendingPermissionCallback?.invoke(allGranted)
         pendingPermissionCallback = null
     }
@@ -72,6 +76,7 @@ class MainActivity : ComponentActivity() {
         if (targetUri != null && download != null) {
             saveDownloadToUri(download, targetUri)
         } else if (download != null) {
+            lifecycleScope.launch(Dispatchers.IO) { download.body.close() }
             parts.controller.showBanner("Download canceled.")
         }
     }
@@ -130,7 +135,8 @@ class MainActivity : ComponentActivity() {
             requestDownloadSave = ::launchAndroidSaveScreen
         )
 
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) handleIncomingIntent(intent)
+        parts.controller.ensureTab()
 
         setContent {
             BuilderTheme {
@@ -144,7 +150,7 @@ class MainActivity : ComponentActivity() {
                 val activeTabState by activeTab?.state?.collectAsState()
                     ?: remember { kotlinx.coroutines.flow.MutableStateFlow(local.universal.builder.core.TabState()) }.collectAsState()
 
-                BackHandler(enabled = uiState.screen != AppScreen.SETUP && uiState.screen != AppScreen.BROWSER) {
+                BackHandler(enabled = uiState.screen in setOf(AppScreen.TABS, AppScreen.LEAVING, AppScreen.SETTINGS)) {
                     controller.navigateTo(AppScreen.BROWSER)
                 }
 
@@ -153,6 +159,8 @@ class MainActivity : ComponentActivity() {
                 }
 
                 when (uiState.screen) {
+                    AppScreen.STARTING -> Surface(modifier = Modifier.fillMaxSize()) {}
+
                     AppScreen.SETUP -> {
                         SetupScreen(
                             initialChoices = uiState.choices,
@@ -249,6 +257,11 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
+    override fun onStop() {
+        parts.controller.saveSession()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         parts.detachActivityBridges()
         if (isFinishing && !isChangingConfigurations) {
@@ -287,7 +300,8 @@ class MainActivity : ComponentActivity() {
         pendingFileAsk = ask
         val mimeTypes = ask.mimeTypes
             .map { it.trim() }
-            .filter { it.isNotEmpty() }
+            // Sites may list endings such as .pdf, which Android's picker doesn't understand.
+            .let { all -> if (all.all { '/' in it }) all else emptyList() }
             .ifEmpty { listOf("*/*") }
             .toTypedArray()
 
@@ -299,6 +313,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchAndroidSaveScreen(download: PendingDownload) {
+        pendingDownload?.body?.close()
         pendingDownload = download
         createDownloadDocumentLauncher.launch(download.fileName)
     }
@@ -308,25 +323,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val lower = download.url.lowercase()
-                    require(lower.startsWith("http://") || lower.startsWith("https://")) {
-                        "Only http and https downloads are allowed."
-                    }
-                    val connection = (URL(download.url).openConnection() as HttpURLConnection).apply {
-                        instanceFollowRedirects = true
-                        connectTimeout = 15_000
-                        readTimeout = 30_000
-                    }
-                    try {
-                        val code = connection.responseCode
-                        require(code in 200..299) { "Server returned $code." }
-                        BufferedInputStream(connection.inputStream).use { input ->
-                            contentResolver.openOutputStream(targetUri)?.use { output ->
-                                input.copyTo(output)
-                            } ?: error("Could not open save destination.")
-                        }
-                    } finally {
-                        connection.disconnect()
+                    download.body.use { input ->
+                        contentResolver.openOutputStream(targetUri)?.use { output ->
+                            input.copyTo(output)
+                        } ?: error("Could not open save destination.")
                     }
                 }
             }

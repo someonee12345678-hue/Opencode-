@@ -70,10 +70,10 @@ object ChoiceLabels {
         ChoiceQuestion.DNS -> {
             val base = choices.dns?.let(::dnsLabel) ?: "Not answered"
             if (choices.dns == DnsChoice.ENCRYPTED_FALLBACK || choices.dns == DnsChoice.ENCRYPTED_ONLY) {
-                val providerText = when (choices.dnsProvider) {
+                val providerText = when (val provider = choices.dnsProvider) {
                     null -> "no provider picked"
                     DnsProvider.CUSTOM -> choices.customDnsUrl?.trim().orEmpty().ifEmpty { "custom" }
-                    else -> choices.dnsProvider.label
+                    else -> provider.label
                 }
                 "$base ($providerText)"
             } else {
@@ -81,10 +81,10 @@ object ChoiceLabels {
             }
         }
         ChoiceQuestion.SEARCH -> {
-            when (choices.search) {
+            when (val search = choices.search) {
                 null -> "Not answered"
                 SearchChoice.CUSTOM -> choices.customSearchUrl?.trim().orEmpty().ifEmpty { "Custom" }
-                else -> choices.search.label
+                else -> search.label
             }
         }
         ChoiceQuestion.ON_CLOSE -> choices.onClose?.let(::onCloseLabel) ?: "Not answered"

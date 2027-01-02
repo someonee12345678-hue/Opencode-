@@ -3,18 +3,20 @@ package local.universal.builder
 import android.content.Context
 import android.view.View
 import java.io.File
+import java.io.InputStream
 import local.universal.builder.core.BrowserEngine
 import local.universal.builder.core.ChoicesStore
 import local.universal.builder.core.EngineTab
 import local.universal.builder.core.JarCatalog
+import local.universal.builder.core.SessionStore
 import local.universal.builder.core.ViewRegistry
 import local.universal.builder.engine.gecko.GeckoEngine
 import local.universal.builder.engine.gecko.GeckoSurfaceAdapter
 
 data class PendingDownload(
-    val url: String,
     val fileName: String,
-    val mimeType: String
+    val mimeType: String,
+    val body: InputStream
 )
 
 interface TabSurfaceHost {
@@ -36,7 +38,9 @@ class AppParts(context: Context) {
         File(appContext.filesDir, "choices.json").toPath()
     )
 
-    val jarCatalog: JarCatalog = JarCatalog()
+    private val sessionStore = SessionStore(File(appContext.filesDir, "session.json").toPath())
+
+    val jarCatalog: JarCatalog = JarCatalog(sessionStore.load().customJars)
 
     val viewRegistry: ViewRegistry = ViewRegistry()
 
@@ -50,8 +54,8 @@ class AppParts(context: Context) {
                 callback(false)
             }
         },
-        onDownloadApproved = { url, fileName, mimeType ->
-            downloadBridge?.invoke(PendingDownload(url, fileName, mimeType))
+        onDownloadApproved = { fileName, mimeType, body ->
+            downloadBridge?.invoke(PendingDownload(fileName, mimeType, body)) ?: body.close()
         }
     )
 
@@ -66,6 +70,7 @@ class AppParts(context: Context) {
     val controller: BrowserController = BrowserController(
         engine = engine,
         choicesStore = choicesStore,
+        sessionStore = sessionStore,
         jarCatalog = jarCatalog,
         viewRegistry = viewRegistry
     )

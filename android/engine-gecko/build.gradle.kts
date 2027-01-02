@@ -1,16 +1,18 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
 }
+
+// -PforComputer builds the app for the test phone on GitHub's machines.
+val forComputer = providers.gradleProperty("forComputer").isPresent
 
 android {
     namespace = "local.universal.builder.engine.gecko"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 28
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters += if (forComputer) "x86_64" else "arm64-v8a"
         }
     }
 
@@ -19,9 +21,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 }
 
 dependencies {
@@ -29,5 +28,5 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
-    api(libs.mozilla.geckoview.arm64)
+    api(if (forComputer) libs.mozilla.geckoview.x64 else libs.mozilla.geckoview.arm64)
 }

@@ -235,6 +235,12 @@ object Address {
         return ascii
     }
 
+    /** True for this phone and for private networks, by whole address and never by how a name begins. */
+    fun isLocalAddress(urlOrHost: String): Boolean {
+        val host = extractHostOnly(urlOrHost) ?: return false
+        return isLocalHostName(host) || host == "[::1]" || (isValidIpv4(host) && isPrivateOrLoopbackIpv4(host))
+    }
+
     private fun isLocalHostName(host: String): Boolean {
         val lower = host.lowercase()
         return lower == "localhost" || lower.endsWith(".localhost")
@@ -256,7 +262,8 @@ object Address {
             parts[0] == 10 ||
             (parts[0] == 192 && parts[1] == 168) ||
             (parts[0] == 172 && parts[1] in 16..31) ||
-            (parts[0] == 169 && parts[1] == 254)
+            (parts[0] == 169 && parts[1] == 254) ||
+            (parts[0] == 100 && parts[1] in 64..127)
     }
 
     private fun isValidPort(portStr: String): Boolean {

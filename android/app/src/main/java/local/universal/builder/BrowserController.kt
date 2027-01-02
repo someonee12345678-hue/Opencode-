@@ -14,7 +14,6 @@ import local.universal.builder.core.ApplyReport
 import local.universal.builder.core.BrowserEngine
 import local.universal.builder.core.Choices
 import local.universal.builder.core.ChoicesStore
-import local.universal.builder.core.CookieChoice
 import local.universal.builder.core.EngineTab
 import local.universal.builder.core.ImportResult
 import local.universal.builder.core.Jar
@@ -22,10 +21,15 @@ import local.universal.builder.core.JarCatalog
 import local.universal.builder.core.LoadResult
 import local.universal.builder.core.OnCloseChoice
 import local.universal.builder.core.PlacedPiece
+import local.universal.builder.core.SavedSession
+import local.universal.builder.core.SavedTab
+import local.universal.builder.core.SessionStore
 import local.universal.builder.core.ViewRegistry
 import local.universal.builder.core.Wipe
+import local.universal.builder.core.wipeWhenClosing
 
 enum class AppScreen {
+    STARTING,
     SETUP,
     BROWSER,
     TABS,
@@ -39,7 +43,7 @@ data class ClosedTabRecord(
 )
 
 data class AppUiState(
-    val screen: AppScreen = AppScreen.SETUP,
+    val screen: AppScreen = AppScreen.STARTING,
     val choices: Choices = Choices(),
     val damagedFileMessage: String? = null,
     val tabs: List<EngineTab> = emptyList(),
@@ -58,6 +62,7 @@ data class AppUiState(
 class BrowserController(
     val engine: BrowserEngine,
     private val choicesStore: ChoicesStore,
+    private val sessionStore: SessionStore,
     private val jarCatalog: JarCatalog,
     private val viewRegistry: ViewRegistry
 ) {
@@ -74,7 +79,60 @@ class BrowserController(
     val applyReport: StateFlow<ApplyReport> = engine.applyReport
 
     init {
+        engine.onTabOpenedByPage = ::showTabOpenedByPage
         loadInitialChoices()
+    }
+
+    private fun showTabOpenedByPage(tab: EngineTab) {
+        _uiState.update { it.copy(tabs = it.tabs + tab, activeTabId = tab.id, undoClosedTabs = null) }
+    }
+
+    /** Finishes any clean-up the phone cut short last time, and only then opens the first tab. */
+    private fun startBrowsing(choices: Choices) {
+        scope.launch {
+            val cleaned = runCatching {
+                // Permissions are for one visit, so none may outlive the app.
+                engine.wipe(choices.wipeWhenClosing() + Wipe.SITE_PERMISSIONS)
+            }.isSuccess
+            val saved = sessionStore.load()
+            val tabs = saved.tabs
+                .takeIf { choices.onClose == OnCloseChoice.KEEP_TABS }.orEmpty()
+                .mapNotNull { old -> jarCatalog.findById(old.jarId)?.let { engine.open(it) to old.url } }
+            tabs.forEach { (tab, url) -> tab.load(url) }
+            val open = tabs.map { it.first }.ifEmpty { listOf(engine.open(Jar.EVERYDAY)) }
+            _uiState.update {
+                it.copy(
+                    screen = AppScreen.BROWSER,
+                    tabs = open,
+                    activeTabId = (open.getOrNull(saved.active) ?: open.first()).id,
+                    statusBanner = if (cleaned) it.statusBanner else "The clean-up from last time didn't finish. Use Wipe everything in Settings."
+                )
+            }
+        }
+    }
+
+    fun saveSession() {
+        val state = _uiState.value
+        val kept = if (state.choices.onClose == OnCloseChoice.KEEP_TABS) {
+            state.tabs.filter { !it.jar.isPrivate && it.state.value.url.startsWith("http") }
+        } else {
+            emptyList()
+        }
+        runCatching {
+            sessionStore.save(
+                SavedSession(
+                    tabs = kept.map { SavedTab(it.state.value.url, it.jar.id) },
+                    active = kept.indexOfFirst { it.id == state.activeTabId }.coerceAtLeast(0),
+                    customJars = state.jars.filter { it != Jar.EVERYDAY && it != Jar.PRIVATE }
+                )
+            )
+        }
+    }
+
+    /** Coming back after the app was closed but not stopped. */
+    fun ensureTab() {
+        val state = _uiState.value
+        if (state.choices.canGoOnline && state.tabs.isEmpty() && state.screen != AppScreen.STARTING) openTab(Jar.EVERYDAY)
     }
 
     private fun loadInitialChoices() {
@@ -83,16 +141,8 @@ class BrowserController(
                 val loaded = result.choices
                 if (loaded.canGoOnline) {
                     engine.apply(loaded)
-                    val firstTab = engine.open(Jar.EVERYDAY)
-                    _uiState.update {
-                        it.copy(
-                            screen = AppScreen.BROWSER,
-                            choices = loaded,
-                            damagedFileMessage = null,
-                            tabs = listOf(firstTab),
-                            activeTabId = firstTab.id
-                        )
-                    }
+                    _uiState.update { it.copy(choices = loaded, damagedFileMessage = null) }
+                    startBrowsing(loaded)
                 } else {
                     _uiState.update {
                         it.copy(
@@ -280,6 +330,7 @@ class BrowserController(
         return runCatching {
             val created = jarCatalog.addCustom(rawName)
             _uiState.update { it.copy(jars = jarCatalog.all()) }
+            saveSession()
             created
         }
     }
@@ -405,22 +456,13 @@ class BrowserController(
 
         val closeTabs = choices.onClose == OnCloseChoice.CLOSE_TABS ||
             choices.onClose == OnCloseChoice.CLOSE_AND_WIPE
-        val wipeCookies = choices.cookies == CookieChoice.CLEAR_ON_CLOSE ||
-            choices.onClose == OnCloseChoice.CLOSE_AND_WIPE
-        val wipeHistory = choices.onClose == OnCloseChoice.CLOSE_AND_WIPE
 
         if (closeTabs) {
             _uiState.value.tabs.forEach { it.close() }
             _uiState.update { it.copy(tabs = emptyList(), activeTabId = null, undoClosedTabs = null) }
         }
 
-        val wipeSet = buildSet {
-            if (wipeCookies) add(Wipe.COOKIES)
-            if (wipeHistory) {
-                add(Wipe.HISTORY)
-                add(Wipe.CACHE)
-            }
-        }
+        val wipeSet = choices.wipeWhenClosing()
         if (wipeSet.isNotEmpty()) {
             scope.launch {
                 engine.wipe(wipeSet)

@@ -1,14 +1,17 @@
 package local.universal.builder.engine.gecko
 
+import android.content.Context
 import android.net.Uri
 import java.util.UUID
 import local.universal.builder.core.Address
 import local.universal.builder.core.PageAsks
+import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PromptDelegate
 
 internal class GeckoPromptBridge(
+    private val context: Context,
     private val currentUrlProvider: () -> String,
     private val presentAsk: (PageAsks) -> Unit,
     private val clearAsk: (String) -> Unit
@@ -98,9 +101,10 @@ internal class GeckoPromptBridge(
         fun collect(choices: Array<PromptDelegate.ChoicePrompt.Choice>?) {
             if (choices == null) return
             for (choice in choices) {
-                if (choice.items != null && choice.items!!.isNotEmpty()) {
-                    collect(choice.items)
-                } else {
+                val inner = choice.items
+                if (!inner.isNullOrEmpty()) {
+                    collect(inner)
+                } else if (!choice.separator) {
                     flatChoices += choice
                     items += PageAsks.ChoiceItem(
                         id = choice.id,
@@ -162,9 +166,9 @@ internal class GeckoPromptBridge(
                 if (uris.isEmpty()) {
                     result.complete(prompt.dismiss())
                 } else if (multiple) {
-                    result.complete(prompt.confirm(null, uris.toTypedArray()))
+                    result.complete(prompt.confirm(context, uris.toTypedArray()))
                 } else {
-                    result.complete(prompt.confirm(null, uris.first()))
+                    result.complete(prompt.confirm(context, uris.first()))
                 }
             }
         }
@@ -226,9 +230,9 @@ internal class GeckoPromptBridge(
         ) { leave ->
             clearAsk(id)
             if (leave) {
-                result.complete(prompt.confirm(PromptDelegate.AllowOrDeny.ALLOW))
+                result.complete(prompt.confirm(AllowOrDeny.ALLOW))
             } else {
-                result.complete(prompt.confirm(PromptDelegate.AllowOrDeny.DENY))
+                result.complete(prompt.confirm(AllowOrDeny.DENY))
             }
         }
         presentAsk(ask)
@@ -249,9 +253,9 @@ internal class GeckoPromptBridge(
         ) { resend ->
             clearAsk(id)
             if (resend) {
-                result.complete(prompt.confirm(PromptDelegate.AllowOrDeny.ALLOW))
+                result.complete(prompt.confirm(AllowOrDeny.ALLOW))
             } else {
-                result.complete(prompt.confirm(PromptDelegate.AllowOrDeny.DENY))
+                result.complete(prompt.confirm(AllowOrDeny.DENY))
             }
         }
         presentAsk(ask)
