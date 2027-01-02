@@ -1,0 +1,41 @@
+name: Android app
+# Tests the app in android/. It holds no secrets and can't write to the repository.
+on:
+  push:
+    branches: ["gemini/app-*"]
+    paths: ["android/**", ".github/workflows/android-app.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: android-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    name: Rules and data, plain Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Newest versions, to pin by hand
+        run: |
+          for a in org/mozilla/geckoview/geckoview-arm64-v8a org/mozilla/geckoview/geckoview-x86_64; do
+            echo "$a $(curl -fsS https://maven.mozilla.org/maven2/$a/maven-metadata.xml | grep -oP '(?<=<release>)[^<]+')"; done
+          for a in com/android/tools/build/gradle androidx/compose/compose-bom androidx/core/core-ktx androidx/activity/activity-compose; do
+            echo "$a $(curl -fsS https://dl.google.com/android/maven2/$a/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+' | grep -vE 'alpha|beta|rc' | tail -2 | tr '\n' ' ')"; done
+          ls "$ANDROID_HOME/platforms"; gradle --version | grep ^Gradle
+      - name: Tests without any Android code
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          mkdir -p /tmp/w && cd /tmp/w && touch settings.gradle && gradle -q wrapper --gradle-version 8.11.1
+          cp -r gradlew gradle "$GITHUB_WORKSPACE/android/"
+          cd "$GITHUB_WORKSPACE/android" && ./gradlew --no-daemon :core:test --console=plain
+      - if: always()
+        run: |
+          python3 - <<'P'
+          import glob, xml.etree.ElementTree as E
+          for f in glob.glob('android/core/build/test-results/test/*.xml'):
+              r = E.parse(f).getroot(); print(r.get('name'), 'tests', r.get('tests'), 'failures', r.get('failures'), 'errors', r.get('errors'))
+              for c in r.iter('testcase'):
+                  for x in c.findall('failure'): print('  FAILED', c.get('name'), (x.get('message') or '')[:400])
+          P
