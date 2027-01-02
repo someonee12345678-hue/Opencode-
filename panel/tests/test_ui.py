@@ -18,9 +18,9 @@ GROUPS = {
     "catch-up": ["morning-report", "approvals"],
     "map": ["nodes", "swarm", "flows", "conductor"],
     "problems": ["fix-it"],
-    "work": ["queue", "projects", "bots", "usage"],
+    "work": ["queue", "slips", "projects", "bots", "usage"],
 }
-SECTIONS = ["nodes", "queue", "morning-report", "approvals", "usage", "logs",
+SECTIONS = ["nodes", "slips", "queue", "morning-report", "approvals", "usage", "logs",
             "swarm", "projects", "bots", "fix-it", "conductor", "health", "context", "flows"]
 
 
@@ -672,7 +672,7 @@ setImmediate(async () => {
   }
   controls.sample.checked = true;
   await controls.sample.listeners.change();
-  for (const view of screens.filter(name => name !== "flows")) {
+  for (const view of screens.filter(name => name !== "flows" && name !== "slips")) {
     assert(contents[view].children.length, `empty fixture view: ${view}`);
   }
   controls.sample.checked = false;
