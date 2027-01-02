@@ -7,7 +7,9 @@ val forComputer = providers.gradleProperty("forComputer").isPresent
 
 android {
     namespace = "local.universal.builder.engine.gecko"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         minSdk = 28

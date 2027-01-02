@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - name: Android 37 parts
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" >/dev/null || ls "$ANDROID_HOME/platforms"
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" >/dev/null || ls "$ANDROID_HOME/platforms"
       - name: Phone version
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"; cd android; gradle --version | grep ^Gradle
