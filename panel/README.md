@@ -396,3 +396,40 @@ the displayed report time in that browser as the next `since` checkpoint.
 It does not change controller state, and sample mode cannot change it. Other
 clients may pass an ISO-8601 timestamp to `/v1/morning-report?since=...` and
 manage their own checkpoint.
+
+### Routing by task type
+
+A job envelope can carry a `task_type` from T1 through T12 as defined in
+`research/architecture/CAPABILITY_MAP_2026-12.md`. The controller retains it
+in the stored envelope. Older producers can omit it for envelope compatibility, but no longer
+bypass certification: code maps to T9, chat T12, scrape T2, report T6,
+health/control T11, code reviews T10, and conversation critics T7.
+Producers must declare the actual type for finer tasks (such as T5).
+The canonical job store records the derived type without changing signed
+envelopes, and the routing ledger includes the type in decision metadata.
+
+For every job the router needs a matching current measured certification in the
+lane's `capability_profile.measured` map and `tested: tested` status. Records use bars version `v0`, a
+`CERT-` run ID, a score between zero and one, and an explicit
+`hard_gates_passed: true`. The score must be at least 95% of the best current
+certified score in the roster. The cheapest eligible tier is tried first, with existing
+routing order within a tier. Missing evidence returns `measure_first`.
+Published proxies and operational labels do not count as certification.
+No new measurement is seeded here; unmeasured registered lanes must be
+certified with synthetic fixtures before model dispatch can resume.
+
+### Nightly lane change check
+
+A factory deployment can pass a writable register and an injected public
+HTTPS fetcher as `watch_register` and `watch_fetch` to `FactoryApp`. The
+worker checks each configured source once per UTC day. A lane can list
+`{kind, url}` entries in `watch`. Supported kinds are `rss`, `atom`,
+`status`, `changelog`, `page` and `github_releases`. GitHub release sources
+use the JSON releases endpoint. Other lanes can omit the list.
+
+The first successful check establishes a baseline. A source change
+invalidates the lane’s test status and queues a deduplicated synthetic retest.
+The trusted measurement path can call
+`app.change_watcher.record_result(job_id, limits)` with validated evidence
+from that retest. Use the same writable register for consumers that need the
+updated evidence. Deployments without both injected inputs do not poll.

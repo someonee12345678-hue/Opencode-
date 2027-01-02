@@ -1126,6 +1126,7 @@ class FlowRunner:
             "version": "adapter/1",
             "id": job_id,
             "kind": config["kind"],
+            **({"task_type": config["task_type"]} if "task_type" in config else {}),
             "target": config.get("target", "any"),
             "privacy": config.get("privacy", "public"),
             "payload": config["payload"],

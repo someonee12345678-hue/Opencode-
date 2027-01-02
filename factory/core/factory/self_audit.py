@@ -8,11 +8,13 @@ class SelfAudit:
         ledger,
         gate,
         min_sample=3,
+        feedback_source=None,
     ):
         self._fp = fingerprints
         self._ledger = ledger
         self._gate = gate
         self._min = min_sample
+        self._feedback_source = feedback_source
 
     def _record(self, job_id, state, detail):
         if self._ledger is not None:
@@ -21,6 +23,19 @@ class SelfAudit:
                 state,
                 detail,
             )
+
+    def feedback_proposals(self):
+        """Build review jobs. The normal factory queue applies the policy gate."""
+        if self._feedback_source is None:
+            return []
+        import re
+        return [
+            {"id": f"routing-feedback-{code}", "target": "generic", "origin": "self-audit",
+             "text": f"Propose one routing rule change for repeated owner disagreements "
+                     f"with reason code {code}. Keep existing approvals and gates."}
+            for code in self._feedback_source()
+            if isinstance(code, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", code)
+        ]
 
     def run(self):
         """Return a repair proposal after the same failure repeats."""

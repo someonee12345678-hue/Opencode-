@@ -1,3 +1,4 @@
+from panel.tests.test_panel import fixture_register
 import json
 import unittest
 from pathlib import Path
@@ -51,7 +52,7 @@ class FlowTests(unittest.TestCase):
             with self.subTest(path=path.name):
                 validate_flow(
                     json.loads(path.read_text(encoding="utf-8")),
-                    lanes=load_register(),
+                    lanes=fixture_register(),
                 )
 
     def test_starter_task_routes_match_their_lane_task_privacy_and_target(self):
@@ -150,7 +151,7 @@ class FlowTests(unittest.TestCase):
                 "target": task["config"]["target"],
                 "payload": task["config"]["payload"],
             }))
-        qwen_lane = next(lane for lane in load_register() if lane["name"] == "qwen-paste")
+        qwen_lane = next(lane for lane in fixture_register() if lane["name"] == "qwen-paste")
         code_job = {"kind": "code", "privacy": "public", "target": "panel"}
         self.assertFalse(qwen_lane["automatic"])
         self.assertTrue(Router._eligible(None, qwen_lane, code_job, legal=False))
