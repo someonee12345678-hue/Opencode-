@@ -478,7 +478,15 @@ setImmediate(async () => {
     value.children.some(nested => nested.textContent === "Last event"));
   assert(childEvent.children[1].children.some(value => value.textContent === "latest"));
   assert(!childEvent.children[1].children.some(value => value.textContent === "redacted"));
-  const actions = contents.queue.children[2].children[2];
+  const descendants = node => [node, ...node.children.flatMap(descendants)];
+  const findActions = () => descendants(contents.queue).find(node =>
+    node.className === "actions" && node.children.some(child => child.tag === "textarea"));
+  const workGroups = descendants(contents.queue).filter(node => node.className === "card work-group");
+  assert(workGroups.length, "grouped Work cards");
+  assert(workGroups.every(group => descendants(group).filter(node => node.tag === "progress").length === 1));
+  assert(descendants(contents.queue).some(node => node.textContent === "Finish: unknown"));
+  assert(descendants(contents.queue).some(node => node.textContent === "Auto-run: unknown"));
+  const actions = findActions();
   assert.equal(actions.children[0].textContent, "Pause");
   await actions.children[0].click();
   assert.equal(controls.connection.textContent, "Enter the paired write token before controlling a job.");
@@ -499,21 +507,52 @@ setImmediate(async () => {
   assert.equal(controls.paired.value, "");
   assert.equal(storage.has("panel-write-token"), false);
   controls.paired.value = "paired-example";
-  const refreshedActions = contents.queue.children[2].children[2];
+  const refreshedActions = findActions();
   refreshedActions.children[1].value = "sample direction";
   refreshedActions.children[1].listeners.input();
   await context.refresh();
-  assert.equal(contents.queue.children[2].children[2].children[1].value, "sample direction");
-  const savedActions = contents.queue.children[2].children[2];
+  assert.equal(findActions().children[1].value, "sample direction");
+  const savedActions = findActions();
   await savedActions.children[2].click();
   assert(requests.some(item => typeof item === "object" && item.body &&
     JSON.parse(item.body).note === "sample direction"));
   fixture.queue.lanes[0].jobs[0].control.paused = true;
   await context.refresh();
-  assert.equal(contents.queue.children[2].children[2].children[0].textContent, "Resume");
-  assert.equal(contents.projects.children[0].children[0].textContent, "example/project");
+  assert.equal(findActions().children[0].textContent, "Resume");
+  assert(descendants(contents.projects).some(node => node.textContent === "example/project"));
   assert(contents.conductor.children.some(child => child.textContent === "Routing decisions"));
   controls.paired.value = "paired-example";
+  fixture.decisions = {decisions: [{decision_id: "11111111-1111-4111-8111-111111111111",
+    privacy: "public", lane: "example", runner_up: "destination", reason_code: "selected",
+    reference: "job-example", time: "2026-01-01T00:00:00Z"},
+    {decision_id: "22222222-2222-4222-8222-222222222222",
+     privacy: "public", lane: "example", runner_up: "destination", reason_code: "selected",
+     reference: "job-example", time: "2026-01-01T00:01:00Z"},
+    {decision_id: "33333333-3333-4333-8333-333333333333",
+     privacy: "kid", lane: "example", runner_up: "destination", reason_code: "private",
+     reference: "do-not-render"}]};
+  await context.refresh();
+  const feedback = descendants(contents.bots).find(node => node.textContent === "Agree");
+  const disagree = descendants(contents.bots).find(node => node.textContent === "Disagree");
+  assert(feedback && disagree);
+  assert(!feedback.disabled);
+  const testFeedbackPath = "/v1/decisions/11111111-1111-4111-8111-111111111111/feedback";
+  await feedback.click();
+  assert(requests.includes(testFeedbackPath));
+  assert(requests.some(item => item && item.verdict === "agree"));
+  assert(requests.some(item => item && item.headers && item.method === "POST" &&
+    item.headers["X-Panel-Token"] === controls.paired.value &&
+    JSON.parse(item.body).verdict === "agree"));
+  // Another real public record may be disagreed with, with fresh server approval.
+  await context.refresh();
+  const disagreeButtons = descendants(contents.bots).filter(node => node.textContent === "Disagree");
+  assert.equal(disagreeButtons.length, 2);
+  assert(disagreeButtons[0].disabled);
+  assert(!disagreeButtons[1].disabled);
+  await disagreeButtons[1].click();
+  assert(requests.includes("/v1/decisions/22222222-2222-4222-8222-222222222222/feedback"));
+  assert(requests.some(item => item && item.verdict === "disagree"));
+  assert(!JSON.stringify(contents.bots).includes("do-not-render"));
   const laneCard = contents.bots.children.find(child => child.children.some(
     nested => nested.textContent === "Request switch on"));
   await laneCard.children.find(child => child.textContent === "Request switch on").listeners.click();
@@ -580,10 +619,12 @@ setImmediate(async () => {
   controls.sample.checked = true;
   await controls.sample.listeners.change();
   assert((await command("/takeover job/example destination")).includes("disabled"));
-  const sampleActions = contents.queue.children[2].children[2];
+  const sampleActions = findActions();
   assert(sampleActions.children[0].disabled);
   assert(sampleActions.children[1].disabled);
   assert(sampleActions.children[2].disabled);
+  assert(descendants(contents.bots).filter(node => ["Agree", "Disagree"].includes(node.textContent))
+    .every(button => button.disabled));
   assert(requests.includes("/v1/events"));
   for (const name of ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"]) {
     assert(requests.some(path => path === `/v1/${name}` || (typeof path === "string" && path.startsWith(`/v1/${name}?`))));
@@ -601,9 +642,32 @@ setImmediate(async () => {
   assert.equal(swarmBranches[0].children.filter(child => child.tag === "details").length, 20);
   assert(swarmBranches[0].children.some(child => child.textContent === "1 additional helper(s) not shown (limit 20 per coordinator)."));
   assert(!JSON.stringify(contents.swarm.children).includes("hidden-descendant"));
+  fixture.queue.lanes[0].jobs = [
+    {job_id: "r1", kind: "scrape", status: "done", batch_id: "research-1", auto_run: true,
+      finish_at: "2027-01-03T00:00:00Z", privacy: "public"},
+    {job_id: "r2", kind: "scrape", status: "running", batch_id: "research-1", auto_run: true,
+      finish_at: "2027-01-03T00:00:00Z", privacy: "public"},
+    {job_id: "b1", kind: "code", status: "queued"},
+    {job_id: "l1", kind: "code", status: "queued", target_repo: "example/uclrcde"},
+    {job_id: "t1", work_category: "training", status: "queued"},
+    {job_id: "unknown", status: "queued"}
+  ];
+  await context.refresh();
+  const categories = descendants(contents.queue);
+  for (const category of ["Research", "Building", "Legal engine", "Training", "Uncategorised"]) {
+    assert(categories.some(node => node.textContent === category), category);
+  }
+  const batch = categories.find(node => node.className === "card work-group" &&
+    node.children[0].textContent === "research-1");
+  assert(batch);
+  const bar = descendants(batch).find(node => node.tag === "progress");
+  assert.equal(bar.value, 1);
+  assert.equal(bar.max, 2);
+  assert(descendants(batch).some(node => node.textContent === "Auto-run: on"));
+  assert(descendants(batch).some(node => node.textContent === "Finish: 2027-01-03T00:00:00Z"));
   // Render the checked-in API fixtures in sample mode; no live request or write.
   const path = require("node:path");
-  for (const name of ["nodes","queue","approvals","usage","logs","morning-report","lanes","stalled"]) {
+  for (const name of ["nodes","queue","approvals","usage","logs","morning-report","lanes","stalled","decisions"]) {
     fixture[name] = JSON.parse(fs.readFileSync(path.join(path.dirname(process.argv[1]), "..", "api", "fixtures", name+".json"), "utf8"));
   }
   controls.sample.checked = true;

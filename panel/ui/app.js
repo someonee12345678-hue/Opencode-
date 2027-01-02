@@ -462,49 +462,224 @@ function approvalItems(content, items) {
   }
 }
 
+const WORK_CATEGORIES = [
+  ["research", "Research"], ["building", "Building"], ["legal", "Legal engine"],
+  ["training", "Training"], ["unknown", "Uncategorised"]
+];
+const feedbackState = new Map();
+const feedbackPending = new Set();
+const feedbackErrors = new Map();
+const expandedWork = new Set();
+const workFilters = new Map();
+
+function workCategory(job) {
+  if (WORK_CATEGORIES.some(([key]) => key !== "unknown" && key === job.work_category)) return job.work_category;
+  if (job.target_repo?.split("/").at(-1)?.toLowerCase() === "uclrcde") return "legal";
+  if (job.kind === "code") return "building";
+  if (job.kind === "scrape") return "research";
+  return "unknown";
+}
+
+function workGroups(queue) {
+  const jobs = (queue.lanes ?? []).flatMap(lane => lane.jobs.map(job => ({...job, lane: lane.lane})));
+  const byId = new Map(jobs.map(job => [job.job_id, job]));
+  const parents = new Set(jobs.map(job => job.parent_id));
+  const groups = new Map();
+  for (const job of jobs) {
+    let root = job;
+    const visited = new Set([job.job_id]);
+    while (byId.has(root.parent_id) && !visited.has(root.parent_id)) {
+      root = byId.get(root.parent_id);
+      visited.add(root.job_id);
+    }
+    const category = workCategory(root);
+    const batch = root.batch_id ?? job.batch_id;
+    const project = root.target_repo ?? job.target_repo;
+    const hasFamily = root !== job || parents.has(root.job_id);
+    const type = batch ? "batch" : hasFamily ? "family" : project ? "project" : "lane";
+    const title = batch ?? (hasFamily ? root.job_id : project ?? root.lane);
+    const key = JSON.stringify([category, type, title]);
+    if (!groups.has(key)) groups.set(key, {key, category, title, jobs: []});
+    groups.get(key).jobs.push(job);
+  }
+  return [...groups.values()];
+}
+
+function workJob(job, logs) {
+  const {control, ...values} = job;
+  const container = card("Job", {...values, ...(control ? {paused: control.paused} : {})});
+  container.className = "work-job";
+  if (control) {
+    const actions = element("div", undefined, "actions");
+    const action = control.paused ? "resume" : "pause";
+    const button = element("button", control.paused ? "Resume" : "Pause");
+    button.type = "button";
+    button.disabled = sample.checked;
+    button.addEventListener("click", () => controlJob(job.job_id, action));
+    const note = element("textarea");
+    note.maxLength = 500;
+    note.placeholder = "Short steering note";
+    note.setAttribute("aria-label", `Steering note for ${job.job_id}`);
+    note.disabled = sample.checked;
+    note.value = sample.checked ? "" : (steeringDrafts.get(job.job_id) ?? "");
+    note.addEventListener("input", () => steeringDrafts.set(job.job_id, note.value));
+    const steer = element("button", "Steer");
+    steer.type = "button";
+    steer.disabled = sample.checked;
+    steer.addEventListener("click", () => controlJob(job.job_id, "steer", note));
+    actions.append(button, note, steer);
+    container.append(actions);
+  }
+  if (logs) container.append(element("p", `Ledger events: ${logs.filter(log => log.reference === job.job_id).length}`));
+  return container;
+}
+
+function renderWork(content, queue, logs = null) {
+  const groups = workGroups(queue);
+  if (queue.controller_available === false) {
+    content.append(element("p", "Controller queue unavailable — progress may be incomplete.", "status-unknown"));
+  }
+  const scope = logs ? "projects" : "queue";
+  const selected = workFilters.get(scope) ?? "all";
+  const filters = element("div", undefined, "work-filters");
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", "Filter work by category");
+  for (const [key, label] of [["all", "All"], ...WORK_CATEGORIES]) {
+    const button = element("button", label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(key === selected));
+    button.addEventListener("click", () => {
+      workFilters.set(scope, key);
+      if (logs) refresh(); // Preserve the repository ledger section below.
+      else {
+        content.replaceChildren();
+        renderWork(content, queue, logs);
+      }
+    });
+    filters.append(button);
+  }
+  content.append(filters);
+  // A category is always accessible at the top, even with no recorded work.
+  for (const [category, label] of WORK_CATEGORIES) {
+    if (selected !== "all" && selected !== category) continue;
+    const section = element("div", undefined, "work-category");
+    section.append(element("h3", label));
+    const items = groups.filter(group => group.category === category)
+      .sort((a, b) => Math.min(...a.jobs.map(priority)) - Math.min(...b.jobs.map(priority)));
+    if (!items.length) section.append(element("p", "No recorded work."));
+    for (const group of items) {
+      const count = group.jobs.length;
+      const done = group.jobs.filter(job => job.status === "done").length;
+      const active = group.jobs.filter(job => !["done", "failed"].includes(job.status));
+      const modes = active.map(job => job.control?.paused === true ? false : job.auto_run);
+      const auto = queue.controller_available === false || !modes.length || modes.some(mode => typeof mode !== "boolean") ? "unknown" :
+        modes.every(Boolean) ? "on" : modes.every(mode => !mode) ? "off" : "mixed";
+      // A deadline or a queued timestamp is not an estimate. A partial estimate
+      // cannot describe an entire group.
+      const times = group.jobs.map(job => job.finish_at);
+      const finish = queue.controller_available !== false && times.every(time => typeof time === "string" && Number.isFinite(Date.parse(time))) ?
+        [...times].sort((a, b) => Date.parse(b) - Date.parse(a))[0] : "unknown";
+      const container = element("article", undefined, "card work-group");
+      container.append(element("h4", group.title));
+      const bar = element("progress");
+      bar.max = count;
+      if (queue.controller_available !== false) bar.value = done;
+      bar.setAttribute("aria-label", `${group.title} completed jobs`);
+      container.append(bar, element("p", queue.controller_available === false ?
+        "Progress: unknown — controller unavailable" : `${done} of ${count} jobs complete`),
+        element("p", `Auto-run: ${auto}`), element("p", `Finish: ${finish}`));
+      const details = element("details", undefined, "work-details");
+      const expansionKey = JSON.stringify([logs ? "projects" : "queue", group.key]);
+      details.open = expandedWork.has(expansionKey);
+      details.addEventListener("toggle", () => {
+        if (details.open) expandedWork.add(expansionKey);
+        else expandedWork.delete(expansionKey);
+      });
+      details.append(element("summary", `Jobs (${count})`));
+      for (const job of [...group.jobs].sort((a, b) => priority(a) - priority(b))) details.append(workJob(job, logs));
+      container.append(details);
+      section.append(container);
+    }
+    content.append(section);
+  }
+  if (queue.help_requests?.length) {
+    content.append(element("h3", "Help requests"));
+    for (const request of queue.help_requests) content.append(card("Help request", request));
+  }
+}
+
+async function fetchWorkDecisions(isSample) {
+  if (!isSample && !token.value) return null;
+  try {
+    const path = isSample ? "/fixtures/decisions.json" : "/v1/decisions";
+    const response = await fetch(path, {cache: "no-store", headers: isSample ? {} : flowTokenHeaders()});
+    if (!response.ok || response.headers?.get("X-Panel-Offline") === "1") return null;
+    const result = await response.json();
+    return Array.isArray(result?.decisions) ? result.decisions : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function appendLaneFeedback(container, lane, decisions, queue, lanes) {
+  if (!Array.isArray(decisions)) {
+    container.append(element("p", "Recent decisions unknown — paired access or source unavailable.", "status-unknown"));
+    return;
+  }
+  const records = decisions.filter(item => item.privacy === "public" && item.lane === lane.name &&
+    typeof item.decision_id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.decision_id));
+  if (!records.length) container.append(element("p", "No recorded public routing decisions."));
+  for (const item of records) {
+    const detail = card("Routing decision", {time: item.time, job: item.reference,
+      reason: item.reason_code, alternative: item.runner_up ?? "unknown"});
+    detail.className = "work-job";
+    const actions = element("div", undefined, "actions");
+    const notice = element("p", sample.checked ? "Sample only." : feedbackState.get(item.decision_id) ?? feedbackErrors.get(item.decision_id) ?? "");
+    notice.setAttribute("role", "status");
+    const job = queue?.lanes?.flatMap(group => group.jobs).find(job => job.job_id === item.reference);
+    const alternate = lanes.find(candidate => candidate.name === item.runner_up && candidate.on && !candidate.owner_only);
+    const buttons = [];
+    for (const verdict of ["agree", "disagree"]) {
+      const button = element("button", verdict === "agree" ? "Agree" : "Disagree");
+      button.type = "button";
+      button.disabled = sample.checked || !token.value || feedbackPending.has(item.decision_id) ||
+        feedbackState.has(item.decision_id) || (verdict === "disagree" &&
+        (!alternate || !job || job.privacy !== "public" || !["done", "failed", "stalled"].includes(job.status)));
+      button.addEventListener("click", async () => {
+        if (button.disabled || sample.checked || !token.value || feedbackPending.has(item.decision_id) ||
+            feedbackState.has(item.decision_id)) return;
+        feedbackErrors.delete(item.decision_id);
+        feedbackPending.add(item.decision_id);
+        for (const control of buttons) control.disabled = true;
+        try {
+          const response = await flowRequest(`/v1/decisions/${encodeURIComponent(item.decision_id)}/feedback`,
+            {method: "POST", body: {verdict}});
+          feedbackState.set(item.decision_id, verdict === "disagree" ?
+            (response.rerun_job_id ? "Disagreement recorded; fresh approval requested." :
+              "Disagreement recorded; rerun not confirmed.") : "Agreement recorded.");
+          notice.textContent = feedbackState.get(item.decision_id);
+        } catch (error) {
+          notice.textContent = `Feedback not confirmed (${error.status ?? "unavailable"}). Check before retrying.`;
+          feedbackErrors.set(item.decision_id, notice.textContent);
+          // No offline or automatic retries for a feedback action that may create a job.
+        } finally {
+          feedbackPending.delete(item.decision_id);
+          await refresh();
+        }
+      });
+      buttons.push(button);
+      actions.append(button);
+    }
+    detail.append(actions, notice, element("p", "Disagree requests a safe rerun with fresh approval; it does not start work directly."));
+    container.append(detail);
+  }
+}
+
 function render(name, data) {
   const content = document.querySelector(`#${name} .content`);
   content.replaceChildren();
   if (name === "nodes") showItems(content, data.nodes, "Node");
-  if (name === "queue") {
-    if (!data.lanes.length) content.append(element("p", "No lanes."));
-    for (const lane of [...data.lanes].sort((a, b) =>
-      Math.min(3, ...a.jobs.map(priority)) - Math.min(3, ...b.jobs.map(priority)))) {
-      content.append(element("h3", lane.lane));
-      if (!lane.jobs.length) content.append(element("p", "No items."));
-      for (const job of [...lane.jobs].sort((a, b) => priority(a) - priority(b))) {
-        const {control, ...values} = job;
-        const container = card("Job", {...values, ...(control ? {paused: control.paused} : {})});
-        if (control) {
-          const actions = element("div", undefined, "actions");
-          const action = control.paused ? "resume" : "pause";
-          const button = element("button", control.paused ? "Resume" : "Pause");
-          button.type = "button";
-          button.disabled = sample.checked;
-          button.addEventListener("click", () => controlJob(job.job_id, action));
-          const note = element("textarea");
-          note.maxLength = 500;
-          note.placeholder = "Short steering note";
-          note.setAttribute("aria-label", `Steering note for ${job.job_id}`);
-          note.disabled = sample.checked;
-          note.value = sample.checked ? "" : (steeringDrafts.get(job.job_id) ?? "");
-          note.addEventListener("input", () => steeringDrafts.set(job.job_id, note.value));
-          const steer = element("button", "Steer");
-          steer.type = "button";
-          steer.disabled = sample.checked;
-          steer.addEventListener("click", () => controlJob(job.job_id, "steer", note));
-          actions.append(button, note, steer);
-          container.append(actions);
-        }
-        content.append(container);
-      }
-    }
-    const helpRequests = data.help_requests ?? [];
-    if (helpRequests.length) {
-      content.append(element("h3", "Help requests"));
-      for (const request of helpRequests) content.append(card("Help request", request));
-    }
-  }
+  if (name === "queue") renderWork(content, data);
   if (name === "approvals") {
     approvalItems(content, data.approvals.filter(item => item.status === "pending"));
   }
@@ -744,14 +919,7 @@ function renderMission(name, data) {
       group.counts[job.status] = (group.counts[job.status] ?? 0) + 1;
       group.jobs.push({...job, lane: lane.lane});
     }
-    if (!groups.size) content.append(element("p", "No project jobs available."));
-    for (const [repo, group] of groups) {
-      content.append(card(repo, group.counts));
-      for (const job of group.jobs) {
-        const events = data.logs.logs.filter(log => log.reference === job.job_id);
-        content.append(card("Job", {...job, ledger_events: events.length}));
-      }
-    }
+    renderWork(content, data.queue, data.logs.logs);
     content.append(element("h3", "Ledger activity by repository"));
     const ledgerGroups = new Map();
     const reposByJob = new Map([...groups].flatMap(([repo, group]) =>
@@ -780,6 +948,7 @@ function renderMission(name, data) {
       button.disabled = sample.checked;
       button.addEventListener("click", () => requestAction("lane_switch", {lane: lane.name, on: !lane.on}));
       container.append(button);
+      appendLaneFeedback(container, lane, data.decisions, data.queue, data.lanes.lanes);
       content.append(container);
     }
     content.append(element("p", "Builder, research, phone and model activity not recorded by this panel is not fed."));
@@ -835,6 +1004,8 @@ async function refresh() {
   const isSample = sample.checked;
   markRead.disabled = isSample;
   if (reportWindow) reportWindow.disabled = isSample;
+  const decisionToken = token.value;
+  const decisionsPending = fetchWorkDecisions(isSample);
   const results = await Promise.all(sources.map(async name => {
     let path = isSample ? `/fixtures/${name}.json` : `/v1/${name}`;
     if (!isSample && name === "morning-report") {
@@ -848,10 +1019,12 @@ async function refresh() {
       return {name, error};
     }
   }));
+  const decisions = await decisionsPending;
   if (current !== generation) return;
   let failed = false;
   for (const result of results) {
     if (!isSample && result.name === "usage" && document.activeElement?.closest("#usage form")) continue;
+    if (!isSample && result.name === "queue" && document.activeElement?.closest("#queue .work-job textarea")) continue;
     if (result.error) {
       failed = true;
       const content = document.querySelector(`#${result.name} .content`);
@@ -862,6 +1035,7 @@ async function refresh() {
     }
   }
   const data = Object.fromEntries(results.filter(result => !result.error).map(result => [result.name, result.data]));
+  data.decisions = isSample || (token.value && token.value === decisionToken) ? decisions : null;
   const stallStatus = document.querySelector("#stall-status");
   const stallOpen = document.querySelector("#stall-open");
   if (stallStatus && stallOpen) {
@@ -880,6 +1054,7 @@ async function refresh() {
   for (const name of ["swarm", "projects", "bots", "fix-it", "conductor", "health", "context"]) {
     const needed = {swarm: ["queue", "nodes", "lanes"], projects: ["queue", "logs"], bots: ["nodes", "lanes"],
       "fix-it": ["queue", "logs", "stalled"], conductor: ["logs", "approvals"], health: [], context: []}[name];
+    if (!isSample && name === "projects" && document.activeElement?.closest("#projects .work-job textarea")) continue;
     if (needed.some(source => !data[source])) {
       document.querySelector(`#${name} .content`).replaceChildren(element("p", "Source unavailable.", "error"));
     } else renderMission(name, data);
@@ -947,6 +1122,8 @@ sample.addEventListener("change", () => {
     steeringDrafts.clear();
     takeoverDrafts.clear();
     expandedJobs.clear();
+    expandedWork.clear();
+    workFilters.clear();
   }
   else replayOffline();
   const pending = refresh();
@@ -966,7 +1143,7 @@ commandForm.addEventListener("submit", async event => {
   event.preventDefault();
   commandStatus.textContent = (await runCommand(commandInput.value)) ?? "";
 });
-token.addEventListener("change", replayOffline);
+token.addEventListener("change", async () => { await replayOffline(); return refresh(); });
 window.addEventListener("online", replayOffline);
 window.addEventListener("panel-offline-queue", event => showOfflineQueue(event.detail));
 replayOffline();

@@ -211,3 +211,19 @@ progress.low { accent-color: var(--attention); }
 #report-window { min-height: 48px; width: 100%; margin: .4rem 0; border: 1px solid var(--border); border-radius: .5rem; padding: .5rem; background: var(--surface); color: var(--text); }
 .pairing summary { min-height: 48px; padding: .7rem; border: 1px solid var(--border); border-radius: .5rem; cursor: pointer; }
 .pairing summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Work groups: one progress bar per group, and expandable job controls. */
+.work-category { min-width: 0; }
+.work-category > h3 { margin: 1rem 0 .3rem; }
+.work-group h4 { margin: 0 0 .4rem; overflow-wrap: anywhere; }
+.work-group p { margin: .4rem 0; }
+.work-details summary { min-height: 48px; padding: .7rem; cursor: pointer; border: 1px solid var(--border); border-radius: .5rem; }
+.work-details summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.work-job { margin: .75rem 0; padding: .7rem 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; min-width: 0; }
+.work-job .actions { gap: .5rem; }
+.work-job .actions button { flex: 1 1 7rem; min-width: 48px; }
+.work-job textarea { min-width: 0; max-width: 100%; }
+
+.work-filters { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.work-filters button { flex: 1 1 6rem; min-width: 48px; padding: .4rem; overflow-wrap: anywhere; }
+.work-filters button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 -3px var(--accent); font-weight: 750; }

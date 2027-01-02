@@ -907,6 +907,24 @@ components:
           type: string
         parent_id:
           type: string
+        kind:
+          type: string
+          enum: [chat, code, scrape, health, control, report]
+        owner:
+          type: string
+        work_category:
+          type: string
+          enum: [research, building, legal, training]
+        batch_id:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$'
+        auto_run:
+          type: boolean
+          description: Recorded automatic-run setting, omitted when unknown.
+        finish_at:
+          type: string
+          format: date-time
+          description: Recorded finish estimate, not a deadline; omitted when unknown.
         control:
           $ref: "#/components/schemas/JobControlState"
     JobControlState:

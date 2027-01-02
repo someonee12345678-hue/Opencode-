@@ -9,7 +9,12 @@
           "status": "running",
           "target_repo": "example/project",
           "queued_at": "2026-12-20T05:59:00Z",
-          "control": {"paused": false}
+          "control": {
+            "paused": false
+          },
+          "kind": "code",
+          "work_category": "building",
+          "batch_id": "sample-batch"
         }
       ]
     }

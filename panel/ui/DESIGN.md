@@ -33,3 +33,14 @@ action outcomes when recorded, not in the pending-answer list.
 The panel uses system fonts and local assets only. It keeps the existing data
 sources, refresh and approval behavior; the rendering changes only how the
 available data is presented.
+
+Work puts Research, Building, Legal engine, Training and Uncategorised jobs
+in groups, using recorded batch IDs, parent jobs, projects or lanes. Each
+group shows completed jobs versus recorded jobs (not a prediction). A
+missing automatic-run setting or finish estimate remains unknown. A
+deadline is not a finish estimate. Existing pause, resume and steering
+controls remain inside expandable jobs; the panel does not run or bypass
+the batch scheduler. Lanes show authenticated public routing decisions
+and agree/disagree actions; a safe disagreement needs fresh approval.
+These decisions are never cached or queued offline. Sample feedback is
+read-only.

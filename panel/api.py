@@ -225,6 +225,20 @@ class PanelData:
         if privacy in {"public", "micah"} and isinstance(repo, str) and re.fullmatch(
                 r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) and len(repo) <= 201:
             result["target_repo"] = repo
+        # Optional, explicitly recorded work metadata for read-only grouping.
+        # Never infer an ETA from a deadline or expose free-text/private fields.
+        if privacy == "public":
+            category = job.get("work_category")
+            if isinstance(category, str) and category in {"research", "building", "legal", "training"}:
+                result["work_category"] = category
+            batch = job.get("batch_id")
+            if isinstance(batch, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", batch):
+                result["batch_id"] = batch
+            if type(job.get("auto_run")) is bool:
+                result["auto_run"] = job["auto_run"]
+            finish = job.get("finish_at")
+            if _parse_time(finish) is not None:
+                result["finish_at"] = finish
         # B28 part `spec` rule 1: the job's current owner, when known.
         owner = job.get("owner")
         if owner is not None:
@@ -1578,7 +1592,7 @@ class PanelRequestHandler(ControlRouterV11, ControlRouter, BaseHTTPRequestHandle
             "/icon-192.png": ("ui/icon-192.png", "image/png"),
             "/icon-512.png": ("ui/icon-512.png", "image/png"),
         }
-        fixtures = {"nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"}
+        fixtures = {"nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled", "decisions"}
         if parsed.path.startswith("/fixtures/") and parsed.path.endswith(".json"):
             name = parsed.path[len("/fixtures/"):-len(".json")]
             if name in fixtures:
