@@ -12,9 +12,16 @@ from pathlib import Path
 
 
 UI = Path(__file__).resolve().parents[1] / "ui"
-NAV_SCREENS = ["nodes", "queue", "approvals", "usage", "logs", "morning-report"]
-MORE_SCREENS = ["swarm", "projects", "bots", "fix-it", "conductor", "health", "context", "flows"]
-SECTIONS = NAV_SCREENS + MORE_SCREENS
+NAV_SCREENS = ["catch-up", "map", "problems", "work"]
+MORE_SCREENS = ["logs", "health", "context"]
+GROUPS = {
+    "catch-up": ["morning-report", "approvals"],
+    "map": ["nodes", "swarm", "flows", "conductor"],
+    "problems": ["fix-it"],
+    "work": ["queue", "projects", "bots", "usage"],
+}
+SECTIONS = ["nodes", "queue", "morning-report", "approvals", "usage", "logs",
+            "swarm", "projects", "bots", "fix-it", "conductor", "health", "context", "flows"]
 
 
 class Page(HTMLParser):
@@ -22,6 +29,7 @@ class Page(HTMLParser):
         super().__init__()
         self.tabs = []
         self.more_tabs = []
+        self.views = {}
         self.more_button = False
         self.sections = []
         self.resources = []
@@ -41,6 +49,8 @@ class Page(HTMLParser):
             self.tabs.append(attrs["data-tab"])
         if tag == "button" and "data-more-tab" in attrs:
             self.more_tabs.append(attrs["data-more-tab"])
+        if tag == "button" and "data-view" in attrs:
+            self.views[attrs["data-view"]] = attrs["data-group"]
         if attrs.get("id") == "more-button":
             self.more_button = True
         if tag == "section":
@@ -58,6 +68,9 @@ class PanelUITests(unittest.TestCase):
         self.assertEqual(page.more_tabs, MORE_SCREENS)
         self.assertTrue(page.more_button)
         self.assertEqual(page.sections, SECTIONS)
+        self.assertEqual(page.views, {view: group for group, views in GROUPS.items() if group != "catch-up" for view in views})
+        self.assertEqual(set(page.sections), set(page.views) | set(page.more_tabs) | set(GROUPS["catch-up"]))
+        self.assertIn("stall-status", page.ids)
         self.assertTrue(page.resources)
         for resource in page.resources:
             self.assertTrue(resource.startswith("/") and not resource.startswith("//"), resource)
@@ -77,12 +90,12 @@ class PanelUITests(unittest.TestCase):
         self.assertEqual((UI / "icon-192.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual((UI / "icon-512.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
 
-    def test_six_bottom_tabs_fit_at_360px(self):
+    def test_four_bottom_tabs_fit_at_360px(self):
         page = Page()
         page.feed((UI / "index.html").read_text())
         css = (UI / "theme.css").read_text()
 
-        self.assertEqual(len(page.tabs), 6)
+        self.assertEqual(len(page.tabs), 4)
         self.assertEqual(set(page.more_tabs), set(MORE_SCREENS))
         self.assertNotIn("overflow-x: auto", css)
         self.assertIn("overflow: hidden", css)
@@ -220,7 +233,7 @@ ws.addEventListener("open", async () => {
             self.assertEqual(dimensions["innerWidth"], 360)
             self.assertLessEqual(dimensions["bodyScrollWidth"], 360)
             self.assertLessEqual(dimensions["documentScrollWidth"], 360)
-            self.assertEqual(len(dimensions["tabs"]), 6)
+            self.assertEqual(len(dimensions["tabs"]), 4)
             self.assertLessEqual(dimensions["nav"]["scrollWidth"], dimensions["nav"]["clientWidth"])
             for tab in dimensions["tabs"]:
                 self.assertGreaterEqual(tab["width"], 48)
@@ -245,6 +258,8 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 const navScreens = JSON.parse(process.argv[2]);
 const screens = JSON.parse(process.argv[3]);
+const groups = JSON.parse(process.argv[4]);
+const moreScreens = JSON.parse(process.argv[5]);
 const requests = [];
 class Node {
   constructor(tag = "") {
@@ -263,12 +278,17 @@ class Node {
   dispatchEvent() {}
 }
 const tabs = navScreens.map(name => { const n = new Node("button"); n.dataset.tab = name; return n; });
+const views = Object.entries(groups).filter(([group]) => group !== "catch-up").flatMap(([group, names]) => names.map(name => {
+  const n = new Node("button"); n.dataset.view = name; n.dataset.group = group; return n;
+}));
+const menuTabs = moreScreens.map(name => { const n = new Node("button"); n.dataset.moreTab = name; return n; });
 const sections = Object.fromEntries(screens.map(name => [name, new Node("section")]));
 const contents = Object.fromEntries(screens.map(name => [name, new Node("div")]));
 const controls = Object.fromEntries([
   "sample", "connection", "paired", "forget-token", "mark-read", "token-prompt",
   "token-prompt-form", "token-prompt-input", "token-prompt-error", "token-prompt-cancel",
-  "command-form", "command", "command-status", "offline-status", "commands"
+  "command-form", "command", "command-status", "offline-status", "commands",
+  "stall-status", "stall-open", "group-views", "more-button", "more-menu", "report-window"
 ].map(name => [name, new Node()]));
 let postError = null;
 const document = {
@@ -277,7 +297,8 @@ const document = {
     const match = selector.match(/^#([\w-]+) \.content$/);
     return match ? contents[match[1]] : controls[selector.slice(1)];
   },
-  querySelectorAll: () => tabs,
+  querySelectorAll: selector => selector === "nav button" ? tabs :
+    selector === "[data-view]" ? views : selector === "[data-more-tab]" ? menuTabs : [],
   getElementById: name => sections[name]
 };
 const fixture = {
@@ -291,6 +312,7 @@ const fixture = {
     {id: "example", kind: "example", status: "pending",
       requested_by: "Panel API", approval_effect: "Enable the selected lane.",
       approval_source: "panel_action"},
+    {id: "completed-example", kind: "outbound_send", status: "approved"},
     {id: "controller-example", kind: "code", status: "pending",
       requested_by: "Flow flow-example", approval_effect: "Run the approved flow task.",
       approval_source: "controller"}
@@ -315,6 +337,7 @@ function local(path) {
   requests.push(path);
 }
 const storage = new Map();
+const eventHandlers = {};
 const context = {
   document, localStorage: {
     getItem: key => storage.get(key) ?? null,
@@ -329,10 +352,10 @@ const context = {
       if (postError) return postError;
       return {ok: true, json: async () => ({})};
     }
-    const name = path.split("/").pop().replace(".json", "").split("?")[0];
+    const name = path.split("?")[0].split("/").pop().replace(".json", "");
     return {ok: true, headers: {get: () => stale ? "1" : null}, json: async () => fixture[name]};
   },
-  EventSource: class { constructor(path) { local(path); } addEventListener() {} },
+  EventSource: class { constructor(path) { local(path); } addEventListener(name, callback) { eventHandlers[name] = callback; } },
   Event: class {},
   setInterval: () => {},
   window: {listeners: {}, addEventListener(name, callback) { this.listeners[name] = callback; }}
@@ -361,13 +384,53 @@ setImmediate(async () => {
   assert.equal(prompt.open, false);
   assert.equal(storage.has("panel-write-token"), false);
   assert.match(controls.connection.textContent, /read-only/);
-  for (const [index, tab] of tabs.entries()) {
+  for (const tab of tabs) {
     tab.click();
     assert.equal(tab.attributes["aria-current"], "page");
-    for (const [other, name] of navScreens.entries()) {
-      assert.equal(sections[name].hidden, other !== index);
+    assert.equal(sections[groups[tab.dataset.tab][0]].hidden, false);
+    for (const view of views) {
+      assert.equal(view.hidden, view.dataset.group !== tab.dataset.tab);
+      if (!view.hidden) {
+        view.click();
+        for (const name of screens) assert.equal(sections[name].hidden, name !== view.dataset.view);
+        assert.equal(tab.attributes["aria-current"], "page");
+      }
     }
   }
+  for (const item of menuTabs) {
+    item.click();
+    assert.equal(sections[item.dataset.moreTab].hidden, false);
+    assert(tabs.every(tab => !tab.attributes["aria-current"]));
+  }
+  fixture.stalled.items = [{type:"lane", id:"example", last_progress:"2026-01-01T00:00:00Z"}];
+  await eventHandlers.flow_stalled();
+  assert.match(controls["stall-status"].textContent, /1 stall/);
+  controls["stall-open"].click();
+  assert.equal(sections["fix-it"].hidden, false);
+  fixture.stalled.items = [];
+  await eventHandlers.health_changed();
+  assert.equal(controls["stall-open"].hidden, true);
+  tabs[0].click();
+  assert.equal(sections.approvals.hidden, false);
+  assert.equal(sections["morning-report"].hidden, false);
+  assert.equal(controls["group-views"].hidden, true);
+  assert.equal(contents.approvals.children.length, 2, "only pending approvals shown");
+  const recent = requests.filter(path => typeof path === "string" && path.startsWith("/v1/morning-report?since=")).at(-1);
+  assert(recent, "default catch-up requests an explicit since window");
+  const recentSince = new Date(decodeURIComponent(recent.split("=")[1])).getTime();
+  assert(Math.abs(Date.now() - recentSince - 8*3600000) < 10000);
+  controls["report-window"].value = "48h";
+  await controls["report-window"].listeners.change();
+  const longer = requests.filter(path => typeof path === "string" && path.startsWith("/v1/morning-report?since=")).at(-1);
+  assert(Math.abs(Date.now() - new Date(decodeURIComponent(longer.split("=")[1])).getTime() - 48*3600000) < 10000);
+  assert(contents["morning-report"].children.some(child => child.textContent === "Automatic recovery is not recorded by this API."));
+  assert(!JSON.stringify(contents["morning-report"].children).includes("Routing logs (last 1000 records)"));
+  fixture["morning-report"].generated_at = new Date(Date.now()-1000).toISOString();
+  await context.refresh();
+  await controls["mark-read"].listeners.click();
+  assert.equal(controls["report-window"].value, "read");
+  assert.equal(storage.get("panel-report-checkpoint"), fixture["morning-report"].generated_at);
+  assert(requests.some(path => path === "/v1/morning-report?since=" + encodeURIComponent(fixture["morning-report"].generated_at)));
   assert.equal(contents.nodes.children[0].children[1].children[1].textContent, "unseen");
   assert.equal(contents.usage.children[0].children[0].textContent, "low");
   assert(contents.usage.children[0].children.some(child => child.tag === "progress"));
@@ -402,12 +465,16 @@ setImmediate(async () => {
   assert(controls.connection.textContent.includes("stale"));
   stale = false;
   const swarm = contents.swarm.children;
-  const parentIndex = swarm.findIndex(child => child.tag === "article" &&
-    child.children[1].children.some(value => value.textContent === "job/example"));
-  assert(parentIndex >= 0);
-  assert(swarm[parentIndex + 1].children[0].children[1].children.some(value => value.textContent === "child"));
-  assert(swarm[parentIndex + 1].children[0].children[1].children.some(value => value.textContent === "ok"));
-  const childEvent = swarm[parentIndex + 1].children[0].children.find(value =>
+  const parent = swarm.find(child => child.tag === "details" &&
+    child.children[0].textContent.includes("job/example"));
+  assert(parent);
+  assert.equal(parent.open, false);
+  assert.equal(parent.children[0].tag, "summary");
+  const parentCard = parent.children[1];
+  const child = parent.children[2].children[0];
+  assert(child.children[0].textContent.includes("child"));
+  assert(child.children[1].children[1].children.some(value => value.textContent === "ok"));
+  const childEvent = child.children[1].children.find(value =>
     value.children.some(nested => nested.textContent === "Last event"));
   assert(childEvent.children[1].children.some(value => value.textContent === "latest"));
   assert(!childEvent.children[1].children.some(value => value.textContent === "redacted"));
@@ -455,10 +522,10 @@ setImmediate(async () => {
     nested => nested.textContent === "Request re-queue"));
   await failedCard.children.find(child => child.textContent === "Request re-queue").listeners.click();
   assert(requests.some(item => item.kind === "requeue" && item.target.job_id === "job-example"));
-  const takeover = swarm[parentIndex].children.find(child => child.textContent === "Request takeover");
+  const takeover = parentCard.children.find(child => child.textContent === "Request takeover");
   await takeover.click();
   assert(controls.connection.textContent.includes("Choose a destination"));
-  swarm[parentIndex].children.find(child => child.tag === "select").value = "destination";
+  parentCard.children.find(child => child.tag === "select").value = "destination";
   await takeover.click();
   assert(requests.includes("/v1/queue/job%2Fexample/takeover"));
   assert(requests.some(item => item.lane === "destination" && !item.action && !item.kind));
@@ -519,7 +586,7 @@ setImmediate(async () => {
   assert(sampleActions.children[2].disabled);
   assert(requests.includes("/v1/events"));
   for (const name of ["nodes", "queue", "approvals", "usage", "logs", "morning-report", "lanes", "stalled"]) {
-    assert(requests.includes(`/v1/${name}`));
+    assert(requests.some(path => path === `/v1/${name}` || (typeof path === "string" && path.startsWith(`/v1/${name}?`))));
     assert(requests.includes(`/fixtures/${name}.json`));
   }
   controls.sample.checked = false;
@@ -530,11 +597,21 @@ setImmediate(async () => {
     {job_id: "hidden-descendant", parent_id: "helper-20", status: "done"}
   ];
   await context.refresh();
-  const swarmBranches = contents.swarm.children.filter(child => child.className === "swarm-children");
-  assert.equal(swarmBranches[0].children.filter(child => child.tag === "article").length, 20);
+  const swarmBranches = contents.swarm.children.flatMap(child => child.children.filter(nested => nested.className === "swarm-children"));
+  assert.equal(swarmBranches[0].children.filter(child => child.tag === "details").length, 20);
   assert(swarmBranches[0].children.some(child => child.textContent === "1 additional helper(s) not shown (limit 20 per coordinator)."));
-  assert(!contents.swarm.children.some(child => child.tag === "article" &&
-    child.children[1].children.some(value => value.textContent === "hidden-descendant")));
+  assert(!JSON.stringify(contents.swarm.children).includes("hidden-descendant"));
+  // Render the checked-in API fixtures in sample mode; no live request or write.
+  const path = require("node:path");
+  for (const name of ["nodes","queue","approvals","usage","logs","morning-report","lanes","stalled"]) {
+    fixture[name] = JSON.parse(fs.readFileSync(path.join(path.dirname(process.argv[1]), "..", "api", "fixtures", name+".json"), "utf8"));
+  }
+  controls.sample.checked = true;
+  await controls.sample.listeners.change();
+  for (const view of screens.filter(name => name !== "flows")) {
+    assert(contents[view].children.length, `empty fixture view: ${view}`);
+  }
+  controls.sample.checked = false;
   storage.set("panel-write-token", "restored-token");
   prompt.open = false;
   vm.runInNewContext(fs.readFileSync(process.argv[1], "utf8"), {...context});
@@ -578,7 +655,7 @@ setImmediate(async () => {
 """
         result = subprocess.run(
             ["node", "-e", script, str(UI / "app.js"),
-             json.dumps(NAV_SCREENS), json.dumps(SECTIONS)],
+             json.dumps(NAV_SCREENS), json.dumps(SECTIONS), json.dumps(GROUPS), json.dumps(MORE_SCREENS)],
             capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)

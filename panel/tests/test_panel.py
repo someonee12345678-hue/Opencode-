@@ -21,13 +21,30 @@ def job(**changes):
     return value
 
 
+def certified_fixture(item):
+    """Synthetic evidence for tests of behavior unrelated to certification."""
+    from panel.task_types import TASK_TYPES
+    return dict(item, tested="tested", capability_profile={
+        "bars_version": "v0", "measured": {
+            task: {"score": .95, "run_id": "CERT-synthetic", "hard_gates_passed": True}
+            for task in TASK_TYPES
+        }
+    })
+
+
+def fixture_register(*args, **kwargs):
+    # Independent of tier ordering; dedicated capability tests cover tiers.
+    return [certified_fixture(dict(item, tier="standard"))
+            for item in load_register(*args, **kwargs)]
+
+
 def lane(name, *, on=True, capability="ok", backup=None, target="panel",
          kid_safe=False, automatic=True, provider="example"):
-    return {
+    return certified_fixture({
         "name": name, "on": on, "capabilities": {"code": capability},
         "backup": backup, "target": target, "kid_safe": kid_safe,
         "automatic": automatic, "provider": provider,
-    }
+    })
 
 
 def available(_):
@@ -85,7 +102,7 @@ class PanelTests(unittest.TestCase):
         self.assertTrue(all(value == "unknown" for value in glm["capabilities"].values()))
 
     def test_muse_backup_is_blocked_for_folder_agent_routes_only(self):
-        lanes = load_register()
+        lanes = fixture_register()
         by_name = {item["name"]: item for item in lanes}
         chatgpt, muse = by_name["chatgpt"], by_name["muse"]
         chatgpt["automatic"] = muse["automatic"] = True
@@ -109,7 +126,7 @@ class PanelTests(unittest.TestCase):
         )
 
     def test_codex_exhaustion_hands_off_to_chatgpt(self):
-        router = Router(load_register(), self.ledger)
+        router = Router(fixture_register(), self.ledger)
         allowance_calls = []
         executions = []
 
@@ -130,7 +147,7 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(self.records()[0]["next"], "chatgpt")
 
     def test_qwen_paste_privacy_and_manual_only(self):
-        qwen = next(item for item in load_register() if item["name"] == "qwen-paste")
+        qwen = next(item for item in fixture_register() if item["name"] == "qwen-paste")
         router = Router([qwen], self.ledger)
         self.assertEqual(router.route(job(), execute=lambda *_: self.fail("automated"),
                                       legal=False)["status"], "manual")

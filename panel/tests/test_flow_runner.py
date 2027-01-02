@@ -8,6 +8,7 @@ from uuid import uuid4
 from panel.controller import Controller
 from panel.flow_runner import FlowRunner
 from panel.register import load_register
+from panel.tests.test_panel import certified_fixture, fixture_register
 
 
 def node(node_id, kind, config):
@@ -337,7 +338,7 @@ class FlowRunnerTests(unittest.TestCase):
             "automatic": True,
             "tier": "standard",
         }
-        self.controller = self.make_controller(lanes=[lane])
+        self.controller = self.make_controller(lanes=[certified_fixture(lane)])
         self.runner = FlowRunner(None, self.controller)
         flow = {
             "id": "lane-flow",
@@ -431,7 +432,7 @@ class FlowRunnerTests(unittest.TestCase):
         self.runner.close()
         self.runner = None
         self.controller.close()
-        self.controller = self.make_controller(lanes=load_register())
+        self.controller = self.make_controller(lanes=fixture_register())
         self.runner = FlowRunner(None, self.controller)
 
         for path in sorted(fixture_dir.glob("starter-*.json")):
@@ -475,7 +476,7 @@ class FlowRunnerTests(unittest.TestCase):
         self.runner = None
         self.controller.close()
         self.controller = self.make_controller(
-            lanes=load_register(),
+            lanes=fixture_register(),
             approval_verifier=lambda _job_id, proof: proof == "verified",
             heartbeat_verifier=lambda _heartbeat: True,
             completion_verifier=lambda *_args: True,

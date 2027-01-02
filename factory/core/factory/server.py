@@ -187,7 +187,7 @@ class _PipelineLedger:
 
 
 class FactoryApp:
-    def __init__(self, config):
+    def __init__(self, config, *, watch_register=None, watch_fetch=None):
         self._config = config
         base = "data"
         storage = config.get("storage", {})
@@ -362,6 +362,7 @@ class FactoryApp:
             self.fingerprints,
             self.ledger,
             None,
+            feedback_source=self._routing_disagreements,
         )
         phone = config.get("phone_bridge", {})
         if phone:
@@ -392,6 +393,16 @@ class FactoryApp:
         self._worker_lock = threading.Lock()
         self._worker_thread = None
         self._poll_threads = {}
+        self.change_watcher = self._configure_change_watch(watch_register, watch_fetch)
+
+    def _configure_change_watch(self, register_path, fetch):
+        if (register_path is None) != (fetch is None):
+            raise ValueError("change watching requires a register and a fetcher")
+        if register_path is None:
+            return None
+        from .change_watch import ChangeWatcher
+
+        return ChangeWatcher(register_path, fetch, self.queue.enqueue)
 
     @staticmethod
     def _header(headers, name):
@@ -680,10 +691,24 @@ class FactoryApp:
                 str(exc),
             )
         proposal = self.self_audit.run()
+        proposals = self.self_audit.feedback_proposals()
         if proposal is not None:
-            if not self.queue.contains(proposal["id"]):
-                self.queue.enqueue(proposal)
+            proposals.append(proposal)
+        for item in proposals:
+            if not self.queue.contains(item["id"]):
+                self.queue.enqueue(item)
         return result
+
+    @staticmethod
+    def _routing_disagreements():
+        try:
+            from panel.register import LaneScoreStore, default_lane_score_path
+            path = default_lane_score_path()
+            if path.is_file():
+                return LaneScoreStore(path).repeated_disagreements()
+        except (ImportError, OSError):
+            pass
+        return []
 
     def _run_browser_job(self, job):
         if not self.browser_lane_enabled or self.browser_lane is None:
@@ -928,10 +953,13 @@ class FactoryApp:
         with self._worker_lock:
             if self._stop.is_set():
                 raise RuntimeError("factory worker has been stopped")
-            for name, callback, delay in (
+            pollers = [
                 ("watcher", self.poll_watcher_once, interval),
                 ("github", self.poll_github_once, max(self._github_interval, interval)),
-            ):
+            ]
+            if self.change_watcher is not None:
+                pollers.append(("changes", self.change_watcher.run_nightly, 3600))
+            for name, callback, delay in pollers:
                 if name == "github" and not self._github_enabled:
                     continue
                 thread = self._poll_threads.get(name)
